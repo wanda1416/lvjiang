@@ -34,31 +34,34 @@ class AndroidDeviceIdentity:
     stable: bool
 
 
-#: Windows 默认隔离的 ADB server 端口，避开 vivo 办公套件 / 各类手机助手
-#: 反复抢占并重启默认 5037 端口导致 TCP 模拟器与无线设备断连。
-DEFAULT_ISOLATED_ADB_SERVER_PORT = 5038
-_IS_WINDOWS = sys.platform == "win32"
-_STANDARD_ADB_SERVER_PORT = 5037
+#: 标准 ADB server 端口；默认沿用 5037，仅在显式配置其他端口时启用隔离。
+DEFAULT_ADB_SERVER_PORT = 5037
+_STANDARD_ADB_SERVER_PORT = DEFAULT_ADB_SERVER_PORT
 
 
 def resolve_adb_server_port() -> int | None:
-    """解析律匠应使用的 ADB server 端口；返回 None 表示沿用 adb 默认 5037。
+    """解析律匠应使用的 ADB server 端口；返回 None 表示沿用默认 5037。
 
-    - 若外部已显式设置 ``ANDROID_ADB_SERVER_PORT``（合法端口 1..65535），
-      完全尊重外部配置（包括设为 5037 以主动关闭隔离）。
-    - 否则在 Windows 上默认使用独立端口 5038，隔离第三方手机助手对 5037 的抢杀。
-    - 非 Windows 平台默认返回 None（沿用 5037）。
+    优先级：
+    1. 环境变量 ``ANDROID_ADB_SERVER_PORT``（显式指定优先；设为 5037 返回 None）。
+    2. 用户配置 ``android_recovery.adb_server_port``（非 5037 时返回该隔离端口）。
+    3. 默认返回 None（沿用标准 5037，不额外拉起第二个 adb server）。
     """
     raw = os.environ.get("ANDROID_ADB_SERVER_PORT", "").strip()
     if raw:
         try:
             port = int(raw)
             if 1 <= port <= 65535:
-                return port
+                return None if port == _STANDARD_ADB_SERVER_PORT else port
         except ValueError:
             pass
-    if _IS_WINDOWS:
-        return DEFAULT_ISOLATED_ADB_SERVER_PORT
+    try:
+        from ..config import load_user_config
+        configured = int(load_user_config().android_recovery.adb_server_port)
+        if 1024 <= configured <= 65535 and configured != _STANDARD_ADB_SERVER_PORT:
+            return configured
+    except Exception:  # noqa: BLE001
+        pass
     return None
 
 

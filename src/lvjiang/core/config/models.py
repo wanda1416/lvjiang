@@ -300,6 +300,8 @@ class AndroidRecoveryConfig:
     #: 建立流式传输的尝试次数；首次连接与断连后的自动恢复共用同一个数。
     stream_attempts: int = 5
     retry_interval: float = 2.0
+    #: ADB server 监听端口；默认 5037（标准端口）。改为其他端口（如 5038）可隔离第三方手机助手对 5037 的抢杀。
+    adb_server_port: int = 5037
 
     def __post_init__(self):
         self.allow_adb_fallback = bool(self.allow_adb_fallback)
@@ -308,6 +310,7 @@ class AndroidRecoveryConfig:
         self.adb_attempts = max(1, min(10, int(self.adb_attempts)))
         self.stream_attempts = max(1, min(10, int(self.stream_attempts)))
         self.retry_interval = max(0.0, min(30.0, float(self.retry_interval)))
+        self.adb_server_port = max(1024, min(65535, int(self.adb_server_port)))
 
 
 @dataclass

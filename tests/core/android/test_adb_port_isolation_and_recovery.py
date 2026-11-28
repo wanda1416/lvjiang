@@ -1,4 +1,4 @@
-"""验证 Windows 独立 ADB server 端口隔离与 Agent 断连无感恢复。"""
+"""验证 ADB server 端口默认 5037、显式指定隔离端口及 Agent 断连无感恢复。"""
 from __future__ import annotations
 
 import socket
@@ -7,37 +7,44 @@ from unittest.mock import Mock
 
 import pytest
 
+from lvjiang.core import config as config_mod
 from lvjiang.core.android import device as device_mod
 from lvjiang.core.android.agent import AgentClient, AgentTransportError
 from lvjiang.core.android.device import (
-    DEFAULT_ISOLATED_ADB_SERVER_PORT,
+    DEFAULT_ADB_SERVER_PORT,
     AdbDevice,
     adb_subprocess_env_kwargs,
     list_adb_devices,
     resolve_adb_server_port,
 )
-from lvjiang.core.config.models import AndroidRecoveryConfig
+from lvjiang.core.config.models import AndroidRecoveryConfig, UserConfig
 
 
-def test_resolve_adb_server_port_defaults_to_isolated_on_windows(monkeypatch):
+def test_resolve_adb_server_port_defaults_to_5037_without_env_override(monkeypatch):
     monkeypatch.delenv("ANDROID_ADB_SERVER_PORT", raising=False)
-    monkeypatch.setattr(device_mod, "_IS_WINDOWS", True)
-    assert resolve_adb_server_port() == DEFAULT_ISOLATED_ADB_SERVER_PORT
-    env_kwargs = adb_subprocess_env_kwargs()
-    assert env_kwargs["env"]["ANDROID_ADB_SERVER_PORT"] == str(DEFAULT_ISOLATED_ADB_SERVER_PORT)
-
-
-def test_resolve_adb_server_port_respects_explicit_env_override(monkeypatch):
-    monkeypatch.setenv("ANDROID_ADB_SERVER_PORT", "5037")
-    monkeypatch.setattr(device_mod, "_IS_WINDOWS", True)
-    assert resolve_adb_server_port() == 5037
-    assert adb_subprocess_env_kwargs()["env"]["ANDROID_ADB_SERVER_PORT"] == "5037"
-
-
-def test_resolve_adb_server_port_none_by_default_on_posix(monkeypatch):
-    monkeypatch.delenv("ANDROID_ADB_SERVER_PORT", raising=False)
-    monkeypatch.setattr(device_mod, "_IS_WINDOWS", False)
+    monkeypatch.setattr(config_mod, "load_user_config", lambda: UserConfig())
+    assert DEFAULT_ADB_SERVER_PORT == 5037
     assert resolve_adb_server_port() is None
+    env_kwargs = adb_subprocess_env_kwargs()
+    assert "ANDROID_ADB_SERVER_PORT" not in env_kwargs.get("env", {})
+
+
+def test_resolve_adb_server_port_uses_configured_custom_port(monkeypatch):
+    monkeypatch.delenv("ANDROID_ADB_SERVER_PORT", raising=False)
+    cfg = UserConfig(android_recovery=AndroidRecoveryConfig(adb_server_port=5038))
+    monkeypatch.setattr(config_mod, "load_user_config", lambda: cfg)
+    assert resolve_adb_server_port() == 5038
+    assert adb_subprocess_env_kwargs()["env"]["ANDROID_ADB_SERVER_PORT"] == "5038"
+
+
+def test_resolve_adb_server_port_env_overrides_user_config(monkeypatch):
+    cfg = UserConfig(android_recovery=AndroidRecoveryConfig(adb_server_port=5038))
+    monkeypatch.setattr(config_mod, "load_user_config", lambda: cfg)
+    monkeypatch.setenv("ANDROID_ADB_SERVER_PORT", "5037")
+    assert resolve_adb_server_port() is None
+    monkeypatch.setenv("ANDROID_ADB_SERVER_PORT", "5040")
+    assert resolve_adb_server_port() == 5040
+    assert adb_subprocess_env_kwargs()["env"]["ANDROID_ADB_SERVER_PORT"] == "5040"
 
 
 def test_list_adb_devices_bridges_tcp_serials_from_default_5037(monkeypatch):

@@ -413,6 +413,16 @@ class SettingsDialog(QDialog):
         interval.setFixedWidth(_SPIN_WIDTH)
         self._recovery_spins["retry_interval"] = interval
         form.addRow(tr("重试间隔（秒）"), interval)
+        adb_port = QSpinBox()
+        adb_port.setRange(1024, 65535)
+        adb_port.setValue(policy.adb_server_port)
+        adb_port.setFixedWidth(_SPIN_WIDTH)
+        adb_port.setToolTip(tr(
+            "默认 5037（标准 ADB 端口）。若本机装有手机助手（如 vivo 办公套件）"
+            "频繁重启 5037 导致掉线，可改为其他端口（如 5038）独立运行 ADB 服务；"
+            "修改后重新扫描或连接设备生效。"))
+        self._recovery_spins["adb_server_port"] = adb_port
+        form.addRow(tr("ADB 服务端口"), adb_port)
         note = QLabel(tr(
             "默认建立视频流 5 次，失败后重连代理 5 次、ADB 5 次，间隔 2 秒。"
             "仍不可用时无限等待人工处理：选择是重新检查、选择否停止对应任务；"

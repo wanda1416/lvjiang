@@ -114,6 +114,9 @@ def create_engine(
     user_config = load_user_config()
     input_ctrl = _create_input(user_config.input_sim)
     input_ctrl.geometry_check = capture.validate_geometry
+    bind_retry = getattr(input_ctrl, "bind_gesture_retry", None)
+    if callable(bind_retry):
+        bind_retry(user_config.android_recovery)
 
     engine = DeviceWorkflowEngineBuilder(
         capture=capture,

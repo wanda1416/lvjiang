@@ -13,9 +13,17 @@
 
 import random
 import time
+from collections.abc import Callable
+from typing import Any
 
 from ...core.config import InputSimConfig
 from ..input.base import InputBackend, InputBackendKind
+from ..input.gesture_cancel import (
+    is_gesture_cancelled,
+    retry_budget,
+    sample_retry_interval,
+    wait_retry_gap,
+)
 from . import a11y, shell
 
 
@@ -35,7 +43,24 @@ class _GestureInput(InputBackend):
         self.target_hwnd = None
 
         self.geometry_check = None
+        self._delay_params: dict[str, Any] = {}
+        self._pause_check: Callable[[], None] | None = None
+        self._gesture_retry_policy: Any = None
         self._inject_input_sim(self, input_sim)
+
+    def bind_gesture_retry(self, policy: Any) -> None:
+        """挂上本次任务冻结的手势打断重试设置。"""
+        self._gesture_retry_policy = policy
+
+    def bind_delay_params(
+        self,
+        delay_params: dict[str, Any] | None,
+        *,
+        pause_check: Callable[[], None] | None = None,
+    ) -> None:
+        """挂上本次任务冻结的等待参数。短点击被取消时按 step_interval 重试。"""
+        self._delay_params = delay_params or {}
+        self._pause_check = pause_check
 
     def _tap(self, x: int, y: int) -> None:
         raise NotImplementedError
@@ -181,8 +206,29 @@ class A11yInput(_GestureInput):
     def _tap(self, x: int, y: int) -> None:
         if self.geometry_check is not None:
             self.geometry_check()
-        if reason := a11y.tap(x, y):
+        budget = retry_budget(self._gesture_retry_policy)
+        attempt = 0
+        while True:
+            reason = a11y.tap(x, y)
+            if not reason:
+                return
+            if is_gesture_cancelled(reason) and attempt < budget:
+                attempt += 1
+                interval = getattr(
+                    self._gesture_retry_policy, "gesture_cancel_interval", "step_interval")
+                seconds = sample_retry_interval(str(interval), self._delay_params)
+                print(
+                    f"[{self.name}] 点击被系统取消，{seconds:.2f}s 后重试 "
+                    f"{attempt}/{budget}"
+                )
+                wait_retry_gap(
+                    seconds,
+                    stop_check=self.stop_check,
+                    pause_check=self._pause_check,
+                )
+                continue
             print(f"[{self.name}] 点击未成功：{reason}")
+            return
 
     def _swipe(self, x1: int, y1: int, x2: int, y2: int, duration_ms: int) -> None:
         if self.geometry_check is not None:

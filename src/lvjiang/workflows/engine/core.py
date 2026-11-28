@@ -424,12 +424,24 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
             return self._execute_scoped(source, initial_variables=initial_variables,
                                         _reset_context=_reset_context)
 
+    def _bind_input_runtime(self) -> None:
+        """把本次运行的停止检查和等待参数交给输入后端。
+
+        手势被系统取消时，短点击按 ``step_interval`` 原地重试。间隔用任务启动时
+        冻在引擎上的 delay_params，不在点击现场再读磁盘。
+        """
+        if self._input is None:
+            return
+        self._input.stop_check = self._stop_check
+        bind = getattr(self._input, "bind_delay_params", None)
+        if callable(bind):
+            bind(self._delay_params, pause_check=self._wait_if_paused)
+
     def _execute_scoped(self, source, *, initial_variables: dict | None = None,
                         _reset_context: bool = True) -> dict:
         """使用用户执行锁运行设备工作流。"""
         begin = getattr(self._input, "begin_execution", None) if _reset_context else None
-        if self._input is not None:
-            self._input.stop_check = self._stop_check
+        self._bind_input_runtime()
         if begin is not None:
             begin()
         try:
@@ -485,8 +497,8 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
             self.variables.update(initial_variables)
         # 桌面后端的 hold 等待需要能响应停止；输入后端由 run_control 注入，
         # 引擎每次执行都把当前 stop_check 挂上去，重连换后端也不会漏。
-        if self._input is not None:
-            self._input.stop_check = self._stop_check
+        # 短点击被系统取消时还要拿到本次冻结的 step_interval。
+        self._bind_input_runtime()
 
         try:
             # Python 工作流实例

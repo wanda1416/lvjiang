@@ -36,6 +36,12 @@ from ...core.config import InputSimConfig
 from ..config.models import AndroidRecoveryConfig
 from ..input.base import InputBackend, InputBackendKind
 from ..input.capture_base import A11yScreenshotThrottle, CaptureBackend
+from ..input.gesture_cancel import (
+    is_gesture_cancelled,
+    retry_budget,
+    sample_retry_interval,
+    wait_retry_gap,
+)
 from .device import AdbConnectionError, AdbDevice
 from .input import _KEY_TO_ANDROID_KEYCODE, AdbInput
 from .recovery import RecoveryAction
@@ -668,6 +674,18 @@ class AgentInput(InputBackend):
         self._execution_run_active: Callable[[], bool] | None = None
         self._execution_handoff_ready: threading.Event | None = None
         self._target_handle: Any = None
+        self._delay_params: dict[str, Any] = {}
+        self._pause_check: Callable[[], None] | None = None
+
+    def bind_delay_params(
+        self,
+        delay_params: dict[str, Any] | None,
+        *,
+        pause_check: Callable[[], None] | None = None,
+    ) -> None:
+        """挂上本次任务冻结的等待参数。短点击被取消时按 step_interval 重试。"""
+        self._delay_params = delay_params or {}
+        self._pause_check = pause_check
 
     def configure_recovery(self, policy: AndroidRecoveryConfig) -> None:
         """宿主启动一次执行链时调用；批量内的脚本不重新读取设置。"""
@@ -848,6 +866,9 @@ class AgentInput(InputBackend):
 
         ``gesture_ms`` 为手势在设备端阻塞的总时长，用来把 RPC 超时撑到
         手势结束之后。
+
+        短点击被系统取消时先按 ``step_interval`` 原地重试。重试耗尽、或失败
+        原因不是「手势被系统取消」，仍把错误抛出。
         """
         timeout = None
         if gesture_ms > 0:
@@ -856,6 +877,7 @@ class AgentInput(InputBackend):
                 gesture_ms / 1000 + self._GESTURE_TIMEOUT_MARGIN,
             )
         lease_busy_retries = 0
+        cancel_attempts = 0
         while True:
             if self.stop_check and self.stop_check():
                 raise AgentTransportError("输入恢复已停止")
@@ -918,6 +940,27 @@ class AgentInput(InputBackend):
                         self._client.close()
                         self._client._owns_execution = False
                         logger.warning("[输入] 租约持续被占，已降级为 ADB；本次运行使用 ADB 输入")
+                    continue
+                budget = retry_budget(self._client.recovery)
+                if (
+                    op == "tap"
+                    and is_gesture_cancelled(str(error), error.error_code)
+                    and cancel_attempts < budget
+                ):
+                    cancel_attempts += 1
+                    seconds = sample_retry_interval(
+                        self._client.recovery.gesture_cancel_interval,
+                        self._delay_params,
+                    )
+                    logger.warning(
+                        "[Agent] {}被系统取消，{:.2f}s 后重试 {}/{}",
+                        what, seconds, cancel_attempts, budget,
+                    )
+                    wait_retry_gap(
+                        seconds,
+                        stop_check=self.stop_check,
+                        pause_check=self._pause_check,
+                    )
                     continue
                 logger.warning("[Agent] {}未成功：{}", what, error)
                 raise

@@ -95,17 +95,31 @@ def test_a11y_failed_global_action_does_not_raise(calls, monkeypatch, capsys):
 def test_a11y_gesture_failure_prints_the_device_reason(calls, monkeypatch, capsys):
     """手势失败要带出设备端的原因，不能再自己猜「无障碍开关未开？」。
 
+    被系统取消的短点击先按操作间隔重试；耗尽后仍只报一次最终原因。
     失败有四种互不相干的来源（服务未连接 / dispatchGesture 被拒 / 被真实触摸
     打断 / 等回调超时），猜错一次就会把排查引到完全无关的方向。
     """
     monkeypatch.setattr(
-        a11y, "tap",
-        lambda *_a: "手势被系统取消（真实触摸、系统弹窗或其他无障碍服务打断）")
-    dev_input.A11yInput(_cfg()).click_screen(10, 20)
+        "lvjiang.core.input.gesture_cancel.precise_wait", lambda *_a, **_k: True)
+
+    def _tap(*args):
+        calls.append(("tap", *args))
+        return "手势被系统取消（真实触摸、系统弹窗或其他无障碍服务打断）"
+
+    monkeypatch.setattr(a11y, "tap", _tap)
+    from lvjiang.core.config.models import AndroidRecoveryConfig
+
+    inp = dev_input.A11yInput(_cfg())
+    inp.bind_gesture_retry(AndroidRecoveryConfig(
+        gesture_cancel_retry=True, gesture_cancel_attempts=2))
+    inp.click_screen(10, 20)
 
     out = capsys.readouterr().out
     assert "点击未成功：手势被系统取消" in out
+    assert out.count("点击未成功") == 1
+    assert "重试 1/2" in out and "重试 2/2" in out
     assert "无障碍开关未开" not in out
+    assert [item[0] for item in calls] == ["tap", "tap", "tap"]
 
 
 def test_a11y_gesture_success_prints_nothing(calls, capsys):

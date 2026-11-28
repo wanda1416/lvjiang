@@ -355,6 +355,9 @@ class SettingsDialog(QDialog):
         self._clamp_oob_cb.toggled.connect(self._mark_dirty)
         self._adb_fallback_cb.toggled.connect(self._mark_dirty)
         self._auto_start_shizuku_cb.toggled.connect(self._mark_dirty)
+        self._gesture_retry_cb.toggled.connect(self._mark_dirty)
+        self._gesture_retry_count.valueChanged.connect(self._mark_dirty)
+        self._gesture_retry_interval.textChanged.connect(self._mark_dirty)
         for spin in self._recovery_spins.values():
             spin.valueChanged.connect(self._mark_dirty)
         for lo_spin, hi_spin in self._range_spins.values():
@@ -392,6 +395,26 @@ class SettingsDialog(QDialog):
             "手机重启后 Shizuku 服务进程会死亡，需要重启游戏的任务依赖它。"
             "开启后在连接端侧执行时自动检测并启动一次（仅在未运行时启动）。"))
         form.addRow(self._auto_start_shizuku_cb)
+        self._gesture_retry_cb = QCheckBox(tr("允许手势被打断后重试"))
+        self._gesture_retry_cb.setChecked(policy.gesture_cancel_retry)
+        self._gesture_retry_cb.setToolTip(tr(
+            "短点击被系统取消后再点这么多次。间隔填等待参数名（如 step_interval）或秒数。"))
+        form.addRow(self._gesture_retry_cb)
+        self._gesture_retry_count = QSpinBox()
+        self._gesture_retry_count.setRange(1, 10)
+        self._gesture_retry_count.setValue(policy.gesture_cancel_attempts)
+        self._gesture_retry_count.setFixedWidth(_SPIN_WIDTH)
+        self._gesture_retry_interval = QLineEdit(policy.gesture_cancel_interval)
+        self._gesture_retry_interval.setPlaceholderText(tr("step_interval 或秒数"))
+        self._gesture_retry_interval.setMinimumWidth(160)
+        self._recovery_form = form
+        count_row = form.rowCount()
+        form.addRow(tr("打断重试次数"), self._gesture_retry_count)
+        interval_row = form.rowCount()
+        form.addRow(tr("打断重试间隔"), self._gesture_retry_interval)
+        self._gesture_retry_rows = (count_row, interval_row)
+        self._gesture_retry_cb.toggled.connect(self._apply_gesture_retry_visibility)
+        self._apply_gesture_retry_visibility(self._gesture_retry_cb.isChecked())
         self._recovery_spins: dict[str, QSpinBox | QDoubleSpinBox] = {}
         for name, label in (("stream_attempts", tr("建立流式传输尝试次数")),
                             ("agent_attempts", tr("代理重连次数")),
@@ -432,6 +455,11 @@ class SettingsDialog(QDialog):
         note.setWordWrap(True)
         form.addRow(note)
         return tab
+
+    def _apply_gesture_retry_visibility(self, visible: bool) -> None:
+        """取消勾选只隐藏次数和间隔，控件里已经填写的值留着。"""
+        for row in self._gesture_retry_rows:
+            self._recovery_form.setRowVisible(row, visible)
 
     # ─── Tab1 基础设置 ─────────────────────────────────────
 
@@ -2045,9 +2073,20 @@ class SettingsDialog(QDialog):
         return apps
 
     def _on_save(self) -> bool:
+        from ...core.input.gesture_cancel import normalize_retry_interval
+
         delay_params = self._collect_custom()
         if delay_params is None:
             return False
+        gesture_interval = normalize_retry_interval(
+            self._gesture_retry_interval.text(), set(delay_params))
+        if gesture_interval is None and self._gesture_retry_cb.isChecked():
+            QMessageBox.warning(
+                self, tr("Android 连接设置"),
+                tr("打断重试间隔请填写等待参数名（如 step_interval）或秒数"))
+            return False
+        if gesture_interval is None:
+            gesture_interval = self._gesture_retry_interval.text().strip() or "step_interval"
         hotkeys = self._collect_hotkeys()
         if hotkeys is None:
             return False
@@ -2066,6 +2105,9 @@ class SettingsDialog(QDialog):
             "android_recovery": {
                 "allow_adb_fallback": self._adb_fallback_cb.isChecked(),
                 "auto_start_shizuku": self._auto_start_shizuku_cb.isChecked(),
+                "gesture_cancel_retry": self._gesture_retry_cb.isChecked(),
+                "gesture_cancel_attempts": self._gesture_retry_count.value(),
+                "gesture_cancel_interval": gesture_interval,
                 **{name: spin.value() for name, spin in self._recovery_spins.items()},
             },
             "android_capture_method": (

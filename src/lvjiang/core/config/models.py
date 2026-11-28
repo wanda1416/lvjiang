@@ -302,6 +302,12 @@ class AndroidRecoveryConfig:
     retry_interval: float = 2.0
     #: ADB server 监听端口；默认 5037（标准端口）。改为其他端口（如 5038）可隔离第三方手机助手对 5037 的抢杀。
     adb_server_port: int = 5037
+    #: 短点击被系统取消后是否原地再点。默认关：真机很少碰上，模拟器卡住时重试也没用。
+    gesture_cancel_retry: bool = False
+    #: 第一次被取消之后再点的次数。
+    gesture_cancel_attempts: int = 3
+    #: 等待参数名（如 step_interval）或秒数。取消勾选后界面隐藏，值仍保留。
+    gesture_cancel_interval: str = "step_interval"
 
     def __post_init__(self):
         self.allow_adb_fallback = bool(self.allow_adb_fallback)
@@ -311,6 +317,15 @@ class AndroidRecoveryConfig:
         self.stream_attempts = max(1, min(10, int(self.stream_attempts)))
         self.retry_interval = max(0.0, min(30.0, float(self.retry_interval)))
         self.adb_server_port = max(1024, min(65535, int(self.adb_server_port)))
+        self.gesture_cancel_retry = bool(self.gesture_cancel_retry)
+        self.gesture_cancel_attempts = max(1, min(10, int(self.gesture_cancel_attempts)))
+        text = str(self.gesture_cancel_interval).strip() or "step_interval"
+        try:
+            seconds = float(text)
+        except ValueError:
+            self.gesture_cancel_interval = text
+        else:
+            self.gesture_cancel_interval = f"{max(0.0, min(30.0, seconds)):g}"
 
 
 @dataclass

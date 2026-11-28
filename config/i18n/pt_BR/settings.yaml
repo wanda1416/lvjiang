@@ -62,6 +62,12 @@ settings_dialog:
   从当前组合新建: Novo a partir da combinação atual
   代理不可用时允许降级为 ADB 输入: Permitir fallback para entrada ADB quando o agente estiver indisponível
   代理重连次数: Tentativas de reconexão do agente
+  打断重试次数: Tentativas após a interrupção
+  打断重试间隔: Intervalo após a interrupção
+  打断重试间隔请填写等待参数名（如 step_interval）或秒数: Informe um nome de espera (como step_interval) ou segundos
+  允许手势被打断后重试: Permitir nova tentativa se o gesto for interrompido
+  短点击被系统取消后再点这么多次。间隔填等待参数名（如 step_interval）或秒数。: Se um toque curto for cancelado, tocar de novo este número de vezes. O intervalo é um nome de espera (como step_interval) ou segundos.
+  step_interval 或秒数: step_interval ou segundos
   会员包 v{version}: Pacote de membro v{version}
   停止 / 结束: Parar / Encerrar
   免绑定: Sem vínculo à máquina

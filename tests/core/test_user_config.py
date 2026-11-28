@@ -53,6 +53,9 @@ class TestLoadUserConfig:
         reloaded = load_user_config().android_recovery
         assert reloaded.agent_attempts == 3
         assert reloaded.auto_start_shizuku is True
+        assert running.gesture_cancel_retry is False
+        assert running.gesture_cancel_attempts == 3
+        assert running.gesture_cancel_interval == "step_interval"
         # 启动时固定的快照不随后续落盘变化
         assert running.agent_attempts == 4
 

@@ -62,6 +62,12 @@ settings_dialog:
   从当前组合新建: Tạo mới từ tổ hợp hiện tại
   代理不可用时允许降级为 ADB 输入: Cho phép hạ cấp về đầu vào ADB khi tác nhân không khả dụng
   代理重连次数: Số lần kết nối lại tác nhân
+  打断重试次数: Số lần thử lại sau khi bị ngắt
+  打断重试间隔: Khoảng cách thử lại sau khi bị ngắt
+  打断重试间隔请填写等待参数名（如 step_interval）或秒数: Nhập tên tham số chờ (như step_interval) hoặc số giây
+  允许手势被打断后重试: Cho phép thử lại khi cử chỉ bị ngắt
+  短点击被系统取消后再点这么多次。间隔填等待参数名（如 step_interval）或秒数。: Nếu một lần chạm ngắn bị hủy, chạm lại bấy nhiêu lần. Khoảng cách là tên tham số chờ (như step_interval) hoặc số giây.
+  step_interval 或秒数: step_interval hoặc số giây
   "会员包 v{version}": "Gói hội viên v{version}"
   停止 / 结束: Dừng / Kết thúc
   免绑定: Không ràng buộc máy

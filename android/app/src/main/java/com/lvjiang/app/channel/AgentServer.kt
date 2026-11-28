@@ -619,10 +619,23 @@ object AgentServer {
      * 不要把原因压回一句笼统的「被取消或超时」：PC 侧日志就是这条链的终点，
      * 服务未连接、dispatchGesture 被拒、被真实触摸打断和等回调超时要分别处理，
      * 看不到区别就只能去翻 logcat。
+     *
+     * 「手势被系统取消」另标 retryable 与 error_code，PC 对短点击按操作间隔重试。
+     * 文案保持原样，旧客户端仍能从这句话认出同一种失败。
      */
-    private fun gestureResult(via: String, reason: String?, what: String): Pair<JSONObject, ByteArray?> =
-        if (reason == null) ok(JSONObject().put("via", via))
-        else fail("$what 未成功：$reason")
+    private fun gestureResult(via: String, reason: String?, what: String): Pair<JSONObject, ByteArray?> {
+        if (reason == null) return ok(JSONObject().put("via", via))
+        val cancelled = reason.contains("手势被系统取消")
+        return if (cancelled) {
+            fail(
+                "$what 未成功：$reason",
+                retryable = true,
+                errorCode = "gesture_cancelled",
+            )
+        } else {
+            fail("$what 未成功：$reason")
+        }
+    }
 
     // ─── 各 op ──────────────────────────────────────────────
 

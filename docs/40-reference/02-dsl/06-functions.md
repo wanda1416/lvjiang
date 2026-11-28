@@ -69,7 +69,7 @@ DSL 通过 `eval` 调用引擎内置函数，支持基础运算、数据清洗�
 | `concat` | `(*args) -> str` | 拼接所有参数为字符串 |
 | `substr` | `(str, start, end?) -> str` | 子串，start/end 为索引（闭区间），end 缺省到末尾，支持负数索引 |
 | `split` | `(str, sep) -> list` | 按分隔符拆分，返回列表 |
-| `split_lines` | `(str) -> list` | 按实际换行拆分，支持 LF/CRLF/CR，保留中间空行；null 返回空列表 |
+| `split_lines` | `(str) -> list` | 按实际换行拆分，支持 LF/CRLF/CR，保留中间空行；字面 `\n`（反斜杠 + n）同样按换行处理，供多行参数的脚本默认值使用；null 返回空列表 |
 | `replace` | `(str, old, new) -> str` | 替换所有匹配 |
 | `join` | `(list, sep?) -> str` | 用分隔符拼接列表；非列表返回 `""`，null 元素按空串 |
 | `startswith` | `(str, prefix) -> bool` | 是否以指定前缀开头 |

@@ -101,8 +101,16 @@ def _substr(s, *args) -> str:
     returns="list[str]",
 )
 def _split_lines(s) -> list[str]:
-    """按实际换行拆分文本，兼容 LF、CRLF 和 CR；空行由调用方决定如何处理。"""
-    return str(s).splitlines() if s is not None else []
+    """按实际换行拆分文本，兼容 LF、CRLF 和 CR；空行由调用方决定如何处理。
+
+    同时把字面 ``\\n`` / ``\\r\\n``（反斜杠 + n）当成换行：DSL 字符串字面量
+    不做转义，多行参数的脚本默认值只能写成 ``"第一行\\n第二行"``。不认这一层，
+    默认值会被拆成一行带反斜杠的关键字，永远匹配不到目标文本。
+    """
+    if s is None:
+        return []
+    text = str(s).replace("\\r\\n", "\n").replace("\\n", "\n")
+    return text.splitlines()
 
 
 @builtin_func(

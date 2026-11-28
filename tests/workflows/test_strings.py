@@ -45,6 +45,23 @@ class TestSubstr:
         assert fn("", 0, -1) == ""
 
 
+class TestSplitLines:
+    def test_real_newlines(self):
+        fn = _fn("split_lines")
+        assert fn("甲\n乙\r\n丙\r丁") == ["甲", "乙", "丙", "丁"]
+        assert fn("甲\n\n乙") == ["甲", "", "乙"]
+        assert fn("") == []
+        assert fn(None) == []
+
+    def test_literal_escape_counts_as_newline(self):
+        """多行参数的脚本默认值只能写 ``"甲\\n乙"``：DSL 字符串字面量不做转义。
+
+        不认这一层，默认值会被拆成一行带反斜杠的关键字，逐行匹配永远不命中。
+        """
+        fn = _fn("split_lines")
+        assert fn("甲\\n乙\\r\\n丙") == ["甲", "乙", "丙"]
+
+
 class TestStringHelpers:
     def test_join_uses_separator_and_treats_null_as_empty(self):
         assert _fn("join")(["a", "b", None], ",") == "a,b,"

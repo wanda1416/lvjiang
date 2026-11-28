@@ -146,6 +146,57 @@ def test_failed_reload_restores_previous_system_and_install_marker(official, tmp
     assert (phone / "config/session/preset.json").read_bytes() == marker
 
 
+def test_transient_busy_rename_is_retried(official, tmp_path, monkeypatch):
+    """整目录改名撞上瞬时占用（Windows 拒绝访问/共享冲突）要重试。
+
+    首次启动装预置时 ``config/system`` 被杀软扫描或索引器短暂持有时，
+    直接 rename 会让「预置配置初始化失败」打断启动；这类占用是毫秒级的，
+    重试两三次即可，不能因为一次拒绝就判死。
+    """
+    archive = tmp_path / "preset.zip"
+    build_system_preset(official, archive)
+    phone = tmp_path / "phone"
+    original = Path.rename
+    calls = {"new": 0}
+
+    def flaky(self, target):
+        if self.name == "new":
+            calls["new"] += 1
+            if calls["new"] <= 2:
+                raise PermissionError(5, "拒绝访问。")
+        return original(self, target)
+
+    monkeypatch.setattr(Path, "rename", flaky)
+    monkeypatch.setattr("lvjiang.core.updates.system_preset.time.sleep", lambda _s: None)
+    assert install_system_preset(archive, phone)
+    assert calls["new"] == 3
+    assert (phone / "config/system/workflows/task.wf").is_file()
+
+
+def test_persistent_busy_rename_still_fails_and_keeps_previous_system(official, tmp_path, monkeypatch):
+    """重试用尽仍失败时照原样抛出，并把上一版 system 换回去。"""
+    archive = tmp_path / "preset.zip"
+    build_system_preset(official, archive)
+    phone = tmp_path / "phone"
+    install_system_preset(archive, phone)
+    marker = (phone / "config/session/preset.json").read_bytes()
+    (official / "workflows/task.wf").write_text("wait 2", encoding="utf-8")
+    build_system_preset(official, archive)
+    original = Path.rename
+
+    def always_busy(self, target):
+        if self.name == "new":
+            raise PermissionError(5, "拒绝访问。")
+        return original(self, target)
+
+    monkeypatch.setattr(Path, "rename", always_busy)
+    monkeypatch.setattr("lvjiang.core.updates.system_preset.time.sleep", lambda _s: None)
+    with pytest.raises(PermissionError):
+        install_system_preset(archive, phone)
+    assert (phone / "config/system/workflows/task.wf").read_text(encoding="utf-8") == "wait 0.01"
+    assert (phone / "config/session/preset.json").read_bytes() == marker
+
+
 def test_build_host_does_not_require_authorization_or_application_runtime(official, tmp_path):
     # APK 构建宿主只有 packaging；不能因分发过滤而要求完整客户端依赖。
     source = Path(__file__).resolve().parents[2] / "src"

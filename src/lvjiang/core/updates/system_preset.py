@@ -5,6 +5,7 @@ import hashlib
 import json
 import shutil
 import tempfile
+import time
 import zipfile
 from collections.abc import Callable, Collection
 from pathlib import Path, PurePosixPath
@@ -30,6 +31,36 @@ _PRESET_BASE_FILES = ("app.yaml", "ocr.yaml", "layouts/android.yaml")
 
 def _has_base_files(files: Collection[str]) -> bool:
     return set(_PRESET_BASE_FILES) <= set(files)
+
+
+#: Windows 上目录改名被瞬时占用时给出的错误码：5 拒绝访问、32 共享冲突。
+_BUSY_RENAME_WINERRORS = frozenset({5, 32})
+_BUSY_RENAME_ATTEMPTS = 3
+_BUSY_RENAME_DELAY = 0.05
+
+
+def _is_transient_rename_error(exc: OSError) -> bool:
+    """是否是「目录正被别人短暂拿着」这类可重试的改名失败。"""
+    return isinstance(exc, PermissionError) or getattr(
+        exc, "winerror", None) in _BUSY_RENAME_WINERRORS
+
+
+def _rename_directory(source: Path, target: Path) -> None:
+    """整目录改名；被瞬时占用时有界重试，耗尽后抛原异常。
+
+    首次启动或升级装预置时，``config/system`` 只要被杀软扫描、索引器或另一个
+    进程短暂持有，Windows 的目录改名就直接拒绝访问，用户看到的是「预置配置
+    初始化失败」而起不来。这类占用是毫秒级的，重试两三次即可；真正的错误
+    （跨卷、只读、目标被占成文件）重试也不会成功，所以不做更多兜底、也不吞异常。
+    """
+    for attempt in range(1, _BUSY_RENAME_ATTEMPTS + 1):
+        try:
+            source.rename(target)
+            return
+        except OSError as exc:
+            if attempt >= _BUSY_RENAME_ATTEMPTS or not _is_transient_rename_error(exc):
+                raise
+            time.sleep(_BUSY_RENAME_DELAY)
 
 
 def build_system_preset(system_dir: Path, destination: Path, *,
@@ -113,9 +144,9 @@ def install_system_preset(archive_path: Path, root: Path, *, on_applied: Callabl
             identity = session_directory(config) / "baseline.json"
             old_identity = identity.read_bytes() if identity.exists() else None
             if target.exists():
-                target.rename(old)
+                _rename_directory(target, old)
             try:
-                new.rename(target)
+                _rename_directory(new, target)
                 if on_applied:
                     on_applied()
                 write_baseline_identity(target, __version__, config_dir=config)
@@ -136,16 +167,16 @@ def install_system_preset(archive_path: Path, root: Path, *, on_applied: Callabl
                 else:
                     atomic_write_bytes(identity, old_identity, prefix=".baseline-")
                 if target.exists():
-                    target.rename(stage / "failed")
+                    _rename_directory(target, stage / "failed")
                 if old.exists():
-                    old.rename(target)
+                    _rename_directory(old, target)
                 raise
             if old.exists():
                 backup = root / "preset-backup/system"
                 backup.parent.mkdir(parents=True, exist_ok=True)
                 if backup.exists():
                     shutil.rmtree(backup)
-                old.rename(backup)
+                _rename_directory(old, backup)
     return True
 
 

@@ -67,5 +67,10 @@ account_dialog:
   恢复同步: Tiếp tục đồng bộ
   暂停同步: Tạm dừng đồng bộ
   暂停后不再每分钟自动同步（心跳与在线状态不受影响）。手动「立即同步」仍可用；重启后保持暂停状态。: "Sau khi tạm dừng, sẽ ngừng tự động đồng bộ mỗi phút (tín hiệu hoạt động và trạng thái trực tuyến không bị ảnh hưởng). Nút \"Đồng bộ ngay\" thủ công vẫn khả dụng; trạng thái tạm dừng được giữ sau khi khởi động lại."
+  "重新连接": "Kết nối lại"
+  "正在连接账号服务恢复登录态…": "Đang kết nối dịch vụ tài khoản để khôi phục phiên đăng nhập…"
+  "无法连接账号服务（{error}）；本地登录态已保留，将自动重试": "Không thể kết nối dịch vụ tài khoản ({error}); trạng thái đăng nhập cục bộ được giữ lại và sẽ tự động thử lại"
+  "当前暂未连上账号服务，网络恢复后将自动重连": "Chưa kết nối dịch vụ tài khoản; sẽ tự động kết nối lại khi mạng khôi phục"
+  "已登录（待连网恢复）": "Đã đăng nhập (đang chờ mạng khôi phục)"
 common:
   用户: Người dùng

@@ -68,5 +68,10 @@ account_dialog:
   "恢复同步": "Resume sync"
   "暂停同步": "Pause sync"
   "暂停后不再每分钟自动同步（心跳与在线状态不受影响）。手动「立即同步」仍可用；重启后保持暂停状态。": "After pausing, automatic sync every minute stops (heartbeat and online status are unaffected). Manual \"Sync now\" still works; the paused state persists after restart."
+  "重新连接": "Reconnect"
+  "正在连接账号服务恢复登录态…": "Connecting to account service to restore session…"
+  "无法连接账号服务（{error}）；本地登录态已保留，将自动重试": "Unable to reach account service ({error}); local sign-in state is kept and will retry automatically"
+  "当前暂未连上账号服务，网络恢复后将自动重连": "Not connected to account service; will reconnect automatically when network recovers"
+  "已登录（待连网恢复）": "Signed in (pending network recovery)"
 common:
   "用户": "User"

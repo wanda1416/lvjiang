@@ -439,3 +439,100 @@ def test_restore_fast_path_returns_truthy_without_summary(monkeypatch) -> None:
     assert session.restore(fetch_summary=False)
     assert calls == ["/api/refresh"]
     assert session.access_token == "at"
+
+
+@pytest.mark.parametrize(("code", "expected_fragment"), [
+    ("device_revoked", "当前设备已下线"),
+    ("invalid_credentials", "当前登录状态已失效"),
+    ("token_expired", "当前登录状态已失效"),
+    ("account_disabled", "账号已被禁用"),
+])
+def test_restore_explicit_rejection_clears_session_and_records_reason(
+    monkeypatch, code: str, expected_fragment: str,
+) -> None:
+    """只有服务端明确拒绝会话时才清理本地令牌，并记录可展示的失效原因。"""
+    cleared: list[int] = []
+    monkeypatch.setattr(account_service, "_stored_refresh_token", lambda: "refresh-token")
+    monkeypatch.setattr(account_service, "_clear_stored_session",
+                        lambda session=None: cleared.append(1))
+
+    def rejected(method, route, data=None, token="", timeout=None):
+        raise AccountError("服务端拒绝", code=code)
+
+    monkeypatch.setattr(account_service, "_request", rejected)
+    session = AccountSession()
+    session.access_token = "old-access"
+
+    assert code in account_service.AUTH_REJECTED_CODES
+    assert session.restore(fetch_summary=False) is None
+    assert cleared == [1]
+    assert session.last_auth_rejection_code == code
+    assert expected_fragment in session.last_auth_rejection_message
+
+
+@pytest.mark.parametrize("code", ["network", "service_unavailable", "rejected"])
+def test_restore_non_auth_error_keeps_token_and_clears_no_rejection(
+    monkeypatch, code: str,
+) -> None:
+    """网络/5xx/网关拦截绝不清本地令牌，也不能记录成会话失效。"""
+    cleared: list[int] = []
+    monkeypatch.setattr(account_service, "_stored_refresh_token", lambda: "refresh-token")
+    monkeypatch.setattr(account_service, "_clear_stored_session",
+                        lambda session=None: cleared.append(1))
+
+    def offline(method, route, data=None, token="", timeout=None):
+        raise AccountError("暂时连不上", code=code)
+
+    monkeypatch.setattr(account_service, "_request", offline)
+    session = AccountSession()
+
+    with pytest.raises(AccountError) as info:
+        session.restore(fetch_summary=False)
+    assert info.value.code == code
+    assert cleared == []
+    assert session.last_auth_rejection_code == ""
+    assert session.last_auth_rejection_message == ""
+
+
+@pytest.mark.parametrize("code", ["account_disabled", "device_revoked"])
+def test_authorized_immediate_rejection_clears_session(monkeypatch, code: str) -> None:
+    cleared: list[int] = []
+    monkeypatch.setattr(account_service, "_clear_stored_session",
+                        lambda session=None: cleared.append(1))
+
+    def rejected(method, route, data=None, token="", timeout=None):
+        raise AccountError("rejected", code=code)
+
+    monkeypatch.setattr(account_service, "_request", rejected)
+    session = AccountSession()
+    session.access_token = "access-1"
+
+    with pytest.raises(AccountError) as info:
+        session.summary()
+    assert info.value.code == code
+    assert cleared == [1]
+    assert session.last_auth_rejection_code == code
+    assert session.access_token == ""
+
+
+def test_authorized_refresh_network_failure_propagates_without_clearing(monkeypatch) -> None:
+    """access 失效后去刷新遇到网络异常，必须原样报 network，不能误判成 token_expired。"""
+    cleared: list[int] = []
+    monkeypatch.setattr(account_service, "_stored_refresh_token", lambda: "refresh-token")
+    monkeypatch.setattr(account_service, "_clear_stored_session",
+                        lambda session=None: cleared.append(1))
+
+    def fake_request(method, route, data=None, token="", timeout=None):
+        if route == "/api/refresh":
+            raise AccountError("连接账号服务超时", code="network")
+        raise AccountError("未登录或会话已失效", code="unauthorized")
+
+    monkeypatch.setattr(account_service, "_request", fake_request)
+    session = AccountSession()
+    session.access_token = "stale"
+
+    with pytest.raises(AccountError) as info:
+        session.summary()
+    assert info.value.code == "network"
+    assert cleared == []
+    assert session.last_auth_rejection_code == ""

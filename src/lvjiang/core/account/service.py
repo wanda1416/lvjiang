@@ -64,9 +64,7 @@ _AUTH_TIMEOUT_S = 8
 ERROR_MESSAGES = {
     "invalid_credentials": "账户名或密码不正确",
     "account_disabled": "账号已被禁用，请联系管理员",
-    # 服务端已不再返回此码（revoked 设备凭密码登录会就地复活），留一行
-    # 旧服务端兜底文案；不在 AUTH_REJECTED_CODES 里。
-    "device_revoked": "设备登录已失效，请重新登录",
+    "device_revoked": "当前设备已下线，请重新登录",
     "token_expired": "登录已过期，请重新登录",
     "invalid_request": "请求无效",
     "unauthorized": "未登录或会话已失效",
@@ -86,8 +84,20 @@ ERROR_MESSAGES = {
 # 服务端**明确**判定"这个凭据/会话不行"时才允许清理本地登录态。网络失败、
 # 5xx、网关拦截都不在此列——它们只说明"现在问不到"，不能据此把用户踢下线。
 AUTH_REJECTED_CODES = frozenset({
-    "invalid_credentials", "token_expired", "account_disabled",
+    "invalid_credentials", "token_expired", "account_disabled", "device_revoked",
 })
+
+SESSION_EXPIRED_MESSAGES = {
+    "device_revoked": "当前设备已下线，请重新登录",
+    "invalid_credentials": "当前登录状态已失效，请重新登录",
+    "token_expired": "当前登录状态已失效，请重新登录",
+    "account_disabled": "账号已被禁用，请联系管理员",
+}
+
+
+def session_rejection_message(code: str, fallback: str = "") -> str:
+    """服务端明确拒绝既有会话时的提示文案（与登录填错密码区分）。"""
+    return SESSION_EXPIRED_MESSAGES.get(code) or fallback or "当前登录状态已失效，请重新登录"
 
 
 def account_config_path() -> Path:
@@ -241,6 +251,8 @@ def _clear_stored_session(session: AccountSession | None = None) -> None:
     e2e.forget_key()
     if session is not None:
         session.e2e_key = None
+        session.access_token = ""
+        session.access_expires_at = ""
 
 
 def stored_token_owner() -> str:
@@ -336,12 +348,28 @@ class AccountSession:
     def __init__(self) -> None:
         self.access_token = ""
         self.access_expires_at = ""
+        self.last_auth_rejection_code: str = ""
+        self.last_auth_rejection_message: str = ""
         # E2E 密钥：登录派生 / 恢复时从 account.json 加载（见 login/restore）
         self.e2e_key: bytes | None = None
         # 刷新单飞：服务端 refresh 会轮换 access/refresh 两枚令牌，同一进程里两个
         # 线程同时刷新会互相把对方的令牌顶掉（2026-11-11 事件）。同一会话的刷新
         # 必须串行，见 refresh_token_for。
         self._refresh_lock = threading.RLock()
+
+    def mark_auth_rejected(self, code: str, fallback: str = "") -> str:
+        """记录服务端明确拒绝会话的结论并清理本地登录态，返回可展示的中文提示。"""
+        message = session_rejection_message(code, fallback)
+        _clear_stored_session(self)
+        self.last_auth_rejection_code = code
+        self.last_auth_rejection_message = message
+        self.access_token = ""
+        self.access_expires_at = ""
+        return message
+
+    def clear_auth_rejection(self) -> None:
+        self.last_auth_rejection_code = ""
+        self.last_auth_rejection_message = ""
 
     # ─── 登录态生命周期 ─────────────────────────────────
 
@@ -389,6 +417,7 @@ class AccountSession:
             e2e.persist_key_into(key, profile)
 
         mutate_profile(_merge_login)
+        self.clear_auth_rejection()
         self.access_token = result["access_token"]
         self.access_expires_at = result["access_expires_at"]
         if not fetch_summary:
@@ -427,9 +456,10 @@ class AccountSession:
             except AccountError as error:
                 if error.code in AUTH_REJECTED_CODES:
                     logger.warning("登录态已被服务端拒绝（{}），清除本地令牌", error.code)
-                    _clear_stored_session(self)
+                    self.mark_auth_rejected(error.code, str(error))
                     return None
                 raise
+            self.clear_auth_rejection()
             _store_refresh_token(result["refresh_token"])
             self.access_token = result["access_token"]
             self.access_expires_at = result["access_expires_at"]
@@ -439,7 +469,14 @@ class AccountSession:
             self.e2e_key = e2e.load_stored_key()
             e2e.set_key(self.e2e_key)
         # 不取详情时也要返回一个真值，调用方靠"返回 None"判断失败
-        return self.summary() if fetch_summary else {"ok": True}
+        if not fetch_summary:
+            return {"ok": True}
+        try:
+            return self.summary()
+        except AccountError as error:
+            if error.code in AUTH_REJECTED_CODES:
+                return None
+            raise
 
     def refresh_token_for(self, stale: str) -> str:
         """把调用方手上的 ``stale`` 换成一枚当前有效的 access 令牌。
@@ -464,13 +501,17 @@ class AccountSession:
                 _request("POST", "/api/logout", {"refresh_token": _stored_refresh_token()})
             except AccountError as error:
                 logger.info("登出请求未完成（{}）；本地登录态照常清除", error)
+        self.clear_auth_rejection()
         _clear_stored_session(self)
         self.access_token = ""
+        self.access_expires_at = ""
 
     def logout_all(self) -> dict:
         result = self._authorized("POST", "/api/logout_all", {})
+        self.clear_auth_rejection()
         _clear_stored_session(self)
         self.access_token = ""
+        self.access_expires_at = ""
         return result
 
     # ─── 已登录后的操作 ─────────────────────────────────
@@ -515,6 +556,10 @@ class AccountSession:
         try:
             return _request(method, route, data, token=stale)
         except AccountError as error:
+            if error.code in ("account_disabled", "device_revoked"):
+                logger.warning("会话已被服务端拒绝（{}），清除本地令牌", error.code)
+                msg = self.mark_auth_rejected(error.code, str(error))
+                raise AccountError(msg, code=error.code) from None
             # ``unauthorized`` 和 ``token_expired`` 都是「这个 access 令牌不再
             # 被会话认」，必须一样滑动重试：refresh 会轮换 access，同一会话在
             # 别的进程/实例里刷新过之后，本进程手上的旧令牌就查不到行。
@@ -524,7 +569,9 @@ class AccountSession:
         # 避免两个调用方同时 refresh 把对方的令牌顶掉。
         fresh = self.refresh_token_for(stale)
         if not fresh:
-            raise AccountError("登录已过期，请重新登录", code="token_expired")
+            code = self.last_auth_rejection_code or "token_expired"
+            message = self.last_auth_rejection_message or session_rejection_message(code)
+            raise AccountError(message, code=code)
         return _request(method, route, data, token=fresh)
 
     def heartbeat(self) -> dict:

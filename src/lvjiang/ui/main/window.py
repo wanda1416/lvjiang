@@ -370,7 +370,8 @@ class MainWindow(
         self._build_tray_icon()
         # 启动即后台恢复账号登录态并预取数据；账户管理对话框因此开箱即已登录。
         # 只读实例由 restore_async 内部直接跳过（不碰凭据库、不联网）。
-        from ..users.account_dialog import ensure_account_restored
+        from ..users.account_dialog import account_holder, ensure_account_restored
+        account_holder().session_invalidated.connect(self._on_account_session_invalidated)
         ensure_account_restored()
         if not self._user_manager.list_users():
             bar = self.statusBar()
@@ -403,6 +404,11 @@ class MainWindow(
         self._hotkey_listener = self._start_main_global_hotkeys()
 
         logger.info("主窗口已初始化")
+
+    def _on_account_session_invalidated(self, message: str) -> None:
+        bar = self.statusBar()
+        if bar is not None and message:
+            bar.showMessage(message, 15_000)
 
     def _main_global_hotkey_bindings(self, *, include_toggle: bool = False):
         """pynput 兜底绑定表：只在系统热键不可用时使用。

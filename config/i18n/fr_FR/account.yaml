@@ -67,5 +67,10 @@ account_dialog:
   恢复同步: Reprendre la synchronisation
   暂停同步: Mettre la synchronisation en pause
   暂停后不再每分钟自动同步（心跳与在线状态不受影响）。手动「立即同步」仍可用；重启后保持暂停状态。: Une fois en pause, la synchronisation automatique toutes les minutes s'arrête (le signal de vie et le statut en ligne ne sont pas affectés). « Synchroniser maintenant » reste disponible ; l'état en pause persiste après redémarrage.
+  "重新连接": "Reconnecter"
+  "正在连接账号服务恢复登录态…": "Connexion au service de compte pour restaurer la session…"
+  "无法连接账号服务（{error}）；本地登录态已保留，将自动重试": "Impossible de joindre le service de compte ({error}) ; session locale conservée, nouvelle tentative automatique"
+  "当前暂未连上账号服务，网络恢复后将自动重连": "Non connecté au service de compte ; reconnexion automatique dès le retour du réseau"
+  "已登录（待连网恢复）": "Connecté (en attente de réseau)"
 common:
   用户: Utilisateur

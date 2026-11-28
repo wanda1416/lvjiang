@@ -67,5 +67,10 @@ account_dialog:
   恢复同步: Sync fortsetzen
   暂停同步: Sync pausieren
   "暂停后不再每分钟自动同步（心跳与在线状态不受影响）。手动「立即同步」仍可用；重启后保持暂停状态。": "Nach dem Pausieren erfolgt keine automatische Synchronisierung mehr im Minutentakt (Heartbeat und Online-Status bleiben unberührt). Manuelles „Jetzt synchronisieren“ bleibt verfügbar; der pausierte Zustand bleibt nach einem Neustart erhalten."
+  "重新连接": "Erneut verbinden"
+  "正在连接账号服务恢复登录态…": "Verbindung zum Kontodienst zur Sitzungswiederherstellung wird hergestellt…"
+  "无法连接账号服务（{error}）；本地登录态已保留，将自动重试": "Kontodienst nicht erreichbar ({error}); lokaler Anmeldestatus bleibt erhalten und wird automatisch erneut versucht"
+  "当前暂未连上账号服务，网络恢复后将自动重连": "Keine Verbindung zum Kontodienst; automatische Wiederverbindung bei Netzwerkverfügbarkeit"
+  "已登录（待连网恢复）": "Angemeldet (Wiederherstellung ausstehend)"
 common:
   用户: Benutzer

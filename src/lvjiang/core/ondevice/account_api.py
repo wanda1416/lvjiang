@@ -86,7 +86,7 @@ def _probe_status() -> dict:
                 return status
             if summary is None:
                 return {"ok": True, "logged_in": False,
-                        "message": "登录已过期，请重新登录"}
+                        "message": getattr(session, "last_auth_rejection_message", "") or "当前登录状态已失效，请重新登录"}
             status["login"] = summary["account"]["login"]
             status["display_name"] = summary["account"].get("display_name") or ""
         return status
@@ -350,8 +350,12 @@ def account_sync() -> str:
     if not session.access_token:
         try:
             if session.restore(fetch_summary=False) is None:
-                _remember_status({"ok": True, "logged_in": False})
-                return json.dumps({"ok": False, "message": "尚未登录"}, ensure_ascii=False)
+                msg = getattr(session, "last_auth_rejection_message", "")
+                _remember_status(
+                    {"ok": True, "logged_in": False, "message": msg}
+                    if msg else {"ok": True, "logged_in": False}
+                )
+                return json.dumps({"ok": False, "message": msg or "尚未登录"}, ensure_ascii=False)
         except AccountError as error:
             _note_network_error(error)
             return json.dumps({"ok": False, "message": str(error),
@@ -363,6 +367,11 @@ def account_sync() -> str:
         _note_network_error(error)
         return json.dumps({"ok": False, "message": str(error),
                            "offline": error.code in _OFFLINE_CODES}, ensure_ascii=False)
+    if getattr(session, "last_auth_rejection_code", ""):
+        _remember_status({
+            "ok": True, "logged_in": False,
+            "message": getattr(session, "last_auth_rejection_message", ""),
+        })
     if result is None:
         # 前台心跳正在跑同一轮：不排队硬等，直接让用户再点一次
         return json.dumps({"ok": False, "message": "另一轮同步正在进行，请稍候再试"},
@@ -443,6 +452,11 @@ def _heartbeat_tick(ticks: int) -> int:
     session = _session()
     token = _ensure_access_token()
     if not token:
+        if getattr(session, "last_auth_rejection_code", ""):
+            _remember_status({
+                "ok": True, "logged_in": False,
+                "message": getattr(session, "last_auth_rejection_message", ""),
+            })
         return ticks
     ticks += 1
     _maybe_heartbeat(session)
@@ -453,6 +467,11 @@ def _heartbeat_tick(ticks: int) -> int:
         pass
     else:
         _remember_sync_result(result, trigger="后台")
+    if getattr(session, "last_auth_rejection_code", ""):
+        _remember_status({
+            "ok": True, "logged_in": False,
+            "message": getattr(session, "last_auth_rejection_message", ""),
+        })
     return ticks
 
 

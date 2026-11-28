@@ -36,7 +36,10 @@ from PyQt6.QtWidgets import (
 
 from ...core.account import ACCOUNT_SERVICE, AccountError, get_session
 from ...core.account.service import (
+    AUTH_REJECTED_CODES,
     current_instance_id,
+    load_profile,
+    session_rejection_message,
     set_sync_paused,
     sync_paused,
 )
@@ -202,6 +205,18 @@ class _CombinedReport:
         return text
 
 
+_RESTORE_RETRY_DELAYS_MS = (15_000, 30_000, 60_000)
+
+
+def _local_account_snapshot() -> dict:
+    profile = load_profile()
+    return {
+        "login": str(profile.get("login") or ""),
+        "display_name": str(profile.get("display_name") or ""),
+        "instance_id": str(profile.get("instance_id") or current_instance_id()),
+    }
+
+
 class AccountHolder(QObject):
     """应用级登录态与后台任务持有者：共享一个 AccountSession，缓存状态。
 
@@ -215,12 +230,21 @@ class AccountHolder(QObject):
     sync_progress = pyqtSignal(dict)                # 分步进度
     avatars_finished = pyqtSignal(bool, object)     # 手动「同步全部头像」
     admin_feedback_changed = pyqtSignal(int)        # 管理员待受理反馈数（非管理员为 0）
+    session_invalidated = pyqtSignal(str)           # 服务端明确拒绝/下线后的提示文案
 
     def __init__(self):
         super().__init__()
         self.session = get_session()
         self.summary: dict | None = None
         self.done = False
+        self.local_account: dict | None = None
+        self.offline_error: str = ""
+        self.session_invalid_notice: str = ""
+        self._operation_tag: str = ""
+        self._restore_retry_attempts: int = 0
+        self._restore_retry_timer = QTimer(self)
+        self._restore_retry_timer.setSingleShot(True)
+        self._restore_retry_timer.timeout.connect(self._on_restore_retry)
         self.admin_new_feedback: int = 0
         self.sync_attempted = False
         self.last_sync_report = None
@@ -248,6 +272,10 @@ class AccountHolder(QObject):
     # ─── 状态 ───────────────────────────────────────────
 
     @property
+    def is_logged_in(self) -> bool:
+        return self.summary is not None or self.local_account is not None
+
+    @property
     def busy(self) -> bool:
         return self._worker is not None
 
@@ -259,9 +287,49 @@ class AccountHolder(QObject):
     def syncing(self) -> bool:
         return self._sync_worker is not None
 
+    def _stop_restore_retry(self) -> None:
+        self._restore_retry_timer.stop()
+        self._restore_retry_attempts = 0
+
+    def _schedule_restore_retry(self) -> None:
+        delay = _RESTORE_RETRY_DELAYS_MS[
+            min(self._restore_retry_attempts, len(_RESTORE_RETRY_DELAYS_MS) - 1)
+        ]
+        self._restore_retry_attempts += 1
+        self._restore_retry_timer.start(delay)
+
+    def _on_restore_retry(self) -> None:
+        if (readonly_instance() or self.summary is not None
+                or self.local_account is None or self.busy):
+            return
+        self.restore_async(manual=True)
+
+    def _handle_session_invalidated(self, code: str, message: str) -> None:
+        text = message or session_rejection_message(code)
+        self.local_account = None
+        self.offline_error = ""
+        self._stop_restore_retry()
+        self.session_invalid_notice = text
+        logger.warning("[account] 登录态已失效（{}）：{}", code or "unknown", text)
+        self.apply(None)
+        self.session_invalidated.emit(text)
+
     def apply(self, summary: dict | None) -> None:
         self.done = True
         self.summary = summary
+        if summary is not None:
+            self._stop_restore_retry()
+            self.offline_error = ""
+            self.session_invalid_notice = ""
+            account = summary.get("account")
+            if isinstance(account, dict):
+                self.local_account = {
+                    "login": str(account.get("login") or ""),
+                    "display_name": str(account.get("display_name") or ""),
+                    "instance_id": str(summary.get("instance_id") or current_instance_id()),
+                }
+            else:
+                self.local_account = _local_account_snapshot()
         paused = sync_paused()
         readonly = readonly_instance()
         for timer in (self._sync_timer, self._heartbeat_timer):
@@ -296,9 +364,13 @@ class AccountHolder(QObject):
             # 无法直接传第三个参数，此前按三参声明直接 TypeError 崩溃）
             if _worker is not None and self._beat_worker is _worker:
                 self._beat_worker = None
-            if not ok and isinstance(result, AccountError) \
-                    and result.code == "token_expired":
-                self.apply(None)              # 登录态已死，停止节拍并回登录页
+            if not ok and isinstance(result, AccountError) and (
+                    result.code in AUTH_REJECTED_CODES
+                    or bool(self.session.last_auth_rejection_code)):
+                code = self.session.last_auth_rejection_code or result.code
+                message = (self.session.last_auth_rejection_message
+                           or session_rejection_message(code, str(result)))
+                self._handle_session_invalidated(code, message)
 
         worker = _AccountWorker(self.session.heartbeat)
         def on_completed(ok: bool, result) -> None:
@@ -332,6 +404,11 @@ class AccountHolder(QObject):
             text = result.describe() if ok else str(result)
             (logger.info if ok else logger.warning)("[account] 头像同步：{}", text)
             self.avatars_finished.emit(ok, result)
+            if self.session.last_auth_rejection_code:
+                self._handle_session_invalidated(
+                    self.session.last_auth_rejection_code,
+                    self.session.last_auth_rejection_message,
+                )
             return
         if kind == "sync":
             if ok:
@@ -356,15 +433,45 @@ class AccountHolder(QObject):
             else:
                 logger.warning("[account] 同步未完成：{}", result)
             self.sync_finished.emit(ok, result)
+            if self.session.last_auth_rejection_code:
+                self._handle_session_invalidated(
+                    self.session.last_auth_rejection_code,
+                    self.session.last_auth_rejection_message,
+                )
             return
+        op_tag = self._operation_tag
+        self._operation_tag = ""
         if ok:
             if result is None:
-                self.apply(None)
+                if self.session.last_auth_rejection_code:
+                    self._handle_session_invalidated(
+                        self.session.last_auth_rejection_code,
+                        self.session.last_auth_rejection_message,
+                    )
+                else:
+                    self.local_account = None
+                    self.offline_error = ""
+                    self.session_invalid_notice = ""
+                    self._stop_restore_retry()
+                    self.apply(None)
             else:
                 self.apply(result)
                 # 登录成功不再自动同步：同步必须先经「初始同步」建立状态
         else:
-            self.operation_finished.emit(False, result)
+            if self.session.last_auth_rejection_code:
+                self._handle_session_invalidated(
+                    self.session.last_auth_rejection_code,
+                    self.session.last_auth_rejection_message,
+                )
+            elif op_tag == "restore":
+                self.done = True
+                self.offline_error = str(result)
+                logger.warning("[account] 恢复登录态暂未连上账号服务，保留本地登录态：{}", result)
+                if not readonly_instance() and self.local_account is not None:
+                    self._schedule_restore_retry()
+                self.changed.emit(self.summary)
+            else:
+                self.operation_finished.emit(False, result)
 
     # ─── 对外入口 ───────────────────────────────────────
 
@@ -379,42 +486,83 @@ class AccountHolder(QObject):
         if readonly_instance() and not manual:
             self.apply(None)
             return
-        if self.done or self.busy:
+        if self.busy:
+            return
+        if not manual and self.done:
             return
         if not self.session.has_stored_session():
+            self.local_account = None
+            self.offline_error = ""
+            self._stop_restore_retry()
             self.apply(None)                   # 凭据库无登录态：不联网
             return
-        self._start(self.session.restore, "operation")
+        self.local_account = _local_account_snapshot()
+        self._restore_retry_timer.stop()
+        self._operation_tag = "restore"
+        if not self._start(self.session.restore, "operation"):
+            self._operation_tag = ""
 
     def login_async(self, login_name: str, password: str) -> bool:
-        if readonly_instance():
+        if readonly_instance() or self.busy:
             return False
-        return self._start(lambda: self.session.login(login_name, password), "operation")
+        self.session_invalid_notice = ""
+        self.offline_error = ""
+        self._operation_tag = "login"
+        started = self._start(lambda: self.session.login(login_name, password), "operation")
+        if not started:
+            self._operation_tag = ""
+        return started
 
     def logout_async(self) -> bool:
-        if readonly_instance():
+        if readonly_instance() or self.busy:
             return False            # 登出会清凭据库，等于把主实例也踢下线
-        return self._start(self.session.logout, "operation")
+        self._stop_restore_retry()
+        self._operation_tag = "logout"
+        started = self._start(self.session.logout, "operation")
+        if not started:
+            self._operation_tag = ""
+        return started
 
     def logout_all_async(self) -> bool:
-        if readonly_instance():
+        if readonly_instance() or self.busy:
             return False
-        return self._start(self.session.logout_all, "operation")
+        self._stop_restore_retry()
+        self._operation_tag = "logout_all"
+        def action():
+            self.session.logout_all()
+            return None
+        started = self._start(action, "operation")
+        if not started:
+            self._operation_tag = ""
+        return started
 
     def change_password_async(self, old_password: str, new_password: str) -> bool:
-        if readonly_instance():
+        if readonly_instance() or self.busy:
             return False
         def action():
             self.session.change_password(old_password, new_password)
             return self.session.summary()
-        return self._start(action, "operation")
+        self._operation_tag = "change_password"
+        started = self._start(action, "operation")
+        if not started:
+            self._operation_tag = ""
+        return started
 
     def revoke_device_async(self, device_id: str) -> bool:
         """下线单台设备；成功后刷新 summary（设备列表随之更新）。"""
+        if self.busy:
+            return False
         def action():
-            self.session.revoke_device(device_id)
+            res = self.session.revoke_device(device_id)
+            if isinstance(res, dict) and res.get("self"):
+                self.session.mark_auth_rejected("device_revoked")
+                return None
             return self.session.summary()
-        return self._start(action, "operation")
+        self._operation_tag = "revoke_device"
+        started = self._start(action, "operation")
+        if not started:
+            self._operation_tag = ""
+        return started
 
     def sync_async(self, allow_overwrite: bool = False, *, auto: bool = False) -> bool:
         """一轮完整同步（用户表 + 文档通道 + 总览账本）；同一时刻只跑一份。
@@ -520,9 +668,8 @@ class AccountHolder(QObject):
     def clear_sync_async(self, password: str) -> bool:
         """清除同步：清空云端同步数据 + 本机水位与状态，回到未建立。"""
         from ...core.sync.initial import clear_local_sync_state, set_sync_established
-        if readonly_instance():
+        if readonly_instance() or self.busy:
             return False
-
         def action():
             self.session.clear_sync(password)
             clear_local_sync_state()
@@ -531,7 +678,11 @@ class AccountHolder(QObject):
             self.last_sync_at = ""
             return self.session.summary()
 
-        return self._start(action, "operation")
+        self._operation_tag = "clear_sync"
+        started = self._start(action, "operation")
+        if not started:
+            self._operation_tag = ""
+        return started
 
     def cancel_sync(self) -> None:
         """请求停止当前同步：步骤间与批次间协作式检查。"""
@@ -643,6 +794,11 @@ class AccountManagerDialog(QDialog):
         self.account_label = QLabel()
         self.account_label.setStyleSheet("font-size: 15px; font-weight: 600;")
         head_row.addWidget(self.account_label, stretch=1)
+        self.reconnect_button = QPushButton(tr("重新连接"))
+        apply_button_style(self.reconnect_button, variant="neutral")
+        self.reconnect_button.clicked.connect(self._reconnect)
+        self.reconnect_button.setVisible(False)
+        head_row.addWidget(self.reconnect_button)
         self.self_service_button = QPushButton(tr("自助服务…"))
         apply_button_style(self.self_service_button, variant="neutral")
         self.self_service_button.setToolTip(tr(
@@ -829,11 +985,12 @@ class AccountManagerDialog(QDialog):
         self._connect(self.holder.sync_progress, self._on_sync_progress)
 
         self._render(self.holder.summary)
-        self._render_sync()
-        if self._readonly and self.holder.summary is None and not self.holder.busy:
-            # 只读实例不自动登录；用户主动打开账户管理时允许一次只读恢复，
-            # 否则「立即同步」拿不到会话（只换令牌，不写任何水位）。
-            self.holder.restore_async(manual=True)
+        if self.holder.summary is None and not self.holder.busy:
+            if self._readonly or self.holder.local_account is not None:
+                # 只读实例不自动登录，打开账户管理时允许一次只读恢复；
+                # 主实例若处于本地已登录但启动尚未连网恢复的状态，也顺便触发重连。
+                self.holder.restore_async(manual=True)
+                self._render(self.holder.summary)
 
     def _apply_readonly_mode(self) -> None:
         """只读实例的账户页：可看、可手动同步，账户操作一律禁用并给出原因。"""
@@ -916,24 +1073,71 @@ class AccountManagerDialog(QDialog):
         self._set_status(str(result))
 
     def _render(self, summary: dict | None) -> None:
+        online = summary is not None
+        local = self.holder.local_account
+        logged_in = online or local is not None
         self._set_busy(self.holder.busy)
-        if summary is None:
-            # 未登录时头部不占位：登录卡本身就是状态，不写「未登录」占位文字
-            self.account_label.setText("")
-        else:
+        if summary is not None:
             # 登录成功即清掉「正在登录…」——临时反馈不留在已就绪的界面上
             self._set_status("")
             self._show_logged_in(summary)
-        self.self_service_button.setVisible(summary is not None)
-        self.change_password_button.setVisible(summary is not None)
-        self.logout_button.setVisible(summary is not None)
+        elif local is not None:
+            self._show_offline_logged_in(local)
+        else:
+            # 未登录时头部不占位：登录卡本身就是状态，不写「未登录」占位文字
+            self.account_label.setText("")
+            if self.holder.session_invalid_notice and not self.holder.busy:
+                self._set_status(self.holder.session_invalid_notice)
+        self.reconnect_button.setVisible(logged_in and not online)
+        self.self_service_button.setVisible(logged_in)
+        self.change_password_button.setVisible(logged_in)
+        self.logout_button.setVisible(logged_in)
         # 设备 ID 顶部行只在未登录时出现：那是「忘了密码来求助」的人唯一能拿到
         # 它的地方；登录后它在「设备管理」每行的「复制ID」里，不占头条位置。
-        self.device_id_row.setVisible(summary is None)
-        self.tabs.setVisible(summary is not None)
-        self.form_host.setVisible(summary is None)
+        self.device_id_row.setVisible(not logged_in)
+        self.tabs.setVisible(logged_in)
+        self.form_host.setVisible(not logged_in)
         self._render_sync()
+        self._apply_offline_mode(offline=logged_in and not online)
         self._apply_readonly_mode()
+
+    def _show_offline_logged_in(self, local: dict) -> None:
+        login = str(local.get("login") or "")
+        display = str(local.get("display_name") or "")
+        if login:
+            self.account_label.setText(login + (f"（{display}）" if display else ""))
+        else:
+            self.account_label.setText(tr("已登录（待连网恢复）"))
+        self.devices.setRowCount(0)
+        if self.holder.busy:
+            self._set_status(tr("正在连接账号服务恢复登录态…"))
+        elif self.holder.offline_error:
+            self._set_status(
+                tr("无法连接账号服务（{error}）；本地登录态已保留，将自动重试").format(
+                    error=self.holder.offline_error
+                )
+            )
+        else:
+            self._set_status("")
+
+    def _apply_offline_mode(self, *, offline: bool) -> None:
+        self.reconnect_button.setEnabled(not self.holder.busy)
+        if offline:
+            hint = tr("当前暂未连上账号服务，网络恢复后将自动重连")
+            for widget in (self.change_password_button, self.logout_all_button,
+                           self.sync_button, self.initial_clear_button):
+                widget.setEnabled(False)
+                widget.setToolTip(hint)
+        else:
+            for widget in (self.change_password_button, self.logout_all_button):
+                widget.setToolTip("")
+
+    def _reconnect(self) -> None:
+        if self.holder.busy:
+            return
+        self._set_status(tr("正在连接账号服务恢复登录态…"))
+        self.holder.restore_async(manual=True)
+        self._render(self.holder.summary)
 
     def _show_logged_in(self, summary: dict) -> None:
         account = summary["account"]
@@ -1098,7 +1302,8 @@ class AccountManagerDialog(QDialog):
             self.sync_error.setText("")
 
     def _set_busy(self, busy: bool) -> None:
-        for widget in (self.login_button, self.change_password_button,
+        for widget in (self.login_button, self.reconnect_button,
+                       self.change_password_button,
                        self.logout_button, self.logout_all_button):
             widget.setEnabled(not busy)
 
@@ -1115,6 +1320,7 @@ class AccountManagerDialog(QDialog):
             return
         self._set_status(tr("正在登录…"))
         self.password_field.editor.clear()
+        self.holder.session_invalid_notice = ""
         self.holder.login_async(login_name, password)
 
     def _open_register_page(self) -> None:

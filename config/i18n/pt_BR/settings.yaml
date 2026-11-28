@@ -51,6 +51,8 @@ settings_dialog:
   ADB screencap 单帧截图: ADB screencap (quadro único)
   ADB shell input 指令执行: ADB shell input (canal de comando)
   ADB 重连次数: Tentativas de reconexão ADB
+  "ADB 服务端口": "Porta do servidor ADB"
+  "默认 5037（标准 ADB 端口）。若本机装有手机助手（如 vivo 办公套件）频繁重启 5037 导致掉线，可改为其他端口（如 5038）独立运行 ADB 服务；修改后重新扫描或连接设备生效。": "O padrão é 5037, a porta ADB padrão. Se um assistente de celular neste PC (como a suíte de escritório da vivo) reiniciar a 5037 com frequência e derrubar a conexão, use outra porta como 5038 para o ADB rodar separado. Depois de alterar, examine ou conecte os dispositivos de novo."
   AI 设置: Configurações de IA
   Android 连接设置: Configurações de conexão Android
   Scrcpy 流式截图: Captura em streaming Scrcpy

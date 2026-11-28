@@ -391,5 +391,7 @@ task_diagnostics_dialog:
   落盘中（已写入 {count} 帧）→ {path}: Volcando ({count} fotogramas) → {path}
   跟踪最新: Seguir último
   "开发预览：默认关闭，重启程序后恢复关闭。修改仅对下次启动的任务或批次生效；不改变正在运行的任务。": "Vista previa para desarrolladores: desactivado por defecto y se desactiva al reiniciar. Los cambios solo se aplican a la próxima tarea o lote que inicies; las tareas en curso no cambian."
-"无界面启动本地控制面服务（供薄壳 lvjiang-cli 提交任务）": "Iniciar el servidor de control local sin interfaz (para lvjiang-cli)"
-"无头服务空闲退出秒数（0 表示跑完首单即退，负数表示常驻，默认 30）": "Segundos de inactividad antes de salir en modo sin interfaz (0 = salir tras la primera tarea, negativo = permanente, por defecto 30)"
+cli:
+  "无界面启动本地控制面服务（供薄壳 lvjiang-cli 提交任务）": "Iniciar el servidor de control local sin interfaz (para lvjiang-cli)"
+  "无头服务空闲退出秒数（0 表示跑完首单即退，负数表示常驻，默认 30）": "Segundos de inactividad antes de salir en modo sin interfaz (0 = salir tras la primera tarea, negativo = permanente, por defecto 30)"
+  "指定 ADB 服务端口（1024-65535，默认 5037；等价于设置 ANDROID_ADB_SERVER_PORT）": "Puerto del servidor ADB (1024-65535, predeterminado 5037; equivale a ANDROID_ADB_SERVER_PORT)"

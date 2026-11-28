@@ -52,6 +52,8 @@ settings_dialog:
   "ADB screencap 单帧截图": "ADB screencap (single frame)"
   "ADB shell input 指令执行": "ADB shell input (command channel)"
   "ADB 重连次数": "ADB reconnect attempts"
+  "ADB 服务端口": "ADB server port"
+  "默认 5037（标准 ADB 端口）。若本机装有手机助手（如 vivo 办公套件）频繁重启 5037 导致掉线，可改为其他端口（如 5038）独立运行 ADB 服务；修改后重新扫描或连接设备生效。": "Default is 5037, the standard ADB port. If a phone assistant on this PC (such as the vivo office suite) keeps restarting 5037 and dropping the connection, use another port such as 5038 so ADB runs on its own. Rescan or reconnect devices after changing it."
   "AI 设置": "AI Settings"
   "Android 连接设置": "Android Connection Settings"
   "Scrcpy 流式截图": "Scrcpy Streaming Capture"

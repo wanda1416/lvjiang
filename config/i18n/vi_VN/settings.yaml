@@ -51,6 +51,8 @@ settings_dialog:
   ADB screencap 单帧截图: ADB screencap (chụp từng khung)
   ADB shell input 指令执行: ADB shell input (kênh lệnh)
   ADB 重连次数: Số lần kết nối lại ADB
+  "ADB 服务端口": "Cổng máy chủ ADB"
+  "默认 5037（标准 ADB 端口）。若本机装有手机助手（如 vivo 办公套件）频繁重启 5037 导致掉线，可改为其他端口（如 5038）独立运行 ADB 服务；修改后重新扫描或连接设备生效。": "Mặc định là 5037, cổng ADB chuẩn. Nếu trình hỗ trợ điện thoại trên máy này (như bộ văn phòng vivo) liên tục khởi động lại 5037 và làm rớt kết nối, hãy đổi sang cổng khác như 5038 để ADB chạy riêng. Sau khi đổi, quét hoặc kết nối lại thiết bị."
   AI 设置: Cài đặt AI
   Android 连接设置: Cài đặt kết nối Android
   Scrcpy 流式截图: Chụp luồng Scrcpy

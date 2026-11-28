@@ -195,9 +195,10 @@ settings_dialog:
   重试间隔（秒）: Khoảng cách thử lại (giây)
   需要绑定本机的激活码时，把这串序列号发给作者。它由主板标识算出，每次启动现算、不会存盘，也不包含任何可还原的硬件信息。: "Khi cần mã kích hoạt ràng buộc máy này, hãy gửi chuỗi số sê-ri này cho tác giả. Mã được tính từ định danh bo mạch chủ mỗi lần khởi động, không lưu vào đĩa và không chứa thông tin phần cứng nào có thể đảo ngược."
   首次建立视频流和断连后自动恢复视频流共用这个次数；耗尽后等待人工处理，不会自动放弃任务。: "Số lần này dùng chung cho lần thiết lập luồng video đầu tiên và tự động khôi phục sau khi ngắt kết nối; khi dùng hết sẽ chờ xử lý thủ công, không tự hủy tác vụ."
+  "次数用完后等人处理：选是重新检查，选否停止对应任务；关掉提示不会停止任务，顶部横幅会一直保留。": "Khi hết số lần, tác vụ chờ người xử lý: Có để kiểm tra lại, Không để dừng tác vụ đó. Đóng hộp thoại không dừng tác vụ và biểu ngữ phía trên vẫn giữ."
+  "多指和并发手势不降级。动作是否已执行不确定时，不自动重复输入。": "Cử chỉ đa điểm và đồng thời không bị hạ cấp. Nếu không chắc thao tác đã chạy, hệ thống không gửi lại."
   首次窗口定位后可自动获取: Có thể tự động lấy sau lần định vị cửa sổ đầu tiên
   高级设置: Cài đặt nâng cao
-  "默认建立视频流 5 次，失败后重连代理 5 次、ADB 5 次，间隔 2 秒。仍不可用时无限等待人工处理：选择是重新检查、选择否停止对应任务；关掉提示不会停止任务，顶部横幅会一直保留。\n多指和并发手势不降级。动作是否已执行不确定时，不自动重复输入。设置对后续启动的任务生效。": "Mặc định thử tạo luồng video 5 lần, nếu thất bại sẽ kết nối lại tác nhân 5 lần và ADB 5 lần, cách nhau 2 giây. Nếu vẫn không khả dụng sẽ chờ xử lý thủ công không giới hạn: chọn Có để kiểm tra lại, chọn Không để dừng tác vụ tương ứng; đóng hộp thoại sẽ không dừng tác vụ và biểu ngữ phía trên vẫn giữ nguyên.\nKhông hạ cấp cử chỉ đa điểm và cử chỉ đồng thời. Không tự động gửi lại thao tác khi không chắc đã thực thi hay chưa. Cài đặt áp dụng cho các tác vụ khởi chạy sau."
   鼠标/触控移动到目标位置的耗时: Thời gian di chuyển chuột/chạm tới vị trí mục tiêu
   鼠标移动时长(秒): Thời lượng di chuyển chuột (giây)
   坐标越界处理: Xử lý tọa độ vượt biên

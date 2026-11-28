@@ -429,6 +429,11 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
 
         手势被系统取消时，短点击按 ``step_interval`` 原地重试。间隔用任务启动时
         冻在引擎上的 delay_params，不在点击现场再读磁盘。
+
+        ``bind_delay_params`` 是可选能力，不是每个后端都实现：模拟器
+        （``SimulatedDevice``）与测试替身只提供输入原语，没有等待参数这个概念。
+        所以按能力探测调用——直呼会让它们连 ``stop_check`` 都挂不上，整个任务
+        以 ``AttributeError`` 失败。
         """
         if self._input is None:
             return

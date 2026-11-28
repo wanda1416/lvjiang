@@ -88,6 +88,16 @@ class InputBackend(ABC):
     #: None 表示不可中断（非引擎驱动的调用）。
     stop_check: "Callable[[], bool] | None" = None
 
+    def bind_delay_params(
+        self,
+        delay_params: dict | None = None,
+        *,
+        pause_check: Callable[[], None] | None = None,
+    ) -> None:
+        """挂上本次任务冻结的等待参数。手势重试间隔按这里的命名等待取值。"""
+        self._delay_params = delay_params or {}
+        self._pause_check = pause_check
+
     @abstractmethod
     def click_screen(self, screen_x: int, screen_y: int, poi_name: str = "",
                      *, pre_delay: tuple[float, float] | None = None,

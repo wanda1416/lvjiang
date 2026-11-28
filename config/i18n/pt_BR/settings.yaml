@@ -195,9 +195,10 @@ settings_dialog:
   重试间隔（秒）: Intervalo entre tentativas (s)
   需要绑定本机的激活码时，把这串序列号发给作者。它由主板标识算出，每次启动现算、不会存盘，也不包含任何可还原的硬件信息。: Se o código de ativação exigir vínculo à máquina, envie este número de série ao autor. Ele é calculado a partir da placa-mãe a cada inicialização, nunca é salvo em disco e não contém dados de hardware reversíveis.
   首次建立视频流和断连后自动恢复视频流共用这个次数；耗尽后等待人工处理，不会自动放弃任务。: Usado tanto na criação inicial do fluxo de vídeo quanto na recuperação automática após desconexão; ao esgotar, a tarefa aguarda intervenção manual e não é abandonada automaticamente.
+  "次数用完后等人处理：选是重新检查，选否停止对应任务；关掉提示不会停止任务，顶部横幅会一直保留。": "Quando as tentativas acabam, a tarefa espera: Sim verifica de novo, Não interrompe essa tarefa. Fechar o aviso não a interrompe e o banner superior permanece."
+  "多指和并发手势不降级。动作是否已执行不确定时，不自动重复输入。": "Gestos multitoque e simultâneos não sofrem fallback. Se não for certo que uma ação já foi executada, ela não é reenviada."
   首次窗口定位后可自动获取: Pode ser obtido automaticamente após localizar a janela pela primeira vez
   高级设置: Configurações avançadas
-  "默认建立视频流 5 次，失败后重连代理 5 次、ADB 5 次，间隔 2 秒。仍不可用时无限等待人工处理：选择是重新检查、选择否停止对应任务；关掉提示不会停止任务，顶部横幅会一直保留。\n多指和并发手势不降级。动作是否已执行不确定时，不自动重复输入。设置对后续启动的任务生效。": "Por padrão, tenta iniciar o fluxo de vídeo 5 vezes e, em caso de falha, reconecta o agente 5 vezes e o ADB 5 vezes, com intervalo de 2 s. Se continuar indisponível, aguarda intervenção manual sem tempo limite: Sim verifica novamente e Não interrompe a tarefa; fechar o aviso não interrompe a tarefa e o banner superior permanece.\nGestos multitoque e simultâneos não sofrem fallback. Entradas cujo envio seja incerto nunca são repetidas automaticamente. As configurações valem para tarefas iniciadas depois."
   鼠标/触控移动到目标位置的耗时: Tempo para o mouse ou toque se mover até a posição de destino
   鼠标移动时长(秒): Duração do movimento do mouse (s)
   坐标越界处理: Tratamento de coordenadas fora dos limites

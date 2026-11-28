@@ -30,7 +30,9 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QRadioButton,
     QScrollArea,
+    QSizePolicy,
     QSpinBox,
+    QStyle,
     QTabWidget,
     QToolButton,
     QToolTip,
@@ -173,6 +175,10 @@ class SettingsDialog(QDialog):
         # 构建方案页时可能会把旧版空值/失效值归一化为表单实际显示值，
         # 此时底部保存按钮尚未创建；先独立记录脏状态，等按钮创建后同步。
         self._dirty = False
+        # 手势重试三项单独对照打开时的值。勾上再取消会回到原样，不能因为信号响过
+        # 就一直算未保存；其它设置仍按「动过即脏」记在 _form_dirty 里。
+        self._form_dirty = False
+        self._saved_gesture_edit: tuple | None = None
         self._bypass_close_guard = False
         self._range_spins: dict[str, tuple[QDoubleSpinBox, QDoubleSpinBox]] = {}
         self._custom_rows: list[dict] = []
@@ -259,9 +265,29 @@ class SettingsDialog(QDialog):
 
     def _mark_dirty(self, *_args):
         """任意参数变更后启用保存按钮"""
-        self._dirty = True
+        self._form_dirty = True
+        self._refresh_dirty()
+
+    def _gesture_edit_state(self) -> tuple:
+        return (
+            self._gesture_retry_cb.isChecked(),
+            self._gesture_retry_count.value(),
+            self._gesture_retry_interval.text(),
+        )
+
+    def _remember_gesture_edit_state(self) -> None:
+        self._saved_gesture_edit = self._gesture_edit_state()
+
+    def _sync_gesture_dirty(self, *_args) -> None:
+        """手势重试三项回到打开或上次保存的值时，不再单独算作未保存。"""
+        self._refresh_dirty()
+
+    def _refresh_dirty(self) -> None:
+        saved = self._saved_gesture_edit
+        gesture_dirty = saved is not None and self._gesture_edit_state() != saved
+        self._dirty = self._form_dirty or gesture_dirty
         if hasattr(self, "_save_btn"):
-            self._save_btn.setEnabled(True)
+            self._save_btn.setEnabled(self._dirty)
 
     def _has_unsaved_changes(self) -> bool:
         ai_page = getattr(self, "_ai_page", None)
@@ -355,9 +381,10 @@ class SettingsDialog(QDialog):
         self._clamp_oob_cb.toggled.connect(self._mark_dirty)
         self._adb_fallback_cb.toggled.connect(self._mark_dirty)
         self._auto_start_shizuku_cb.toggled.connect(self._mark_dirty)
-        self._gesture_retry_cb.toggled.connect(self._mark_dirty)
-        self._gesture_retry_count.valueChanged.connect(self._mark_dirty)
-        self._gesture_retry_interval.textChanged.connect(self._mark_dirty)
+        self._remember_gesture_edit_state()
+        self._gesture_retry_cb.toggled.connect(self._sync_gesture_dirty)
+        self._gesture_retry_count.valueChanged.connect(self._sync_gesture_dirty)
+        self._gesture_retry_interval.textChanged.connect(self._sync_gesture_dirty)
         for spin in self._recovery_spins.values():
             spin.valueChanged.connect(self._mark_dirty)
         for lo_spin, hi_spin in self._range_spins.values():
@@ -388,6 +415,8 @@ class SettingsDialog(QDialog):
         policy = self._config.android_recovery
         self._adb_fallback_cb = QCheckBox(tr("代理不可用时允许降级为 ADB 输入"))
         self._adb_fallback_cb.setChecked(policy.allow_adb_fallback)
+        self._adb_fallback_cb.setToolTip(tr(
+            "多指和并发手势不降级。动作是否已执行不确定时，不自动重复输入。"))
         form.addRow(self._adb_fallback_cb)
         self._auto_start_shizuku_cb = QCheckBox(tr("连接端侧执行时自动启动 Shizuku 服务"))
         self._auto_start_shizuku_cb.setChecked(policy.auto_start_shizuku)
@@ -395,27 +424,11 @@ class SettingsDialog(QDialog):
             "手机重启后 Shizuku 服务进程会死亡，需要重启游戏的任务依赖它。"
             "开启后在连接端侧执行时自动检测并启动一次（仅在未运行时启动）。"))
         form.addRow(self._auto_start_shizuku_cb)
-        self._gesture_retry_cb = QCheckBox(tr("允许手势被打断后重试"))
-        self._gesture_retry_cb.setChecked(policy.gesture_cancel_retry)
-        self._gesture_retry_cb.setToolTip(tr(
-            "短点击被系统取消后再点这么多次。间隔填等待参数名（如 step_interval）或秒数。"))
-        form.addRow(self._gesture_retry_cb)
-        self._gesture_retry_count = QSpinBox()
-        self._gesture_retry_count.setRange(1, 10)
-        self._gesture_retry_count.setValue(policy.gesture_cancel_attempts)
-        self._gesture_retry_count.setFixedWidth(_SPIN_WIDTH)
-        self._gesture_retry_interval = QLineEdit(policy.gesture_cancel_interval)
-        self._gesture_retry_interval.setPlaceholderText(tr("step_interval 或秒数"))
-        self._gesture_retry_interval.setMinimumWidth(160)
         self._recovery_form = form
-        count_row = form.rowCount()
-        form.addRow(tr("打断重试次数"), self._gesture_retry_count)
-        interval_row = form.rowCount()
-        form.addRow(tr("打断重试间隔"), self._gesture_retry_interval)
-        self._gesture_retry_rows = (count_row, interval_row)
-        self._gesture_retry_cb.toggled.connect(self._apply_gesture_retry_visibility)
-        self._apply_gesture_retry_visibility(self._gesture_retry_cb.isChecked())
         self._recovery_spins: dict[str, QSpinBox | QDoubleSpinBox] = {}
+        wait_tip = tr(
+            "次数用完后等人处理：选是重新检查，选否停止对应任务；"
+            "关掉提示不会停止任务，顶部横幅会一直保留。")
         for name, label in (("stream_attempts", tr("建立流式传输尝试次数")),
                             ("agent_attempts", tr("代理重连次数")),
                             ("adb_attempts", tr("ADB 重连次数"))):
@@ -426,7 +439,9 @@ class SettingsDialog(QDialog):
             if name == "stream_attempts":
                 spin.setToolTip(tr(
                     "首次建立视频流和断连后自动恢复视频流共用这个次数；"
-                    "耗尽后等待人工处理，不会自动放弃任务。"))
+                    "耗尽后等待人工处理，不会自动放弃任务。") + " " + wait_tip)
+            else:
+                spin.setToolTip(wait_tip)
             self._recovery_spins[name] = spin
             form.addRow(label, spin)
         interval = QDoubleSpinBox()
@@ -446,14 +461,32 @@ class SettingsDialog(QDialog):
             "修改后重新扫描或连接设备生效。"))
         self._recovery_spins["adb_server_port"] = adb_port
         form.addRow(tr("ADB 服务端口"), adb_port)
-        note = QLabel(tr(
-            "默认建立视频流 5 次，失败后重连代理 5 次、ADB 5 次，间隔 2 秒。"
-            "仍不可用时无限等待人工处理：选择是重新检查、选择否停止对应任务；"
-            "关掉提示不会停止任务，顶部横幅会一直保留。\n"
-            "多指和并发手势不降级。动作是否已执行不确定时，不自动重复输入。"
-            "设置对后续启动的任务生效。"))
-        note.setWordWrap(True)
-        form.addRow(note)
+        self._gesture_retry_cb = QCheckBox(tr("允许手势被打断后重试"))
+        self._gesture_retry_cb.setChecked(policy.gesture_cancel_retry)
+        self._gesture_retry_cb.setToolTip(tr(
+            "短点击被系统取消后再点这么多次。间隔填等待参数名（如 step_interval）或秒数。"))
+        form.addRow(self._gesture_retry_cb)
+        self._gesture_retry_count = QSpinBox()
+        self._gesture_retry_count.setRange(1, 10)
+        self._gesture_retry_count.setValue(policy.gesture_cancel_attempts)
+        self._gesture_retry_count.setFixedWidth(_SPIN_WIDTH)
+        self._gesture_retry_interval = QLineEdit(policy.gesture_cancel_interval)
+        self._gesture_retry_interval.setPlaceholderText(tr("step_interval 或秒数"))
+        sample = self._gesture_retry_interval.fontMetrics().horizontalAdvance("step_interval")
+        # style() 在控件还没接上 QApplication 风格时可能为 None；此时按无边框宽度估。
+        style = self._gesture_retry_interval.style()
+        frame = 0 if style is None else style.pixelMetric(
+            QStyle.PixelMetric.PM_DefaultFrameWidth)
+        self._gesture_retry_interval.setFixedWidth(sample * 2 + frame * 2)
+        self._gesture_retry_interval.setSizePolicy(
+            QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        count_row = form.rowCount()
+        form.addRow(tr("打断重试次数"), self._gesture_retry_count)
+        interval_row = form.rowCount()
+        form.addRow(tr("打断重试间隔"), self._gesture_retry_interval)
+        self._gesture_retry_rows = (count_row, interval_row)
+        self._gesture_retry_cb.toggled.connect(self._apply_gesture_retry_visibility)
+        self._apply_gesture_retry_visibility(self._gesture_retry_cb.isChecked())
         return tab
 
     def _apply_gesture_retry_visibility(self, visible: bool) -> None:
@@ -2157,6 +2190,8 @@ class SettingsDialog(QDialog):
         previous_saved_lang = self._config.language
         target_lang = settings["language"]
         self._config.language = target_lang
+        self._form_dirty = False
+        self._remember_gesture_edit_state()
         self._dirty = False
         self._save_btn.setEnabled(False)
         self._update_restart_hint()

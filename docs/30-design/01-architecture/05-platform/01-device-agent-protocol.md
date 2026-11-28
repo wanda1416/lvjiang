@@ -65,8 +65,8 @@ PC 端 ADB 模式原先只有两条路控制手机：`adb shell input tap/swipe`
 |---|---|---|
 | `ping` / `status` | — | `protocol`、`app`（versionName）、`sdk`、`a11y`、`shizuku`（在跑）、`shizuku_granted`、`calib_identity`、`screen{w,h,rotation}`，以及仅供 App/诊断展示的 `pc_connected`、`pc_connections`、`pc_connected_since_ms`、`last_op`、`last_op_ok`、`last_op_at_ms` |
 | `screenshot` | `via`、`timeout_ms`(5000) | a11y：`fmt:"rgba"`, `w`, `h` + RGBA 裸字节；shell：`fmt:"png"` + PNG。节流失败 `retryable:true` |
-| `tap` | `x`,`y`,`duration_ms`(50) | 手势被系统取消时 `retryable:true`、`error_code:"gesture_cancelled"`。仅当「Android 连接设置」开启「允许手势被打断后重试」时，PC 按其中的次数和间隔再点这一下短点击；仍失败则把原错误抛给工作流。长按、滑动、推住、时间线被取消不重发 |
-| `long_press` | `x`,`y`,`duration_ms`(800) | — |
+| `tap` | `x`,`y`,`duration_ms`(50) | 手势被系统取消时 `error_code:"gesture_cancelled"`，并且只有这一路带 `retryable:true`。开启「允许手势被打断后重试」后，PC 按设置的次数和间隔再发这一下。`onCancelled` 只说明手势没走完，游戏仍可能已经收到 `ACTION_DOWN`；对按下即生效的确认、购买，重试会再生效一次。长按、滑动、推住、时间线、`click hold` 被取消时不带 `retryable`，也不重发 |
+| `long_press` | `x`,`y`,`duration_ms`(800) | 被系统取消时带 `error_code:"gesture_cancelled"`，不带 `retryable`。`click hold` 走这里 |
 | `swipe` | `x1`,`y1`,`x2`,`y2`,`duration_ms`(300) | — |
 | `hold_move` | `x1`,`y1`,`x2`,`y2`,`move_ms`,`hold_ms` | a11y 两段 stroke 真正停住；shell 通道把 hold 合并进 swipe 时长（匀速插值，推满只在结尾生效） |
 | `gesture` | `strokes:[{start_ms, move_ms, hold_ms, points:[[x,y],...]}]` | 多路触点一次并发下发（输入时间线）。**只走 a11y**：shell 的 `input` 单指、无法交错两个 pointer，强制 `via="shell"` 直接报错而不是拆成顺序注入。整块一个 `GestureDescription`，超出本机 `getMaxStrokeCount()` 或`getMaxGestureDuration()` 时返回 `ok=false` 并点明是哪条限制 |

@@ -2054,7 +2054,6 @@ settings_dialog:
   首次建立视频流和断连后自动恢复视频流共用这个次数；耗尽后等待人工处理，不会自动放弃任务。: Gilt sowohl für den erstmaligen Verbindungsaufbau als auch für die automatische Wiederherstellung nach einem Abbruch; sind die Versuche erschöpft, wartet die Aufgabe auf manuelles Eingreifen und bricht nicht automatisch ab.
   首次窗口定位后可自动获取: Kann nach der ersten Fensterlokalisierung automatisch ermittelt werden
   高级设置: Erweiterte Einstellungen
-  "默认建立视频流 5 次，失败后重连代理 5 次、ADB 5 次，间隔 2 秒。仍不可用时无限等待人工处理：选择是重新检查、选择否停止对应任务；关掉提示不会停止任务，顶部横幅会一直保留。\n多指和并发手势不降级。动作是否已执行不确定时，不自动重复输入。设置对后续启动的任务生效。": "Standardmäßig 5 Versuche für den Videostream, danach 5 Wiederverbindungen für den Agent und 5 für ADB im Abstand von 2 Sek. Bleibt die Verbindung aus, wartet die Aufgabe unbegrenzt auf manuelles Eingreifen: „Ja“ prüft erneut, „Nein“ stoppt die Aufgabe; das Schließen des Hinweises stoppt nicht und das Banner bleibt sichtbar.\nMehrfinger- und parallele Gesten werden nicht herabgestuft. Unklare Aktionen werden nicht automatisch wiederholt. Gilt für künftig gestartete Aufgaben."
   鼠标/触控移动到目标位置的耗时: Dauer für die Maus-/Touchbewegung zur Zielposition
   鼠标移动时长(秒): Mausbewegungsdauer (Sek.)
 static_check:

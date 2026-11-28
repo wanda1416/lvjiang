@@ -2,11 +2,17 @@
 
 是否重试、次数和间隔来自「配置管理 → 高级设置 → Android 连接设置」，任务启动时
 冻在 ``AndroidRecoveryConfig`` 上。间隔填等待参数名时，从本次运行的
-``delay_params`` 里取范围；填数字则按固定秒数等。没绑定时 ``step_interval``
-用系统预置 1.0–1.2 秒。
+``delay_params`` 里取范围；填数字则按固定秒数等。冻结的参数里没有这个名字时，
+固定等 1 秒，不再另抄一份 ``step_interval`` 的预置范围。
 
-只重试还没走完的短点击。长按、滑动、推杆和时间线被取消时，半截动作可能已经
-进了游戏，不在这里重发。回调超时、无障碍未连接同样不重发。
+只重发裸 ``tap``（工作流里不带 hold 的 ``click``）。``click hold``、``drag hold``
+走 long_press / hold_move，滑动和推杆同理：取消时手指或摇杆可能已经动过，
+重发会再来一遍。回调超时、无障碍未连接也不重发。
+
+``onCancelled`` 只说明这下手势没走完，不说明游戏没收到 ``ACTION_DOWN``。
+按下即生效的确认、购买，重试可能再生效一次。这和 ``AgentClient.call``
+「已发出的输入不自动重发」是两条路：那里防的是断线后不知道发没发出去；
+这里是用户显式打开的、只针对短点击的补点。
 """
 
 from __future__ import annotations
@@ -21,10 +27,11 @@ from ..timing import precise_wait
 
 #: 与设备端 ``AgentServer.gestureResult`` 的 error_code 一致。
 GESTURE_CANCELLED_ERROR_CODE = "gesture_cancelled"
-#: 旧版 App 只回这句中文原因，没有 error_code。两边都认。
+#: 旧版 App 只回这句中文原因，没有 error_code。它是
+#: ``A11yBridge.GESTURE_CANCELLED`` 的稳定子串，改 Kotlin 文案时这里要一起改。
 GESTURE_CANCELLED_MARK = "手势被系统取消"
-#: config/system/app.yaml delay_params.step_interval 的系统预置范围。
-_STEP_INTERVAL_DEFAULT = (1.0, 1.2)
+#: 冻结的等待参数里找不到所填名字时的固定等待，不是 step_interval 的预置范围。
+_MISSING_INTERVAL_SECONDS = 1.0
 
 
 def is_gesture_cancelled(message: str, error_code: str = "") -> bool:
@@ -75,15 +82,10 @@ def sample_retry_interval(interval: str, delay_params: dict[str, Any] | None) ->
         logger.warning("打断重试间隔 {} 未定义，改用操作间隔", name)
         param = params.get("step_interval")
     if param is None:
-        lo, hi = _STEP_INTERVAL_DEFAULT
-    else:
-        lo, hi = param.range
+        logger.warning("打断重试间隔 {} 未定义，固定等待 {}s", name, _MISSING_INTERVAL_SECONDS)
+        return _MISSING_INTERVAL_SECONDS
+    lo, hi = param.range
     return random.uniform(lo, hi)
-
-
-def sample_step_interval(delay_params: dict[str, Any] | None) -> float:
-    """在操作间隔的配置范围内取一次等待。"""
-    return sample_retry_interval("step_interval", delay_params)
 
 
 def wait_retry_gap(
@@ -91,11 +93,12 @@ def wait_retry_gap(
     *,
     stop_check: Callable[[], bool] | None = None,
     pause_check: Callable[[], None] | None = None,
-) -> None:
-    """等一次操作间隔。用户停止时按工作流停止信号处理，不当成点击失败。"""
-    completed = precise_wait(
+) -> bool:
+    """等一次重试间隔。用户已经要求停止时返回 False，调用方不再发这一下。
+
+    不在这里抛工作流的停止信号。输入调用正常返回后，引擎在下一条语句边界
+    看到停止标志再结束任务。
+    """
+    return precise_wait(
         seconds, stop_check=stop_check, pause_check=pause_check,
     )
-    if not completed:
-        from ...workflows.engine.signals import _BreakSignal
-        raise _BreakSignal()

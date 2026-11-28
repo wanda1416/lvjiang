@@ -99,6 +99,13 @@ data class TimelineStroke(
 )
 
 object A11yBridge {
+    /**
+     * onCancelled 的原因文案。PC 旧客户端靠这句话认出失败；新客户端看 error_code。
+     * 改字必须同时改 Python 的 GESTURE_CANCELLED_MARK，否则旧 App 的重试会对不上。
+     */
+    const val GESTURE_CANCELLED =
+        "手势被系统取消（真实触摸、系统弹窗或其他无障碍服务打断）"
+
     /** 保持段微动的最小振幅（像素）：再小就会被触摸去抖滤掉 */
     private const val MIN_WIGGLE_PX = 2f
 
@@ -307,7 +314,7 @@ object A11yBridge {
             }
             // 回调来了但不是 onCompleted，只剩 onCancelled 这一种可能
             if (completed) null
-            else "手势被系统取消（真实触摸、系统弹窗或其他无障碍服务打断）"
+            else GESTURE_CANCELLED
         }
     }
 
@@ -515,7 +522,7 @@ object A11yBridge {
             return "等待手势回调超时（${durationMs + 3000}ms 内系统没有回调）"
         }
         return if (completed) null
-        else "手势被系统取消（真实触摸、系统弹窗或其他无障碍服务打断）"
+        else GESTURE_CANCELLED
     }
 
     /** 服务能力自检信息，出问题时用来确认配置 xml 里的 flag 真的生效了 */

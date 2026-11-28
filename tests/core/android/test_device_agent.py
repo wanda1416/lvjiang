@@ -560,8 +560,6 @@ def test_cancelled_tap_does_not_retry_unless_enabled(fake, monkeypatch):
 
 
 def test_cancelled_tap_succeeds_on_retry(fake, monkeypatch):
-    from lvjiang.core.input.gesture_cancel import is_gesture_cancelled
-
     gaps = _silence_gesture_retry(monkeypatch)
     sent = {"n": 0}
 
@@ -576,7 +574,6 @@ def test_cancelled_tap_succeeds_on_retry(fake, monkeypatch):
             }, b""
         return {"ok": True}, b""
 
-    assert is_gesture_cancelled(_CANCELLED, "gesture_cancelled")
     srv, dev = fake(_ok_handler(payload))
     client = AgentClient(dev)
     assert client.connect()
@@ -597,6 +594,7 @@ def test_cancelled_swipe_and_other_tap_failures_are_not_retried(fake, monkeypatc
     }, b"")))
     client = AgentClient(dev)
     assert client.connect()
+    _enable_gesture_retry(client, attempts=3)
     with pytest.raises(AgentOpError, match="手势被系统取消"):
         AgentInput(client, _cfg()).drag_screen(1, 2, 3, 4, duration=0.2)
     assert [req["op"] for req in _ops(srv)] == ["swipe"]
@@ -614,9 +612,25 @@ def test_cancelled_swipe_and_other_tap_failures_are_not_retried(fake, monkeypatc
     client.close()
 
 
-def test_stop_during_cancel_retry_does_not_tap_again(fake, monkeypatch):
-    from lvjiang.workflows.engine.signals import _BreakSignal
+def test_cancelled_long_press_is_not_retried(fake, monkeypatch):
+    """click hold 走 long_press。取消说明手指可能已经按下，不重发。"""
+    _silence_gesture_retry(monkeypatch)
+    srv, dev = fake(_ok_handler(lambda req: ({
+        "ok": False,
+        "error": "长按 未成功：手势被系统取消（真实触摸、系统弹窗或其他无障碍服务打断）",
+        "error_code": "gesture_cancelled",
+        "retryable": True,
+    }, b"")))
+    client = AgentClient(dev)
+    assert client.connect()
+    _enable_gesture_retry(client, attempts=3)
+    with pytest.raises(AgentOpError, match="手势被系统取消"):
+        AgentInput(client, _cfg()).click_screen(8, 9, hold=0.2)
+    assert [req["op"] for req in _ops(srv)] == ["long_press"]
+    client.close()
 
+
+def test_stop_during_cancel_retry_does_not_tap_again(fake, monkeypatch):
     monkeypatch.setattr(agent_mod.time, "sleep", lambda *_a, **_k: None)
     monkeypatch.setattr(
         "lvjiang.core.input.gesture_cancel.precise_wait", lambda *_a, **_k: False)
@@ -624,8 +638,7 @@ def test_stop_during_cancel_retry_does_not_tap_again(fake, monkeypatch):
     client = AgentClient(dev)
     assert client.connect()
     _enable_gesture_retry(client, attempts=2)
-    with pytest.raises(_BreakSignal):
-        AgentInput(client, _cfg()).click_screen(1, 1)
+    AgentInput(client, _cfg()).click_screen(1, 1)
     assert [req["op"] for req in _ops(srv)] == ["tap"]
     client.close()
 

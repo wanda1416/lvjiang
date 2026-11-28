@@ -620,16 +620,21 @@ object AgentServer {
      * 服务未连接、dispatchGesture 被拒、被真实触摸打断和等回调超时要分别处理，
      * 看不到区别就只能去翻 logcat。
      *
-     * 「手势被系统取消」另标 retryable 与 error_code，PC 对短点击按操作间隔重试。
-     * 文案保持原样，旧客户端仍能从这句话认出同一种失败。
+     * 被系统取消时四路都带 error_code，方便对日志。retryable 只表示「这一下可以
+     * 原样重发」：短点击才传 true。长按、滑动、推住可能已经把半截动作送进游戏。
      */
-    private fun gestureResult(via: String, reason: String?, what: String): Pair<JSONObject, ByteArray?> {
+    private fun gestureResult(
+        via: String,
+        reason: String?,
+        what: String,
+        retryable: Boolean = false,
+    ): Pair<JSONObject, ByteArray?> {
         if (reason == null) return ok(JSONObject().put("via", via))
-        val cancelled = reason.contains("手势被系统取消")
+        val cancelled = reason.contains(A11yBridge.GESTURE_CANCELLED)
         return if (cancelled) {
             fail(
                 "$what 未成功：$reason",
-                retryable = true,
+                retryable = retryable,
                 errorCode = "gesture_cancelled",
             )
         } else {
@@ -663,7 +668,12 @@ object AgentServer {
         val x = req.getInt("x")
         val y = req.getInt("y")
         if (via == "a11y") {
-            gestureResult(via, A11yBridge.tap(x, y, req.optLong("duration_ms", 50)), "点击")
+            gestureResult(
+                via,
+                A11yBridge.tap(x, y, req.optLong("duration_ms", 50)),
+                "点击",
+                retryable = true,
+            )
         } else {
             shellResult(via, ShellBridge.tap(x, y))
         }

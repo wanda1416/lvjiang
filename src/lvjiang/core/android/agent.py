@@ -674,18 +674,6 @@ class AgentInput(InputBackend):
         self._execution_run_active: Callable[[], bool] | None = None
         self._execution_handoff_ready: threading.Event | None = None
         self._target_handle: Any = None
-        self._delay_params: dict[str, Any] = {}
-        self._pause_check: Callable[[], None] | None = None
-
-    def bind_delay_params(
-        self,
-        delay_params: dict[str, Any] | None,
-        *,
-        pause_check: Callable[[], None] | None = None,
-    ) -> None:
-        """挂上本次任务冻结的等待参数。短点击被取消时按 step_interval 重试。"""
-        self._delay_params = delay_params or {}
-        self._pause_check = pause_check
 
     def configure_recovery(self, policy: AndroidRecoveryConfig) -> None:
         """宿主启动一次执行链时调用；批量内的脚本不重新读取设置。"""
@@ -950,19 +938,20 @@ class AgentInput(InputBackend):
                     cancel_attempts += 1
                     seconds = sample_retry_interval(
                         self._client.recovery.gesture_cancel_interval,
-                        self._delay_params,
+                        getattr(self, "_delay_params", None),
                     )
                     logger.warning(
                         "[Agent] {}被系统取消，{:.2f}s 后重试 {}/{}",
                         what, seconds, cancel_attempts, budget,
                     )
-                    wait_retry_gap(
+                    if not wait_retry_gap(
                         seconds,
                         stop_check=self.stop_check,
-                        pause_check=self._pause_check,
-                    )
+                        pause_check=getattr(self, "_pause_check", None),
+                    ):
+                        return
                     continue
-                logger.warning("[Agent] {}未成功：{}", what, error)
+                logger.warning("[Agent] {}", error)
                 raise
 
     def _call_adb(self, op: str, **params: Any) -> None:

@@ -1,0 +1,195 @@
+#% id: daily_mailcheck
+#% name: 每日邮件领奖
+#% group: 日常
+#% runnable: true
+#% batchable: true
+#% env: [android]
+#% note: |-
+#%   按行填写允许领取奖励的邮件标题关键字（部分匹配右侧第一行邮件标题）。
+#%   只处理左侧列表带红点的邮件：点开红点邮件 → 核对右侧标题 → 命中参数才
+#%   点「领取奖励」。没有红点的邮件既不点开也不领奖，绝不盲点「全部领取」。
+#% parameters:
+#%   - name: target_titles
+#%     label: 领奖命中标题
+#%     type: text
+#%     multiline: true
+#%     default: |-
+#%       开枝散叶
+#%       百业联赛
+#%       版本维护
+
+# 每日邮件领奖：进入菜单 → 邮件收件箱，逐屏扫描左侧邮件列表的红点，
+# 逐个点开红点邮件并核对右侧第一行标题，仅在标题严格命中输入参数之一时
+# 点击「领取奖励」。
+#
+# 流程结构：
+#   1. 校验领奖命中标题配置（非空、无空行、无重复）
+#   2. 从游戏首页进入菜单 → 邮件，并校验进入「收件箱」
+#   3. 逐屏扫描左侧邮件列表红点（find_icons 红色连通块）
+#   4. 每个红点：点开该封邮件 → 扫描右侧第一行标题 → 标题命中参数且检测到
+#      「领取奖励」才点击领取；未命中的邮件只点开核对，不领取
+#   5. 退回菜单与主页
+#
+# 红点是唯一入口：没有红点的邮件（历史邮件、已领完的邮件、进入收件箱时默认
+# 选中的首封）一概不点开、不领取。右侧的「领取奖励」按钮跟着当前选中邮件
+# 走，按位置盲点等于把没红点的奖励也领掉，所以这里不猜、不兜底。
+#
+# 参数：
+#   target_titles — 允许领奖的邮件标题关键字，每行一个
+# 前置：在游戏首页或菜单页。
+# 后置：仅领取带红点且标题命中参数的邮件，最后退回主页。
+# 返回：-1=配置校验不通过或导航失败；否则正常结束。
+
+import "subcall/result_records.wf"
+
+import "subcall/navigation.wf"
+import "subcall/page_detection.wf"
+import "subcall/page_action.wf"
+
+default $target_titles = "开枝散叶\n百业联赛\n版本维护"
+
+global $record_result
+call $record_result = new_record_result()
+collect $record_result as "daily_mailcheck"
+
+# ─── 校验并整理领奖命中标题配置 ──────────────────────────────────────
+eval $title_lines = split_lines($target_titles)
+if len($title_lines) == 0
+    log error "邮件领奖配置无效：请至少填写一个领奖命中标题。"
+    call record_finish_if_open("failed", "邮件标题配置校验不通过")
+    return -1
+end
+
+eval $keywords = []
+eval $seen = {}
+for line in $title_lines
+    eval $kw = trim($line)
+    if $kw is_empty
+        log error "邮件领奖配置无效：领奖命中标题不能包含空行。"
+        call record_finish_if_open("failed", "邮件标题配置校验不通过")
+        return -1
+    end
+    if has_key($seen, $kw)
+        log error "邮件领奖配置无效：领奖命中标题“" + $kw + "”重复。"
+        call record_finish_if_open("failed", "邮件标题配置校验不通过")
+        return -1
+    end
+    eval append($seen, $kw, 1)
+    eval append($keywords, $kw)
+end
+
+# ─── 从游戏首页进入菜单 → 邮件收件箱 ──────────────────────────────────
+call $nav_result = nav_main_to_menu()
+if $nav_result < 0
+    call record_finish_if_open("failed", "导航失败")
+    return -1
+end
+
+call $in_menu = is_in_menu_page()
+if not $in_menu
+    screenshot from last
+    eval pause("未进入菜单页，请手动导航后点击继续")
+end
+click [game_menu_page].[mail] after wait @page_refresh
+
+scan [mail_main].[inbox_title] as $inbox_check by contains "收件箱"
+if not $inbox_check
+    screenshot from last
+    log error "未检测到「收件箱」标题，停止执行以免误点。"
+    call record_finish_if_open("failed", "未进入邮件收件箱")
+    return -1
+end
+
+# ─── 逐屏扫描左侧邮件列表红点并按标题领奖 ─────────────────────────────
+# 实测 2800×1260 下未读红点位于列表卡片右上（RGB≈204,105,98，19×18 px，面积≈188），
+# 归一化参数 min_area=0.0056（对应 1260p 约 50px²）、min_bbox=0.0063（约 8px）。
+eval $claimed_count = 0
+eval $checked_count = 0
+eval $previous_list_text = ""
+eval $scroll_count = 0
+loop 9
+    scan [mail_main].[mail_list] as $list_scan
+    eval $current_list_text = trim($list_scan.mail_list)
+
+    # 滚动前后非空 OCR 文本完全相同，说明列表已经到底
+    if not $current_list_text is_empty
+        if $current_list_text == $previous_list_text
+            log "邮件列表已到底。"
+            break
+        end
+    end
+    eval $previous_list_text = $current_list_text
+
+    eval $dots = find_icons([mail_main].[mail_list], 0, 150, 60, 60, 135, 0.0056, 0.0063)
+    log "当前视口检测到 " + len($dots) + " 个邮件红点。"
+    if len($dots) == 0
+        log "当前页面已无邮件红点，停止滚动。"
+        break
+    end
+
+    # 只有红点才点开；点开即选中这封邮件，右侧详情随后刷新
+    for dot in $dots
+        click $dot after wait @page_refresh
+        call $res = inspect_and_claim_current($keywords)
+        eval $checked_count = $checked_count + 1
+        if $res > 0 -> eval $claimed_count = $claimed_count + 1
+    end
+
+    drag [mail_main].[mail_list] up 0.5 after wait @step_interval
+    eval $scroll_count = $scroll_count + 1
+end
+
+# ─── 从邮件退回菜单，再退回主页 ───────────────────────────────────────
+click [mail_main].[back] after wait @step_interval
+click [game_menu_page].[back] after wait @step_interval
+log "每日邮件领奖结束：共点开 " + $checked_count + " 封红点邮件，领取 " + $claimed_count + " 封。"
+call record_count("checked", $checked_count)
+call record_count("claimed", $claimed_count)
+call record_count("scrolls", $scroll_count)
+call record_finish("processed", "已处理收件箱红点邮件；无红点的邮件未点开也未领取")
+
+# ─── inspect_and_claim_current ────────────────────────────
+# 核对当前选中邮件右侧第一行标题并按需领奖。
+#
+# 参数：
+#   $keywords — 允许领奖的标题关键字列表
+# 前置：停留在 mail_main，且调用方已通过点击红点选中该封邮件
+#       （没有红点的邮件不会走到这里）。
+# 后置：命中且可领时点击领取并关闭领奖展示与物品提示；未命中时只记录、不点领取。
+# 返回：1=命中并执行了领取；0=未命中、标题为空或无领取按钮。
+def inspect_and_claim_current($keywords)
+    scan [mail_main].[mail_title] as $title_scan
+    eval $title = trim($title_scan.mail_title)
+    if $title is_empty
+        log warn "右侧邮件标题识别为空，跳过领取。"
+        return 0
+    end
+
+    eval $matched_kw = ""
+    for kw in $keywords
+        if $title contains $kw
+            eval $matched_kw = $kw
+            break
+        end
+    end
+
+    if $matched_kw is_empty
+        log "邮件“" + $title + "”未命中参数，跳过。"
+        call record_item("mails", "邮件领奖", "skipped", "标题未命中输入参数", {"mail_title": $title})
+        return 0
+    end
+
+    find [mail_main].[claim_btn] as $claim by contains "领取奖励"
+    if $claim
+        log "邮件“" + $title + "”命中“" + $matched_kw + "”，点击领取奖励。"
+        click $claim after wait @page_refresh
+        call record_item("mails", "邮件领奖", "claim_attempted", "标题命中参数并点击领取奖励", {"mail_title": $title, "matched_keyword": $matched_kw})
+        click [general_control].[blank_area] after wait @step_interval
+        call close_item_prompts()
+        return 1
+    end
+
+    log "邮件“" + $title + "”命中“" + $matched_kw + "”，但未检测到「领取奖励」，可能已领取。"
+    call record_item("mails", "邮件领奖", "no_reward_detected", "标题命中但未检测到领取按钮", {"mail_title": $title, "matched_keyword": $matched_kw})
+    return 0
+end

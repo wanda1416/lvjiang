@@ -1,0 +1,40 @@
+{
+  "content_version": 2,
+  "regions": [
+    {
+      "key": "inbox_title",
+      "x_ratio": 0.05,
+      "y_ratio": 0.025,
+      "w_ratio": 0.08,
+      "h_ratio": 0.065
+    },
+    {
+      "key": "mail_list",
+      "x_ratio": 0.055,
+      "y_ratio": 0.14,
+      "w_ratio": 0.255,
+      "h_ratio": 0.745
+    },
+    {
+      "key": "mail_title",
+      "x_ratio": 0.39725667292981537,
+      "y_ratio": 0.10180971008739367,
+      "w_ratio": 0.5227433270701846,
+      "h_ratio": 0.11213995065842172
+    },
+    {
+      "key": "claim_btn",
+      "x_ratio": 0.8382834856161359,
+      "y_ratio": 0.8968368798406563,
+      "w_ratio": 0.15799711700401986,
+      "h_ratio": 0.06810431786018711
+    },
+    {
+      "key": "back",
+      "x_ratio": 0.9125,
+      "y_ratio": 0.025,
+      "w_ratio": 0.033080044108168116,
+      "h_ratio": 0.065
+    }
+  ]
+}

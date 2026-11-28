@@ -22,6 +22,9 @@ regions:
   type: func
   is_text: false
   is_clickable: true
+  view: base
+  to: mail_main
+  navigation: open
 - key: notice
   name: 公告
   type: func

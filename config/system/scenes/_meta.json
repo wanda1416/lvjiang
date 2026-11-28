@@ -1,5 +1,5 @@
 {
-  "content_version": 6,
+  "content_version": 7,
   "groups": [
     {
       "key": "general",
@@ -51,7 +51,8 @@
         "baiye_main",
         "baiye_residence",
         "appearance_main",
-        "chat_main"
+        "chat_main",
+        "mail_main"
       ]
     },
     {

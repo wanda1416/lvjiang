@@ -54,6 +54,8 @@ def record_item($key, $name, $status, $reason, $data)
     for field in [
         "activity_name",
         "reward_keyword",
+        "mail_title",
+        "matched_keyword",
         "code",
         "planned_quantity",
         "confirmed_quantity",

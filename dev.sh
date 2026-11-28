@@ -162,6 +162,8 @@ main() {
     # is not importable. Add the source root to PYTHONPATH explicitly — this
     # allows running bare python without pip install -e .
     export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
+    # 为源码开发版注入独立的 AppUserModelID，避免在 Windows 下与发行版任务栏图标合并。
+    export LVJIANG_APP_USER_MODEL_ID="${LVJIANG_APP_USER_MODEL_ID:-Lvjiang.Desktop.Dev}"
     # 管理控制台以 lvjiang.admin 子包并入主工程包命名空间：把 admin 源根也放进
     # 搜索路径，由 src/lvjiang/__init__.py 的 extend_path 合并。
     if (( use_admin )); then

@@ -12,12 +12,16 @@ from pathlib import Path
 from PyQt6.QtGui import QGuiApplication, QIcon
 
 from lvjiang.ui.widgets.app_icon import (
+    APP_USER_MODEL_ID,
+    APP_USER_MODEL_ID_ENV,
     DESKTOP_FILE_NAME,
+    DEV_APP_USER_MODEL_ID,
     ICON_FILE,
     apply_app_icon,
     icon_path,
     set_linux_desktop_file_name,
     set_windows_app_user_model_id,
+    windows_app_user_model_id,
 )
 
 
@@ -82,3 +86,48 @@ def test_icon_ico_exists_next_to_png():
 
     assert ico.is_file()
     assert QIcon(str(ico)).availableSizes()
+
+
+def test_windows_app_user_model_id_uses_env_override_or_release_default(monkeypatch):
+    """开发脚本通过环境变量注入独立 ID，未设置或仅空白时保持发行版默认值。"""
+    monkeypatch.delenv(APP_USER_MODEL_ID_ENV, raising=False)
+    assert windows_app_user_model_id() == APP_USER_MODEL_ID == "Lvjiang.Desktop"
+
+    monkeypatch.setenv(APP_USER_MODEL_ID_ENV, "   ")
+    assert windows_app_user_model_id() == APP_USER_MODEL_ID
+
+    monkeypatch.setenv(APP_USER_MODEL_ID_ENV, DEV_APP_USER_MODEL_ID)
+    assert windows_app_user_model_id() == DEV_APP_USER_MODEL_ID == "Lvjiang.Desktop.Dev"
+
+
+def test_set_windows_app_user_model_id_passes_resolved_id_to_shell32(monkeypatch):
+    recorded: list[str] = []
+
+    class _Shell32:
+        @staticmethod
+        def SetCurrentProcessExplicitAppUserModelID(app_id: str) -> int:  # noqa: N802
+            recorded.append(app_id)
+            return 0
+
+    class _WinDll:
+        shell32 = _Shell32()
+
+    import ctypes
+
+    monkeypatch.setattr("lvjiang.ui.widgets.app_icon.sys.platform", "win32")
+    monkeypatch.setattr(ctypes, "windll", _WinDll(), raising=False)
+    monkeypatch.setenv(APP_USER_MODEL_ID_ENV, DEV_APP_USER_MODEL_ID)
+
+    set_windows_app_user_model_id()
+
+    assert recorded == [DEV_APP_USER_MODEL_ID]
+
+
+def test_dev_launch_scripts_inject_dev_app_user_model_id():
+    """dev.sh / dev.bat 必须注入独立 dev ID，避免源码版与安装版任务栏合并。"""
+    repo_root = Path(__file__).resolve().parents[3]
+    dev_sh = (repo_root / "dev.sh").read_text(encoding="utf-8")
+    dev_bat = (repo_root / "dev.bat").read_text(encoding="utf-8")
+
+    assert f'{APP_USER_MODEL_ID_ENV}="${{{APP_USER_MODEL_ID_ENV}:-{DEV_APP_USER_MODEL_ID}}}"' in dev_sh
+    assert f'{APP_USER_MODEL_ID_ENV}={DEV_APP_USER_MODEL_ID}' in dev_bat

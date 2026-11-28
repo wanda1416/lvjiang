@@ -12,6 +12,7 @@
 """
 from __future__ import annotations
 
+import os
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -26,6 +27,16 @@ DESKTOP_FILE_NAME = "lvjiang"
 #: ``python.exe`` 会沿用解释器的图标，窗口图标只对标题栏和 Alt+Tab 生效。
 #: 值一经发布不要修改：改了以后用户已固定在任务栏的入口会变成两个。
 APP_USER_MODEL_ID = "Lvjiang.Desktop"
+
+#: 允许开发启动脚本（dev.sh / dev.bat）注入独立 ID，避免源码版与发行版在 Windows 任务栏合并。
+APP_USER_MODEL_ID_ENV = "LVJIANG_APP_USER_MODEL_ID"
+DEV_APP_USER_MODEL_ID = "Lvjiang.Desktop.Dev"
+
+
+def windows_app_user_model_id() -> str:
+    """当前进程应使用的 Windows AppUserModelID（环境变量优先，缺省为发行版值）。"""
+    override = os.environ.get(APP_USER_MODEL_ID_ENV, "").strip()
+    return override or APP_USER_MODEL_ID
 
 
 def _candidate_paths() -> Iterator[Path]:
@@ -89,7 +100,7 @@ def set_windows_app_user_model_id() -> None:
         import ctypes
 
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
-            APP_USER_MODEL_ID)
+            windows_app_user_model_id())
     except (AttributeError, OSError):
         # 老系统或受限环境没有该接口：只是任务栏图标回退，不影响功能。
         pass

@@ -6,6 +6,8 @@ rem allows running bare python without pip install -e .
 set "PYTHONPATH=%~dp0src;%PYTHONPATH%"
 rem Force dev mode: config writes go to config/system (no .git probing)
 set "LVJIANG_DEV_MODE=1"
+rem Separate taskbar grouping from installed release builds on Windows
+if not defined LVJIANG_APP_USER_MODEL_ID set "LVJIANG_APP_USER_MODEL_ID=Lvjiang.Desktop.Dev"
 
 rem Prefer the project's virtual environment interpreter so pinned dependency
 rem versions (e.g. rapidocr-onnxruntime==1.4.4) are always used. Running the

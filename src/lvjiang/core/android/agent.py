@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import random
+import select
 import socket
 import struct
 import subprocess
@@ -392,9 +393,23 @@ class AgentClient:
     def _setup_forward(self) -> int | None:
         ports = list(range(_PORT_RANGE[0], _PORT_RANGE[1] + 1))
         random.shuffle(ports)
+        reconnected_adb = False
         for port in ports[:5]:
             if self._device.forward(f"tcp:{port}", f"localabstract:{self._socket_name}"):
                 return port
+            if getattr(self._device, "last_forward_disconnected", False):
+                if not reconnected_adb:
+                    reconnected_adb = True
+                    logger.warning("[Agent] adb forward 因设备未连接失败，尝试先恢复 ADB 连接")
+                    try:
+                        if self._device._reconnect_once():
+                            if self._device.forward(f"tcp:{port}", f"localabstract:{self._socket_name}"):
+                                return port
+                            continue
+                    except (OSError, subprocess.TimeoutExpired) as exc:
+                        logger.debug(f"[Agent] 恢复 ADB 连接失败: {exc}")
+                logger.error("[Agent] adb forward 失败：ADB 设备未连接或离线")
+                return None
         logger.error("[Agent] adb forward 失败（本地端口被占？）")
         return None
 
@@ -447,13 +462,49 @@ class AgentClient:
 
     # ─── 调用 ─────────────────────────────────────────────
 
+    @staticmethod
+    def _ensure_socket_alive_before_send(sock: socket.socket, op: str) -> None:
+        """发送前零开销检测空闲连接是否已被远端关闭/重置。
+
+        Agent 协议是严格一问一答，空闲 socket 不应有未读数据或 EOF/RST。
+        若此时已可读且 peek 到 EOF 或抛出 OSError（如 adb server 被重启后的
+        WinError 10054），即可确认请求尚未发出（request_sent=False），交由调用方
+        直接无感重连并重发，避免误判为“动作可能已执行”而弹出人工确认框。
+        """
+        fileno = getattr(sock, "fileno", None)
+        if not callable(fileno):
+            return
+        try:
+            fd = fileno()
+        except (OSError, ValueError, TypeError):
+            return
+        if not isinstance(fd, int) or fd < 0:
+            return
+        try:
+            readable, _, errored = select.select([sock], [], [sock], 0)
+        except (OSError, ValueError, TypeError):
+            return
+        if not readable and not errored:
+            return
+        try:
+            peek = sock.recv(1, socket.MSG_PEEK)
+        except OSError as e:
+            raise AgentTransportError(f"{op}: {e}", request_sent=False) from e
+        if peek == b"":
+            raise AgentTransportError(f"{op}: 代理连接已关闭", request_sent=False)
+
     def _roundtrip(self, op: str, timeout: float | None = None, **params: Any) -> tuple[dict, bytes]:
         sock = self._sock
         if sock is None:
             raise AgentTransportError("代理未连接")
         sock.settimeout(timeout if timeout is not None else self._timeout)
+        self._ensure_socket_alive_before_send(sock, op)
+        payload = encode_request(op, **params)
         try:
-            sock.sendall(encode_request(op, **params))
+            sock.sendall(payload)
+        except OSError as e:
+            raise AgentTransportError(f"{op}: {e}", request_sent=False) from e
+        try:
             return read_response(sock)
         except (AgentTransportError, OSError, struct.error) as e:
             raise AgentTransportError(f"{op}: {e}", request_sent=True) from e

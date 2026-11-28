@@ -3,12 +3,13 @@
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import threading
 import time
 from dataclasses import dataclass
-from typing import Callable
+from typing import Any, Callable
 
 from loguru import logger
 
@@ -31,6 +32,81 @@ class AndroidDeviceIdentity:
     value: str
     source: str
     stable: bool
+
+
+#: Windows 默认隔离的 ADB server 端口，避开 vivo 办公套件 / 各类手机助手
+#: 反复抢占并重启默认 5037 端口导致 TCP 模拟器与无线设备断连。
+DEFAULT_ISOLATED_ADB_SERVER_PORT = 5038
+_IS_WINDOWS = sys.platform == "win32"
+_STANDARD_ADB_SERVER_PORT = 5037
+
+
+def resolve_adb_server_port() -> int | None:
+    """解析律匠应使用的 ADB server 端口；返回 None 表示沿用 adb 默认 5037。
+
+    - 若外部已显式设置 ``ANDROID_ADB_SERVER_PORT``（合法端口 1..65535），
+      完全尊重外部配置（包括设为 5037 以主动关闭隔离）。
+    - 否则在 Windows 上默认使用独立端口 5038，隔离第三方手机助手对 5037 的抢杀。
+    - 非 Windows 平台默认返回 None（沿用 5037）。
+    """
+    raw = os.environ.get("ANDROID_ADB_SERVER_PORT", "").strip()
+    if raw:
+        try:
+            port = int(raw)
+            if 1 <= port <= 65535:
+                return port
+        except ValueError:
+            pass
+    if _IS_WINDOWS:
+        return DEFAULT_ISOLATED_ADB_SERVER_PORT
+    return None
+
+
+def adb_subprocess_env_kwargs() -> dict[str, Any]:
+    """构造 adb 子进程的 env 参数（在环境清洗基础上注入独立 server 端口）。"""
+    kwargs = subprocess_clean_env_kwargs()
+    port = resolve_adb_server_port()
+    if port is None:
+        return kwargs
+    env = dict(kwargs.get("env") or os.environ)
+    env["ANDROID_ADB_SERVER_PORT"] = str(port)
+    return {"env": env}
+
+
+def _read_exact(sock: socket.socket, n: int) -> bytes:
+    buf = bytearray()
+    while len(buf) < n:
+        chunk = sock.recv(n - len(buf))
+        if not chunk:
+            raise OSError("unexpected EOF")
+        buf.extend(chunk)
+    return bytes(buf)
+
+
+def _query_adb_server_tcp_serials(
+    port: int = _STANDARD_ADB_SERVER_PORT,
+    timeout: float = 0.2,
+) -> list[str]:
+    """以只读短超时向指定 ADB server 端口查询已在线的 TCP 设备（host:port）。
+
+    直接走 127.0.0.1 TCP 探测，绝不拉起新的 adb server；端口未监听时毫秒级返回空列表。
+    """
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=timeout) as sock:
+            sock.settimeout(timeout)
+            sock.sendall(b"000chost:devices")
+            if _read_exact(sock, 4) != b"OKAY":
+                return []
+            length = int(_read_exact(sock, 4).decode("ascii"), 16)
+            body = _read_exact(sock, length).decode("utf-8", errors="replace") if length > 0 else ""
+    except (OSError, ValueError):
+        return []
+    serials: list[str] = []
+    for line in body.splitlines():
+        parts = line.strip().split()
+        if len(parts) >= 2 and parts[1] == "device" and ":" in parts[0]:
+            serials.append(parts[0])
+    return serials
 
 
 def resolve_adb_path() -> str:
@@ -72,7 +148,7 @@ def list_adb_devices(
             stderr=subprocess.PIPE,
             **SUBPROCESS_TEXT,
             **SUBPROCESS_NO_WINDOW,
-            **subprocess_clean_env_kwargs(),
+            **adb_subprocess_env_kwargs(),
         )
         deadline = time.monotonic() + 10.0
         while process.poll() is None:
@@ -112,6 +188,61 @@ def list_adb_devices(
         if m:
             model = m.group(1)
         devices.append({"serial": serial, "model": model})
+
+    # 若启用了隔离 ADB server 端口（非 5037），把默认 5037 上已连好的 TCP 设备
+    # （如本机模拟器 127.0.0.1:7555 或已手动 adb connect 的无线手机）顺手桥接到隔离 server，
+    # 既保留开箱即见体验，又彻底摆脱 5037 被第三方手机助手重启的影响。
+    active_port = resolve_adb_server_port()
+    if (
+        active_port is not None
+        and active_port != _STANDARD_ADB_SERVER_PORT
+        and not (cancel_check is not None and cancel_check())
+    ):
+        existing = {d["serial"] for d in devices}
+        missing_tcp = [
+            s for s in _query_adb_server_tcp_serials(_STANDARD_ADB_SERVER_PORT)
+            if s not in existing
+        ]
+        bridged = False
+        for serial in missing_tcp:
+            if cancel_check is not None and cancel_check():
+                break
+            try:
+                res = subprocess.run(
+                    [adb, "connect", serial],
+                    capture_output=True,
+                    timeout=2.0,
+                    **SUBPROCESS_TEXT,
+                    **SUBPROCESS_NO_WINDOW,
+                    **adb_subprocess_env_kwargs(),
+                )
+                if res.returncode == 0 and "connected" in (res.stdout or "").lower():
+                    bridged = True
+            except Exception as exc:  # noqa: BLE001
+                logger.debug(f"桥接 TCP 设备 {serial} 到隔离 ADB 端口 {active_port} 失败: {exc}")
+        if bridged and not (cancel_check is not None and cancel_check()):
+            try:
+                refreshed = subprocess.run(
+                    [adb, "devices", "-l"],
+                    capture_output=True,
+                    timeout=5.0,
+                    **SUBPROCESS_TEXT,
+                    **SUBPROCESS_NO_WINDOW,
+                    **adb_subprocess_env_kwargs(),
+                )
+                if refreshed.returncode == 0:
+                    devices = []
+                    for line in (refreshed.stdout or "").splitlines()[1:]:
+                        line = line.strip()
+                        if not line or "device" not in line.split():
+                            continue
+                        parts = line.split()
+                        s = parts[0]
+                        m = re.search(r"model:(\S+)", line)
+                        devices.append({"serial": s, "model": m.group(1) if m else ""})
+            except Exception as exc:  # noqa: BLE001
+                logger.debug(f"桥接后刷新 adb devices 失败: {exc}")
+
     return devices
 
 
@@ -141,6 +272,12 @@ class AdbDevice:
         self.can_wait_for_recovery: Callable[[], bool] | None = None
         self.recovery = AndroidRecoveryConfig()
         self.recovery_coordinator = AndroidRecovery(self)
+        self._last_forward_error: str = ""
+
+    @property
+    def last_forward_disconnected(self) -> bool:
+        """最近一次 adb forward 是否因设备离线/未连接失败。"""
+        return bool(self._last_forward_error) and self._is_disconnect_error(self._last_forward_error)
 
     # ─── 命令前缀 ─────────────────────────────────────────
 
@@ -206,7 +343,7 @@ class AdbDevice:
         def run(args):
             return subprocess.run(args, capture_output=True, timeout=3.0,
                                   **SUBPROCESS_TEXT, **SUBPROCESS_NO_WINDOW,
-                                  **subprocess_clean_env_kwargs())
+                                  **adb_subprocess_env_kwargs())
         def probe():
             result = run([*self._base(), "shell", "echo", "lvjiang-ready"])
             return result.returncode == 0 and (result.stdout or "").strip() == "lvjiang-ready"
@@ -246,7 +383,7 @@ class AdbDevice:
                     [*self._base(), "shell", *args],
                     capture_output=True, timeout=timeout,
                     **SUBPROCESS_TEXT, **SUBPROCESS_NO_WINDOW,
-                    **subprocess_clean_env_kwargs(),
+                    **adb_subprocess_env_kwargs(),
                 )
                 if r.returncode != 0:
                     # 某些打包/代理环境在命令没有对应输出流时会返回 None。
@@ -288,7 +425,7 @@ class AdbDevice:
                     [*self._base(), *args],
                     capture_output=True, timeout=timeout,
                     **SUBPROCESS_NO_WINDOW,
-                    **subprocess_clean_env_kwargs(),
+                    **adb_subprocess_env_kwargs(),
                 )
                 if r.returncode != 0:
                     stderr_msg = r.stderr.strip()
@@ -313,11 +450,14 @@ class AdbDevice:
             [*self._base(), "forward", local, remote],
             capture_output=True, timeout=10,
             **SUBPROCESS_TEXT, **SUBPROCESS_NO_WINDOW,
-            **subprocess_clean_env_kwargs(),
+            **adb_subprocess_env_kwargs(),
         )
         if r.returncode != 0:
-            logger.error(f"adb forward {local} {remote} 失败: {r.stderr.strip()}")
+            stderr_msg = (r.stderr or "").strip()
+            self._last_forward_error = stderr_msg
+            logger.error(f"adb forward {local} {remote} 失败: {stderr_msg}")
             return False
+        self._last_forward_error = ""
         return True
 
     def forward_dynamic(self, remote: str) -> int | None:
@@ -331,7 +471,7 @@ class AdbDevice:
             [*self._base(), "forward", "tcp:0", remote],
             capture_output=True, timeout=10,
             **SUBPROCESS_TEXT, **SUBPROCESS_NO_WINDOW,
-            **subprocess_clean_env_kwargs(),
+            **adb_subprocess_env_kwargs(),
         )
         output = (r.stdout or "").strip()
         if r.returncode != 0:
@@ -353,7 +493,7 @@ class AdbDevice:
             subprocess.run(
                 [*self._base(), "forward", "--remove", local],
                 capture_output=True, timeout=10, **SUBPROCESS_NO_WINDOW,
-                **subprocess_clean_env_kwargs(),
+                **adb_subprocess_env_kwargs(),
             )
         except Exception:
             pass
@@ -364,7 +504,7 @@ class AdbDevice:
             [*self._base(), "push", local_path, remote_path],
             capture_output=True, timeout=60,
             **SUBPROCESS_TEXT, **SUBPROCESS_NO_WINDOW,
-            **subprocess_clean_env_kwargs(),
+            **adb_subprocess_env_kwargs(),
         )
         if r.returncode != 0:
             logger.error(f"adb push {local_path} 失败: {r.stderr.strip()}")
@@ -393,7 +533,7 @@ class AdbDevice:
             stderr=subprocess.PIPE,
             **SUBPROCESS_TEXT,
             **SUBPROCESS_NO_WINDOW,
-            **subprocess_clean_env_kwargs(),
+            **adb_subprocess_env_kwargs(),
         )
         deadline = time.monotonic() + timeout
         while process.poll() is None:
@@ -423,7 +563,7 @@ class AdbDevice:
             [*self._base(), "shell", *args],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             **SUBPROCESS_NO_WINDOW,
-            **subprocess_clean_env_kwargs(),
+            **adb_subprocess_env_kwargs(),
         )
 
     # ─── 设备属性（带缓存）─────────────────────────────────

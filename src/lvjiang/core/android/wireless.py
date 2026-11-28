@@ -30,7 +30,7 @@ from ..platforms import (
     SUBPROCESS_TEXT_OEM,
     subprocess_clean_env_kwargs,
 )
-from .device import resolve_adb_path
+from .device import adb_subprocess_env_kwargs, resolve_adb_path
 
 
 def resolve_adb() -> str:
@@ -44,7 +44,7 @@ def run_adb(adb: str, *args: str, timeout: float = 10) -> str:
         [adb, *args],
         capture_output=True, timeout=timeout,
         **SUBPROCESS_TEXT, **SUBPROCESS_NO_WINDOW,
-        **subprocess_clean_env_kwargs(),
+        **adb_subprocess_env_kwargs(),
     )
     return r.stdout.strip()
 
@@ -412,7 +412,7 @@ def mdns_discover_adb(
             [adb, "mdns", "services"],
             capture_output=True, timeout=timeout,
             **SUBPROCESS_TEXT, **SUBPROCESS_NO_WINDOW,
-            **subprocess_clean_env_kwargs(),
+            **adb_subprocess_env_kwargs(),
         )
         rc = getattr(result, "returncode", 0)
         if rc != 0:
@@ -585,7 +585,7 @@ def connect_wireless(adb: str, ip: str, port: int, timeout: float = 5) -> bool:
             [adb, "connect", target],
             capture_output=True, timeout=timeout,
             **SUBPROCESS_TEXT, **SUBPROCESS_NO_WINDOW,
-            **subprocess_clean_env_kwargs(),
+            **adb_subprocess_env_kwargs(),
         ).stdout.strip()
         return "connected" in out.lower()
     except Exception:
@@ -625,7 +625,7 @@ def get_device_ip(adb: str, serial: str) -> str | None:
                 [adb, "-s", serial, *cmd_args],
                 capture_output=True, timeout=5,
                 **SUBPROCESS_TEXT, **SUBPROCESS_NO_WINDOW,
-                **subprocess_clean_env_kwargs(),
+                **adb_subprocess_env_kwargs(),
             ).stdout
             m = re.search(r"inet\s+(\d+\.\d+\.\d+\.\d+)", out)
             if m:

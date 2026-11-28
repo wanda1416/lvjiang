@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 from typing import TYPE_CHECKING
 
@@ -130,6 +131,16 @@ def _archive_old_logs() -> None:
         logger.info(f"[logs] 已归档 {len(archived)} 份历史日志到 {logs_dir / 'logs'}")
 
 
+def _parse_adb_port(raw: str) -> int:
+    try:
+        port = int(raw)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"无效的 ADB 端口: {raw!r}") from exc
+    if not (1024 <= port <= 65535):
+        raise argparse.ArgumentTypeError(f"ADB 端口必须在 1024-65535 之间: {port}")
+    return port
+
+
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="lvjiang",
@@ -167,6 +178,14 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         dest="idle_exit",
         help=tr("无头服务空闲退出秒数（0 表示跑完首单即退，负数表示常驻，默认 30）"),
     )
+    parser.add_argument(
+        "--adb-server-port",
+        type=_parse_adb_port,
+        default=None,
+        dest="adb_server_port",
+        metavar="PORT",
+        help=tr("指定 ADB 服务端口（1024-65535，默认 5037；等价于设置 ANDROID_ADB_SERVER_PORT）"),
+    )
     return parser.parse_args(argv)
 
 
@@ -187,6 +206,10 @@ def _bootstrap(
     _configure_dpi()
     _configure_logging(console_level)
     _archive_old_logs()
+    adb_port = getattr(args, "adb_server_port", None)
+    if adb_port is not None:
+        os.environ["ANDROID_ADB_SERVER_PORT"] = str(adb_port)
+        logger.info("使用命令行指定的 ADB 服务端口: {}", adb_port)
     from .core.config.interface import initialize_state_stores
     initialize_state_stores()
 

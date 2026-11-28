@@ -177,3 +177,18 @@ def test_roundtrip_marks_sendall_oserror_as_not_sent():
     with pytest.raises(AgentTransportError) as exc_info:
         client._roundtrip("tap", x=1, y=2)
     assert exc_info.value.request_sent is False
+
+
+def test_cli_parse_adb_port_supports_equals_and_space():
+    from lvjiang.__main__ import _parse_args
+
+    assert _parse_args(["--all", "--adb-server-port=5038"]).adb_server_port == 5038
+    assert _parse_args(["--all", "--adb-server-port", "5039"]).adb_server_port == 5039
+    assert _parse_args(["--all"]).adb_server_port is None
+
+
+def test_cli_parse_adb_port_rejects_out_of_range():
+    from lvjiang.__main__ import _parse_args
+
+    with pytest.raises(SystemExit):
+        _parse_args(["--adb-server-port=80"])

@@ -44,6 +44,7 @@ from lvjiang.ui.widgets.combo_box import AutoWidthComboBox
 
 from ...core.profile.models import (
     DEFAULT_KEY_GROUP,
+    DEFAULT_RESET_TIME,
     DIR_BOTH,
     DIRECTION_LABELS,
     MODEL_LABELS,
@@ -1780,7 +1781,7 @@ class ProfileDefinitionDialog(QDialog):
                     show_cap=show_cap_final,
                     decimal=decimal_final,
                     steps=steps_list,
-                    reset_time=widgets["reset_time"].text().strip() or "05:00",
+                    reset_time=widgets["reset_time"].text().strip() or DEFAULT_RESET_TIME,
                     reset_day=widgets["reset_day"].value(),
                     increment_only=widgets["increment_only"].isChecked(),
                 )
@@ -1803,7 +1804,7 @@ class ProfileDefinitionDialog(QDialog):
                     regen_rate_unit=widgets["regen_rate_unit"].currentData(),
                     regen_amount=widgets["regen_amount"].value(),
                     regen_period=widgets["regen_period"].currentData(),
-                    reset_time=widgets["reset_time"].text().strip() or "05:00",
+                    reset_time=widgets["reset_time"].text().strip() or DEFAULT_RESET_TIME,
                     reset_day=widgets["reset_day"].value(),
                     alert_orange=orange_val if orange_val > 0 else None,
                     alert_red=red_val if red_val > 0 else None,

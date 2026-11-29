@@ -80,6 +80,10 @@ def test_registry_declares_multiple_models(isolated_profile_config: Path) -> Non
     assert quota["cap"] == 23000
     assert regen["cap"] == 2500
     assert regen["regen_amount"] == 450
+    # 05:00 是游戏事实（框架默认是 00:00）：注册表漏写会让新实例的周期边界
+    # 提前 5 小时，00:00–05:00 之间把周配额读成已重置、体力多算一次恢复。
+    assert quota["reset_time"] == "05:00"
+    assert regen["reset_time"] == "05:00"
 
 
 def test_registry_validates_all_keys_before_writing(

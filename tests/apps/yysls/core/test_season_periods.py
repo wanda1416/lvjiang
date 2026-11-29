@@ -26,6 +26,20 @@ def test_season_boundary_comes_from_yysls_game_config(monkeypatch):
     assert result == datetime(2026, 8, 1, 5)
 
 
+def test_season_boundary_ignores_key_reset_time(monkeypatch):
+    """赛季切换时刻是游戏事实：key 的 reset_time（含框架默认 00:00）不参与。"""
+    season = _season()
+    monkeypatch.setattr(
+        periods,
+        "get_game_config",
+        lambda: SimpleNamespace(season_at=lambda _now: season),
+    )
+    result = periods.resolve_season_boundary(
+        "00:00", datetime(2026, 8, 20, 12), 0
+    )
+    assert result == datetime(2026, 8, 1, 5)
+
+
 def test_half_season_boundary_uses_second_half_start(monkeypatch):
     season = _season()
     monkeypatch.setattr(

@@ -39,7 +39,7 @@ quota / regen / stock / note 四类定义、SQLite 持久化、周期派生值�
 | 每行 `new = old + delta`（首行无前值时 `old` 为空） | 账本自洽；两行模式（先固化、再业务）就是为了守住它，回放相加、撤销、按来源聚合都依赖它 | `test_regen_materialize.py`、`test_quota_reset_materialize.py`、`test_sync_target_materialize.py` |
 | 读取绝不写库 | 读只算当前值：不落 history、不改 `event_at`、不触发同步；读多少次都一样 | `test_quota_reset_materialize.py::test_read_across_boundary_returns_zero_without_touching_db` |
 | 界面引擎不写周期值 | tick 只建缺失的 0 值条目、发现派生值变化时发一次刷新信号，不再周期性写 `reset` | `test_quota_reset_materialize.py::test_engine_tick_does_not_write_reset`、`test_triggers.py` |
-| 派生值精确到秒 | 05:00:00 当秒切新周期；同一份数据在桌面 / DSL / 安卓 / 网页上必须是同一个数 | `test_boundary_flip_is_exact_to_the_second`、`test_overview_cell_and_total_use_derived_value` |
+| 派生值精确到秒 | 边界时刻（定义显式声明的 `reset_time`，燕云为 05:00:00）当秒切新周期；同一份数据在桌面 / DSL / 安卓 / 网页上必须是同一个数 | `test_boundary_flip_is_exact_to_the_second`、`test_overview_cell_and_total_use_derived_value` |
 | CAS 用库里的值，业务用派生值 | 并发校验比对存储行（旧周期满值也算），业务增量从派生基线（0）起算；混用会永远冲突或覆盖并发写入 | `test_cas_write_uses_stored_value_not_derived_zero` |
 | `reset` 行的 `event_at` = 周期边界 | 多端各自固化同一周期时落同一时刻；补写的归零不会压掉别端本周期的新写入 | `test_late_reset_row_does_not_override_newer_write` |
 | 0→0 不落行 | 库里已是 0 时没有可固化的归零，直接写业务行；纯读取与「值没变」都不留行 | `test_zero_value_does_not_write_zero_to_zero_reset`、`test_write_that_changes_nothing_records_nothing` |
@@ -181,7 +181,7 @@ show_totals / name_column_width / column_widths}}`。
 
 恢复与归零都是读时函数，`ProfileEngine.tick` 不把它们写成账本行（链路见上文「机制总览」）。消耗读取这个当前值、加上增量，立刻写成一条绝对值 `set`；写入前的两行固化（`regen` / `reset`）只随真实写入发生——不查看登录态，也不等待本次进程的拉取。
 
-quota 的归零入口与显示口径同一条：`periods.quota_current_value`，`event_at` 早于本周期边界即读作 0；引擎的 tick 只对齐边界发一次刷新信号，因此 05:00:00 一过每个读面同时归零。
+quota 的归零入口与显示口径同一条：`periods.quota_current_value`，`event_at` 早于本周期边界即读作 0；引擎的 tick 只对齐边界发一次刷新信号，因此边界时刻（燕云为 05:00:00，由定义声明）一过每个读面同时归零。
 
 `set` / `reset` / `regen` 三种行的 `new_value` 都是覆盖值：任一端回放落地后即为该端当前值，只受 `(event_at, 到达序)` 裁决，不因类型降级。`meta` 例外，只改 `locked`。多端把某条行认成最新值而算偏时，下一次真实观测写回的绝对真值会覆盖回来——账本按观测自愈。
 
@@ -360,6 +360,12 @@ Profile Builder 固定装配轻量无锁环境。新增第三类运行边界时�
 quota 的 `period` 必须在加载 `profile.yaml` 前已注册。core 默认注册
 `day`、`week`、`month`。app 注册的 resolver 接收
 `(reset_time, now, reset_day)` 并返回本周期边界时间。
+
+`reset_time` 是**通用**周期边界的钟面时刻，框架默认 `00:00`
+（`models.DEFAULT_RESET_TIME`）；游戏内的实际重置时刻属于游戏事实，由定义显式
+声明（燕云：`reset_time: '05:00'`）。赛季类周期是例外：`season` / `half_season`
+的边界时刻取游戏配置的 `SEASON_SWITCH_HOUR`，`reset_time` 不参与——赛季切换
+时刻只有游戏配置一处来源。
 
 ```python
 register_profile_period(

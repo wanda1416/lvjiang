@@ -28,7 +28,7 @@
 | `change_script` | str | 变更脚本路径（相对 `workflows/`） |
 | `change_script_sync` | bool | True 时同步脚本在当前线程执行 |
 | `period`（quota） | str | 周期名，须已注册 |
-| `reset_time` / `reset_day`（quota/regen） | str/int | 周期边界时刻与日 |
+| `reset_time` / `reset_day`（quota/regen） | str/int | 周期边界时刻与日。`reset_time` 框架默认 `00:00`（`models.DEFAULT_RESET_TIME`），游戏的实际时刻（燕云 `05:00`）必须由定义显式声明；赛季类周期不吃 `reset_time`，取游戏配置的切换时刻 |
 | `steps`（quota/regen/stock） | list[StepDef] | 自定义步进（`value`/`source`） |
 | `increment_only`（quota） | bool | 只记增量 |
 | `regen_type`（regen） | str | `realtime`（按速率）或 `boundary`（按周期跳变） |

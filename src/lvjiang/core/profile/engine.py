@@ -27,7 +27,7 @@ from lvjiang.core.users.document import UserConfigManager
 
 from ...i18n import tr
 from .maintenance import profile_operation
-from .models import RegenKeyDef
+from .models import DEFAULT_RESET_TIME, RegenKeyDef
 from .periods import (  # noqa: F401  # 测试仍从本模块引用周期边界
     get_period_boundary as _get_period_boundary,
 )
@@ -81,7 +81,7 @@ def _compute_regen_value(
     regen_period: str,
     regen_value: float,
     cap: int | None,
-    reset_time: str = "05:00",
+    reset_time: str = DEFAULT_RESET_TIME,
     reset_day: int = 0,
 ) -> tuple[float, str]:
     """根据回复周期和回复数值计算当前实时值

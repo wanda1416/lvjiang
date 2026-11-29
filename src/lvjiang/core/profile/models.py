@@ -33,6 +33,12 @@ ALL_MODELS = (MODEL_QUOTA, MODEL_REGEN, MODEL_STOCK, MODEL_NOTE)
 # Key 定义内分组。持久化使用稳定英文 key，界面负责本地化显示。
 DEFAULT_KEY_GROUP = "default"
 
+# 周期边界的通用默认时刻（框架层，不含任何游戏语义）：自然日 00:00。
+# 具体游戏的重置时刻（例如燕云每日 05:00）属于游戏事实，必须由定义显式声明
+# ``reset_time``——定义文件是跨端（桌面 / 网页 / 安卓）与跨版本共用的唯一载体，
+# 把游戏事实留在代码默认值里会让「改了默认值」变成静默的行为漂移。
+DEFAULT_RESET_TIME = "00:00"
+
 MODEL_LABELS = {
     MODEL_QUOTA: tr("配额"),
     MODEL_REGEN: tr("再生"),
@@ -395,6 +401,9 @@ class QuotaKeyDef(KeyDef):
     reset_day:
         week 周期: 1=周一 ... 7=周日（0 或未设置 → 默认周一）
         month 周期: 1-31 表示每月第几天（0 或未设置 → 默认 1 号）
+    reset_time:
+        周期边界的钟面时刻，默认取框架常量 ``DEFAULT_RESET_TIME``（00:00）。
+        游戏内的实际重置时刻（燕云：每日 05:00）由定义显式声明。
     steps:
         自定义增减幅度，正值=增加，负值=减少，每条可携带来源描述。
         例如 [{value: 100, source: 商店}] 右键菜单显示「商店(+100)」。
@@ -405,7 +414,7 @@ class QuotaKeyDef(KeyDef):
 
     period: str = "week"
     steps: list[StepDef] = field(default_factory=list)
-    reset_time: str = "05:00"
+    reset_time: str = DEFAULT_RESET_TIME
     reset_day: int = 0
     increment_only: bool = False
 
@@ -428,7 +437,7 @@ class QuotaKeyDef(KeyDef):
             change_script_sync=base.change_script_sync,
             period=data.get("period", "week"),
             steps=parse_steps(data.get("steps", [])),
-            reset_time=data.get("reset_time", "05:00"),
+            reset_time=data.get("reset_time", DEFAULT_RESET_TIME),
             reset_day=data.get("reset_day", 0),
             increment_only=data.get("increment_only", False),
         )
@@ -443,7 +452,8 @@ class RegenKeyDef(KeyDef):
         boundary = 经过准点边界才恢复。
     regen_rate_value / regen_rate_unit: realtime 使用，每个单位时间恢复多少点。
     regen_amount / regen_period: boundary 使用，每个边界恢复多少点。
-    reset_time: boundary 的 day/week 周期使用，指定重置时刻。
+    reset_time: boundary 的 day/week 周期使用，指定重置时刻；默认取框架常量
+        ``DEFAULT_RESET_TIME``（00:00），游戏内的实际时刻由定义显式声明。
     reset_day: boundary 的 week 周期使用，1=周一 ... 7=周日（0=默认周一）。
     steps: 自定义增减幅度，正值=增加，负值=减少，可携带来源描述。
     """
@@ -453,7 +463,7 @@ class RegenKeyDef(KeyDef):
     regen_rate_unit: str = "minute"
     regen_amount: float = 0.0
     regen_period: str = "day"
-    reset_time: str = "05:00"
+    reset_time: str = DEFAULT_RESET_TIME
     reset_day: int = 0
     alert_orange: int | None = None  # 橙色告警阈值（低）
     alert_red: int | None = None     # 红色告警阈值（高）
@@ -481,7 +491,7 @@ class RegenKeyDef(KeyDef):
             regen_rate_unit=data.get("regen_rate_unit", "minute"),
             regen_amount=data.get("regen_amount", 0.0),
             regen_period=data.get("regen_period", "day"),
-            reset_time=data.get("reset_time", "05:00"),
+            reset_time=data.get("reset_time", DEFAULT_RESET_TIME),
             reset_day=data.get("reset_day", 0),
             alert_orange=data.get("alert_orange"),
             alert_red=data.get("alert_red"),

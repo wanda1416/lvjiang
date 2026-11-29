@@ -28,6 +28,7 @@ def declare_profiles($keys)
                 "label": "不肝进度",
                 "cap": 23000,
                 "period": "week",
+                "reset_time": "05:00",
                 "increment_only": true,
                 "sources": ["不肝"]
             }
@@ -38,6 +39,7 @@ def declare_profiles($keys)
                 "label": "不肝",
                 "cap": 1,
                 "period": "week",
+                "reset_time": "05:00",
                 "increment_only": true,
                 "sources": ["不肝商店"]
             }
@@ -48,6 +50,7 @@ def declare_profiles($keys)
                 "label": "袅袅本周",
                 "cap": 2,
                 "period": "week",
+                "reset_time": "05:00",
                 "increment_only": true,
                 "sources": ["商店精选"]
             }
@@ -58,6 +61,7 @@ def declare_profiles($keys)
                 "label": "桃花枝本周",
                 "cap": 1,
                 "period": "week",
+                "reset_time": "05:00",
                 "increment_only": true,
                 "sources": ["商店精选"]
             }
@@ -68,6 +72,7 @@ def declare_profiles($keys)
                 "label": "心法心得本周",
                 "cap": 600,
                 "period": "week",
+                "reset_time": "05:00",
                 "increment_only": true,
                 "sources": ["心得置换"]
             }
@@ -77,6 +82,7 @@ def declare_profiles($keys)
             "definition": {
                 "label": "当周获取号令",
                 "period": "week",
+                "reset_time": "05:00",
                 "increment_only": true,
                 "sources": ["江湖号令"]
             }
@@ -87,6 +93,7 @@ def declare_profiles($keys)
                 "label": "花蕊织本周",
                 "cap": 4000,
                 "period": "week",
+                "reset_time": "05:00",
                 "increment_only": true,
                 "sources": ["日常"],
                 "sync_targets": [
@@ -111,7 +118,6 @@ def declare_profiles($keys)
                 "label": "逐战袅袅之音",
                 "cap": 2,
                 "period": "half_season",
-                "reset_time": "05:00",
                 "increment_only": true,
                 "sources": ["逐战商店"],
                 "sync_targets": [

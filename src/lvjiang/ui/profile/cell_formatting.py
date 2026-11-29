@@ -16,6 +16,7 @@ from PyQt6.QtGui import QColor, QFont
 from PyQt6.QtWidgets import QTableWidgetItem
 
 from ...core.profile.models import (
+    DEFAULT_RESET_TIME,
     DIR_BOTH,
     DIRECTION_LABELS,
     MODEL_NOTE,
@@ -68,12 +69,13 @@ def quota_period_days(period: str, now: datetime | None = None) -> int:
 
 
 def parse_reset_time(reset_time: str) -> tuple[int, int]:
-    """解析 'HH:MM' 重置时刻；格式错误时回退 05:00"""
+    """解析 'HH:MM' 重置时刻；格式错误时回退框架默认 ``DEFAULT_RESET_TIME``。"""
     try:
         parts = reset_time.split(":")
         return int(parts[0]), int(parts[1])
     except (ValueError, IndexError, AttributeError):
-        return 5, 0
+        hour, minute = DEFAULT_RESET_TIME.split(":")
+        return int(hour), int(minute)
 
 
 def quota_reset_remaining(

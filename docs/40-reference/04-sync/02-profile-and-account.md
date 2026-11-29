@@ -136,6 +136,6 @@ Android 镜像端同序（`src/lvjiang/core/ondevice/account_api.py` `_sync_roun
 - 回放落地时条目 `event_at` 取源 op 的 `happened_at` 而不是本机墙钟——两台设备的
   时钟互不可信，否则回放后的条目会永久压住此后到达的远端写入
   （`src/lvjiang/core/profile/snapshot_sync.py` `_apply_op`）。
-- 配额周期边界是本地钟面（如每天 05:00）；比较周期归属时带偏移的时间先去掉时区
+- 配额周期边界是本地钟面（如燕云每天 05:00，由定义显式声明）；比较周期归属时带偏移的时间先去掉时区
   保留钟面，不换算到本机时区（`src/lvjiang/core/profile/snapshot_sync.py`
   `_wall_clock`）。

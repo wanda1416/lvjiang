@@ -1,4 +1,4 @@
-content_version: 1
+content_version: 4
 key: shop_detail
 name: 商店
 views:
@@ -10,6 +10,7 @@ views:
 - key: jingxuan_daoju
   name: 精选道具
   same_layer: false
+hide_all_views: true
 regions:
 - key: jingxuan
   name: 精选
@@ -29,6 +30,7 @@ regions:
   views:
   - base
   - jingxuan
+  - jingxuan_daoju
 - key: libao
   name: 礼包
   type: func
@@ -46,7 +48,22 @@ regions:
   - jingxuan
   - jingxuan_daoju
   to: /jingxuan_daoju
+- key: lingqu
+  name: 免费领取
+  type: func
+  is_text: true
+  is_clickable: true
+  view: jingxuan
+- key: mianfei
+  name: 免费
+  type: func
+  is_text: true
+  is_clickable: true
+  view: jingxuan
 panels:
+- key: gifts
+  name: 礼包网格
+  view: jingxuan
 - key: items
   name: 购买列表
   view: jingxuan_daoju

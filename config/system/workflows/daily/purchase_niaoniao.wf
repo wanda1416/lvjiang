@@ -23,24 +23,37 @@
 #   2) 点开右侧购买面板后，强制校验 item_name 同时含「袅袅」和「绑」，
 #      不满足立即中止、回退，绝不点「购买」。
 #
-# 路径：菜单 → 商店 → 精选 → 道具（默认落在「江湖百珍」子页）→ 半行滚动查找 → 购买
+# 路径：菜单 → 商店 → 精选 → 礼包（先领免费礼包）→ 道具（默认落在「江湖百珍」子页）→ 半行滚动查找 → 购买
 #
 # 滚动步长：每步 drag items up 0.5（约半行），保证物品不被整行跳过、
 # 且始终有可见行供 find 命中。
 #
-# 周额度与货币（profile 门控）：niaoniao_of_week 记录本周已购「绑」数（cap 2）。
-# 开头先读它，>= 2 直接跳过；再按长鸣玉 changmingyu 余额（每个 200）计算
-# 本次最多可买数量；买成后按本次个数把 niaoniao_of_week 累加回去，周周期自动清零。
+# 顺带领免费礼包：精选页默认停在「礼包」，左侧是 2×2 礼包网格（gifts）：
+#   · (1,1) 一袋周元通宝 —— 可领时格子带「免费领取」角标，选中后详情区
+#     右下角才出现「免费领取」按钮（lingqu），领完点空白处关掉领奖展示；
+#   · (2,1) 桃花枝礼包   —— 详情区是一串连音礼包，只有第一个带「免费」
+#     按钮（mianfei），领完就地推进，不需要点空白处。
+# 两段都先看文字命中再点，没命中就跳过，绝不盲点。
 #
-# batch_check 只看 niaoniao_of_week，**不看长鸣玉**：余额不足只决定这次买几个，
+# 周额度与货币（profile 门控）：
+#   · niaoniao_of_week  —— 本周已购「绑」数（cap 2）；
+#   · taohuazhi_of_week —— 本周是否已领桃花枝礼包（cap 1；一袋周元通宝不进这个 quota）；
+#   · changmingyu       —— 长鸣玉余额，买 1 个「绑」花 200。
+# 两件事都做完（买满 2 个 + 桃花枝已领）才在开头直接跳过；否则一律进店：
+# 免费礼包和买不买得起无关，买不成也得先把它领了。
+# 买成后按本次个数把 niaoniao_of_week 累加回去，领到桃花枝后把
+# taohuazhi_of_week 置 1，两者的周周期都会自动清零。
+#
+# batch_check 只看两个 quota，**不看长鸣玉**：余额不足只决定这次买几个，
 # 不构成"不必为它登录"的理由——同一轮里其他任务可能刚把长鸣玉扫出来或挣到手，
 # 拿一个可能过期的余额去否掉整次登录是本末倒置。
 #
 # 参数：
 #   max_scroll — 在道具网格中向下滚动查找的最大次数
 # 前置：在主页（内部走 nav_main_to_menu 进商店）。
-# 后置：成功时已回到主页；买成后按实际个数累加 niaoniao_of_week。
-# 返回：0=已买满、货币不足或没命中（含正常结束）；-1=Profile 声明或导航失败。
+# 后置：成功时已回到主页；买成后按实际个数累加 niaoniao_of_week，
+#       领到桃花枝礼包后把 taohuazhi_of_week 置 1。
+# 返回：0=两件事都已完成、货币不足或没命中（含正常结束）；-1=Profile 声明或导航失败。
 
 import "subcall/result_records.wf"
 global $record_result
@@ -55,11 +68,12 @@ import "subcall/profile_registry.wf"
 # 参数缺省回落（批量注入缺失时用默认值）
 default $max_scroll = 4
 
-# ─── profile 依赖与本周额度检查（买满或不足 200 长鸣玉则整段跳过） ────────────────
+# ─── profile 依赖与本周额度检查（两件事都做完才整段跳过） ────────────────
 # niaoniao_of_week：本周已购「绑」数量（quota，周周期自动清零，cap 2）。
+# taohuazhi_of_week：本周是否已领桃花枝礼包（quota，周周期自动清零，cap 1）；
+#   只记桃花枝，一袋周元通宝不进这个 quota。
 # changmingyu：长鸣玉余额（stock），袅袅之音·绑 每个 200。
-# 本周已买满 2 个、或长鸣玉连 1 个都买不起，则不导航直接跳过。
-call $profile_ok = declare_profiles(["niaoniao_of_week", "changmingyu"])
+call $profile_ok = declare_profiles(["niaoniao_of_week", "taohuazhi_of_week", "changmingyu"])
 if $profile_ok < 0
     call record_finish_if_open("failed", "Profile 声明失败")
     return -1
@@ -68,13 +82,19 @@ end
 eval $bought_week = profile_get("niaoniao_of_week")
 call record_observation("niaoniao_of_week", null, $bought_week)
 if $bought_week == null -> eval $bought_week = 0
-if $bought_week >= 2
-    call record_finish("already_done", "本周已买满")
-    log "本周袅袅之音·绑已买满（niaoniao_of_week=" + $bought_week + " >= 2），跳过购买"
+eval $taohua_week = profile_get("taohuazhi_of_week")
+call record_observation("taohuazhi_of_week", null, $taohua_week)
+if $taohua_week == null -> eval $taohua_week = 0
+
+# 买满 2 个「绑」且本周桃花枝已领，才不必再进店。
+if $bought_week >= 2 and $taohua_week >= 1
+    call record_finish("already_done", "本周已买满且桃花枝已领")
+    log "本周已买满 2 个袅袅之音·绑且已领桃花枝礼包，跳过"
     return 0
 end
 
 # 在本周剩余额度内尽量购买；余额只够 1 个时仍继续购买。
+# 额度已满或钱不够时买不成，但仍要进店领免费礼包。
 eval $remaining = 2 - $bought_week
 eval $cmyu = profile_get("changmingyu")
 call $want = niaoniao_purchase_count($bought_week, $cmyu)
@@ -83,12 +103,16 @@ call record_observation("purchase_plan", null, {
     "balance": $cmyu,
     "planned_quantity": $want
 })
-if $want <= 0
-    call record_finish("blocked", "长鸣玉不足")
-    log "长鸣玉不足：购买 1 个需 200，现有 " + $cmyu + "，跳过购买"
-    return 0
+eval $can_buy = $want > 0
+if $can_buy
+    if $want < $remaining -> log "长鸣玉现有 " + $cmyu + "，本次可购买 " + $want + " 个 袅袅之音·绑"
+else
+    if $bought_week >= 2
+        log "本周 2 个袅袅之音·绑已买满（niaoniao_of_week=" + $bought_week + "），本次只领免费礼包"
+    else
+        log "长鸣玉不足：购买 1 个需 200，现有 " + $cmyu + "，本次只领免费礼包"
+    end
 end
-if $want < $remaining -> log "长鸣玉现有 " + $cmyu + "，本次可购买 " + $want + " 个 袅袅之音·绑"
 
 # ─── 导航：菜单 → 商店 → 精选 → 道具 ─────────────────────────────────
 call $nav_result = nav_main_to_menu()
@@ -108,13 +132,18 @@ click [game_menu_page].[shop] after wait @page_refresh
 # 进店默认在「推荐」，切到「精选」
 click [shop_detail].[jingxuan] after wait @page_refresh
 
-# 精选页左侧默认在「礼包」，切到「道具」
-click [shop_detail].[daoju] after wait @page_refresh
+# 精选页默认停在「礼包」：先领本周免费礼包（一袋周元通宝、桃花枝礼包）
+call $gifts_claimed = claim_jingxuan_gifts()
 
-# ─── 在道具网格中查找含「绑」的袅袅之音并购买 ─────────────────────────────────
+# 精选页左侧在「礼包」，只有还要买才切到「道具」
+if $can_buy
+    click [shop_detail].[daoju] after wait @page_refresh
+end
+
+# ─── 在道具网格中查找含「绑」的袅袅之音并购买（额度已满或钱不够时不买） ──────
 eval $bought = 0
 eval $tries = 0
-loop while $tries < $max_scroll
+loop while $can_buy and $tries < $max_scroll
     find [shop_detail].[items] as $found by contains "绑"
     if $found
         # 闸门一命中：按文字精确区域点击该物品，右侧弹出购买面板
@@ -150,15 +179,32 @@ loop while $tries < $max_scroll
     end
 end
 
+# 收尾结论：买到了就是 purchase_attempted；没买到则区分「该买却没命中」与
+# 「本来就不买（额度满 / 钱不够）」，后者有领到礼包就算正常完成。
 if not $bought
-    if not has_key($record_result.items, "niaoniao")
-        call record_item("niaoniao", "袅袅之音·绑", "not_found", "滚动查找范围内未命中绑定商品", {
-            "scrolls": $tries,
-            "max_scroll": $max_scroll
-        })
+    if $can_buy
+        if not has_key($record_result.items, "niaoniao")
+            call record_item("niaoniao", "袅袅之音·绑", "not_found", "滚动查找范围内未命中绑定商品", {
+                "scrolls": $tries,
+                "max_scroll": $max_scroll
+            })
+        end
+        call record_finish("not_purchased", "未提交购买；原因见记录或原流程日志")
+        log "未购买 袅袅之音·绑（可能周库存已购满、货币不足，或滚动到尽头仍未命中）"
+    else
+        if $gifts_claimed > 0
+            call record_finish("processed", "")
+            log "本次只领了免费礼包（" + $gifts_claimed + " 个），未购买 袅袅之音·绑"
+        else
+            if $bought_week >= 2
+                call record_finish("already_done", "本周已买满且礼包无可领")
+                log "本周已买满且礼包无可领，跳过"
+            else
+                call record_finish("blocked", "长鸣玉不足且礼包无可领")
+                log "长鸣玉不足且礼包无可领，跳过"
+            end
+        end
     end
-    call record_finish("not_purchased", "未提交购买；原因见记录或原流程日志")
-    log "未购买 袅袅之音·绑（可能周库存已购满、货币不足，或滚动到尽头仍未命中）"
 end
 
 # ─── 返回主页 ─────────────────────────────────────────────────
@@ -179,6 +225,59 @@ end
 log "购买袅袅流程结束。"
 call record_count("scrolls", $tries)
 call record_finish_if_open("purchase_attempted", "已提交购买，成交数量未确认")
+
+# ─── claim_jingxuan_gifts ─────────────────────────────────
+# 在「商店 - 精选 - 礼包」页领取本周免费礼包：一袋周元通宝、桃花枝礼包。
+#
+# 参数：无
+# 前置：已进店并切到「精选」（默认停在「礼包」类目）。
+# 后置：仍停在「精选 - 礼包」页；领完一袋周元通宝后已点空白处关掉领奖展示；
+#       领到桃花枝礼包时把 taohuazhi_of_week 置 1（一袋周元通宝不进这个 quota）。
+# 返回：本次领到的礼包个数（0 = 都不可领）；跳过不影响后面的购买流程。
+#
+# 位置固定：gifts[1][1] 是一袋周元通宝，gifts[2][1] 是桃花枝礼包；
+# lingqu 是右侧详情区底部的「免费领取」，mianfei 是连音礼包第一个的「免费」。
+# 能不能领只按 OCR 文字判断（角标 / 按钮文案），文案不对就跳过——
+# 这两处盲点会买到付费礼包或点开无关详情。
+def claim_jingxuan_gifts()
+    eval $claimed = 0
+    scan [shop_detail].[gifts][1][1] as $yidai_card
+    if $yidai_card contains "免费领取"
+        click [shop_detail].[gifts][1][1] after wait @step_interval
+        # 闸门二：详情区底部按钮必须还是「免费领取」，否则不点
+        scan [shop_detail].[lingqu] as $lingqu_key by contains "免费领取"
+        if $lingqu_key
+            click [shop_detail].[lingqu] after wait @page_refresh
+            # 领完弹出奖励展示，点空白处关掉，否则挡住后面的礼包网格
+            click [general_control].[blank_area] after wait @step_interval
+            log "精选：已领取一袋周元通宝"
+            eval $claimed = $claimed + 1
+        else
+            log "精选：一袋周元通宝有「免费领取」角标，但详情区没有该按钮，跳过领取"
+        end
+    else
+        log "精选：一袋周元通宝本周不可领（格子无「免费领取」角标），跳过"
+    end
+
+    scan [shop_detail].[gifts][2][1] as $taohua_card
+    if $taohua_card contains "桃花枝"
+        click [shop_detail].[gifts][2][1] after wait @step_interval
+        # 桃花枝礼包在右侧连音礼包里领第一个「免费」，领完不需要点空白处
+        scan [shop_detail].[mianfei] as $mianfei_key by contains "免费"
+        if $mianfei_key
+            click [shop_detail].[mianfei] after wait @page_refresh
+            # 桃花枝每周一次：领到就把本周 quota 置 1（cap 1 自动收敛）
+            eval profile_inc("taohuazhi_of_week", 1, "百珍商店")
+            log "精选：已领取桃花枝礼包，taohuazhi_of_week 置 1"
+            eval $claimed = $claimed + 1
+        else
+            log "精选：桃花枝礼包详情区没有「免费」按钮，跳过领取"
+        end
+    else
+        log "精选：(2,1) 没有桃花枝礼包，跳过领取"
+    end
+    return $claimed
+end
 
 # ─── niaoniao_purchase_count ──────────────────────────────
 # 按本周已购数量与长鸣玉余额算本次可购买数量（周上限 2，每个 200）。
@@ -201,24 +300,25 @@ def niaoniao_purchase_count($bought_week, $cmyu)
 end
 
 # ─── check_niaoniao_batch ─────────────────────────────────
-# 批量执行前置判定：本周两个额度买满了就不必为它登录。
+# 批量执行前置判定：买满 2 个且本周桃花枝已领，才不必为它登录。
 #
 # 参数：
 #   $params — 批量调度器冻结的任务参数字典（本判定不读它）
 # 前置：无。
 # 后置：无副作用（只读 profile）。
-# 返回：{"status", "message"}；skipped=本周已买满，success=仍需登录。
+# 返回：{"status", "message"}；skipped=两件事都已完成，success=仍需登录。
 #
-# 只核查已购数量，不核查长鸣玉——理由见文件开头的说明。
+# 只核查两个 quota，不核查长鸣玉——理由见文件开头的说明。
 # Profile 定义失败时保守返回 success，正文里还会再读一次。
 def check_niaoniao_batch($params)
-    call $profile_ok = declare_profiles(["niaoniao_of_week"])
+    call $profile_ok = declare_profiles(["niaoniao_of_week", "taohuazhi_of_week"])
     if $profile_ok < 0
         return {"status": "success", "message": "Profile 定义失败，保守执行并在正文重试"}
     end
     eval $bought_week = profile_get("niaoniao_of_week")
-    if $bought_week >= 2
-        return {"status": "skipped", "message": "本周袅袅之音·绑已买满 2 个"}
+    eval $taohua_week = profile_get("taohuazhi_of_week")
+    if $bought_week >= 2 and $taohua_week >= 1
+        return {"status": "skipped", "message": "本周袅袅之音·绑已买满 2 个、桃花枝礼包已领"}
     end
     return {"status": "success", "message": ""}
 end

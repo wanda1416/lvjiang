@@ -5,7 +5,7 @@ import pytest
 
 from lvjiang.workflows.builtins._registry import _FUNCTION_REGISTRY
 from lvjiang.workflows.engine.signals import _ReturnSignal
-from lvjiang.workflows.grammar import parse_text
+from lvjiang.workflows.grammar import EntityRef, PanelRef, VarRef, parse_text
 from tests._wf_paths import wf_path
 from tests.workflows.conftest import make_engine
 from tests.workflows.test_redeem_code import RedeemGame
@@ -21,6 +21,26 @@ def prepare(name, **variables):
     engine.variables.update(variables)
     engine._procs = {**program.procs, **HELPERS}
     return engine, program
+
+
+@pytest.fixture(autouse=True)
+def _no_real_profile_declaration(monkeypatch):
+    """拦掉真的写盘：profile_declare 会往 config/session/profile.yaml 建新 key。
+
+    正文执行时 import 会重建 ``_procs``，用例里预置的 ``declare_profiles`` 替身
+    会被覆盖，所以只能在内置函数这一层拦。声明本身由 test_profile_registry 覆盖。
+    """
+    models = {
+        "niaoniao_of_week": "quota",
+        "taohuazhi_of_week": "quota",
+        "changmingyu": "stock",
+    }
+
+    def declare(model, key, definition):
+        return {"ok": True, "created": False, "key": key, "reason": "already_defined"}
+
+    monkeypatch.setitem(_FUNCTION_REGISTRY, "profile_declare", declare)
+    monkeypatch.setitem(_FUNCTION_REGISTRY, "profile_model", models.get)
 
 
 def initialize(engine):
@@ -150,6 +170,10 @@ def test_niaoniao_profile_increment_does_not_confirm_purchase_quantity(monkeypat
     monkeypatch.setattr(engine, "_exec_find", lambda node: engine.variables.update({node.var_name: "bound_item"}))
 
     def scan(node):
+        # 面板单格（精选礼包网格）：本用例不涉及免费领取，按未命中处理
+        if node.fields is None:
+            engine.variables[node.target.name] = ""
+            return
         key = node.fields[0].value
         engine.variables[node.target.name] = {"item_name": "袅袅之音·绑"} if key == "item_name" else "shop"
 
@@ -161,3 +185,78 @@ def test_niaoniao_profile_increment_does_not_confirm_purchase_quantity(monkeypat
     assert record["data"]["planned_quantity"] == 1
     assert record["data"]["confirmed_quantity"] is None
     assert increments == [("niaoniao_of_week", 1, "百珍商店")]
+
+
+def _click_label(node) -> str:
+    """把一次 click 的目标压成可比较的标签（场景.实体 / 面板索引 / 变量）。"""
+    target = node.target
+    if isinstance(target, EntityRef):
+        return f"{target.scene}.{target.entity}"
+    if isinstance(target, PanelRef):
+        return f"{target.scene}.{target.panel}[{target.row}][{target.col}]"
+    if isinstance(target, VarRef):
+        return f"${target.name}"
+    return type(target).__name__
+
+
+def test_niaoniao_claims_jingxuan_free_gifts_before_switching_to_daoju(monkeypatch):
+    """精选礼包网格的免费领取先看文字再点，且按「一袋周元通宝 → 桃花枝礼包」顺序。
+
+    这段跑在切「道具」买袅袅之音之前。盲点这两处会在商店里买到付费礼包，
+    所以要守住两件事：格子字样（免费领取角标 / 桃花枝礼包）没命中就一次都不点，
+    命中后点击顺序固定为 点格子 → 点领取按钮（周元通宝领完还要点空白处关掉领奖展示）。
+    另外桃花枝领到了才写本周 quota，一袋周元通宝不写。
+    """
+    claim_sequence = [
+        "shop_detail.gifts[1][1]",
+        "shop_detail.lingqu",
+        "general_control.blank_area",
+        "shop_detail.gifts[2][1]",
+        "shop_detail.mianfei",
+    ]
+
+    def run(cells: dict) -> tuple[list[str], list[tuple]]:
+        engine, program = prepare("purchase_niaoniao")
+        clicks: list[str] = []
+        increments: list[tuple] = []
+        monkeypatch.setitem(_FUNCTION_REGISTRY, "profile_get", lambda key: 1 if key == "niaoniao_of_week" else 200)
+        monkeypatch.setitem(_FUNCTION_REGISTRY, "profile_inc", lambda *args: increments.append(args))
+        monkeypatch.setattr(engine, "_exec_click", lambda node: clicks.append(_click_label(node)))
+        monkeypatch.setattr(engine, "_exec_wait", lambda node: None)
+        monkeypatch.setattr(engine, "_exec_find", lambda node: engine.variables.update({node.var_name: "bound_item"}))
+
+        def scan(node):
+            # 面板单格：按格子行列给送礼包网格的 OCR 文本
+            if node.fields is None:
+                ref = node.scene
+                engine.variables[node.target.name] = cells.get((ref.row, ref.col), "")
+                return
+            key = node.fields[0].value
+            if key == "item_name":
+                engine.variables[node.target.name] = {"item_name": "袅袅之音·绑"}
+            elif node.by is not None:
+                # by 扫描命中：返回命中的 region key 即视为命中
+                engine.variables[node.target.name] = key
+            else:
+                engine.variables[node.target.name] = "shop"
+
+        monkeypatch.setattr(engine, "_exec_scan", scan)
+        engine._exec_body(program.body)
+        return clicks, increments
+
+    claimable, increments = run({
+        (1, 1): "免费领取 一袋周元通宝 免费",
+        (2, 1): "连音礼包 桃花枝礼包 免费",
+    })
+    start = claimable.index(claim_sequence[0])
+    assert claimable[start:start + len(claim_sequence)] == claim_sequence
+    assert "shop_detail.daoju" in claimable, "领完礼包后仍要切到「道具」买袅袅之音"
+    assert ("taohuazhi_of_week", 1, "百珍商店") in increments
+
+    skipped, skipped_increments = run({})
+    assert "shop_detail.daoju" in skipped
+    for label in claim_sequence:
+        if label == "general_control.blank_area":
+            continue  # 空白处别的流程也可能点，只要求领取链路整条不出现
+        assert label not in skipped, f"格子文字没命中时不该点 {label}"
+    assert all(inc[0] != "taohuazhi_of_week" for inc in skipped_increments)

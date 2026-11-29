@@ -1,5 +1,5 @@
 {
-  "content_version": 1,
+  "content_version": 5,
   "regions": [
     {
       "key": "jingxuan",
@@ -28,9 +28,35 @@
       "y_ratio": 0.2710530447219491,
       "w_ratio": 0.047387799606239456,
       "h_ratio": 0.1059042125975771
+    },
+    {
+      "key": "lingqu",
+      "x_ratio": 0.8357143,
+      "y_ratio": 0.8825397,
+      "w_ratio": 0.16350880654447142,
+      "h_ratio": 0.08603449012143038
+    },
+    {
+      "key": "mianfei",
+      "x_ratio": 0.4242857,
+      "y_ratio": 0.547619,
+      "w_ratio": 0.10428570000000004,
+      "h_ratio": 0.06832747898354918
     }
   ],
   "panels": [
+    {
+      "key": "gifts",
+      "x_ratio": 0.11197164594495215,
+      "y_ratio": 0.133607413508655,
+      "w_ratio": 0.20908506216514353,
+      "h_ratio": 0.60394420594796,
+      "cols": 2,
+      "rows": 2,
+      "min_visible": 0.95,
+      "calibration": "even",
+      "scroll_direction": "none"
+    },
     {
       "key": "items",
       "x_ratio": 0.10944882979648979,

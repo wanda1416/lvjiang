@@ -52,6 +52,16 @@ def declare_profiles($keys)
                 "sources": ["商店精选"]
             }
         },
+        "taohuazhi_of_week": {
+            "model": "quota",
+            "definition": {
+                "label": "桃花枝本周",
+                "cap": 1,
+                "period": "week",
+                "increment_only": true,
+                "sources": ["商店精选"]
+            }
+        },
         "xinfa_of_week": {
             "model": "quota",
             "definition": {

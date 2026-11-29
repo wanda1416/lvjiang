@@ -31,13 +31,18 @@
 # 顺带领免费礼包：精选页默认停在「礼包」，左侧是 2×2 礼包网格（gifts）：
 #   · (1,1) 一袋周元通宝 —— 可领时格子带「免费领取」角标，选中后详情区
 #     右下角才出现「免费领取」按钮（lingqu），领完点空白处关掉领奖展示；
-#   · (2,1) 桃花枝礼包   —— 详情区是一串连音礼包，只有第一个带「免费」
-#     按钮（mianfei），领完就地推进，不需要点空白处。
+#   · 桃花枝礼包 —— 详情区是一串连音礼包，只有第一个带「免费」按钮（mianfei），
+#     领完就地推进，不需要点空白处。它的位置不固定：通宝还在时在 (2,1)，
+#     通宝上一轮已经领走、卡片消失后整排左移，它就落到 (1,2)，两个格子都要看。
+#     连音礼包按本周不肝进度解锁（面板原话「本周不肝进度达 5000 开启礼包」）：
+#     进度没到 5000 就压根不碰桃花枝。**「免费」这个字样不能当可领凭据**——没解锁时
+#     格子里照样是「桃花枝礼包」+「免费」，所以只认点击后按钮不再显示「免费」这一条。
 # 两段都先看文字命中再点，没命中就跳过，绝不盲点。
 #
 # 周额度与货币（profile 门控）：
 #   · niaoniao_of_week  —— 本周已购「绑」数（cap 2）；
 #   · taohuazhi_of_week —— 本周是否已领桃花枝礼包（cap 1；一袋周元通宝不进这个 quota）；
+#   · bugan_of_week     —— 本周不肝进度，决定桃花枝的连音礼包解锁（门槛 5000）；
 #   · changmingyu       —— 长鸣玉余额，买 1 个「绑」花 200。
 # 两件事都做完（买满 2 个 + 桃花枝已领）才在开头直接跳过；否则一律进店：
 # 免费礼包和买不买得起无关，买不成也得先把它领了。
@@ -72,8 +77,9 @@ default $max_scroll = 4
 # niaoniao_of_week：本周已购「绑」数量（quota，周周期自动清零，cap 2）。
 # taohuazhi_of_week：本周是否已领桃花枝礼包（quota，周周期自动清零，cap 1）；
 #   只记桃花枝，一袋周元通宝不进这个 quota。
+# bugan_of_week：本周不肝进度（quota），桃花枝所在的连音礼包按它解锁（门槛 5000）。
 # changmingyu：长鸣玉余额（stock），袅袅之音·绑 每个 200。
-call $profile_ok = declare_profiles(["niaoniao_of_week", "taohuazhi_of_week", "changmingyu"])
+call $profile_ok = declare_profiles(["niaoniao_of_week", "taohuazhi_of_week", "bugan_of_week", "changmingyu"])
 if $profile_ok < 0
     call record_finish_if_open("failed", "Profile 声明失败")
     return -1
@@ -85,6 +91,11 @@ if $bought_week == null -> eval $bought_week = 0
 eval $taohua_week = profile_get("taohuazhi_of_week")
 call record_observation("taohuazhi_of_week", null, $taohua_week)
 if $taohua_week == null -> eval $taohua_week = 0
+# 不肝进度决定桃花枝能不能领（连音礼包按箭头顺序解锁）。
+# 读不到就保持 null 原样传给领取过程，由它按「未解锁」处理并单独记日志——
+# 不能悄悄折成 0，否则日志里看不出到底是没同步还是真的没到 5000。
+eval $bugan_week = profile_get("bugan_of_week")
+call record_observation("bugan_of_week", null, $bugan_week)
 
 # 买满 2 个「绑」且本周桃花枝已领，才不必再进店。
 if $bought_week >= 2 and $taohua_week >= 1
@@ -133,7 +144,7 @@ click [game_menu_page].[shop] after wait @page_refresh
 click [shop_detail].[jingxuan] after wait @page_refresh
 
 # 精选页默认停在「礼包」：先领本周免费礼包（一袋周元通宝、桃花枝礼包）
-call $gifts_claimed = claim_jingxuan_gifts()
+call $gifts_claimed = claim_jingxuan_gifts($bugan_week)
 
 # 精选页左侧在「礼包」，只有还要买才切到「道具」
 if $can_buy
@@ -229,17 +240,22 @@ call record_finish_if_open("purchase_attempted", "已提交购买，成交数量
 # ─── claim_jingxuan_gifts ─────────────────────────────────
 # 在「商店 - 精选 - 礼包」页领取本周免费礼包：一袋周元通宝、桃花枝礼包。
 #
-# 参数：无
+# 参数：
+#   $bugan_week — 本周不肝进度；桃花枝所在的连音礼包按它解锁（门槛 5000）
 # 前置：已进店并切到「精选」（默认停在「礼包」类目）。
 # 后置：仍停在「精选 - 礼包」页；领完一袋周元通宝后已点空白处关掉领奖展示；
-#       领到桃花枝礼包时把 taohuazhi_of_week 置 1（一袋周元通宝不进这个 quota）。
+#       确认领到桃花枝礼包时才把 taohuazhi_of_week 置 1（一袋周元通宝不进这个 quota，
+#       点过但画面没变化也不算领到）。
 # 返回：本次领到的礼包个数（0 = 都不可领）；跳过不影响后面的购买流程。
 #
-# 位置固定：gifts[1][1] 是一袋周元通宝，gifts[2][1] 是桃花枝礼包；
-# lingqu 是右侧详情区底部的「免费领取」，mianfei 是连音礼包第一个的「免费」。
+# 位置：gifts[1][1] 是一袋周元通宝；lingqu 是右侧详情区底部的「免费领取」，
+# mianfei 是连音礼包第一个的「免费」。
+# 桃花枝礼包的位置**不固定**：一袋周元通宝还在时它在 (2,1)；通宝上一轮已经领走、
+# 卡片从网格里消失后，整排会左移，它就落到 (1,2)。所以这两个格子每轮都要看一次，
+# 命中哪个点哪个。
 # 能不能领只按 OCR 文字判断（角标 / 按钮文案），文案不对就跳过——
 # 这两处盲点会买到付费礼包或点开无关详情。
-def claim_jingxuan_gifts()
+def claim_jingxuan_gifts($bugan_week)
     eval $claimed = 0
     scan [shop_detail].[gifts][1][1] as $yidai_card
     if $yidai_card contains "免费领取"
@@ -259,22 +275,57 @@ def claim_jingxuan_gifts()
         log "精选：一袋周元通宝本周不可领（格子无「免费领取」角标），跳过"
     end
 
-    scan [shop_detail].[gifts][2][1] as $taohua_card
-    if $taohua_card contains "桃花枝"
-        click [shop_detail].[gifts][2][1] after wait @step_interval
-        # 桃花枝礼包在右侧连音礼包里领第一个「免费」，领完不需要点空白处
-        scan [shop_detail].[mianfei] as $mianfei_key by contains "免费"
-        if $mianfei_key
-            click [shop_detail].[mianfei] after wait @page_refresh
-            # 桃花枝每周一次：领到就把本周 quota 置 1（cap 1 自动收敛）
-            eval profile_inc("taohuazhi_of_week", 1, "百珍商店")
-            log "精选：已领取桃花枝礼包，taohuazhi_of_week 置 1"
-            eval $claimed = $claimed + 1
-        else
-            log "精选：桃花枝礼包详情区没有「免费」按钮，跳过领取"
-        end
+    # 桃花枝在连音礼包链里，本周不肝进度到 5000 才解锁。
+    # 注意：(2,1) 处不管解没解锁都会显示「桃花枝礼包」和「免费」，所以**不能**拿
+    # OCR 读到「免费」当可领凭据——只能拿进度当闸门，拿点击后的画面变化当凭据。
+    if $bugan_week == null
+        log "精选：读不到本周不肝进度（未与养成页同步），按未解锁处理，不领桃花枝"
     else
-        log "精选：(2,1) 没有桃花枝礼包，跳过领取"
+        if $bugan_week < 5000
+            log "精选：本周不肝进度 " + $bugan_week + " 未到 5000，连音礼包没解锁，不领桃花枝"
+        else
+            # 桃花枝两个候选位次都查：(2,1) 通宝还在时，(1,2) 通宝已领走、整排左移后。
+            # 0 表示没找到，找到才点，点完照同样方式领右侧「免费」。
+            eval $taohua_row = 0
+            eval $taohua_col = 0
+            scan [shop_detail].[gifts][2][1] as $taohua_card
+            if $taohua_card contains "桃花枝"
+                eval $taohua_row = 2
+                eval $taohua_col = 1
+            else
+                scan [shop_detail].[gifts][1][2] as $taohua_card
+                if $taohua_card contains "桃花枝"
+                    eval $taohua_row = 1
+                    eval $taohua_col = 2
+                end
+            end
+            if $taohua_row > 0
+                click [shop_detail].[gifts][$taohua_row][$taohua_col] after wait @step_interval
+                # 桃花枝礼包在右侧连音礼包里领第一个「免费」，领完不需要点空白处
+                scan [shop_detail].[mianfei] as $mianfei_key by contains "免费"
+                if $mianfei_key
+                    click [shop_detail].[mianfei] after wait @page_refresh
+                    # 点过不等于领到：进度够了也可能落点没对上。判据是「免费」消失——
+                    # 连音礼包领走后第一个礼物会换成下一档（价格 150 之类）或者整段收起，
+                    # 按钮位就再也读不到「免费」了；还读得到就说明没领到，不记本周额度。
+                    scan [shop_detail].[gifts][$taohua_row][$taohua_col] as $taohua_after
+                    scan [shop_detail].[mianfei] as $mianfei_after by contains "免费"
+                    if $mianfei_after
+                        # 两处原文都写进日志，下一轮据此判断是点击没落到位还是页面变了
+                        log error "精选：点过「免费」但按钮仍写着「免费」，本周不记 taohuazhi_of_week（格子：'" + $taohua_after + "'，按钮：'" + $mianfei_after + "'）"
+                    else
+                        # 桃花枝每周一次：确认领到才把本周 quota 置 1（cap 1 自动收敛）
+                        eval profile_inc("taohuazhi_of_week", 1, "百珍商店")
+                        log "精选：已领取桃花枝礼包（" + $taohua_row + "," + $taohua_col + "），taohuazhi_of_week 置 1（卡片：" + $taohua_after + "）"
+                        eval $claimed = $claimed + 1
+                    end
+                else
+                    log "精选：桃花枝礼包详情区没有「免费」按钮，跳过领取"
+                end
+            else
+                log "精选：(2,1)、(1,2) 都没有桃花枝礼包，跳过领取"
+            end
+        end
     end
     return $claimed
 end

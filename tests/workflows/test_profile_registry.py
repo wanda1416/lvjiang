@@ -123,7 +123,7 @@ def test_profile_consumers_use_the_central_registry() -> None:
             "huaruizhi_of_week", "huaruizhi", "niaoniao", "nn_of_halfseason", "zhuzhanbox_of_halfseason",
         ],
         "purchase_niaoniao.wf": [
-            "niaoniao_of_week", "taohuazhi_of_week", "changmingyu",
+            "niaoniao_of_week", "taohuazhi_of_week", "bugan_of_week", "changmingyu",
         ],
         "purchase_xinfa.wf": ["xinfa_of_week"],
         "daily_jianghu.wf": ["haoling_of_week"],

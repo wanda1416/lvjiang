@@ -254,7 +254,10 @@ def sum_profile_column(kd: KeyDef, model_type: str,
 
     regen / quota 都用与单元格显示同一套计算值（`compute_regen_entry` /
     `quota_current_value`），否则合计会和用户实际看到的数字对不上。
-    空缺值按不参与累加处理；结果是整数时不带小数点。
+    空缺值按不参与累加处理。
+
+    小数位固定 2 位并去掉尾零：网页端是 ``Math.round(sum*100)/100``，两边同一口径，
+    否则同一列在桌面上是 ``17278.3``（原来的 6 位有效数字）、网页上是 ``17278.28``。
     """
     if model_type not in SUMMABLE_MODELS:
         return ""
@@ -277,7 +280,9 @@ def sum_profile_column(kd: KeyDef, model_type: str,
             total += float(value)
         except (TypeError, ValueError):
             continue
-    return str(int(total)) if total == int(total) else f"{total:g}"
+    text = f"{round(total, 2):.2f}".rstrip("0").rstrip(".")
+    # -0.00 去掉尾零会剩 "-0"，网页那边是 String(-0) = "0"，统一成 "0"。
+    return "0" if text in ("", "-0") else text
 
 
 def is_sync_target_at_hard_cap(sync_key: str, data: dict) -> bool:

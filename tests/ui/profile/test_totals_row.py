@@ -98,6 +98,24 @@ def test_empty_values_do_not_break_sum():
     assert cell_formatting.sum_profile_column(kd, MODEL_QUOTA, users) == "2"
 
 
+def test_totals_keep_two_decimals_like_the_web():
+    """合计小数位与网页 `Math.round(sum*100)/100` 同一口径。
+
+    桌面原本用 6 位有效数字，通宝这类带小数的库存列会显示 17278.3，而网页是
+    17278.28 —— 同一列两个数。整数不给多余小数点，小数最多 2 位。
+    """
+    kd = StockKeyDef(key="a", label="资源甲")
+    fractional = {"甲": {"stock": {"a": Entry(username="甲", type="stock", key="a",
+                                             value=17278.2772)}}}
+    assert cell_formatting.sum_profile_column(kd, MODEL_STOCK, fractional) == "17278.28"
+
+    halves = {"甲": {"stock": {"a": Entry(username="甲", type="stock", key="a", value=1.5)}}}
+    assert cell_formatting.sum_profile_column(kd, MODEL_STOCK, halves) == "1.5"
+
+    zeros = {"甲": {"stock": {"a": Entry(username="甲", type="stock", key="a", value=0)}}}
+    assert cell_formatting.sum_profile_column(kd, MODEL_STOCK, zeros) == "0"
+
+
 # ─── 表格渲染 ──────────────────────────────────────────────
 
 

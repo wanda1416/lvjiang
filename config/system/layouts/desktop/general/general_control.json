@@ -1,5 +1,5 @@
 {
-  "content_version": 2,
+  "content_version": 3,
   "regions": [
     {
       "key": "confirm",
@@ -79,6 +79,18 @@
       "w_ratio": 0.07948175413951486,
       "h_ratio": 0.05264151036691178,
       "activation_key": "SPACE"
+    },
+    {
+      "key": "currency_notice",
+      "disabled": true
+    },
+    {
+      "key": "currency_checkbox",
+      "disabled": true
+    },
+    {
+      "key": "currency_check_mark",
+      "disabled": true
     }
   ],
   "points": [

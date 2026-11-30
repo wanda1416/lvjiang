@@ -1,78 +1,141 @@
 {
-  "content_version": 1,
+  "content_version": 2,
   "regions": [
     {
       "key": "back",
-      "x_ratio": 0.9474726650926687,
-      "y_ratio": 0.04290073174013403,
-      "w_ratio": 0.026798425000100108,
-      "h_ratio": 0.0437478001979264,
+      "x_ratio": 0.936458,
+      "y_ratio": 0.023148,
+      "w_ratio": 0.04375,
+      "h_ratio": 0.068519,
       "activation_key": "ESC"
     },
     {
       "key": "item_name",
-      "x_ratio": 0.7172920785106771,
-      "y_ratio": 9.83473590388039e-05,
-      "w_ratio": 0.1760598736723768,
-      "h_ratio": 0.14244098894584847
-    },
-    {
-      "key": "supply_item_name",
-      "x_ratio": 0.7172920785106771,
-      "y_ratio": 9.83473590388039e-05,
-      "w_ratio": 0.1760598736723768,
-      "h_ratio": 0.14244098894584847
-    },
-    {
-      "key": "supply_stock",
-      "x_ratio": 0.7,
-      "y_ratio": 0.14,
-      "w_ratio": 0.28,
-      "h_ratio": 0.24
-    },
-    {
-      "key": "supply_max",
-      "x_ratio": 0.954989974083565,
-      "y_ratio": 0.7820212464254369,
-      "w_ratio": 0.017395137219127076,
-      "h_ratio": 0.0318618001589398
-    },
-    {
-      "key": "supply_buy",
-      "x_ratio": 0.7433139762457187,
-      "y_ratio": 0.9008191433191782,
-      "w_ratio": 0.23152444963902602,
-      "h_ratio": 0.0554549579973716,
-      "activation_key": "SPACE"
+      "x_ratio": 0.733333,
+      "y_ratio": 0.028704,
+      "w_ratio": 0.109375,
+      "h_ratio": 0.059259
     },
     {
       "key": "add_one",
-      "x_ratio": 0.9277342291321158,
-      "y_ratio": 0.7820212464254368,
-      "w_ratio": 0.017395137219127076,
-      "h_ratio": 0.0318618001589398
+      "x_ratio": 0.886458,
+      "y_ratio": 0.786111,
+      "w_ratio": 0.021875,
+      "h_ratio": 0.037037
     },
     {
       "key": "add_max",
-      "x_ratio": 0.954989974083565,
-      "y_ratio": 0.7820212464254369,
-      "w_ratio": 0.017395137219127076,
-      "h_ratio": 0.0318618001589398
+      "x_ratio": 0.911458,
+      "y_ratio": 0.786111,
+      "w_ratio": 0.020833,
+      "h_ratio": 0.037037
     },
     {
       "key": "total_price",
-      "x_ratio": 0.7200922125843193,
-      "y_ratio": 0.8293438641225661,
-      "w_ratio": 0.27900775742427536,
-      "h_ratio": 0.061616619997079514
+      "x_ratio": 0.813542,
+      "y_ratio": 0.832407,
+      "w_ratio": 0.049479,
+      "h_ratio": 0.044444
     },
     {
       "key": "purchase",
-      "x_ratio": 0.7433139762457187,
-      "y_ratio": 0.9008191433191782,
-      "w_ratio": 0.23152444963902602,
-      "h_ratio": 0.0554549579973716,
+      "x_ratio": 0.739583,
+      "y_ratio": 0.90463,
+      "w_ratio": 0.229167,
+      "h_ratio": 0.053704,
       "activation_key": "SPACE"
+    },
+    {
+      "key": "supply_title",
+      "x_ratio": 0.076562,
+      "y_ratio": 0.028704,
+      "w_ratio": 0.210938,
+      "h_ratio": 0.061111
+    },
+    {
+      "key": "supply_items",
+      "x_ratio": 0.097917,
+      "y_ratio": 0.200926,
+      "w_ratio": 0.26875,
+      "h_ratio": 0.608333
+    },
+    {
+      "key": "supply_item_name",
+      "x_ratio": 0.775521,
+      "y_ratio": 0.15463,
+      "w_ratio": 0.127604,
+      "h_ratio": 0.061111
+    },
+    {
+      "key": "supply_held",
+      "x_ratio": 0.764583,
+      "y_ratio": 0.260185,
+      "w_ratio": 0.061458,
+      "h_ratio": 0.035185
+    },
+    {
+      "key": "supply_stock",
+      "x_ratio": 0.860417,
+      "y_ratio": 0.256481,
+      "w_ratio": 0.101042,
+      "h_ratio": 0.038889
+    },
+    {
+      "key": "supply_balance",
+      "x_ratio": 0.734375,
+      "y_ratio": 0.032407,
+      "w_ratio": 0.133333,
+      "h_ratio": 0.044444
+    },
+    {
+      "key": "supply_price",
+      "x_ratio": 0.914583,
+      "y_ratio": 0.828704,
+      "w_ratio": 0.041667,
+      "h_ratio": 0.044444
+    },
+    {
+      "key": "supply_quantity",
+      "x_ratio": 0.832292,
+      "y_ratio": 0.769444,
+      "w_ratio": 0.067708,
+      "h_ratio": 0.057407
+    },
+    {
+      "key": "supply_max",
+      "x_ratio": 0.928646,
+      "y_ratio": 0.769444,
+      "w_ratio": 0.029167,
+      "h_ratio": 0.057407
+    },
+    {
+      "key": "supply_buy",
+      "x_ratio": 0.808333,
+      "y_ratio": 0.897222,
+      "w_ratio": 0.171875,
+      "h_ratio": 0.057407,
+      "activation_key": "SPACE"
+    },
+    {
+      "key": "supply_back",
+      "x_ratio": 0.936458,
+      "y_ratio": 0.023148,
+      "w_ratio": 0.04375,
+      "h_ratio": 0.068519
+    }
+  ],
+  "points": [
+    {
+      "key": "supply_scroll_high",
+      "cx_ratio": 0.232292,
+      "cy_ratio": 0.286111,
+      "r_ratio": 0.001
+    },
+    {
+      "key": "supply_scroll_low",
+      "cx_ratio": 0.232292,
+      "cy_ratio": 0.767593,
+      "r_ratio": 0.001
     }
   ]
 }

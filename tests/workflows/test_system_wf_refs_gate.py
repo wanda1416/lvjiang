@@ -47,9 +47,27 @@ def _system_layouts() -> list[str]:
 _VALIDATOR_CACHE: dict[str, WorkflowEngine] = {}
 
 
-def _layout_env(layout_name: str) -> str:
-    """布局对应的运行环境；脚本的 env 声明和引擎的 run_env 都按它取值。"""
-    return "desktop" if layout_name == "desktop" else "android"
+def _layout_entries() -> dict:
+    """布局清单（key → LayoutEntry），布局环境归属的唯一来源。"""
+    from lvjiang.core.layout.config import load_layout_entries
+
+    return load_layout_entries()
+
+
+def _layout_env(layout_name: str, depth: int = 0) -> str:
+    """布局对应的运行环境：取清单里的 ``env`` 字段，别名布局沿 ``extends`` 继承。
+
+    不按名字猜（`desktop` → desktop、其余 → android）：名字与环境是两件事，
+    改名、加别名或新增环境时靠猜会静默错配，门禁就在错的布局上校验而看不出来。
+    """
+    entry = _layout_entries().get(layout_name)
+    if entry is None or depth > 8:
+        return ""
+    if entry.env:
+        return entry.env
+    if entry.extends:
+        return _layout_env(entry.extends, depth + 1)
+    return ""
 
 
 def _declared_envs(wf_path) -> list[str]:

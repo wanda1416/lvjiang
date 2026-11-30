@@ -184,7 +184,11 @@ class DamageModelPanel(QWidget):
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
         splitter.setSizes([220, 650])
-        layout.addWidget(splitter)
+        # 剩余高度必须显式给 splitter：QSplitter 的垂直策略是 Preferred，
+        # 自己不会去要窗口多出来的高度，不指定 stretch 时那部分会摊到上面
+        # 「流派」那行 QHBoxLayout 上——它的 QLabel 垂直策略是默认的
+        # Preferred，能把一个下拉框的行拉成两百多像素的空行。
+        layout.addWidget(splitter, 1)
 
     # ── 数据 ──
 

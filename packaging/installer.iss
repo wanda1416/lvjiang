@@ -19,10 +19,16 @@ AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}
 
-; 默认安装到用户可选目录（不强制 Program Files，因应用需运行时写入 config/local）
+; 默认安装到当前用户目录（不强制 Program Files，因应用需运行时写入 config/local）
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
+; 只提供当前用户安装：应用把 config/system、config/updates、config/session、logs
+; 都写在安装目录里，装到 Program Files 后普通用户无法写入，在线配置与历史会失效。
+; 因此不开 PrivilegesRequiredOverridesAllowed。
+; 产物是 x64（PyInstaller onedir）：32 位系统在安装前就拒绝；x64compatible 允许
+; ARM64 Windows 通过 x64 模拟安装（Inno 6.3+ 的标识，CI 的 windows-2022 为 6.7）。
+ArchitecturesAllowed=x64compatible
 
 ; 输出
 OutputDir=..\dist
@@ -35,7 +41,6 @@ SetupIconFile=..\src\lvjiang\assets\icon.ico
 ; UI
 WizardStyle=modern
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
 
 ; 卸载
 UninstallDisplayIcon={app}\{#MyAppExeName}
@@ -53,14 +58,16 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 ; 参照图继续以旧内容加载，换依赖后的旧 .pyd/.dll 也会残留在 _internal 里。
 ;
 ; config/local 是用户自己的覆盖，config/session 与 data/capture 是运行数据，
-; 都不能删除。data/scrcpy 是旧版本随包目录，JAR 已迁入 data/adb，可安全清理。
+; 都不能删除。
 Type: filesandordirs; Name: "{app}\config\system"
+; 界面词表同属随包官方内容，`config/i18n` 没有 local 覆盖层（`get_config_i18n_dir`
+; 只读这一处）：删掉的语种或模块不能留在用户机器上继续被加载。
+Type: filesandordirs; Name: "{app}\config\i18n"
 Type: filesandordirs; Name: "{app}\_internal"
 Type: filesandordirs; Name: "{app}\agent"
 Type: filesandordirs; Name: "{app}\docs\10-game"
 Type: filesandordirs; Name: "{app}\docs\30-architecture"
 Type: filesandordirs; Name: "{app}\docs\60-userguide"
-Type: filesandordirs; Name: "{app}\docs\70-agent"
 ; 程序自带文档层（DOCUMENT_DIRECTORIES）：覆盖安装前清空，避免上游移动或
 ; 删除过的文档残留用户机器。docs/config 等用户数据不在其列，不受影响。
 Type: filesandordirs; Name: "{app}\docs\60-guide"
@@ -68,8 +75,12 @@ Type: filesandordirs; Name: "{app}\docs\10-domain"
 Type: filesandordirs; Name: "{app}\docs\30-design"
 Type: filesandordirs; Name: "{app}\docs\40-reference"
 Type: filesandordirs; Name: "{app}\docs\70-agent"
-Type: filesandordirs; Name: "{app}\data\scrcpy"
-Type: filesandordirs; Name: "{app}\data\image"
+; 在线配置的下载缓存与预置副本，全部可重建：r0.zip 由客户端从 config/system
+; 重新打包，公开/会员归档按修订号重新下载，state.json 只是本地进度。重装一律
+; 不沿用上一版的 updates（此前每个版本留一份，累积到上百 MB）。
+Type: filesandordirs; Name: "{app}\config\updates"
+; 老版本迁移清理：基底身份已迁到 config/session/baseline.json，这里只删早期
+; 安装留下的旧文件，不删 session 里的新记录。
 Type: files; Name: "{app}\config\system-baseline.json"
 
 [Files]

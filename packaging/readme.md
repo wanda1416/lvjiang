@@ -106,7 +106,7 @@ Release 标题，确保发布页面与历史版本维持一致。
 
   | 通道 | 清理行为 |
   |------|---------|
-  | Windows 安装器 | `[InstallDelete]` 在拷文件前清空 `{app}\config\system` 与 `{app}\_internal` |
+  | Windows 安装器 | 只做当前用户安装（`PrivilegesRequired=lowest`，不提供全机安装：应用运行期要写安装目录内的 `config/` 与 `logs/`）。`[InstallDelete]` 在拷文件前清空 `{app}\config\system`、`{app}\config\i18n`、`{app}\config\updates` 与 `{app}\_internal`；`updates` 是下载缓存与 r0 副本，重装后由客户端重建，`config/local`、`config/session` 不动 |
   | Android APK | 新预置代次整目录更新官方 system，保留 local/updates/session/DB；PC 同步校验后分域逐文件安装（system/local 镜像、session 按清单覆盖），不提供整包备份与事务回滚 |
   | Windows 便携版 ZIP | **不清理**，用户必须解压到新目录，见下方打包产物说明 |
 

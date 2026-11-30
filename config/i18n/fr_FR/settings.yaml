@@ -206,3 +206,9 @@ settings_dialog:
   坐标越界处理: Gestion des coordonnées hors limites
   坐标随机偏移(px): Décalage aléatoire des coordonnées (px)
   当前标识: Identifiant actuel
+  "会员配置包：正在后台下载，请稍候（下载完成后再重启生效）": "Pack membre : téléchargement en arrière-plan, veuillez patienter (pris en compte après un redémarrage une fois terminé)"
+  "会员配置包：已下载 v{version}，重启一次即可生效": "Pack membre : v{version} téléchargé, redémarrez une fois pour l'appliquer"
+  "会员配置包：未启用在线配置更新（请在「网络与隐私」中开启「接收在线配置更新」且关闭完全离线模式）": "Pack membre : les mises à jour de configuration en ligne sont désactivées (activez « Recevoir les mises à jour de configuration en ligne » dans « Réseau et confidentialité » et quittez le mode totalement hors ligne)"
+  "会员配置包：已安装 v{version}": "Pack membre : v{version} installé"
+  "正在后台检查并下载更新…": "Vérification et téléchargement des mises à jour en arrière-plan…"
+  "激活成功。会员内容会在后台下载（需开启「接收在线配置更新」且不在完全离线模式），下载完成后重启一次生效；部分功能需要重新定位窗口后生效。": "Activation réussie. Le contenu membre se télécharge en arrière-plan (nécessite « Recevoir les mises à jour de configuration en ligne » et l'absence de mode totalement hors ligne) ; redémarrez une fois le téléchargement terminé. Certaines fonctions prennent effet après avoir repositionné la fenêtre."

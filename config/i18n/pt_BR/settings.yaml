@@ -206,3 +206,9 @@ settings_dialog:
   坐标越界处理: Tratamento de coordenadas fora dos limites
   坐标随机偏移(px): Deslocamento aleatório de coordenada (px)
   当前标识: ID atual
+  "会员配置包：正在后台下载，请稍候（下载完成后再重启生效）": "Pacote de membro: baixando em segundo plano, aguarde (passa a valer após reiniciar, quando terminar)"
+  "会员配置包：已下载 v{version}，重启一次即可生效": "Pacote de membro: v{version} baixado, reinicie uma vez para aplicar"
+  "会员配置包：未启用在线配置更新（请在「网络与隐私」中开启「接收在线配置更新」且关闭完全离线模式）": "Pacote de membro: as atualizações de configuração online estão desativadas (ative “Receber atualizações de configuração online” em “Rede e privacidade” e saia do modo totalmente offline)"
+  "会员配置包：已安装 v{version}": "Pacote de membro: v{version} instalado"
+  "正在后台检查并下载更新…": "Verificando e baixando atualizações em segundo plano…"
+  "激活成功。会员内容会在后台下载（需开启「接收在线配置更新」且不在完全离线模式），下载完成后重启一次生效；部分功能需要重新定位窗口后生效。": "Ativação concluída. O conteúdo de membro é baixado em segundo plano (exige “Receber atualizações de configuração online” e não estar no modo totalmente offline); ao terminar, reinicie uma vez para aplicar. Alguns recursos passam a valer após reposicionar a janela."

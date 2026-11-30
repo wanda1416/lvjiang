@@ -206,3 +206,9 @@ settings_dialog:
   坐标越界处理: Umgang mit Bereichsüberschreitung
   坐标随机偏移(px): Zufälliger Koordinatenversatz (px)
   当前标识: Aktuelle ID
+  "会员配置包：正在后台下载，请稍候（下载完成后再重启生效）": "Mitgliedspaket: wird im Hintergrund heruntergeladen, bitte warten (wirksam nach einem Neustart, sobald fertig)"
+  "会员配置包：已下载 v{version}，重启一次即可生效": "Mitgliedspaket: v{version} heruntergeladen – nach einem Neustart wirksam"
+  "会员配置包：未启用在线配置更新（请在「网络与隐私」中开启「接收在线配置更新」且关闭完全离线模式）": "Mitgliedspaket: Online-Konfigurationsupdates sind deaktiviert (bitte unter „Netzwerk & Datenschutz“ „Online-Konfigurationsupdates empfangen“ aktivieren und den vollständigen Offlinemodus deaktivieren)"
+  "会员配置包：已安装 v{version}": "Mitgliedspaket: v{version} installiert"
+  "正在后台检查并下载更新…": "Updates werden im Hintergrund geprüft und heruntergeladen…"
+  "激活成功。会员内容会在后台下载（需开启「接收在线配置更新」且不在完全离线模式），下载完成后重启一次生效；部分功能需要重新定位窗口后生效。": "Aktivierung erfolgreich. Mitgliederinhalte werden im Hintergrund heruntergeladen (erfordert „Online-Konfigurationsupdates empfangen“ und keinen vollständigen Offlinemodus); nach Abschluss genügt ein Neustart. Einige Funktionen greifen erst nach erneutem Ausrichten des Fensters."

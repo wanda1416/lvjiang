@@ -181,3 +181,41 @@ def test_expired_entitlement_does_not_install_staged_member(tmp_path, monkeypatc
     )
     remote.prepare_startup_configuration()
     assert not (system / "member.bin").exists()
+
+
+def test_switching_license_code_redownloads_same_revision_and_installs_in_one_restart(
+    tmp_path, monkeypatch,
+):
+    """换码/续费后即使远端修订未变，补跑也必须拉取并暂存，1 次重启完成切换。"""
+    system = _release_resolver(tmp_path, monkeypatch)
+    harness = _stage(tmp_path, monkeypatch, system)
+    remote.prepare_startup_configuration()
+    assert (system / "member.bin").read_bytes() == CONTENTS["member.bin"]
+    assert remote.installed_member_version() == 5
+    harness.reset()
+
+    code_b = "synthetic-member-code-b"
+    access_b = ProtectedAccess("https://example.invalid", code_b)
+    monkeypatch.setattr(protected_remote, "snapshot", lambda: access_b)
+    monkeypatch.setattr("lvjiang.core.license.load_code", lambda: code_b)
+    assert remote.installed_member_version() == 0
+
+    remote.stage_outcome(remote.run_sync(remote.build_sync_job()))
+    assert harness.fetches == [manifest_url(), harness.package["url"]]
+    assert harness.grants == 1
+    assert remote.pending_versions() == (0, 5)
+    harness.reset()
+
+    remote.prepare_startup_configuration()
+    assert (system / "member.bin").read_bytes() == CONTENTS["member.bin"]
+    store = remote._installed_store()
+    assert store is not None
+    assert store._state()["member"]["code_hash"] == access_b.code_hash
+    assert remote.installed_member_version() == 5
+    assert store.pending_member() is None
+    harness.reset()
+
+    remote.run_sync(remote.build_sync_job())
+    assert harness.fetches == [manifest_url()]
+    assert harness.grants == 0
+    assert protected_remote.member_access_status(access_b.code_hash).state == "allowed"

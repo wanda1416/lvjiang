@@ -32,8 +32,9 @@ def test_member_integrity_and_authorization_failure_semantics(monkeypatch):
     assert result.files == contents
     assert result.encrypted == encrypted
     assert protected_remote.member_access_status(access.code_hash).state == "allowed"
-    # 会员索引修订与本地记录相同：只读索引，不请求授权与密文包。
+    # 会员索引修订与本地记录相同：只读索引，不请求授权与密文包，且保留已有在线授权状态。
     assert member_download.fetch_member_update(access, "0.15.0b1", known_revision=3, fetch=fetch).unchanged
+    assert protected_remote.member_access_status(access.code_hash).state == "allowed"
     def damaged(url, **kwargs):
         return (index if url == manifest_url() else encrypted[:-1]), "", False
     with pytest.raises(ValueError, match="摘要不匹配"):

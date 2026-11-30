@@ -1594,9 +1594,12 @@ class SettingsDialog(QDialog):
         self._online_license_status = QLabel()
         self._online_license_status.setWordWrap(True)
         vbox.addWidget(self._online_license_status)
+        self._member_package_status = QLabel()
+        self._member_package_status.setWordWrap(True)
+        vbox.addWidget(self._member_package_status)
         self._license_status_timer = QTimer(tab)
         self._license_status_timer.setInterval(1000)
-        self._license_status_timer.timeout.connect(self._refresh_online_license_status)
+        self._license_status_timer.timeout.connect(self._refresh_sync_status)
         self.finished.connect(self._license_status_timer.stop)
         self._license_status_timer.start()
 
@@ -1659,6 +1662,8 @@ class SettingsDialog(QDialog):
 
         result = current_entitlement()
         self._refresh_online_license_status()
+        if hasattr(self, "_member_package_status"):
+            self._refresh_member_package_status()
         issued = result.license
         if issued is None:
             self._license_status.setText(
@@ -1695,6 +1700,51 @@ class SettingsDialog(QDialog):
                 "denied": tokens.danger,
             }.get(status.state, "palette(mid)")
             self._online_license_status.setStyleSheet(f"color: {color};")
+
+    def _refresh_sync_status(self):
+        if hasattr(self, "_online_license_status"):
+            self._refresh_online_license_status()
+        if hasattr(self, "_member_package_status"):
+            self._refresh_member_package_status()
+        if hasattr(self, "_remote_config_status"):
+            self._refresh_remote_config_status()
+
+    def _refresh_member_package_status(self):
+        from ...core.config.protected_remote import eligible
+        from ...core.config.remote import (
+            background_running,
+            installed_member_version,
+            is_enabled,
+            pending_versions,
+        )
+        from ...core.license import current_entitlement
+
+        if not eligible(current_entitlement()):
+            self._member_package_status.setVisible(False)
+            return
+        _pending_public, pending_member = pending_versions()
+        tokens = current_tokens()
+        if background_running():
+            text = tr("会员配置包：正在后台下载，请稍候（下载完成后再重启生效）")
+            color = tokens.warning
+        elif pending_member:
+            text = tr("会员配置包：已下载 v{version}，重启一次即可生效").format(
+                version=pending_member)
+            color = tokens.success
+        elif not is_enabled():
+            text = tr("会员配置包：未启用在线配置更新（请在「网络与隐私」中开启「接收在线配置更新」且关闭完全离线模式）")
+            color = "palette(mid)"
+        else:
+            installed_version = installed_member_version()
+            if not installed_version:
+                self._member_package_status.setVisible(False)
+                return
+            text = tr("会员配置包：已安装 v{version}").format(version=installed_version)
+            color = tokens.success
+        self._member_package_status.setVisible(True)
+        if self._member_package_status.text() != text:
+            self._member_package_status.setText(text)
+            self._member_package_status.setStyleSheet(f"color: {color};")
 
     def _on_copy_serial(self):
         from PyQt6.QtWidgets import QApplication
@@ -1750,10 +1800,10 @@ class SettingsDialog(QDialog):
     def _activation_completed(self, result):
         if result.active:
             self._license_edit.clear()
-            self._refresh_license_status()
             # 会员包只在启动时的后台同步里下载过一次；不在这里补，用户这次启动只能
             # 拿回公开更新，会员内容要等下一次启动才下载、再下一次启动才安装。
             self.remote_config_sync_requested.emit()
+            self._refresh_license_status()
             self._activation_message = tr(
                 "激活成功。会员内容会在后台下载（需开启「接收在线配置更新」且不在完全离线模式），"
                 "下载完成后重启一次生效；部分功能需要重新定位窗口后生效。")
@@ -1899,6 +1949,7 @@ class SettingsDialog(QDialog):
         否则用户下完就以为已经生效。
         """
         from ...core.config.remote import (
+            background_running,
             get_config_version,
             get_last_synced_at,
             pending_versions,
@@ -1913,27 +1964,36 @@ class SettingsDialog(QDialog):
                 parts.append(tr("会员包 v{version}").format(version=pending_member))
             pending_text = "　" + tr("已下载待安装：{parts}（下次启动生效）").format(
                 parts="、".join(parts))
+        if background_running():
+            pending_text += "　" + tr("正在后台检查并下载更新…")
         version = get_config_version()
         if not version:
-            self._remote_config_status.setText(
-                tr("公开配置：预置 r0") + pending_text)
-            return
-        synced = (get_last_synced_at() or "")[:10]
-        self._remote_config_status.setText(
-            tr("公开配置修订 r{version}（{date} 同步）").format(
-                version=version, date=synced or tr("未知日期")) + pending_text)
+            text = tr("公开配置：预置 r0") + pending_text
+        else:
+            synced = (get_last_synced_at() or "")[:10]
+            text = tr("公开配置修订 r{version}（{date} 同步）").format(
+                version=version, date=synced or tr("未知日期")) + pending_text
+        if self._remote_config_status.text() != text:
+            self._remote_config_status.setText(text)
 
     def _on_offline_toggled(self, checked: bool):
+        from ...core.config.remote import is_enabled
         from ...core.telemetry.settings import set_network_feature
         set_network_feature("offline", checked)
         self._refresh_privacy_tab_state()
+        if not checked and is_enabled():
+            # 从完全离线切回联网时，若在线配置原本就是开启状态，同样立即补一轮下载。
+            self.remote_config_sync_requested.emit()
+        self._refresh_sync_status()
 
     def _on_net_feature_toggled(self, feature: str, checked: bool):
         from ...core.telemetry.settings import set_network_feature
         set_network_feature(feature, checked)
-        if feature == "remote_config" and checked:
-            # 开关刚打开时本次启动没有轮到下载；补一轮，否则要再等一次重启才拿得到。
-            self.remote_config_sync_requested.emit()
+        if feature == "remote_config":
+            if checked:
+                # 开关刚打开时本次启动没有轮到下载；补一轮，否则要再等一次重启才拿得到。
+                self.remote_config_sync_requested.emit()
+            self._refresh_sync_status()
 
     def _on_telemetry_toggled(self, checked: bool):
         from ...core.telemetry.settings import set_telemetry_enabled

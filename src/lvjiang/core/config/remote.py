@@ -201,7 +201,19 @@ def run_sync(job: SyncJob, *, timeout: float = 10.0,
     store = UpdateStore(config, job.app_version, job.baseline_sha256)
     state = store._state()
     local_public = int(state.get("revision", 0))
-    local_member = int(state.get("member_index_revision", 0))
+    if state.get("pending"):
+        pending_public = store.pending_public()
+        if pending_public is not None:
+            local_public = int(pending_public[0]["revision"])
+    raw_member = state.get("member")
+    installed_member: dict[str, object] = raw_member if isinstance(raw_member, dict) else {}
+    member_matches_access = (
+        job.protected is not None
+        and bool(installed_member.get("files"))
+        and installed_member.get("code_hash") == job.protected.code_hash
+        and installed_member.get("expires_at") == job.protected.expires_at
+    )
+    local_member = int(state.get("member_index_revision", 0)) if member_matches_access else 0
     try:
         store.prune_archives()
     except (OSError, ValueError) as error:
@@ -396,22 +408,26 @@ def _background_worker(stop: threading.Event, timeout: float) -> None:
             break
 
 
+def _start_background_locked(timeout: float) -> bool:
+    thread = _background.thread
+    if thread is not None and thread.is_alive():
+        return False
+    _background.stop = threading.Event()
+    _background.rerun = False
+    thread = threading.Thread(target=_background_worker, name="remote-config-download",
+                              args=(_background.stop, timeout), daemon=True)
+    _background.thread = thread
+    thread.start()
+    return True
+
+
 def start_background_sync(*, timeout: float = BACKGROUND_TIMEOUT) -> bool:
     """启动后台下载线程；已在运行或不需要下载时返回 False。
 
     只在窗口出现之后、确认是主实例时调用：下载不触碰生效层，装好也只登记为待安装。
     """
     with _background_lock:
-        thread = _background.thread
-        if thread is not None and thread.is_alive():
-            return False
-        _background.stop = threading.Event()
-        _background.rerun = False
-        thread = threading.Thread(target=_background_worker, name="remote-config-download",
-                                  args=(_background.stop, timeout), daemon=True)
-        _background.thread = thread
-        thread.start()
-        return True
+        return _start_background_locked(timeout)
 
 
 def request_background_sync(*, timeout: float = BACKGROUND_TIMEOUT) -> None:
@@ -427,7 +443,7 @@ def request_background_sync(*, timeout: float = BACKGROUND_TIMEOUT) -> None:
             _background.rerun = True
             logger.debug("[在线配置] 后台下载进行中，这一轮结束后再补一轮")
             return
-    start_background_sync(timeout=timeout)
+        _start_background_locked(timeout)
 
 
 def stop_background_sync(*, wait: float = 2.0) -> None:
@@ -436,9 +452,10 @@ def stop_background_sync(*, wait: float = 2.0) -> None:
     ``_fetch_bytes`` 分块读并检查 stop 事件，所以正常情况远小于 socket 超时就能停；
     真等不到也不影响正确性——暂存是「临时文件 + 原子替换」，不会留下半成品。
     """
-    _background.stop.set()
-    _background.rerun = False
-    thread = _background.thread
+    with _background_lock:
+        _background.stop.set()
+        _background.rerun = False
+        thread = _background.thread
     if thread is not None and thread.is_alive():
         thread.join(timeout=wait)
         if thread.is_alive():
@@ -450,7 +467,8 @@ def stop_background_sync(*, wait: float = 2.0) -> None:
 
 
 def background_running() -> bool:
-    thread = _background.thread
+    with _background_lock:
+        thread = _background.thread
     return thread is not None and thread.is_alive()
 
 
@@ -462,3 +480,17 @@ def pending_versions() -> tuple[int, int]:
     pending = store.pending()
     member = pending.get("member") or {}
     return int(pending.get("revision") or 0), int(member.get("package_version") or 0)
+
+
+def installed_member_version() -> int:
+    """已安装且仍归属当前激活码的会员包版本；未安装或换码后返回 0。"""
+    store = _installed_store()
+    if store is None:
+        return 0
+    member = store._state().get("member")
+    if not isinstance(member, dict) or not member.get("files"):
+        return 0
+    from .protected_remote import authorized
+    if not authorized(member):
+        return 0
+    return int(member.get("package_version") or 0)

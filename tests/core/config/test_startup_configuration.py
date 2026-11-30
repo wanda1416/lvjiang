@@ -90,3 +90,20 @@ def test_disabling_switch_restores_preset_on_next_startup(tmp_path, monkeypatch)
     monkeypatch.setattr(remote, "is_enabled", lambda: False)
     remote.prepare_startup_configuration()
     assert (system / "opaque.bin").read_bytes() == b"old"
+
+
+def test_rerun_sync_skips_already_staged_public_revision(tmp_path, monkeypatch):
+    system = _release_resolver(tmp_path, monkeypatch)
+    _stage_revision(tmp_path, monkeypatch, system)
+    seen_known = []
+
+    def fake_fetch(_app_version, *, fetch, timeout=10, known_revision=0, cache_index=None):
+        seen_known.append(known_revision)
+        return PublicDownload(b"", b"", unchanged=True)
+
+    monkeypatch.setattr(remote, "fetch_public_update", fake_fetch)
+    monkeypatch.setattr(remote, "fetch_member_update", lambda *_a, **_k: MemberDownload({}, {}))
+    remote.stage_outcome(remote.run_sync(remote.build_sync_job()))
+    assert seen_known == [1]
+    store = remote._installed_store()
+    assert store is not None and store.pending_public() is not None

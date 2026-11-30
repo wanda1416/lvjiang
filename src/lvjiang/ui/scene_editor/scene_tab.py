@@ -45,6 +45,7 @@ from ...core.scene.registry import (
     get_scene_views,
     get_view_visible_keys,
     is_subscene,
+    is_view_visible,
     sync_scene_cache,
 )
 from ...i18n import tr, tr_label
@@ -168,6 +169,8 @@ class SceneTab(RegionPanelMixin, PoiPanelMixin, PanelEditorMixin,
         self._refresh_arrow_list()
         self._refresh_panel_list()
         self._refresh_reference_list()
+        # 初始化同样按当前视图收口，别指望列表刷新末尾的顺带调用。
+        self._refresh_entity_tab_titles()
         self._canvas.on_region_changed = self._refresh_region_list
         self._canvas.on_poi_changed = self._on_poi_changed
         self._canvas.on_panel_edit_requested = (
@@ -517,6 +520,9 @@ class SceneTab(RegionPanelMixin, PoiPanelMixin, PanelEditorMixin,
         self._refresh_point_list()
         self._refresh_arrow_list()
         self._refresh_panel_list()
+        # 列表已按新视图过滤，Tab 上的条目数必须跟着重算；不要依赖列表刷新
+        # 末尾的顺带调用，否则以后调整列表实现就会漏掉这一步。
+        self._refresh_entity_tab_titles()
         if self.on_view_changed:
             self.on_view_changed(self._scene_key, self._current_view)
 
@@ -713,26 +719,39 @@ class SceneTab(RegionPanelMixin, PoiPanelMixin, PanelEditorMixin,
         return item.text() if item is not None else ""
 
     def _refresh_entity_tab_titles(self) -> None:
-        """Refresh all entity totals; region/point counts include references."""
+        """刷新右侧五个分类 Tab 的条目数，只统计**当前视图可见**的定义。
+
+        口径必须与右侧列表和画布一致（都按 ``is_view_visible`` 过滤）：看全部时
+        ``is_view_visible`` 恒为真，与整场景总数等价；子视图下若还按整场景计，
+        Tab 就会比列表多出当前视图里根本不存在的条目，让人误以为这些区域/坐标
+        在本视图下仍有内容。区域/坐标沿用既有语义，把引用项也算进去。
+        """
         scene = get_registry().get_scene(self._scene_key)
-        region_count = len(scene.regions) if scene else 0
-        point_count = len(scene.points) if scene else 0
+        view = self._current_view
+
+        def _visible(items) -> list:
+            return [i for i in items if is_view_visible(i.views, view)]
+
         if scene:
-            region_count += sum(
-                get_region_def(ref.scene, ref.entity) is not None
-                for ref in scene.references
+            refs = _visible(scene.references)
+            region_count = len(_visible(scene.regions)) + sum(
+                get_region_def(ref.scene, ref.entity) is not None for ref in refs
             )
-            point_count += sum(
-                get_point_def(ref.scene, ref.entity) is not None
-                for ref in scene.references
+            point_count = len(_visible(scene.points)) + sum(
+                get_point_def(ref.scene, ref.entity) is not None for ref in refs
             )
+            panel_count = len(_visible(scene.panels))
+            reference_count = len(_visible(scene.subscene_refs))
+        else:
+            region_count = point_count = panel_count = reference_count = 0
 
         counts = (
             region_count,
             point_count,
-            len(self._canvas.get_arrows()),
-            len(scene.panels) if scene else 0,
-            len(scene.subscene_refs) if scene else 0,
+            # 方向没有独立视图归属，由起点点位决定可见性，只能取可见集合。
+            len(self._canvas.get_visible_arrows()),
+            panel_count,
+            reference_count,
         )
         for index, count in enumerate(counts):
             label = self._right_tab_labels[index]

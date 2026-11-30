@@ -1,6 +1,18 @@
-content_version: 1
+content_version: 4
 key: activity_huoyun
 name: 货运
+views:
+- key: base
+  name: 货运主页
+- key: baiye
+  name: 百业货运
+- key: sources
+  name: 获取途径
+  same_layer: false
+- key: reward
+  name: 本轮奖励
+  same_layer: false
+hide_all_views: true
 regions:
 - key: back
   name: 返回
@@ -94,17 +106,6 @@ regions:
   is_text: false
   is_clickable: true
   view: reward
-views:
-- key: base
-  name: 货运
-- key: baiye
-  name: 百业货运
-- key: sources
-  name: 物品获取途径
-  same_layer: false
-- key: reward
-  name: 本轮奖励
-  same_layer: false
 points:
 - key: material_1
   name: 上排1

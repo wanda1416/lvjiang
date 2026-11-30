@@ -1,5 +1,5 @@
 {
-  "content_version": 1,
+  "content_version": 3,
   "regions": [
     {
       "key": "back",
@@ -67,9 +67,9 @@
     {
       "key": "source_panel",
       "x_ratio": 0.44,
-      "y_ratio": 0.065,
-      "w_ratio": 0.224,
-      "h_ratio": 0.92
+      "y_ratio": 0.106,
+      "w_ratio": 0.22400000000000003,
+      "h_ratio": 0.8790000000000001
     },
     {
       "key": "sources_close",

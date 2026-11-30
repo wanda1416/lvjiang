@@ -1,11 +1,9 @@
-content_version: 4
+content_version: 5
 key: activity_huoyun
 name: 货运
 views:
 - key: base
   name: 货运主页
-- key: baiye
-  name: 百业货运
 - key: sources
   name: 获取途径
   same_layer: false
@@ -19,63 +17,55 @@ regions:
   type: func
   is_text: false
   is_clickable: true
-  views:
-  - base
-  - baiye
-- key: region
-  name: 区域
-  type: attr
-  is_text: true
-  is_clickable: false
   view: base
 - key: title
   name: 货运轮次
   type: attr
   is_text: true
   is_clickable: false
-  view: baiye
+  view: base
 - key: material_name
   name: 选中材料
   type: attr
   is_text: true
   is_clickable: false
-  view: baiye
+  view: base
 - key: material_count
   name: 持有与需求数量
   type: attr
   is_text: true
   is_clickable: false
-  view: baiye
+  view: base
 - key: materials
   name: 货运材料列表
   type: func
   is_text: true
   is_clickable: true
-  view: baiye
+  view: base
 - key: get_sources
   name: 获取途径
   type: func
   is_text: true
   is_clickable: true
-  view: baiye
+  view: base
 - key: submit
   name: 提交材料
   type: func
   is_text: true
   is_clickable: true
-  view: baiye
+  view: base
 - key: round_progress
   name: 本轮提交进度
   type: attr
   is_text: true
   is_clickable: false
-  view: baiye
+  view: base
 - key: round_chest
   name: 本轮奖励宝箱
   type: func
   is_text: false
   is_clickable: true
-  view: baiye
+  view: base
 - key: source_panel
   name: 获取途径浮层
   type: func
@@ -112,49 +102,49 @@ points:
   type: slot
   is_text: false
   is_clickable: true
-  view: baiye
+  view: base
 - key: material_2
   name: 上排2
   type: slot
   is_text: false
   is_clickable: true
-  view: baiye
+  view: base
 - key: material_3
   name: 上排3
   type: slot
   is_text: false
   is_clickable: true
-  view: baiye
+  view: base
 - key: material_4
   name: 上排4
   type: slot
   is_text: false
   is_clickable: true
-  view: baiye
+  view: base
 - key: material_5
   name: 下排可见区1
   type: slot
   is_text: false
   is_clickable: true
-  view: baiye
+  view: base
 - key: material_6
   name: 下排可见区2
   type: slot
   is_text: false
   is_clickable: true
-  view: baiye
+  view: base
 - key: material_7
   name: 下排可见区3
   type: slot
   is_text: false
   is_clickable: true
-  view: baiye
+  view: base
 - key: material_8
   name: 下排可见区4
   type: slot
   is_text: false
   is_clickable: true
-  view: baiye
+  view: base
 - key: sources_scroll_start
   name: 途径列表向上划起点
   type: func

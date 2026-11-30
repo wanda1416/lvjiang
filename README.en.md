@@ -170,7 +170,7 @@ lvjiang/
 │               └── tuning/        # Tuning management, live overview and history details
 ├── android/                   # Android standalone runtime (Kotlin + Chaquopy host project)
 ├── config/
-│   ├── system/                # Config shipped with each release (online config and member content install here)
+│   ├── system/                # Config shipped with each release (online config and activation content install here)
 │   │   ├── layouts/           # Layout definitions (one directory per name)
 │   │   ├── scenes/            # Scene definition YAML
 │   │   ├── workflows/         # Workflow scripts (.wf)
@@ -290,7 +290,7 @@ Once the PyQt6 main window is up, the basic flow is:
 
 ## ⚙️ Configuration
 
-Configuration is split into three layers — system defaults → user overrides → runtime session — and is always read as a merged view. With "receive online config updates" enabled, official fixes and member content are installed cumulatively into `system` by revision index, while `local` still wins.
+Configuration is split into three layers — system defaults → user overrides → runtime session — and is always read as a merged view. With "receive online config updates" enabled, official fixes and activation content are installed cumulatively into `system` by revision index, while `local` still wins.
 
 | Layer | Path | Contents | Committed to the repo |
 |---|---|---|---|
@@ -430,10 +430,10 @@ Sponsorship is entirely voluntary: it buys no features, licenses or priority sup
 
 ## 🔒 Data and privacy
 
-LvJiang only goes online in a few situations: announcements, update checks, online config sync (since 0.8.0), feature activation and online membership licensing (since 0.15.0, only when you enter an activation code), account and multi-device sync (since 0.15.9, only after you sign in), and anonymous tuning data collection (since 0.7.0, only after your explicit first-launch consent).
+LvJiang only goes online in a few situations: announcements, update checks, online config sync (since 0.8.0), feature activation and online authorization (since 0.15.0, only when you enter an activation code), account and multi-device sync (since 0.15.9, only after you sign in), and anonymous tuning data collection (since 0.7.0, only after your explicit first-launch consent).
 
 - Announcements, update checks and online config sync **only download, never upload**: announcements and update checks have worked this way since the first release, and online config exists to fix problems such as drifted coordinates or tuning rules remotely. It is on by default and can be turned off item by item in "Configuration → Network & Privacy".
-- Feature activation and online membership licensing verify your license code and fetch member content; the first activation needs a network connection, after which the app works offline until expiry.
+- Feature activation and online authorization verify your license code and fetch activation content; the first activation needs a network connection, after which the app works offline until expiry.
 - Account and multi-device sync happens only after you sign in. Once signed in, sync runs automatically in the foreground (about once a minute) and can be paused or stopped by signing out at any time. It uploads the character roster, sync documents and the profile overview ledger so that devices can be peers; the phone pulls but does not push by default. Without signing in, the data stays on the local machine.
 - Anonymous tuning data collection requires your explicit consent on first launch — decline and not a single record is sent. Once accepted you can still turn it off in settings at any time and delete the local, not-yet-uploaded records in one click.
 - LvJiang **never uploads proactively**: your screenshots, logs, game account or character names are not sent, and nothing from the `config/` directory is uploaded. The only game-related data that ever leaves the machine is the anonymous tuning statistics you consented to, whose field whitelist is described in section 2 of the privacy statement.

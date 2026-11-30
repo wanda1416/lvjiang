@@ -43,7 +43,7 @@
 | 接入外部 Agent | [Agent 入口](70-agent/README.md) |
 | 反馈问题 | [问题反馈](60-guide/04-desktop/09-faq-and-feedback.md) |
 
-- [在线配置、会员内容与功能激活](60-guide/01-accounts/01-online-config-and-activation.md)：更新生效、本地覆盖、本地激活与在线会员授权的区别、关闭撤销与人工恢复。
+- [在线配置、激活内容与在线授权](60-guide/01-accounts/01-online-config-and-activation.md)：更新生效、本地覆盖、本地激活与在线授权的区别、关闭撤销与人工恢复。
 - 构建与打包：[打包与发布手册](../packaging/readme.md)、[Android 构建与部署](../android/DEPLOYMENT.md)、[Android 签名说明](../android/README-signing.md)。
 - 旧编号目录（`docs/10-game/`、`docs/20-requirements/`、`docs/30-architecture/`、
   `docs/40-development/`、`docs/50-releases/`、`docs/60-userguide/`、`docs/70-agent/`）与

@@ -1,5 +1,5 @@
 {
-  "content_version": 1,
+  "content_version": 2,
   "regions": [
     {
       "key": "add_max",
@@ -18,10 +18,10 @@
     },
     {
       "key": "confirm",
-      "x_ratio": 0.9416666666666667,
-      "y_ratio": 0.9166666666666666,
-      "w_ratio": 0.025,
-      "h_ratio": 0.028703703703703703,
+      "x_ratio": 0.892842279667418,
+      "y_ratio": 0.9138096462757349,
+      "w_ratio": 0.08066058863677816,
+      "h_ratio": 0.03910816418752894,
       "activation_key": "SPACE"
     }
   ]

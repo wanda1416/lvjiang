@@ -261,6 +261,10 @@ class _EvalMixin:
             if isinstance(key, str) and key in {"x_ratio", "y_ratio", "w_ratio", "h_ratio", "text"}:
                 return getattr(current, key)
             return None
+        if isinstance(current, RectCoordRef):
+            if isinstance(key, str) and key in {"x_ratio", "y_ratio", "w_ratio", "h_ratio"}:
+                return getattr(current, key)
+            return None
         if isinstance(current, dict):
             if key in current:
                 return current[key]

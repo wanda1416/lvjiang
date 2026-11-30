@@ -48,6 +48,32 @@ class TestRectLiteral:
         assert get_function("pixel")(eng, (0.75, 0.5)) == [0x2E, 0xCC, 0x71]
         assert get_function("bright")(eng, (0.25, 0.5)) == 0
 
+    def test_rect_coord_ref_ratio_fields(self):
+        """RectCoordRef 支持 x_ratio/y_ratio/w_ratio/h_ratio 只读字段，与 FoundRegion 对齐。"""
+        vars_ = run(
+            "$panel = (0.44, 0.106, 0.224, 0.879)\n"
+            "$x = $panel.x_ratio\n"
+            "$y = $panel.y_ratio\n"
+            "$w = $panel.w_ratio\n"
+            "$h = $panel.h_ratio\n"
+            "$top = 0.60\n"
+            "$sub = ($panel.x_ratio, $top, $panel.w_ratio, $panel.y_ratio + $panel.h_ratio - $top)\n"
+            "$sub_x = $sub.x_ratio\n"
+            "$sub_y = $sub.y_ratio\n"
+            "$sub_w = $sub.w_ratio\n"
+            "$sub_h = $sub.h_ratio\n"
+            "$unknown = $panel.nope\n"
+        )
+        assert vars_["x"] == pytest.approx(0.44)
+        assert vars_["y"] == pytest.approx(0.106)
+        assert vars_["w"] == pytest.approx(0.224)
+        assert vars_["h"] == pytest.approx(0.879)
+        assert vars_["sub_x"] == pytest.approx(0.44)
+        assert vars_["sub_y"] == pytest.approx(0.60)
+        assert vars_["sub_w"] == pytest.approx(0.224)
+        assert vars_["sub_h"] == pytest.approx(0.385)
+        assert vars_["unknown"] is None
+
 
 # ─── statement_hook ─────────────────────────────────────
 

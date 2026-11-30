@@ -80,6 +80,26 @@ class RectCoordRef(CoordRef):
     w: float = 0
     h: float = 0
 
+    @property
+    def x_ratio(self) -> float:
+        """左上角 x 坐标（归一化比例），与 FoundRegion.x_ratio 对齐"""
+        return self.cx - self.w / 2
+
+    @property
+    def y_ratio(self) -> float:
+        """左上角 y 坐标（归一化比例），与 FoundRegion.y_ratio 对齐"""
+        return self.cy - self.h / 2
+
+    @property
+    def w_ratio(self) -> float:
+        """宽度（归一化比例），与 FoundRegion.w_ratio 对齐"""
+        return self.w
+
+    @property
+    def h_ratio(self) -> float:
+        """高度（归一化比例），与 FoundRegion.h_ratio 对齐"""
+        return self.h
+
     def _make_like(self, cx: float, cy: float) -> RectCoordRef:
         """创建 RectCoordRef（保持 w, h）"""
         return RectCoordRef(cx=cx, cy=cy, w=self.w, h=self.h)

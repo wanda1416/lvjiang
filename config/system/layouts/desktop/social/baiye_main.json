@@ -1,5 +1,5 @@
 {
-  "content_version": 3,
+  "content_version": 4,
   "regions": [
     {
       "key": "back",
@@ -116,6 +116,28 @@
       "y_ratio": 0.26666666666666666,
       "w_ratio": 0.025,
       "h_ratio": 0.15185185185185185
+    },
+    {
+      "key": "activity_detail_title",
+      "x_ratio": 0.7296521892655368,
+      "y_ratio": 0.024466415568110442,
+      "w_ratio": 0.12390536723163836,
+      "h_ratio": 0.0797551789077213
+    },
+    {
+      "key": "activity_track",
+      "x_ratio": 0.9026924435028248,
+      "y_ratio": 0.913166980539862,
+      "w_ratio": 0.08117937853107349,
+      "h_ratio": 0.05317011927181414,
+      "activation_key": "SPACE"
+    },
+    {
+      "key": "activity_detail_back",
+      "x_ratio": 0.9432821327683616,
+      "y_ratio": 0.037758945386064,
+      "w_ratio": 0.03418079096045201,
+      "h_ratio": 0.053170119271814184
     },
     {
       "key": "shop_title",

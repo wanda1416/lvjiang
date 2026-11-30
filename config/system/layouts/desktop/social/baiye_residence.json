@@ -1,0 +1,13 @@
+{
+  "content_version": 1,
+  "regions": [
+    {
+      "key": "exit",
+      "x_ratio": 0.8904626691502301,
+      "y_ratio": 0.010719232722068754,
+      "w_ratio": 0.03784693315125098,
+      "h_ratio": 0.08204887448591272,
+      "activation_key": "F3"
+    }
+  ]
+}

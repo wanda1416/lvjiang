@@ -363,20 +363,37 @@ def install_pending(*, timeout: float = 3.0) -> tuple[str, ...]:
 class _BackgroundSync:
     thread: threading.Thread | None = None
     stop: threading.Event = field(default_factory=threading.Event)
+    rerun: bool = False
 
 
 _background = _BackgroundSync()
+#: 线程槽与补跑请求共用这把锁：补跑请求晚于线程退出到达时必须看到空槽并自己
+#: 起一轮，否则刚激活后的那次下载会被静默丢掉，用户又得多等一次重启。
+_background_lock = threading.Lock()
 
 
 def _background_worker(stop: threading.Event, timeout: float) -> None:
-    try:
-        result = run_sync(build_sync_job(), timeout=timeout, cancelled=stop.is_set)
-        if stop.is_set():
-            logger.debug("[在线配置] 后台下载已取消，不写入暂存")
-            return
-        stage_outcome(result)
-    except Exception as error:  # noqa: BLE001
-        logger.warning("[在线配置] 后台下载未完成，下次启动再试: {}", error)
+    while True:
+        cancelled = False
+        try:
+            result = run_sync(build_sync_job(), timeout=timeout, cancelled=stop.is_set)
+            if stop.is_set():
+                logger.debug("[在线配置] 后台下载已取消，不写入暂存")
+                cancelled = True
+            else:
+                stage_outcome(result)
+        except Exception as error:  # noqa: BLE001
+            logger.warning("[在线配置] 后台下载未完成，下次启动再试: {}", error)
+        with _background_lock:
+            rerun = not cancelled and _background.rerun and not stop.is_set()
+            if rerun:
+                _background.rerun = False
+                logger.debug("[在线配置] 期间授权状态有变化，补一轮下载")
+            elif _background.thread is threading.current_thread():
+                # 先摘掉线程槽再退出：之后的补跑请求会看到空槽，自己起新一轮。
+                _background.thread = None
+        if not rerun:
+            break
 
 
 def start_background_sync(*, timeout: float = BACKGROUND_TIMEOUT) -> bool:
@@ -384,15 +401,33 @@ def start_background_sync(*, timeout: float = BACKGROUND_TIMEOUT) -> bool:
 
     只在窗口出现之后、确认是主实例时调用：下载不触碰生效层，装好也只登记为待安装。
     """
-    thread = _background.thread
-    if thread is not None and thread.is_alive():
-        return False
-    _background.stop = threading.Event()
-    thread = threading.Thread(target=_background_worker, name="remote-config-download",
-                              args=(_background.stop, timeout), daemon=True)
-    _background.thread = thread
-    thread.start()
-    return True
+    with _background_lock:
+        thread = _background.thread
+        if thread is not None and thread.is_alive():
+            return False
+        _background.stop = threading.Event()
+        _background.rerun = False
+        thread = threading.Thread(target=_background_worker, name="remote-config-download",
+                                  args=(_background.stop, timeout), daemon=True)
+        _background.thread = thread
+        thread.start()
+        return True
+
+
+def request_background_sync(*, timeout: float = BACKGROUND_TIMEOUT) -> None:
+    """授权状态刚变化时补一轮下载；本轮的下载如果还在跑就排到它之后。
+
+    激活码与「接收在线配置更新」开关都是进程运行中才变的，而下载只在启动时起过
+    一次；不补这一轮，用户就得「这次启动只下载、下次启动才安装」，白等一次重启。
+    这里只下载，装进 system 仍然只发生在下一次启动读配置之前。
+    """
+    with _background_lock:
+        thread = _background.thread
+        if thread is not None and thread.is_alive():
+            _background.rerun = True
+            logger.debug("[在线配置] 后台下载进行中，这一轮结束后再补一轮")
+            return
+    start_background_sync(timeout=timeout)
 
 
 def stop_background_sync(*, wait: float = 2.0) -> None:
@@ -402,12 +437,16 @@ def stop_background_sync(*, wait: float = 2.0) -> None:
     真等不到也不影响正确性——暂存是「临时文件 + 原子替换」，不会留下半成品。
     """
     _background.stop.set()
+    _background.rerun = False
     thread = _background.thread
     if thread is not None and thread.is_alive():
         thread.join(timeout=wait)
         if thread.is_alive():
             logger.info("[在线配置] 后台下载未在 {} 秒内结束，随进程退出", wait)
-    _background.thread = None
+    with _background_lock:
+        # 还在收尾的线程会自己摘槽；这里只清已经被它摘掉的旧引用。
+        if _background.thread is thread and (thread is None or not thread.is_alive()):
+            _background.thread = None
 
 
 def background_running() -> bool:

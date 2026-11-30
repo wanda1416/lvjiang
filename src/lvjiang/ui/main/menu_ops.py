@@ -600,6 +600,7 @@ class MenuOpsMixin:
         # 方案增删改后立刻重建顶部下拉，不用等下次启动
         dialog.plans_saved.connect(self._refresh_plan_combo)
         dialog.restart_requested.connect(self._on_settings_restart_requested)
+        dialog.remote_config_sync_requested.connect(self._request_remote_config_sync)
         if dialog.exec():
             # 保存后重新加载配置；已创建的输入后端延迟参数在下次创建时生效
             active_hotkeys = self._user_config.hotkeys
@@ -613,6 +614,16 @@ class MenuOpsMixin:
         from PyQt6.QtCore import QTimer
 
         QTimer.singleShot(0, self._restart_application)
+
+    def _request_remote_config_sync(self) -> None:
+        """激活码或在线配置开关刚变化：立刻补一轮下载，装进配置仍在下次启动。"""
+        from ...core.access import is_readonly
+
+        if is_readonly():
+            return
+        from ...core.config.remote import request_background_sync
+
+        request_background_sync()
 
     def _restart_application(self) -> None:
         """经由主窗口正常关闭清理后原地重启；若被运行中任务阻止则取消重启标记。"""

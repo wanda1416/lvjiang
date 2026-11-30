@@ -165,6 +165,8 @@ class SettingsDialog(QDialog):
     android_apps_saved = pyqtSignal(dict)
     plans_saved = pyqtSignal()
     restart_requested = pyqtSignal()
+    #: 激活成功或刚打开在线配置开关：立刻补一轮后台下载（安装仍在下次启动）
+    remote_config_sync_requested = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1749,7 +1751,12 @@ class SettingsDialog(QDialog):
         if result.active:
             self._license_edit.clear()
             self._refresh_license_status()
-            self._activation_message = tr("激活成功。部分功能需要重新定位窗口后生效。")
+            # 会员包只在启动时的后台同步里下载过一次；不在这里补，用户这次启动只能
+            # 拿回公开更新，会员内容要等下一次启动才下载、再下一次启动才安装。
+            self.remote_config_sync_requested.emit()
+            self._activation_message = tr(
+                "激活成功。会员内容会在后台下载（需开启「接收在线配置更新」且不在完全离线模式），"
+                "下载完成后重启一次生效；部分功能需要重新定位窗口后生效。")
         else:
             self._activation_message = tr("激活失败") + "：" + result.reason
 
@@ -1924,6 +1931,9 @@ class SettingsDialog(QDialog):
     def _on_net_feature_toggled(self, feature: str, checked: bool):
         from ...core.telemetry.settings import set_network_feature
         set_network_feature(feature, checked)
+        if feature == "remote_config" and checked:
+            # 开关刚打开时本次启动没有轮到下载；补一轮，否则要再等一次重启才拿得到。
+            self.remote_config_sync_requested.emit()
 
     def _on_telemetry_toggled(self, checked: bool):
         from ...core.telemetry.settings import set_telemetry_enabled

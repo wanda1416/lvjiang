@@ -16,6 +16,18 @@
 - 下载失败只记日志，不弹窗、不阻断启动，也不改变「保留当前磁盘配置」的语义。
 - 不做下载重试队列、不做运行中安装，也不提供「立即安装」按钮：下一次启动自然会再试。
 
+## 授权变化后补一轮
+
+后台同步原本只在启动时起一次，而授权状态恰恰是运行中才变的：填写激活码、打开
+「接收在线配置更新」开关。不补跑的话，激活那一次启动只轮得到公开更新，会员内容要下一次
+启动才下载、再下一次启动才安装，用户看着像没生效。
+
+- `request_background_sync()`：本轮下载仍在跑就置补跑标记，线程结束前再下一轮；
+  已经跑完就立刻起新一轮。线程槽与补跑标记共用一把锁，晚到的请求不会被静默丢掉。
+- 触发点：设置页「功能激活」成功、隐私页把在线配置开关从关改为开；主窗口只读实例不发请求。
+- 仍然只下载：补跑同样只登记 `pending`，安装点不变，所以「下载完 → 重启一次」即生效，
+  运行中的进程依旧不替换 `config/system`。
+
 ## 暂存与安装
 
 - 候选登记在 `UpdateStore` 的 `pending`（`mark_pending()`）；`prune_archives()` 据此保活，
@@ -40,7 +52,8 @@
 
 ## 契约
 
-1. 能下就下：下载完成即登记 `pending`，本次不安装；下次启动读配置前安装。
+1. 能下就下：下载完成即登记 `pending`，本次不安装；下次启动读配置前安装。授权状态在
+   运行中变化时补一轮下载，让「激活 → 重启一次」就能拿到会员内容。
 2. 启动时校验：暂存存在且清单摘要与归档校验通过才安装，安装完成前不加载插件与场景。
 3. 摘要不符、缺失或损坏即跳过离线安装并回落联网判断，不报错给用户。
 4. 连续启动两次，`prune_archives()` 不回收未安装候选。
@@ -55,4 +68,4 @@
 - `app.py`：窗口出现后启动后台同步，`aboutToQuit` 先停线程再等 Qt 清理。
 - 回归：`tests/core/config/test_config_update_store.py`、`test_update_sync_channels.py`、
   `test_startup_configuration.py`、`test_member_staged_install.py`、
-  `tests/ui/settings/test_settings_remote_config.py`。
+  `test_background_sync_requests.py`、`tests/ui/settings/test_settings_remote_config.py`。

@@ -7,7 +7,7 @@
 
 - `find $area` 接受四元组构造的画布归一化矩形，复用既有文字和模板搜索引擎。
 - 范围外的图标与文字不参与匹配；非法或零宽高矩形不得退回全画布搜索。
-- 命中结果只读暴露 `x_ratio`、`y_ratio`、`w_ratio`、`h_ratio`、`text`，供构造相邻搜索框。
+- 命中结果 `FoundRegion` 只读暴露 `x_ratio`、`y_ratio`、`w_ratio`、`h_ratio`、`text`，由 `[scene].[region]` 或四元组求值得到的 `RectCoordRef` 同样只读暴露 `x_ratio`、`y_ratio`、`w_ratio`、`h_ratio`，供构造动态裁剪搜索框。
 - 原有场景、Region、Panel、模板绑定及 `from last` 行为保持不变。
 - 新能力属于识别原语，不包含寻路、物品、轮次或其他业务规则。
 

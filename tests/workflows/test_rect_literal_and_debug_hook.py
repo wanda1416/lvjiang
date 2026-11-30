@@ -74,6 +74,41 @@ class TestRectLiteral:
         assert vars_["sub_h"] == pytest.approx(0.385)
         assert vars_["unknown"] is None
 
+    def test_entity_ref_rect_coord_ratio_fields(self):
+        """[scene].[region] 求值为 RectCoordRef 后，同样支持 x_ratio/y_ratio/w_ratio/h_ratio 只读字段。"""
+        from lvjiang.core.layout.models import Region
+
+        eng = make_engine()
+        eng._layout.get_scene_regions.return_value = [
+            Region(key="panel", x_ratio=0.44, y_ratio=0.106, w_ratio=0.224, h_ratio=0.879)
+        ]
+        prog = parse_text(
+            "$panel = [demo].[panel]\n"
+            "$x = $panel.x_ratio\n"
+            "$y = $panel.y_ratio\n"
+            "$w = $panel.w_ratio\n"
+            "$h = $panel.h_ratio\n"
+            "$top = 0.60\n"
+            "$sub = ($panel.x_ratio, $top, $panel.w_ratio, $panel.y_ratio + $panel.h_ratio - $top)\n"
+            "$sub_x = $sub.x_ratio\n"
+            "$sub_y = $sub.y_ratio\n"
+            "$sub_w = $sub.w_ratio\n"
+            "$sub_h = $sub.h_ratio\n"
+            "$unknown = $panel.nope\n"
+        )
+        eng._procs = dict(prog.procs)
+        eng._exec_body(prog.body)
+        vars_ = eng.variables
+        assert vars_["x"] == pytest.approx(0.44)
+        assert vars_["y"] == pytest.approx(0.106)
+        assert vars_["w"] == pytest.approx(0.224)
+        assert vars_["h"] == pytest.approx(0.879)
+        assert vars_["sub_x"] == pytest.approx(0.44)
+        assert vars_["sub_y"] == pytest.approx(0.60)
+        assert vars_["sub_w"] == pytest.approx(0.224)
+        assert vars_["sub_h"] == pytest.approx(0.385)
+        assert vars_["unknown"] is None
+
 
 # ─── statement_hook ─────────────────────────────────────
 

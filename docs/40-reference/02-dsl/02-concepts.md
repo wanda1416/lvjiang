@@ -121,6 +121,7 @@ Offset(dx, dy)                — 位移向量（独立类型，不属于 CoordR
 - **CoordRef 使用中心点**：`cx, cy` 命名
 - **Layout 层 Region 使用左上角**：`x_ratio, y_ratio` 是左上角
 - **转换时机**：`to_coord_ref()` 方法将左上角转为中心点：`cx = x + w/2`
+- **只读比例字段**：`RectCoordRef` 同样只读暴露 `x_ratio`、`y_ratio`、`w_ratio`、`h_ratio`（由 `cx - w/2`、`cy - h/2`、`w`、`h` 换算），与 `FoundRegion` 对齐，便于基于 `[scene].[region]` 动态构造裁剪区域
 
 ## 四、Panel — 可寻址容器
 

@@ -1,5 +1,5 @@
 {
-  "content_version": 7,
+  "content_version": 8,
   "groups": [
     {
       "key": "general",
@@ -60,9 +60,7 @@
       "scenes": [
         "activity_main",
         "activity_jianghu",
-        "activity_huoyun",
-        "activity_fujingxingzhou",
-        "activity_jianghuyi"
+        "activity_huoyun"
       ]
     },
     {

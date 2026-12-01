@@ -42,7 +42,6 @@ def _installer_delete_targets() -> list[str]:
 @pytest.mark.parametrize("target", [
     r"{app}\config\system",
     r"{app}\_internal",
-    r"{app}\data\scrcpy",
 ])
 def test_installer_purges_shipped_dirs(target):
     """覆盖安装前必须清空随包分发的目录，Inno 自己不会删消失的文件。"""

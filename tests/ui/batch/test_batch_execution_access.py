@@ -394,6 +394,7 @@ def test_batch_check_loads_only_subcalls_and_passes_frozen_params(
         users_dir = None
         user_attributes_snapshot = None
         workflow_config_snapshot = None
+        _layout = None
 
         def load_subcalls(self, path):
             seen["loaded"] = path

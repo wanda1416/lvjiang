@@ -15,8 +15,9 @@ from PyQt6 import sip
 from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QApplication
 
-from .core.platforms import clean_subprocess_env
+from .core.platforms import clean_subprocess_env, is_process_elevated
 from .ui.main import MainWindow
+from .ui.main.title_marks import mark_title
 from .ui.widgets.misc import install_wheel_guard
 from .ui.widgets.theme import get_theme_manager, reset_theme_manager
 
@@ -218,6 +219,10 @@ def run_app(hooks_list: list[Any] | None = None) -> int:
         status = _window.statusBar()
         if status is not None:
             status.addPermanentWidget(QLabel(notice, _window))
+    # 以管理员权限启动时在标题上标出来：提权后注入/窗口控制的行为与普通启动不同，
+    # 用户需要一眼看到自己现在处在提权状态。读不到令牌（非 Windows/查询失败）不标。
+    if is_process_elevated() is True:
+        _window.setWindowTitle(mark_title(_window.windowTitle(), True))
     _window.setUpdatesEnabled(True)   # 构造期重绘已关闭，show 前恢复
     _window.show()
 

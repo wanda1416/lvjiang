@@ -198,3 +198,21 @@ def test_tune_navigation_uses_stable_page_label_detector():
         'scan [equip_tune_detail].[tune_label] as $found '
         'by contains "装备调律"'
     ) in detection
+
+
+def test_equip_list_check_accepts_renamed_bottom_button():
+    """新版 UI 把装备页底栏入口从「回收」改成「批量处理」。
+
+    这道最终校验必须同时认两种文案：只认旧文案会让「已在装备列表页」判定
+    失败，整条自动调律在第一步就中止（0.15.23 的真实用户反馈）。
+    """
+    navigation = (get_config_system_dir() / "workflows/subcall/navigation.wf"
+                  ).read_text(encoding="utf-8")
+    scans = [line.strip() for line in navigation.splitlines()
+             if "[bag_equip_detail].[recycle]" in line]
+    assert len(scans) == 2
+    assert all("contains_any $recycle_labels" in line for line in scans)
+    declared = next(line.strip() for line in navigation.splitlines()
+                    if line.strip().startswith("eval $recycle_labels"))
+    assert '"回收"' in declared
+    assert '"批量处理"' in declared

@@ -106,8 +106,10 @@ def nav_main_to_equip($ask_confirm)
     # 幂等点击，没必要额外判断
     click [bag_equip_detail].[sub_equip] after wait @step_interval
 
-    # 最终校验
-    scan [bag_equip_detail].[recycle] as $recycle_check by contains "回收"
+    # 最终校验。底栏入口文案在新版 UI 里由「回收」改成「批量处理」，
+    # 两种都说明「已经在装备列表页」，不能只认旧文案。
+    eval $recycle_labels = ["回收", "批量处理"]
+    scan [bag_equip_detail].[recycle] as $recycle_check by contains_any $recycle_labels
     if not $recycle_check
         log warn "未确认已进入装备列表"
         screenshot from last
@@ -117,7 +119,7 @@ def nav_main_to_equip($ask_confirm)
         else
             eval pause("未进入装备列表，请手动导航后点击继续")
         end
-        scan [bag_equip_detail].[recycle] as $recycle_check by contains "回收"
+        scan [bag_equip_detail].[recycle] as $recycle_check by contains_any $recycle_labels
         if not $recycle_check
             screenshot from last
             return -1

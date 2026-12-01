@@ -4,7 +4,6 @@ from __future__ import annotations
 import json
 import re
 import shutil
-import tempfile
 import uuid
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
@@ -384,8 +383,12 @@ class UpdateStore:
                     new_state["previous_selection"] = previous_state.get("previous_selection", {})
                     self._write(self.state_path, formatted_json_bytes(new_state), fsync=True)
                 return ()
-            owner = tempfile.TemporaryDirectory(prefix="candidate-", dir=self.updates)
-            temporary = Path(owner.name)
+            # 不能用 tempfile.TemporaryDirectory / mkdtemp：Python 3.12+ 在 Windows 上
+            # 会以 0o700 建出受保护、不继承父目录的 DACL，rename 成 system 后若本次是
+            # 管理员权限启动，下次普通权限连 stat 都会触发 WinError 5。
+            self.updates.mkdir(parents=True, exist_ok=True)
+            temporary = self.updates / f"candidate-{token}"
+            temporary.mkdir()
             retired = self.updates / f"previous-{token}"
             journal = self.updates / "transaction.json"
             try:
@@ -419,4 +422,4 @@ class UpdateStore:
                     logger.warning("配置已安装，旧目录暂被占用，保留用于手工清理: {}", retired.name)
                 return changed
             finally:
-                owner.cleanup()
+                shutil.rmtree(temporary, ignore_errors=True)

@@ -1,7 +1,9 @@
 """保护在线修正不污染用户配置、坏包不破坏可用预置的持续契约。"""
 import io
 import json
+import sys
 import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -261,3 +263,75 @@ def test_missing_public_archive_degrades_to_r0(tmp_path):
     assert (tmp_path / "system/base.bin").read_bytes() == b"base"
     assert (tmp_path / "system/member.bin").read_bytes() == b"member"
     assert store._state()["revision"] == 0
+
+
+def _read_dacl(path: Path) -> tuple[bool, str]:
+    """读取 Windows 路径的 DACL 保护标志（SE_DACL_PROTECTED）与 SDDL 字符串。"""
+    import ctypes
+    from ctypes import wintypes
+
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    advapi32.GetNamedSecurityInfoW.argtypes = (
+        wintypes.LPWSTR, ctypes.c_int, wintypes.DWORD,
+        ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p),
+    )
+    advapi32.GetNamedSecurityInfoW.restype = wintypes.DWORD
+    advapi32.GetSecurityDescriptorControl.argtypes = (
+        ctypes.c_void_p, ctypes.POINTER(wintypes.WORD), ctypes.POINTER(wintypes.DWORD),
+    )
+    advapi32.GetSecurityDescriptorControl.restype = wintypes.BOOL
+    advapi32.ConvertSecurityDescriptorToStringSecurityDescriptorW.argtypes = (
+        ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD,
+        ctypes.POINTER(ctypes.c_wchar_p), ctypes.POINTER(wintypes.ULONG),
+    )
+    advapi32.ConvertSecurityDescriptorToStringSecurityDescriptorW.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = (ctypes.c_void_p,)
+    kernel32.LocalFree.restype = ctypes.c_void_p
+
+    sd = ctypes.c_void_p()
+    sddl = ctypes.c_wchar_p()
+    try:
+        code = advapi32.GetNamedSecurityInfoW(
+            str(path), 1, 0x0004, None, None, None, None, ctypes.byref(sd))
+        if code:
+            raise ctypes.WinError(code)
+        control = wintypes.WORD()
+        revision = wintypes.DWORD()
+        if not advapi32.GetSecurityDescriptorControl(
+                sd, ctypes.byref(control), ctypes.byref(revision)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        if not advapi32.ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                sd, 1, 0x0004, ctypes.byref(sddl), None):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return bool(control.value & 0x1000), sddl.value or ""
+    finally:
+        if sddl.value:
+            kernel32.LocalFree(ctypes.cast(sddl, ctypes.c_void_p))
+        if sd.value:
+            kernel32.LocalFree(sd)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows DACL 继承仅适用于 win32")
+def test_installed_system_inherits_parent_dacl_on_windows(tmp_path):
+    """安装后的 system 目录必须继承父目录 DACL，不能因 0o700 变成受保护权限。"""
+    base = {"app.yaml": b"old"}
+    write_files(tmp_path / "system", base)
+    store = UpdateStore(tmp_path, "0.15.0", tree_digest(base))
+    manifest, archive = make_manifest(
+        "0.15.0", 1, base, {"layouts/android.yaml": b"layout"})
+    store.install(manifest, archive, activate=lambda *a: None)
+
+    sibling = tmp_path / "sibling"
+    sibling.mkdir()
+    _, sibling_sddl = _read_dacl(sibling)
+    system_protected, system_sddl = _read_dacl(tmp_path / "system")
+    layouts_protected, layouts_sddl = _read_dacl(tmp_path / "system/layouts")
+
+    assert system_protected is False
+    assert layouts_protected is False
+    assert system_sddl == sibling_sddl
+    assert layouts_sddl == sibling_sddl
+    assert not list((tmp_path / "updates").glob("candidate-*"))

@@ -156,6 +156,27 @@ def test_desktop_blank_codes_abort_before_navigation(monkeypatch, codes):
     game.engine._capture.capture.assert_not_called()
 
 
+def test_desktop_background_input_aborts_before_navigation(monkeypatch):
+    """后台 PostMessage 粘不出 Ctrl+V，游戏只收到「v」：动手之前就要拒绝。
+
+    0.15.23 线上反馈里粘贴实际失败，输入框只留下一个 v，后续确认无效又被判成
+    「兑换码已兑换」——所以这里必须显式失败，而不是跑一遍再给出错误结论。
+    """
+    game = RedeemGame(monkeypatch, codes="A")
+    game.engine._input.kind = "post"
+    game.run()
+    assert game.events == []
+    game.engine._capture.capture.assert_not_called()
+
+
+def test_desktop_foreground_input_still_pastes(monkeypatch):
+    """前台 SendInput 走同一条正路：加上拒绝后台的守卫后不能误伤正常流程。"""
+    game = RedeemGame(monkeypatch, codes="A")
+    game.engine._input.kind = "send"
+    game.run()
+    assert [value for kind, value in game.events if kind == "paste"] == ["A"]
+
+
 def test_desktop_processes_lines_and_cancels_used_code_once(monkeypatch):
     game = RedeemGame(
         monkeypatch, codes=" A \r\n\r\n B \n C\rD ",

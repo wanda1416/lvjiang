@@ -53,6 +53,15 @@ if env("desktop")
     end
 end
 
+# 兑换码靠剪贴板 + Ctrl+V 输入。后台 PostMessage 只往窗口投递键消息、不改变真实
+# 键盘状态，游戏读到的是普通「v」，粘贴必然失败，还会被后续流程误判成「兑换码
+# 无效/已兑换」。这里在动手之前直接拒绝，让用户换前台输入（同 gather_zhayu 等脚本）。
+if is_post()
+    log error "输入兑换码：兑换码依赖 Ctrl+V 粘贴，后台输入 (PostMessage) 下游戏只会收到 v。请把「窗口输入」切换为前台输入 (SendInput) 后重试。"
+    call record_finish_if_open("failed", "后台输入无法粘贴兑换码")
+    return -1
+end
+
 # ─── 导航到设置的其他页 ────────────────────────────────────────────
 call $nav_result = nav_main_to_menu()
 if $nav_result < 0

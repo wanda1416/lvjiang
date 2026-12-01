@@ -1231,6 +1231,9 @@ class BatchTab(_BatchExecutionMixin, QWidget):
             list(group.task_ids), list(group.default_task_ids))
         self._save_draft()
         self._refresh_script_list()
+        # 任务页按 _script_order 画参数。它必须等列表重建之后再刷新：
+        # 上面的 _save_draft 读到的还是恢复前的勾选与顺序。
+        self._refresh_task_params_page()
 
     def _shuffle_script_order(self) -> None:
         order = self._tree_order(self._script_list, self._script_id)

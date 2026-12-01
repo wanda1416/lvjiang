@@ -8,6 +8,9 @@
 ``_script_order`` / ``_user_order`` 还是重建前的空表，于是提示残留、按钮保持
 灰色，只能靠切一下配置组才恢复。修好后重建列表的函数自己负责刷新开始状态，
 调用顺序不再影响结果。
+
+脚本恢复还有一层：任务页按 ``_script_order`` 画参数。若在列表重建之前刷新，
+任务页会继续显示恢复前的脚本；刷新必须发生在顺序重建之后。
 """
 import inspect
 from types import SimpleNamespace
@@ -68,6 +71,9 @@ def test_restore_default_scripts_clears_stale_start_hint(qtbot, monkeypatch):
     # 记录每次算开始状态时看到的执行顺序：修复前最后一次是空表。
     seen: list[list[str]] = []
     batch._refresh_start_feedback = lambda: seen.append(list(batch._script_order))
+    # 任务页同样只能在顺序重建之后刷新；修复前这次恢复根本不会通知它。
+    seen_tasks: list[list[str]] = []
+    batch._refresh_task_params_page = lambda: seen_tasks.append(list(batch._script_order))
 
     assert BatchTab._start_reason(batch) != ""  # 前提：此刻确实拦着
 
@@ -75,6 +81,7 @@ def test_restore_default_scripts_clears_stale_start_hint(qtbot, monkeypatch):
 
     assert batch._script_order == ["a", "b"]
     assert seen[-1] == ["a", "b"], "重算开始状态时必须已经重建执行顺序"
+    assert seen_tasks == [["a", "b"]], "任务页必须按恢复后的脚本顺序重绘"
     assert BatchTab._start_reason(batch) == ""
 
 

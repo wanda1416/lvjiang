@@ -412,3 +412,35 @@ def _profile_all(_engine, *args) -> dict:
     from ...core.profile.service import profile_read_all
     username = _get_username(_engine)
     return profile_read_all(username)
+
+
+@builtin_func(
+    "profile_cap",
+    params={
+        "key": "档案键名",
+        "*args": "其余参数忽略",
+    },
+)
+def _profile_cap(_engine, key: str, *args) -> int | float:
+    """读取 profile key「定义里的上限 cap」（只读定义，不读当前值）
+
+    key 未定义、或定义里没写 cap（无上限）时返回 0 —— 两者语义相同：
+    调用方无法据此判定额度，按「不能判定 = 保守放行」处理。
+
+    与 profile_get 的区别：profile_get 是当前值，本函数是那条定义的上限。
+    有了它，登录前（批量可执行性检查）就能判断额度是否已满，不必先进游戏读屏；
+    上限本身只在 Profile 总览/定义里手工维护，工作流不写入。
+
+    .wf 用法:
+        eval $cap = profile_cap("point_of_slhbh")      # 600
+        if $cap > 0 and profile_get("point_of_slhbh") >= $cap
+            log "已满，跳过"
+        end
+    """
+    if not key:
+        return 0
+
+    from ...core.profile.schema import get_profile_config
+    definition = get_profile_config().get_key(str(key))
+    cap = getattr(definition, "cap", None) if definition is not None else None
+    return cap if isinstance(cap, (int, float)) else 0

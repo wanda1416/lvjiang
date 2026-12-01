@@ -150,3 +150,31 @@ def test_profile_consumers_use_the_central_registry() -> None:
     )
     assert "profile_declare(" not in business_sources
     assert "check_profile(" not in business_sources
+
+
+def test_profile_cap_reads_definition_cap(monkeypatch):
+    """profile_cap 只读定义里的 cap：未定义与「定义为无上限」都返回 0。
+
+    用途是登录前判定额度（批量可执行性检查），所以不能依赖 profile_get 的当前值，
+    也不能像 profile_declare 那样写入定义——它必须是纯读。
+    """
+    from types import SimpleNamespace
+
+    import lvjiang.core.profile.schema as schema_mod
+    from lvjiang.workflows.builtins.profile import _profile_cap
+
+    class _Config:
+        _keys = {
+            "with_cap": SimpleNamespace(cap=600),
+            "no_cap": SimpleNamespace(cap=None),
+        }
+
+        def get_key(self, key: str):
+            return self._keys.get(key)
+
+    monkeypatch.setattr(schema_mod, "get_profile_config", lambda: _Config())
+    engine = make_engine()
+    assert _profile_cap(engine, "with_cap") == 600
+    assert _profile_cap(engine, "no_cap") == 0
+    assert _profile_cap(engine, "undefined") == 0
+    assert _profile_cap(engine, "") == 0

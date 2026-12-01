@@ -902,9 +902,19 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
         prev_layout = self._layout
         with task_package_runtime_scope(resolved, prev_layout) as active_layout:
             self._layout = active_layout
+            # Python 门面（BaseWorkflow）在作用域外创建，自己持有一份 _layout 引用，
+            # scan/find/click 都经它解析区域。任务包合并出的布局必须同步过去，
+            # 否则包私有场景一律按合并前的全局布局查找，运行期全报「区域未绑定坐标」。
+            facade = self._workflow
+            prev_facade_layout = getattr(facade, "_layout", None)
+            if (facade is not None and active_layout is not None
+                    and active_layout is not prev_layout):
+                facade._layout = active_layout
             try:
                 return self._execute_dsl_in_scope(resolved)
             finally:
+                if facade is not None and prev_facade_layout is not None:
+                    facade._layout = prev_facade_layout
                 self._layout = prev_layout
 
     def _execute_dsl_in_scope(self, resolved: Path) -> dict:

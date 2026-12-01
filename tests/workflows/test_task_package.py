@@ -390,6 +390,43 @@ def test_workflow_engine_executes_task_package_with_static_check(isolated_env):
     assert get_registry().get_scene("fsjs_lobby") is None
 
 
+def test_workflow_engine_runtime_uses_package_layout(isolated_env):
+    """运行期点包私有场景的区域：Python 门面持有的布局必须与合并后的布局同步。
+
+    回归：门面（BaseWorkflow）在任务包作用域外创建、自己持有一份 _layout，
+    只给 engine._layout 换合并结果的话，click/scan 仍按合并前的全局布局解析，
+    包里私有场景在真机上全部报「区域未绑定坐标」，而静态预检却是通过的。
+    """
+    from unittest.mock import MagicMock
+
+    from lvjiang.workflows.engine import WorkflowEngine
+
+    _, _, loc_dir, _, _ = isolated_env
+    wf = _seed_task_package(loc_dir / "workflows" / "standalone" / "fengshajiusi")
+    wf.write_text(
+        "#% name: 风沙酒肆\n"
+        "#% runnable: true\n"
+        "click [fsjs_lobby].[drink_btn]\n"
+        "return 0\n",
+        encoding="utf-8",
+    )
+
+    desktop_layout = Layout(
+        key="desktop",
+        name="桌面端",
+        canvas=CanvasConfig(),
+        regions={"game_main_page": [Region(key="enter_btn", x_ratio=0.1, y_ratio=0.1, w_ratio=0.2, h_ratio=0.1)]},
+    )
+    input_ctrl = MagicMock()
+    capture = MagicMock()
+    capture.get_capture_size.return_value = (1920, 1080)
+    engine = WorkflowEngine(
+        capture=capture, input_ctrl=input_ctrl, layout=desktop_layout, ocr=None, delay_params={},
+    )
+    engine.execute(wf)
+    assert input_ctrl.click_screen.called
+
+
 def test_scene_editor_dual_mode_switch_and_restore(isolated_env, qtbot):
     """场景管理顶栏双模式切换：加载任务场景仅看包内场景，退出还原主场景且不污染全局。"""
     from lvjiang.ui.scene_editor.dialog import SceneEditorDialog

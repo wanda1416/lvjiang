@@ -296,7 +296,7 @@ class ProfileTab(ProfileColumnMixin, ProfileCellEditingMixin, QWidget):
         btn_download_layout = QPushButton(tr("下载排版"))
         btn_download_layout.setStyleSheet(USER_ACTION_BTN_STYLE)
         btn_download_layout.setMinimumHeight(32)
-        btn_download_layout.setToolTip(tr("用云端的页面结构替换本机结构，需要两次确认"))
+        btn_download_layout.setToolTip(tr("用云端的页面结构替换本机结构，确认后立即覆盖"))
         btn_download_layout.clicked.connect(self._download_page_structure)
         toolbar.addWidget(btn_download_layout)
 
@@ -645,7 +645,7 @@ class ProfileTab(ProfileColumnMixin, ProfileCellEditingMixin, QWidget):
         upload_page_structure(self)
 
     def _download_page_structure(self) -> None:
-        """下载页面结构：两次确认后替换本机结构，并按新结构重建总览。"""
+        """下载页面结构：确认后替换本机结构，并按新结构重建总览。"""
         from .layout_transfer import download_page_structure
 
         if download_page_structure(self):

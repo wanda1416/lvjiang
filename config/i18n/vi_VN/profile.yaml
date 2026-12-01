@@ -279,18 +279,16 @@ loadout:
 layout_transfer:
   覆盖远端页面结构？: "Ghi đè cấu trúc trang từ xa?"
   下载排版: Tải bố cục
-  确认替换本机结构: Xác nhận thay thế cấu trúc máy này
-  "本机当前的页面结构将被云端结构替换，本机结构不会自动保留副本。\n\n确认替换？": "Cấu trúc trang trên máy này sẽ được thay bằng cấu trúc từ đám mây; cấu trúc hiện tại không được sao lưu tự động.\n\nThay thế ngay?"
   "{} 个分组 / {} 列": "{} nhóm / {} cột"
   无法解析: Không thể phân tích
-  "远端已有页面结构，且不是本机写入的：\n\n{remote}\n远端结构：{remote_size}\n本机结构：{local_size}\n\n覆盖后，其它设备下载将得到本机结构。": "Đầu xa đã có cấu trúc trang không phải do máy này ghi:\n\n{remote}\nCấu trúc từ xa: {remote_size}\nCấu trúc máy này: {local_size}\n\nSau khi ghi đè, các thiết bị khác khi tải xuống sẽ nhận cấu trúc của máy này."
+  "远端已有页面结构，且不是本机写入的：\n{remote}\n远端结构：{remote_size}\n本机结构：{local_size}\n覆盖后，其它设备下载将得到本机结构。": "Đầu xa đã có cấu trúc trang không phải do máy này ghi:\n{remote}\nCấu trúc từ xa: {remote_size}\nCấu trúc máy này: {local_size}\nSau khi ghi đè, các thiết bị khác khi tải xuống sẽ nhận cấu trúc của máy này."
   上传排版: Tải lên bố cục
   页面结构以 PC 为准，手机端只支持下载。: "Cấu trúc trang lấy PC làm chuẩn, điện thoại chỉ hỗ trợ tải xuống."
   请先在「账号」里登录后再上传页面结构。: "Vui lòng đăng nhập trong \"Tài khoản\" trước khi tải lên cấu trúc trang."
   云端与本机一致，无需上传。: "Đám mây và máy này đã khớp, không cần tải lên."
   请先在「账号」里登录后再下载页面结构。: "Vui lòng đăng nhập trong \"Tài khoản\" trước khi tải xuống cấu trúc trang."
   云端还没有页面结构，先在编辑端点一次「上传排版」。: "Đám mây chưa có cấu trúc trang, hãy nhấp \"Tải lên bố cục\" một lần trên máy chỉnh sửa trước."
-  "将使用云端的页面结构：\n\n{remote}\n云端结构：{size}\n本机结构：{local}\n\n继续后还需再确认一次才会替换本机结构。": "Sẽ sử dụng cấu trúc trang từ đám mây:\n\n{remote}\nCấu trúc đám mây: {size}\nCấu trúc máy này: {local}\n\nSau khi tiếp tục sẽ cần xác nhận thêm một lần nữa trước khi thay thế cấu trúc trên máy này."
+  "将使用云端的页面结构：\n{remote}\n云端结构：{size}\n本机结构：{local}\n确认后本机结构立即被替换。": "Sẽ dùng cấu trúc trang từ đám mây:\n{remote}\nCấu trúc trên đám mây: {size}\nMáy này: {local}\nCấu trúc của máy này được thay ngay khi bạn xác nhận."
   "已下载页面结构。\n{detail}": "Đã tải cấu trúc trang.\n{detail}"
   "已上传页面结构。\n{detail}": "Đã tải lên cấu trúc trang.\n{detail}"
   云端页面结构在你确认期间被其它设备改写，请先下载或稍后重试。: "Cấu trúc trang trên đám mây đã bị thiết bị khác thay đổi trong lúc bạn xác nhận, vui lòng tải xuống trước hoặc thử lại sau."
@@ -298,7 +296,7 @@ layout_transfer:
   "下载失败，本机结构未改变：{error}": "Tải xuống thất bại, cấu trúc trên máy này không thay đổi: {error}"
   "写入本机页面结构失败：{error}": "Ghi cấu trúc trang trên máy này thất bại: {error}"
   把本机的分组、列与列宽上传到云端；远端已有其它设备写入的结构时会先询问是否覆盖: "Tải nhóm, cột và độ rộng cột của máy này lên đám mây; nếu đầu xa đã có cấu trúc từ thiết bị khác sẽ hỏi trước khi ghi đè"
-  用云端的页面结构替换本机结构，需要两次确认: "Thay cấu trúc máy này bằng cấu trúc trang trên đám mây, yêu cầu xác nhận hai lần"
+  "用云端的页面结构替换本机结构，确认后立即覆盖": "Thay cấu trúc của máy này bằng cấu trúc trang từ đám mây; ghi đè ngay khi xác nhận"
   快照只支持在 PC 端创建。: Bản chụp nhanh chỉ hỗ trợ tạo trên PC.
   请先在「账号」里登录后再创建快照。: "Vui lòng đăng nhập trong \"Tài khoản\" trước khi tạo bản chụp nhanh."
   "创建快照失败：{error}": "Tạo bản chụp nhanh thất bại: {error}"

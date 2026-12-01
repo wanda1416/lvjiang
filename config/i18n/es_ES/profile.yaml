@@ -279,18 +279,16 @@ loadout:
 layout_transfer:
   覆盖远端页面结构？: ¿Sobrescribir la estructura de página remota?
   下载排版: Descargar diseño
-  确认替换本机结构: Confirmar sustitución de la estructura local
-  "本机当前的页面结构将被云端结构替换，本机结构不会自动保留副本。\n\n确认替换？": "La estructura de página actual de este equipo se sustituirá por la de la nube y no se guardará una copia automáticamente.\n\n¿Confirmar sustitución?"
   '{} 个分组 / {} 列': '{} grupos / {} columnas'
   无法解析: No se puede analizar
-  "远端已有页面结构，且不是本机写入的：\n\n{remote}\n远端结构：{remote_size}\n本机结构：{local_size}\n\n覆盖后，其它设备下载将得到本机结构。": "Ya existe una estructura de página remota y no fue subida desde este equipo:\n\n{remote}\nEstructura remota: {remote_size}\nEstructura local: {local_size}\n\nSi sobrescribes, los demás dispositivos descargarán la estructura de este equipo."
+  "远端已有页面结构，且不是本机写入的：\n{remote}\n远端结构：{remote_size}\n本机结构：{local_size}\n覆盖后，其它设备下载将得到本机结构。": "Ya existe una estructura de página remota y no fue subida desde este equipo:\n{remote}\nEstructura remota: {remote_size}\nEstructura local: {local_size}\nSi sobrescribes, los demás dispositivos descargarán la estructura de este equipo."
   上传排版: Subir diseño
   页面结构以 PC 为准，手机端只支持下载。: La estructura de página se gestiona desde el PC; el móvil solo admite descarga.
   请先在「账号」里登录后再上传页面结构。: Inicia sesión en «Cuenta» antes de subir la estructura de página.
   云端与本机一致，无需上传。: La nube coincide con este equipo; no es necesario subir nada.
   请先在「账号」里登录后再下载页面结构。: Inicia sesión en «Cuenta» antes de descargar la estructura de página.
   云端还没有页面结构，先在编辑端点一次「上传排版」。: Aún no hay estructura de página en la nube; pulsa primero «Subir diseño» en el equipo de edición.
-  "将使用云端的页面结构：\n\n{remote}\n云端结构：{size}\n本机结构：{local}\n\n继续后还需再确认一次才会替换本机结构。": "Se utilizará la estructura de página de la nube:\n\n{remote}\nEstructura en la nube: {size}\nEstructura local: {local}\n\nTras continuar deberás confirmar una vez más antes de sustituir la estructura local."
+  "将使用云端的页面结构：\n{remote}\n云端结构：{size}\n本机结构：{local}\n确认后本机结构立即被替换。": "Se usará la estructura de página de la nube:\n{remote}\nEstructura en la nube: {size}\nEste equipo: {local}\nLa estructura de este equipo se reemplaza en cuanto confirmes."
   "已下载页面结构。\n{detail}": "Estructura de página descargada.\n{detail}"
   "已上传页面结构。\n{detail}": "Estructura de página subida.\n{detail}"
   云端页面结构在你确认期间被其它设备改写，请先下载或稍后重试。: Otro dispositivo modificó la estructura de página en la nube mientras confirmabas; descárgala primero o inténtalo más tarde.
@@ -298,7 +296,7 @@ layout_transfer:
   下载失败，本机结构未改变：{error}: 'Error al descargar; la estructura local no ha cambiado: {error}'
   写入本机页面结构失败：{error}: 'Error al escribir la estructura de página local: {error}'
   把本机的分组、列与列宽上传到云端；远端已有其它设备写入的结构时会先询问是否覆盖: Sube a la nube los grupos, columnas y anchos de columna de este equipo; si ya existe una estructura subida por otro dispositivo, preguntará antes de sobrescribir
-  用云端的页面结构替换本机结构，需要两次确认: Sustituye la estructura local por la estructura de página de la nube; requiere dos confirmaciones
+  "用云端的页面结构替换本机结构，确认后立即覆盖": "Reemplazar la estructura de este equipo por la de la nube; se sobrescribe en cuanto confirmes"
   快照只支持在 PC 端创建。: Las instantáneas solo se pueden crear en el PC.
   请先在「账号」里登录后再创建快照。: Inicia sesión en «Cuenta» antes de crear una instantánea.
   创建快照失败：{error}: 'Error al crear la instantánea: {error}'

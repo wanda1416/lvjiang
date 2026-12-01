@@ -1,8 +1,8 @@
 """用户总览「上传排版 / 下载排版 / 创建快照」的界面流程。
 
 这两个动作**不进常规同步**：只有用户点按钮才联网。上传在「远端存在且不是本
-实例写的」时必须先问是否覆盖；下载固定两次确认——第一次看来源，第二次确认
-本机将被替换并告知备份路径。
+实例写的」时必须先问是否覆盖；下载只问一次——把来源、云端与本机结构摘要摊开
+让用户看清楚，确认即替换。
 
 界面文案集中在这里，方便与用户指南逐句对照。
 """
@@ -66,10 +66,10 @@ def _remote_summary(remote: layout_sync.RemoteLayout) -> str:
 def _ask_overwrite(parent: QWidget, remote: layout_sync.RemoteLayout) -> bool:
     """远端由别的设备写入时的覆盖确认；默认不覆盖。"""
     text = tr(
-        "远端已有页面结构，且不是本机写入的：\n\n"
+        "远端已有页面结构，且不是本机写入的：\n"
         "{remote}\n"
         "远端结构：{remote_size}\n"
-        "本机结构：{local_size}\n\n"
+        "本机结构：{local_size}\n"
         "覆盖后，其它设备下载将得到本机结构。"
     ).format(
         remote=remote.describe(),
@@ -154,13 +154,16 @@ def download_page_structure(parent: QWidget) -> bool:
             tr("云端还没有页面结构，先在编辑端点一次「上传排版」。"))
         return False
 
-    # 第一次确认：看清楚来源再决定。
-    first = QMessageBox.question(
+    # 一次性确认：把来源、云端与本机结构摊开，看清了就替换。不再二次追问，
+    # 也不再留备份副本——每次下载都建一个目录只会污染 config/session。
+    # 排版一律单换行：标题、每条结构、结论各占一行，不插空行（空行只出现在段与段
+    # 之间才不会让「云端结构」看起来被挤进上一段）。
+    answer = QMessageBox.question(
         parent,
         tr("下载排版"),
         tr(
-            "将使用云端的页面结构：\n\n{remote}\n云端结构：{size}\n本机结构：{local}\n\n"
-            "继续后还需再确认一次才会替换本机结构。"
+            "将使用云端的页面结构：\n{remote}\n云端结构：{size}\n本机结构：{local}\n"
+            "确认后本机结构立即被替换。"
         ).format(
             remote=remote.describe(),
             size=_remote_summary(remote),
@@ -169,18 +172,7 @@ def download_page_structure(parent: QWidget) -> bool:
         QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         QMessageBox.StandardButton.No,
     )
-    if first != QMessageBox.StandardButton.Yes:
-        return False
-
-    # 第二次确认：明确「本机将被替换」，且不会留副本。
-    second = QMessageBox.warning(
-        parent,
-        tr("确认替换本机结构"),
-        tr("本机当前的页面结构将被云端结构替换，本机结构不会自动保留副本。\n\n确认替换？"),
-        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-        QMessageBox.StandardButton.No,
-    )
-    if second != QMessageBox.StandardButton.Yes:
+    if answer != QMessageBox.StandardButton.Yes:
         return False
 
     try:

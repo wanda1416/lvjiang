@@ -390,6 +390,67 @@ def test_workflow_engine_executes_task_package_with_static_check(isolated_env):
     assert get_registry().get_scene("fsjs_lobby") is None
 
 
+def test_task_package_batch_check_runs_inside_package_scope(isolated_env):
+    """任务包的批量可执行性检查必须进包作用域后再加载脚本。
+
+    回归：BatchStages._check_script 走 load_subcalls，其中的静态校验拿当前布局
+    比对引用；任务包的私有场景不在全局布局里，于是整包引用被报成
+    「场景未绑定任何坐标」，批量检查直接 FAILED、任务永远不执行。
+    """
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from lvjiang.core.batch.models import BatchScript
+    from lvjiang.core.batch.stages import StageExecutionMixin
+    from lvjiang.workflows.engine import WorkflowEngine
+
+    _, _, loc_dir, _, _ = isolated_env
+    wf = _seed_task_package(loc_dir / "workflows" / "standalone" / "fengshajiusi")
+    wf.write_text(
+        "#% name: 风沙酒肆\n"
+        "#% runnable: true\n"
+        "#% batchable: true\n"
+        "#% batch_check: can_run\n"
+        "def can_run($params)\n"
+        '    find [fsjs_lobby].[drink_btn] as $hit by contains "喝"\n'
+        '    return {"status": "success", "message": ""}\n'
+        "end\n"
+        "return 0\n",
+        encoding="utf-8",
+    )
+
+    desktop_layout = Layout(
+        key="desktop",
+        name="桌面端",
+        canvas=CanvasConfig(),
+        regions={"game_main_page": [Region(key="enter_btn", x_ratio=0.1, y_ratio=0.1, w_ratio=0.2, h_ratio=0.1)]},
+    )
+    import numpy as np
+
+    capture = MagicMock()
+    capture.get_capture_size.return_value = (1920, 1080)
+    capture.capture.return_value = np.zeros((1080, 1920, 3), dtype=np.uint8)
+    ocr = MagicMock()
+    ocr.recognize.return_value = []
+    ocr.ocr_scene_regions.return_value = {}
+    engine = WorkflowEngine(
+        capture=capture, ocr=ocr, input_ctrl=MagicMock(), layout=desktop_layout, delay_params={},
+    )
+    stages = MagicMock()
+    stages._create_engine.return_value = engine
+    stages._task_stop_clear = lambda: None
+    stages._session_manager = SimpleNamespace(_users_dir=loc_dir)
+    stages._user_attributes = {}
+    stages._dedicated_configs = {}
+    stages._workflow_configs = {}
+    stages._normalize_check_result = StageExecutionMixin._normalize_check_result
+
+    script = BatchScript(
+        id="fengshajiusi", name="风沙酒肆", wf_file=str(wf), batch_check="can_run")
+    result = StageExecutionMixin._check_script(stages, script, "测试用户", params={})
+    assert result.status == "success", result.message
+
+
 def test_workflow_engine_runtime_uses_package_layout(isolated_env):
     """运行期点包私有场景的区域：Python 门面持有的布局必须与合并后的布局同步。
 

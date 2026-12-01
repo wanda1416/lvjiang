@@ -17,6 +17,7 @@ from loguru import logger
 
 from ...i18n import tr
 from ...workflows.errors import WorkflowAbort
+from ...workflows.package import task_package_runtime_scope
 from ...workflows.result_protocol import (
     RESULT_FAILED,
     RESULT_SKIPPED,
@@ -303,9 +304,18 @@ class StageExecutionMixin:
             self._dedicated_configs.get((username or "", script.id), self._workflow_configs.get(script.id, {})))
         try:
             self._task_stop_clear()
-            engine.load_subcalls(wf_path)
-            value = engine.call_subcall(
-                script.batch_check, [copy.deepcopy(params)])
+            # 独立任务包（同级 manifest.yaml）的私有场景与布局不在全局布局里，
+            # load_subcalls 的两道静态校验会拿全局布局比对，直接报「场景未绑定任何
+            # 坐标」。与 _execute_dsl / validate_only 同口径：先进包作用域再加载。
+            prev_layout = engine._layout
+            with task_package_runtime_scope(wf_path, prev_layout) as active_layout:
+                engine._layout = active_layout
+                try:
+                    engine.load_subcalls(wf_path)
+                    value = engine.call_subcall(
+                        script.batch_check, [copy.deepcopy(params)])
+                finally:
+                    engine._layout = prev_layout
             return self._normalize_check_result(value)
         except ChannelFaultError:
             raise

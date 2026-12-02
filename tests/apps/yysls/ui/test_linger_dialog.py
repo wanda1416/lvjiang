@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import QDialog, QWidget
 
 from lvjiang.apps.yysls.core.linger import overrides
 from lvjiang.apps.yysls.core.linger.models import catalog_from_doc
-from lvjiang.apps.yysls.ui.linger.dialog import COL_ITEM, LingerDialog
+from lvjiang.apps.yysls.ui.linger.dialog import COL_DONE, COL_ITEM, LingerDialog
 from lvjiang.apps.yysls.ui.linger.item_dialog import LingerItemDialog, candidate_targets
 from lvjiang.core.config.resolver import get_resolver
 from lvjiang.core.profile import schema
@@ -193,20 +193,36 @@ def test_drag_normal_and_cross_region(dialog):
 
 
 def test_region_progress_excludes_periodic_entries_on_reload_and_refresh(dialog):
-    """固定进度的分子分母必须同域；历史记录残留不能把周期计数混入左栏。"""
-    region = next(r for r in dialog._catalog.regions if any(i.periodic for i in r.items))
-    periodic = next(i for i in region.items if i.periodic)
-    fixed = next(i for i in region.items if not i.periodic)
+    """固定进度的分子分母必须同域；周期分组不显示 0/0，混合分组也不把周期计数混入左栏。"""
+    periodic_region = dialog._catalog.region("periodic")
+    periodic = next(i for i in periodic_region.items if i.periodic)
     dialog._state.set_done(periodic.id, 1, periodic.count)
+    dialog._refresh_region_list()
+    periodic_entry = next(
+        dialog.region_list.item(i) for i in range(dialog.region_list.count())
+        if dialog.region_list.item(i).data(Qt.ItemDataRole.UserRole) == periodic_region.id
+    )
+    assert periodic_entry.text() == periodic_region.label
+    dialog._refresh_region_labels(periodic_region)
+    assert periodic_entry.text() == periodic_region.label
+
+    # 往固定地区追加一条周期项，验证混合地区仍只统计固定进度
+    extra_id = overrides.add_item("qinghe", {
+        "label": "临时周期", "count": 2, "kind": "periodic", "target": "quota:nn_bugan_of_week",
+    })
+    dialog._refresh_data()
+    qinghe = dialog._catalog.region("qinghe")
+    fixed = next(i for i in qinghe.items if not i.periodic and not i.named)
+    dialog._state.set_done(extra_id, 1, 2)
     dialog._state.set_done(fixed.id, 1, fixed.count)
     official = catalog_from_doc(get_resolver().load_system(overrides.LINGER_FILE), overrides.LINGER_FILE)
-    total = official.region(region.id).fixed_total
+    total = official.region("qinghe").fixed_total
     dialog._refresh_region_list()
     entry = next(dialog.region_list.item(i) for i in range(dialog.region_list.count())
-                 if dialog.region_list.item(i).data(Qt.ItemDataRole.UserRole) == region.id)
-    assert entry.text() == f"{region.label}  1/{total}"
-    dialog._refresh_region_labels(region)
-    assert entry.text() == f"{region.label}  1/{total}"
+                 if dialog.region_list.item(i).data(Qt.ItemDataRole.UserRole) == "qinghe")
+    assert entry.text() == f"{qinghe.label}  1/{total}"
+    dialog._refresh_region_labels(qinghe)
+    assert entry.text() == f"{qinghe.label}  1/{total}"
 
 
 def test_none_candidate_is_listed_once_in_editor(dialog, qtbot):
@@ -239,3 +255,34 @@ def test_sync_model_dialog_rejects_unchecked_default_and_realigns_on_uncheck(dia
     sync_dlg._checkboxes["stock:niaoniao"].setChecked(False)
     assert overrides.read_default_target() == "stock:other"
     assert sync_dlg.default_edit.text() == "stock:other"
+
+
+def test_roster_slot_check_preserves_default_names_and_custom_override(dialog):
+    """勾选逐位子项时不能把所有默认位名刷空；用户手动覆盖名在重展开后也应保留。"""
+    region = dialog._catalog.region("qinghe")
+    roster = next(i for i in region.items if i.named and i.names)
+    dialog._expanded.add(roster.id)
+    dialog._fill_table()
+
+    slot_rows = sorted(
+        (ref.slot, row) for row, ref in dialog._rows.items()
+        if ref.item.id == roster.id and ref.slot is not None
+    )
+    assert len(slot_rows) == roster.count
+    assert [dialog.table.item(r, COL_ITEM).text() for _, r in slot_rows] == list(roster.names)
+
+    # 勾选第 1 位：全部子项的默认名必须保持原样
+    first_row = slot_rows[0][1]
+    dialog.table.item(first_row, COL_DONE).setCheckState(Qt.CheckState.Checked)
+    assert [dialog.table.item(r, COL_ITEM).text() for _, r in slot_rows] == list(roster.names)
+
+    # 手动改第 2 位名字：局部刷新与整表重建后都应显示覆盖名
+    second_row = slot_rows[1][1]
+    dialog.table.item(second_row, COL_ITEM).setText("自定义对手")
+    assert dialog.table.item(second_row, COL_ITEM).text() == "自定义对手"
+    dialog._fill_table()
+    rebuilt_second = next(
+        row for row, ref in dialog._rows.items()
+        if ref.item.id == roster.id and ref.slot == 1
+    )
+    assert dialog.table.item(rebuilt_second, COL_ITEM).text() == "自定义对手"

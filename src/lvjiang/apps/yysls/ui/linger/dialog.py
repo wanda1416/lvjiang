@@ -480,8 +480,7 @@ class LingerDialog(QDialog):
         all_item.setData(Qt.ItemDataRole.UserRole, _ALL_REGIONS)
         self.region_list.addItem(all_item)
         for region in self._catalog.regions:
-            done = self._region_fixed_done(region)
-            region_entry = QListWidgetItem(f"{region.label}  {done}/{region.fixed_total}")
+            region_entry = QListWidgetItem(self._region_entry_text(region))
             region_entry.setData(Qt.ItemDataRole.UserRole, region.id)
             region_entry.setToolTip(region.label)
             self.region_list.addItem(region_entry)
@@ -712,6 +711,12 @@ class LingerDialog(QDialog):
         time_cell.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
         self.table.setItem(row, COL_TIME, time_cell)
 
+    @staticmethod
+    def _slot_display_name(item: LingerItem, slot: ItemSlot, index: int) -> str:
+        """子项展示名：用户覆盖名优先，否则回退到清单公共位名。"""
+        default_name = item.names[index] if index < len(item.names) else ""
+        return slot.name or default_name
+
     def _append_slot_row(self, region: LingerRegion, item: LingerItem,
                          index: int) -> None:
         """展开后的子项行：序号 / 已得勾选 / 名字可编辑。"""
@@ -720,8 +725,7 @@ class LingerDialog(QDialog):
         self._rows[row] = _RowRef(region, item, index)
         slots = self._state.slot_view(item_key(region.id, item.id), item.count)
         slot = slots[index] if index < len(slots) else ItemSlot()
-        # 位名是项目级事实（names 已配就显示它）；用户 slots 里的名字只作覆盖
-        shown_name = item.names[index] if index < len(item.names) else slot.name
+        shown_name = self._slot_display_name(item, slot, index)
 
         index_cell = QTableWidgetItem(tr("第 {index} 位").format(index=index + 1))
         index_cell.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
@@ -1176,9 +1180,10 @@ class LingerDialog(QDialog):
                 if ref.slot >= len(slots):
                     continue
                 slot = slots[ref.slot]
+                shown_name = self._slot_display_name(item, slot, ref.slot)
                 name_cell = self.table.item(row, COL_ITEM)
-                if name_cell is not None and name_cell.text() != slot.name:
-                    name_cell.setText(slot.name)
+                if name_cell is not None and name_cell.text() != shown_name:
+                    name_cell.setText(shown_name)
                 done_cell = self.table.item(row, COL_DONE)
                 if done_cell is not None:
                     done_cell.setCheckState(
@@ -1199,14 +1204,20 @@ class LingerDialog(QDialog):
             if not item.periodic
         )
 
+    def _region_entry_text(self, region: LingerRegion) -> str:
+        """左栏地区文案：有固定条目显示「地区 已得/总数」，纯周期分组只显示名称。"""
+        if region.fixed_total <= 0:
+            return region.label
+        return f"{region.label}  {self._region_fixed_done(region)}/{region.fixed_total}"
+
     def _refresh_region_labels(self, region: LingerRegion) -> None:
         """只更新左栏里这一个地区的计数，避免整表重建丢焦点。"""
-        done = self._region_fixed_done(region)
+        text = self._region_entry_text(region)
         self._updating = True
         for row in range(self.region_list.count()):
             entry = self.region_list.item(row)
             if entry is not None and entry.data(Qt.ItemDataRole.UserRole) == region.id:
-                entry.setText(f"{region.label}  {done}/{region.fixed_total}")
+                entry.setText(text)
                 break
         self._updating = False
 

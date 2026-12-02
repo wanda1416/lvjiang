@@ -7,7 +7,7 @@
 # 其余类型的 target 由页面顶部的「同步模型」决定，不必写在这里。
 # 用户的增删改写进 config/local/yysls/lingering.yaml（同名同结构、只存改动），
 # 不写回本文件；隐藏某条写 items 里该条的 hidden: true。
-content_version: 32
+content_version: 33
 qinghe:
   label: 清河
   order: 10
@@ -176,9 +176,15 @@ huanggong:
     - id: 2971679d
       category: 探游
       label: 我去秘库
-      count: 2
+      count: 1
       source: 探游：我去秘库
-      detail: 探游任务 1 枚；皇宫秘库打开 12 个柜子再得 1 枚。
+      detail: 探游任务 1 枚。
+    - id: 5385d1c6
+      category: 宝箱
+      label: 我去秘库
+      count: 1
+      source: 宝箱：我去秘库
+      detail: 皇宫秘库打开 12 个柜子得 1 枚。
     - id: 9b3dbe3d
       category: 探游
       label: 酒香不怕埋得深
@@ -615,10 +621,48 @@ other:
       label: 武库总造诣
       count: 12
       source: 武库奖励
+      kind: roster
+      names:
+        - 26000 造诣
+        - 30000 造诣
+        - 34000 造诣
+        - 38000 造诣
+        - 42000 造诣
+        - 46000 造诣
+        - 50000 造诣
+        - 54000 造诣
+        - 58000 造诣
+        - 62000 造诣
+        - 68000 造诣
+        - 76000 造诣
     - id: d772ec5b
       label: 止戈境界
       count: 2
       source: 止戈段位
+    - id: 3d1e3fbd
+      category: 家业
+      label: 繁荣度
+      count: 1
+      source: 家业
+      detail: ''
+    - id: 935db82e
+      label: 庄客云游
+      count: 1
+      source: 庄客云游
+      category: 家业
+    - id: '533837e5'
+      label: 捕风寻影
+      count: 1
+      source: 捕风寻影
+    - id: 0b64bb63
+      label: 藏锋志
+      count: 2
+      source: 藏锋志
+      category: 图鉴
+periodic:
+  label: 周期
+  order: 100
+  items:
     - id: 4a1d0e2e
       category: 觉障林
       label: 无我·单排
@@ -643,26 +687,6 @@ other:
       kind: periodic
       target: quota:nn_juezhang_of_halfseason
       detail: 半赛季周期；五排首通各 1 枚（共享同一配额 key，步进 3）。
-    - id: 3d1e3fbd
-      category: 家业
-      label: 繁荣度
-      count: 1
-      source: 家业
-      detail: ''
-    - id: 935db82e
-      label: 庄客云游
-      count: 1
-      source: 庄客云游
-      category: 家业
-    - id: '533837e5'
-      label: 捕风寻影
-      count: 1
-      source: 捕风寻影
-    - id: 0b64bb63
-      label: 藏锋志
-      count: 2
-      source: 藏锋志
-      category: 图鉴
     - id: c95afeee
       label: 逐战商店
       count: 2

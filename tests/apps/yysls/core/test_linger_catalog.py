@@ -46,14 +46,15 @@ def test_shipped_catalog_matches_the_published_totals(tmp_path: Path) -> None:
         "青州": 14,
         "江南": 30,
         "未央城": 19,
-        "通用": 36,
+        "通用": 26,
+        "周期": 10,
     }
     # 总枚 224 含周期型 10（无我三排 3 + 逐战 2 + 百珍 2 + 不肝 1 + 地华 2）；
     # 固定口径 214（周期型按当期进度动态，不计入常驻分母的推进统计）。
     assert catalog.total == 224
-    assert catalog.item_count == 107
+    assert catalog.item_count == 108
     assert catalog.fixed_total == 214
-    assert catalog.fixed_item_count == 100
+    assert catalog.fixed_item_count == 101
     periodic = [item for region in catalog.regions for item in region.items if item.periodic]
     assert len(periodic) == 7
     assert sum(item.count for item in periodic) == 10

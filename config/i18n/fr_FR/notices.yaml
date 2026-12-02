@@ -75,67 +75,131 @@ notices:
   这个标识是本机随机生成的一串字符，不含你的账号或硬件信息，但确实能让我们知道同一台电脑的多次记录，你可以随时在设置里重置它。: Cet identifiant est une chaîne aléatoire générée localement ; il ne contient ni votre compte ni vos informations matérielles, mais permet de relier les relevés d'un même ordinateur. Vous pouvez le réinitialiser à tout moment dans les paramètres.
   重新获取: Actualiser
   公告: Annonces
-'  （无）': '  (aucun)'
-GitHub 反馈: Retour sur GitHub
-'{n}/{limit} 张': '{n}/{limit} images'
-一句话说清问题或建议: Décrivez le problème ou la suggestion en une ligne
-依次做了什么，点哪个按钮: Ce que vous avez fait étape par étape, quel bouton
-出现频率: Fréquence
-剪贴板里没有图片: Aucune image dans le presse-papiers
-图片 (*.png *.jpg *.jpeg *.webp): Images (*.png *.jpg *.jpeg *.webp)
-图片无效，无法作为附件: Image invalide, impossible de la joindre
-复现步骤: Étapes de reproduction
-复现细节（可选，填了更容易定位）: Détails (facultatif, aide à localiser)
-复现细节：: 'Détails :'
-实际是什么样: Ce qui s'est réellement passé
-实际结果: Résultat réel
-将要提交的内容: Ce qui sera envoyé
-已恢复上次未提交的草稿（截图需要重新粘贴），提交成功后草稿自动清除。: Brouillon non envoyé restauré (recollez les captures) ; il est supprimé après un envoi réussi.
-已提交，编号 {id}。回复会发到 {email}。: Envoyé sous {id}. Les réponses arriveront à {email}.
-已附加 1 张截图（已压缩到 {kb} KB）: 1 capture jointe (compressée à {kb} Ko)
-必填：回复会发到这个邮箱: Obligatoire — les réponses arrivent à cette adresse
-截图与日志: Captures et journaux
-截图预览: Aperçu de la capture
-提交: Envoyer
-提交失败：{error}: 'Échec de l''envoi : {error}'
-无法读取图片：{name}: 'Impossible de lire l''image : {name}'
-日志会自动遮盖本机用户目录、令牌、设备序号与匿名标识；截图里的账号、角色名、ADB 序列号需要你自己确认遮挡。提交前可以用「预览」核对全部内容。: Les journaux sont nettoyés automatiquement (dossiers utilisateur, jetons, numéros de série, identifiant anonyme) ; dans les captures, c'est à vous de masquer compte, noms de personnages et numéros de série ADB. Utilisez « Aperçu » pour tout vérifier avant l'envoi.
-日志片段（前 40 行，已脱敏）：: 'Extrait du journal (40 premières lignes, nettoyé) :'
-日志预览（将随反馈提交）: Aperçu du journal (sera envoyé)
-最多附加 {n} 张截图: '{n} captures au maximum'
-本来应该是什么样: Ce qui aurait dû se passer
-标题: Titre
-标题：{text}: 'Titre : {text}'
-正在上传附件 {done}/{total}：{name}: 'Envoi de la pièce jointe {done}/{total} : {name}'
-正在提交…: Envoi…
-正在提交，请稍候…: Envoi en cours, patientez…
-正在补传附件…: Nouvel envoi des pièces jointes…
-正文已提交，编号 {id}；{n} 个附件没传上去（{names}）。可以点「补传附件」重试，正文不会重复提交。: Rapport envoyé sous {id} ; {n} pièce(s) jointe(s) en échec ({names}). Utilisez « Renvoyer les pièces jointes » ; le rapport ne sera pas renvoyé.
-正文已提交，附件完成 {done}/{total}: Rapport envoyé ; pièces jointes {done}/{total}
-没有找到日志文件: Aucun journal trouvé
-环境信息（自动采集，不含用户名/角色名/路径）：: 'Environnement (collecté automatiquement ; sans noms d''utilisateur, de personnages ni chemins) :'
-移除所选: Retirer la sélection
-类型：{label}（{key}）: 'Type : {label} ({key})'
-粘贴截图 (Ctrl+V): Coller une capture (Ctrl+V)
-约 {kb} KB（已脱敏{suffix}）: environ {kb} Ko (nettoyé{suffix})
-缺陷、功能建议、文档问题、账号同步问题都可以在这里提交；回复会发到你填写的邮箱。: Signalez ici bogues, suggestions, problèmes de documentation ou de compte/synchronisation ; les réponses arrivent à l'e-mail indiqué.
-补传失败：{error}: 'Échec du nouvel envoi : {error}'
-补传附件: Renvoyer les pièces jointes
-详细描述: Description
-详细描述：: 'Description :'
-详细规范: Règles complètes
-请填写标题: Indiquez un titre
-请填写能收到回复的邮箱: Indiquez une adresse e-mail à laquelle répondre
-请填写详细描述: Décrivez le problème
-还有 {n} 个附件没传上去：{names}: '{n} pièce(s) jointe(s) toujours non envoyée(s) : {names}'
-这一天没有可用的日志文件: Aucun journal disponible pour ce jour
-这张图太大，压到 {limit} KB 以内仍失败，请裁剪后重试: 'Image trop grande : toujours plus de {limit} Ko après compression ; recadrez-la et réessayez'
-选择图片…: Choisir des images…
-邮箱: E-mail
-邮箱：{text}: 'E-mail : {text}'
-附件已全部传上去，编号 {id}。: Toutes les pièces jointes envoyées — {id}.
-附件：: 'Pièces jointes :'
-附加最近日志: Joindre le journal récent
-预期结果: Résultat attendu
-预览日志: Aperçu du journal
-，已截断: ', tronqué'
+# ── 反馈与建议（0.15.18 改版 & 诊断包）──
+"  （无）": "  (aucun)"
+"GitHub 反馈": "Retour sur GitHub"
+"{name}（{source}，{n} 帧，{size}{extra}）": "{name} ({source}, {n} images, {size}{extra})"
+"{n} 帧": "{n} images"
+"{n}/{limit} 张": "{n}/{limit} images"
+"一句话说清问题或建议": "Décrivez le problème ou la suggestion en une ligne"
+"中途开启": "Démarré en cours"
+"仍在写入，结束后或停止落盘后再附上": "Écriture en cours ; joindre après l'arrêt"
+"依次做了什么，点哪个按钮": "Ce que vous avez fait étape par étape, quel bouton"
+"出现频率": "Fréquence"
+"剪贴板里没有图片": "Aucune image dans le presse-papiers"
+"图片 (*.png *.jpg *.jpeg *.webp)": "Images (*.png *.jpg *.jpeg *.webp)"
+"图片无效，无法作为附件": "Image invalide, impossible de la joindre"
+"复现步骤": "Étapes de reproduction"
+"复现细节（可选，填了更容易定位）": "Détails (facultatif, aide à localiser)"
+"复现细节：": "Détails :"
+"实际是什么样": "Ce qui s'est réellement passé"
+"实际结果": "Résultat réel"
+"将同时上传诊断包与日志，二者都会附上": "Le paquet de diagnostic et les journaux seront tous deux envoyés"
+"将在点提交时打包上传": "Sera empaqueté et envoyé lors de la soumission"
+"将要提交的内容": "Ce qui sera envoyé"
+"已恢复上次未提交的草稿（截图需要重新粘贴），提交成功后草稿自动清除。": "Brouillon non envoyé restauré (recollez les captures) ; il est supprimé après un envoi réussi."
+"已截断": "Tronqué"
+"已提交，编号 {id}。回复会发到 {email}。": "Envoyé sous {id}. Les réponses arriveront à {email}."
+"已改为只提交最后一段瘦包": "Basculé vers l'envoi de la fin uniquement"
+"已附加 1 张截图（已压缩到 {kb} KB）": "1 capture jointe (compressée à {kb} Ko)"
+"已预选诊断包：{source} · {n} 帧": "Paquet présélectionné : {source} · {n} images"
+"序号 {index}  ·  frame_seq={seq}  ·  source={source}  ·  {name}": "N° {index}  ·  frame_seq={seq}  ·  source={source}  ·  {name}"
+"当前无法作为完整包提交": "Impossible d'envoyer comme paquet complet actuellement"
+"当前没有可导出的内存帧": "Aucune image en mémoire à exporter"
+"必填：回复会发到这个邮箱": "Obligatoire — les réponses arrivent à cette adresse"
+"截图与日志": "Captures et journaux"
+"截图预览": "Aperçu de la capture"
+"所选诊断包已不可用": "Le paquet de diagnostic sélectionné n'est plus disponible"
+"打包诊断包失败：{error}": "Échec de l'empaquetage : {error}"
+"提交": "Envoyer"
+"提交失败：{error}": "Échec de l'envoi : {error}"
+"改为只提交最后一段": "Garder seulement la fin"
+"无法读取图片：{name}": "Impossible de lire l'image : {name}"
+"无法阅读该诊断包": "Impossible de lire ce paquet de diagnostic"
+"日志会自动遮盖本机用户目录、令牌、设备序号与匿名标识；截图里的账号、角色名、ADB 序列号需要你自己确认遮挡。提交前可以用「预览」核对全部内容。诊断包里是任务识别画面，不会自动打码，提交前请用「预览画面」看过。": "Les journaux masquent automatiquement les chemins locaux, jetons, numéros de série et ID anonymes ; masquez vous-même comptes, personnages et numéros ADB sur les captures. Les paquets de diagnostic ne sont pas floutés : vérifiez-les avec « Aperçu des images »."
+"日志片段（前 40 行，已脱敏）：": "Extrait du journal (40 premières lignes, nettoyé) :"
+"日志预览（将随反馈提交）": "Aperçu du journal (sera envoyé)"
+"最多附加 {n} 张截图": "{n} captures au maximum"
+"未正常封口": "Non clôturé"
+"未附带": "Non joint"
+"本地还没有可上传的诊断包。若要留下任务识别画面，请先在「工具 → 任务诊断」开启内存记录或落盘后再回来。": "Aucun paquet de diagnostic local. Activez d'abord la capture mémoire ou l'enregistrement dans « Outils → Diagnostic des tâches »."
+"本来应该是什么样": "Ce qui aurait dû se passer"
+"标题": "Titre"
+"标题：{text}": "Titre : {text}"
+"正在上传附件 {done}/{total}：{name}": "Envoi de la pièce jointe {done}/{total} : {name}"
+"正在打包诊断包…": "Empaquetage du diagnostic…"
+"正在提交…": "Envoi…"
+"正在提交，请稍候…": "Envoi en cours, patientez…"
+"正在补传附件…": "Nouvel envoi des pièces jointes…"
+"正文已提交，编号 {id}；{n} 个附件没传上去（{names}）。可以点「补传附件」重试，正文不会重复提交；诊断包仍留在本机。": "Texte envoyé (ID {id}) ; {n} pièce(s) jointe(s) ont échoué ({names}). Cliquez sur « Réessayer les pièces jointes » ; le paquet reste local."
+"正文已提交，附件完成 {done}/{total}": "Rapport envoyé ; pièces jointes {done}/{total}"
+"没有找到日志文件": "Aucun journal trouvé"
+"环境信息（自动采集，不含用户名/角色名/路径）：": "Environnement (collecté automatiquement ; sans noms d'utilisateur, de personnages ni chemins) :"
+"瘦包失败：{error}": "Échec de la réduction du paquet : {error}"
+"移除所选": "Retirer la sélection"
+"类型：{label}（{key}）": "Type : {label} ({key})"
+"粘贴截图 (Ctrl+V)": "Coller une capture (Ctrl+V)"
+"约 {kb} KB（已脱敏{suffix}）": "environ {kb} Ko (nettoyé{suffix})"
+"缺陷、功能建议、文档问题、账号同步问题都可以在这里提交；回复会发到你填写的邮箱。": "Signalez ici bogues, suggestions, problèmes de documentation ou de compte/synchronisation ; les réponses arrivent à l'e-mail indiqué."
+"草稿里的诊断包已不可用": "Le paquet de diagnostic du brouillon n'est plus disponible"
+"补传失败：{error}": "Échec du nouvel envoi : {error}"
+"补传附件": "Renvoyer les pièces jointes"
+"诊断包": "Paquet de diagnostic"
+"诊断包仍在写入，结束后或停止落盘后再附上": "Le paquet est encore en cours d'écriture ; joignez-le après l'arrêt"
+"诊断包超过 64MB，请改为只提交最后一段或取消勾选": "Le paquet dépasse 64 Mo ; réduisez-le à la fin ou décochez-le"
+"诊断包：": "Paquet de diagnostic :"
+"详细描述": "Description"
+"详细描述：": "Description :"
+"详细规范": "Règles complètes"
+"请填写标题": "Indiquez un titre"
+"请填写能收到回复的邮箱": "Indiquez une adresse e-mail à laquelle répondre"
+"请填写详细描述": "Décrivez le problème"
+"请自行检查截图是否包含敏感信息。": "Veuillez vérifier que les captures ne contiennent pas d'informations sensibles."
+"超过 64MB": "Plus de 64 Mo"
+"还有 {n} 个附件没传上去：{names}": "{n} pièce(s) jointe(s) toujours non envoyée(s) : {names}"
+"这一天没有可用的日志文件": "Aucun journal disponible pour ce jour"
+"这张图太大，压到 {limit} KB 以内仍失败，请裁剪后重试": "Image trop grande : toujours plus de {limit} Ko après compression ; recadrez-la et réessayez"
+"选择图片…": "Choisir des images…"
+"邮箱": "E-mail"
+"邮箱：{text}": "E-mail : {text}"
+"附件已全部传上去，编号 {id}。": "Toutes les pièces jointes envoyées — {id}."
+"附件：": "Pièces jointes :"
+"附加最近日志": "Joindre le journal récent"
+"预期结果": "Résultat attendu"
+"预览日志": "Aperçu du journal"
+"预览画面": "Aperçu des images"
+"预选的诊断包不可用（旧格式或不存在）": "Le paquet présélectionné est indisponible (ancien format ou absent)"
+"预选的诊断包仍在写入，结束后或停止落盘后再附上": "Le paquet présélectionné est encore en cours d'écriture ; joignez-le après l'arrêt"
+"，已截断": ", tronqué"
+"选择诊断包": "Sélectionner un pack de diagnostic"
+"选择诊断包…": "Sélectionner un pack de diagnostic..."
+"更换诊断包…": "Changer le pack de diagnostic..."
+"移除": "Retirer"
+"全部类型": "Tous les types"
+"单次任务": "Tâche unique"
+"批量诊断": "Diagnostic par lot"
+"缓存导出": "Export du cache"
+"按用户、任务或目录筛选…": "Filtrer par utilisateur, tâche ou dossier..."
+"显示旧格式": "Afficher l'ancien format"
+"任务 / 类型": "Tâche / Type"
+"记录时间": "Enregistré le"
+"帧数 / 体积": "Images / Taille"
+"目录": "Dossier"
+"仍在写入": "Écriture en cours"
+"可上传": "Prêt"
+"旧格式，不支持": "Ancien format (non pris en charge)"
+"{n} 帧 · {size}": "{n} images · {size}"
+"没有符合筛选条件的诊断包。": "Aucun pack de diagnostic ne correspond au filtre."
+"旧格式目录不支持作为诊断包上传": "Les dossiers à l'ancien format ne peuvent pas être envoyés comme pack de diagnostic"
+"诊断包超过 64MB，可点「改为只提交最后一段」生成瘦包后再选": "Le pack dépasse 64 Mo ; cliquez sur « Envoyer uniquement le dernier segment » pour créer une version allégée"
+"目录：{path}": "Dossier : {path}"
+"已导出当前缓存：{name}": "Cache actuel exporté : {name}"
+"已生成只保留最后一段的瘦包：{name}": "Pack allégé créé (dernier segment uniquement) : {name}"
+"目录 {name}": "Dossier {name}"
+"已选：{source} · {n} 帧 · {size} · 目录 {dir_name}": "Sélectionné : {source} · {n} images · {size} · Dossier {dir_name}"
+"包含 {n} 段任务：{tasks} · 目录：{path}": "Contient {n} segments de tâche : {tasks} · Dossier : {path}"
+"反馈已提交": "Commentaires envoyés"
+"反馈已提交，请等待回复": "Commentaires envoyés, veuillez attendre une réponse"
+"反馈编号：{id}\n回复将发送到：{email}": "Numéro de ticket : {id}\nLes réponses seront envoyées à : {email}"
+"作者精力有限，不承诺 SLA 时间，还请谅解。": "L'auteur dispose d'un temps limité et ne garantit aucun délai de réponse (SLA). Merci de votre compréhension."
+"知道了": "OK"

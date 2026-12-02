@@ -193,7 +193,11 @@ class StageExecutionMixin:
                 state=batch_state,
             )
 
-        engine = self._create_engine()
+        engine = self._create_engine(
+            username="" if unit_members is not None else username,
+            task_id=phase,
+            task_name=phase,
+        )
         engine.session = {}
         engine.run_username = "" if unit_members is not None else username
         engine.users_dir = self._session_manager._users_dir
@@ -295,7 +299,11 @@ class StageExecutionMixin:
                 message=f"工作流文件不存在: {script.wf_file}",
             )
 
-        engine = self._create_engine()
+        engine = self._create_engine(
+            username=username,
+            task_id=script.id,
+            task_name=script.name,
+        )
         engine.session = {}
         engine.run_username = username
         engine.users_dir = self._session_manager._users_dir
@@ -337,7 +345,11 @@ class StageExecutionMixin:
         save_fn，全程不读全局 active user。
         """
         try:
-            engine = self._create_engine()
+            engine = self._create_engine(
+                username=username or "",
+                task_id=script.id,
+                task_name=script.name,
+            )
         finally:
             self._diagnostic_task_id = ""
         self._task_stop_clear()

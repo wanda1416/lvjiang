@@ -75,67 +75,131 @@ notices:
   "这个标识是本机随机生成的一串字符，不含你的账号或硬件信息，但确实能让我们知道同一台电脑的多次记录，你可以随时在设置里重置它。": "Diese Kennung ist eine lokal zufällig erzeugte Zeichenfolge ohne Konto- oder Hardware-Daten; sie zeigt jedoch an, dass Einträge vom selben Computer stammen. Du kannst sie jederzeit in den Einstellungen zurücksetzen."
   重新获取: Erneut abrufen
   公告: Ankündigungen
-'  （无）': '  (keine)'
-GitHub 反馈: GitHub-Feedback
-'{n}/{limit} 张': '{n}/{limit} Bilder'
-一句话说清问题或建议: Problem oder Vorschlag in einer Zeile
-依次做了什么，点哪个按钮: Was du Schritt für Schritt getan hast, welche Schaltfläche
-出现频率: Häufigkeit
-剪贴板里没有图片: Kein Bild in der Zwischenablage
-图片 (*.png *.jpg *.jpeg *.webp): Bilder (*.png *.jpg *.jpeg *.webp)
-图片无效，无法作为附件: Ungültiges Bild, kann nicht angehängt werden
-复现步骤: Schritte zum Nachstellen
-复现细节（可选，填了更容易定位）: Details (optional, hilft beim Eingrenzen)
-复现细节：: 'Details zum Nachstellen:'
-实际是什么样: Was tatsächlich passiert
-实际结果: Tatsächliches Ergebnis
-将要提交的内容: Was gesendet wird
+# ── 反馈与建议（0.15.18 改版 & 诊断包）──
+"  （无）": "  (keine)"
+"GitHub 反馈": "GitHub-Feedback"
+"{name}（{source}，{n} 帧，{size}{extra}）": "{name} ({source}, {n} Frames, {size}{extra})"
+"{n} 帧": "{n} Frames"
+"{n}/{limit} 张": "{n}/{limit} Bilder"
+"一句话说清问题或建议": "Problem oder Vorschlag in einer Zeile"
+"中途开启": "Mitten gestartet"
+"仍在写入，结束后或停止落盘后再附上": "Schreibt noch; nach Ende oder Stopp anhängen"
+"依次做了什么，点哪个按钮": "Was du Schritt für Schritt getan hast, welche Schaltfläche"
+"出现频率": "Häufigkeit"
+"剪贴板里没有图片": "Kein Bild in der Zwischenablage"
+"图片 (*.png *.jpg *.jpeg *.webp)": "Bilder (*.png *.jpg *.jpeg *.webp)"
+"图片无效，无法作为附件": "Ungültiges Bild, kann nicht angehängt werden"
+"复现步骤": "Schritte zum Nachstellen"
+"复现细节（可选，填了更容易定位）": "Details (optional, hilft beim Eingrenzen)"
+"复现细节：": "Details zum Nachstellen:"
+"实际是什么样": "Was tatsächlich passiert"
+"实际结果": "Tatsächliches Ergebnis"
+"将同时上传诊断包与日志，二者都会附上": "Diagnosepaket und Protokolle werden beide hochgeladen"
+"将在点提交时打包上传": "Wird beim Absenden gepackt und hochgeladen"
+"将要提交的内容": "Was gesendet wird"
 "已恢复上次未提交的草稿（截图需要重新粘贴），提交成功后草稿自动清除。": "Nicht gesendeter Entwurf wiederhergestellt (Screenshots erneut einfügen); nach erfolgreichem Senden wird er gelöscht."
-已提交，编号 {id}。回复会发到 {email}。: Gesendet als {id}. Antworten gehen an {email}.
-已附加 1 张截图（已压缩到 {kb} KB）: 1 Screenshot angehängt (auf {kb} KB komprimiert)
-必填：回复会发到这个邮箱: Pflichtfeld – Antworten gehen an diese Adresse
-截图与日志: Screenshots und Protokolle
-截图预览: Screenshot-Vorschau
-提交: Senden
-提交失败：{error}: 'Senden fehlgeschlagen: {error}'
-无法读取图片：{name}: 'Bild kann nicht gelesen werden: {name}'
-"日志会自动遮盖本机用户目录、令牌、设备序号与匿名标识；截图里的账号、角色名、ADB 序列号需要你自己确认遮挡。提交前可以用「预览」核对全部内容。": "Protokolle werden automatisch bereinigt (Benutzerordner, Tokens, Geräteseriennummern, anonyme ID); Inhalte in Screenshots – Konto, Charakternamen, ADB-Seriennummern – musst du selbst abdecken. Mit „Vorschau“ kannst du vor dem Senden alles prüfen."
-日志片段（前 40 行，已脱敏）：: 'Protokollauszug (erste 40 Zeilen, bereinigt):'
-日志预览（将随反馈提交）: Protokollvorschau (wird mitgesendet)
-最多附加 {n} 张截图: Höchstens {n} Screenshots
-本来应该是什么样: Wie es sein sollte
-标题: Titel
-标题：{text}: 'Titel: {text}'
-正在上传附件 {done}/{total}：{name}: 'Anhang wird hochgeladen {done}/{total}: {name}'
-正在提交…: Wird gesendet…
-正在提交，请稍候…: Wird gesendet, bitte warten…
-正在补传附件…: Anhänge werden erneut gesendet…
-"正文已提交，编号 {id}；{n} 个附件没传上去（{names}）。可以点「补传附件」重试，正文不会重复提交。": "Bericht gesendet als {id}; {n} Anhänge fehlgeschlagen ({names}). Mit „Anhänge erneut senden“ wiederholen – der Bericht wird nicht erneut gesendet."
-正文已提交，附件完成 {done}/{total}: Bericht gesendet; Anhänge {done}/{total}
-没有找到日志文件: Keine Protokolldateien gefunden
+"已截断": "Abgeschnitten"
+"已提交，编号 {id}。回复会发到 {email}。": "Gesendet als {id}. Antworten gehen an {email}."
+"已改为只提交最后一段瘦包": "Auf gekürztes Endpaket umgestellt"
+"已附加 1 张截图（已压缩到 {kb} KB）": "1 Screenshot angehängt (auf {kb} KB komprimiert)"
+"已预选诊断包：{source} · {n} 帧": "Vorausgewähltes Diagnosepaket: {source} · {n} Frames"
+"序号 {index}  ·  frame_seq={seq}  ·  source={source}  ·  {name}": "Nr. {index}  ·  frame_seq={seq}  ·  source={source}  ·  {name}"
+"当前无法作为完整包提交": "Kann derzeit nicht als vollständiges Paket gesendet werden"
+"当前没有可导出的内存帧": "Keine gepufferten Frames zum Export vorhanden"
+"必填：回复会发到这个邮箱": "Pflichtfeld – Antworten gehen an diese Adresse"
+"截图与日志": "Screenshots und Protokolle"
+"截图预览": "Screenshot-Vorschau"
+"所选诊断包已不可用": "Das ausgewählte Diagnosepaket ist nicht mehr verfügbar"
+"打包诊断包失败：{error}": "Diagnosepaket konnte nicht gepackt werden: {error}"
+"提交": "Senden"
+"提交失败：{error}": "Senden fehlgeschlagen: {error}"
+"改为只提交最后一段": "Nur letztes Stück senden"
+"无法读取图片：{name}": "Bild kann nicht gelesen werden: {name}"
+"无法阅读该诊断包": "Diagnosepaket konnte nicht gelesen werden"
+"日志会自动遮盖本机用户目录、令牌、设备序号与匿名标识；截图里的账号、角色名、ADB 序列号需要你自己确认遮挡。提交前可以用「预览」核对全部内容。诊断包里是任务识别画面，不会自动打码，提交前请用「预览画面」看过。": "Protokolle maskieren automatisch lokale Pfade, Token, Geräteseriennummern und anonyme IDs; bitte schwärzen Sie Kontonamen, Charakternamen und ADB-Seriennummern in Screenshots selbst. Diagnosepakete enthalten unzensierte Erkennungsframes—prüfen Sie diese vorab über 'Frames ansehen'."
+"日志片段（前 40 行，已脱敏）：": "Protokollauszug (erste 40 Zeilen, bereinigt):"
+"日志预览（将随反馈提交）": "Protokollvorschau (wird mitgesendet)"
+"最多附加 {n} 张截图": "Höchstens {n} Screenshots"
+"未正常封口": "Nicht abgeschlossen"
+"未附带": "Nicht angehängt"
+"本地还没有可上传的诊断包。若要留下任务识别画面，请先在「工具 → 任务诊断」开启内存记录或落盘后再回来。": "Kein lokales Diagnosepaket gefunden. Aktivieren Sie zunächst die Speicheraufzeichnung oder den Dump unter 'Werkzeuge → Aufgabendiagnose'."
+"本来应该是什么样": "Wie es sein sollte"
+"标题": "Titel"
+"标题：{text}": "Titel: {text}"
+"正在上传附件 {done}/{total}：{name}": "Anhang wird hochgeladen {done}/{total}: {name}"
+"正在打包诊断包…": "Diagnosepaket wird gepackt…"
+"正在提交…": "Wird gesendet…"
+"正在提交，请稍候…": "Wird gesendet, bitte warten…"
+"正在补传附件…": "Anhänge werden erneut gesendet…"
+"正文已提交，编号 {id}；{n} 个附件没传上去（{names}）。可以点「补传附件」重试，正文不会重复提交；诊断包仍留在本机。": "Text gesendet (ID {id}); {n} Anhang/Anhänge fehlgeschlagen ({names}). Klicken Sie auf 'Anhänge erneut senden'; das Diagnosepaket bleibt lokal."
+"正文已提交，附件完成 {done}/{total}": "Bericht gesendet; Anhänge {done}/{total}"
+"没有找到日志文件": "Keine Protokolldateien gefunden"
 "环境信息（自动采集，不含用户名/角色名/路径）：": "Umgebung (automatisch erfasst; ohne Benutzernamen, Charakternamen oder Pfade):"
-移除所选: Auswahl entfernen
-类型：{label}（{key}）: 'Typ: {label} ({key})'
-粘贴截图 (Ctrl+V): Screenshot einfügen (Strg+V)
-约 {kb} KB（已脱敏{suffix}）: ca. {kb} KB (bereinigt{suffix})
+"瘦包失败：{error}": "Kürzen des Pakets fehlgeschlagen: {error}"
+"移除所选": "Auswahl entfernen"
+"类型：{label}（{key}）": "Typ: {label} ({key})"
+"粘贴截图 (Ctrl+V)": "Screenshot einfügen (Strg+V)"
+"约 {kb} KB（已脱敏{suffix}）": "ca. {kb} KB (bereinigt{suffix})"
 "缺陷、功能建议、文档问题、账号同步问题都可以在这里提交；回复会发到你填写的邮箱。": "Fehler, Funktionswünsche, Dokumentations- sowie Konto-/Synchronisationsprobleme kannst du hier melden; Antworten gehen an die angegebene E-Mail."
-补传失败：{error}: 'Erneutes Senden fehlgeschlagen: {error}'
-补传附件: Anhänge erneut senden
-详细描述: Beschreibung
-详细描述：: 'Beschreibung:'
-详细规范: Vollständige Richtlinien
-请填写标题: Bitte einen Titel angeben
-请填写能收到回复的邮箱: Bitte eine E-Mail-Adresse angeben, an die wir antworten können
-请填写详细描述: Bitte beschreibe das Problem
-还有 {n} 个附件没传上去：{names}: '{n} Anhänge weiterhin nicht übertragen: {names}'
-这一天没有可用的日志文件: Für diesen Tag gibt es keine Protokolldatei
+"草稿里的诊断包已不可用": "Diagnosepaket aus dem Entwurf ist nicht mehr verfügbar"
+"补传失败：{error}": "Erneutes Senden fehlgeschlagen: {error}"
+"补传附件": "Anhänge erneut senden"
+"诊断包": "Diagnosepaket"
+"诊断包仍在写入，结束后或停止落盘后再附上": "Diagnosepaket wird noch geschrieben; nach Abschluss oder Stopp anhängen"
+"诊断包超过 64MB，请改为只提交最后一段或取消勾选": "Diagnosepaket überschreitet 64 MB; bitte auf das Ende kürzen oder abwählen"
+"诊断包：": "Diagnosepaket:"
+"详细描述": "Beschreibung"
+"详细描述：": "Beschreibung:"
+"详细规范": "Vollständige Richtlinien"
+"请填写标题": "Bitte einen Titel angeben"
+"请填写能收到回复的邮箱": "Bitte eine E-Mail-Adresse angeben, an die wir antworten können"
+"请填写详细描述": "Bitte beschreibe das Problem"
+"请自行检查截图是否包含敏感信息。": "Bitte prüfen Sie selbst, ob Screenshots sensible Daten enthalten."
+"超过 64MB": "Über 64 MB"
+"还有 {n} 个附件没传上去：{names}": "{n} Anhänge weiterhin nicht übertragen: {names}"
+"这一天没有可用的日志文件": "Für diesen Tag gibt es keine Protokolldatei"
 "这张图太大，压到 {limit} KB 以内仍失败，请裁剪后重试": "Das Bild ist zu groß – auch nach Komprimierung über {limit} KB; bitte zuschneiden und erneut versuchen"
-选择图片…: Bilder auswählen…
-邮箱: E-Mail
-邮箱：{text}: 'E-Mail: {text}'
-附件已全部传上去，编号 {id}。: Alle Anhänge übertragen – {id}.
-附件：: 'Anhänge:'
-附加最近日志: Aktuelles Protokoll anhängen
-预期结果: Erwartetes Ergebnis
-预览日志: Protokoll ansehen
-，已截断: ', abgeschnitten'
+"选择图片…": "Bilder auswählen…"
+"邮箱": "E-Mail"
+"邮箱：{text}": "E-Mail: {text}"
+"附件已全部传上去，编号 {id}。": "Alle Anhänge übertragen – {id}."
+"附件：": "Anhänge:"
+"附加最近日志": "Aktuelles Protokoll anhängen"
+"预期结果": "Erwartetes Ergebnis"
+"预览日志": "Protokoll ansehen"
+"预览画面": "Frames ansehen"
+"预选的诊断包不可用（旧格式或不存在）": "Vorausgewähltes Diagnosepaket nicht verfügbar (altes Format oder fehlt)"
+"预选的诊断包仍在写入，结束后或停止落盘后再附上": "Vorausgewähltes Diagnosepaket wird noch geschrieben; nach Abschluss anhängen"
+"，已截断": ", abgeschnitten"
+"选择诊断包": "Diagnosepaket auswählen"
+"选择诊断包…": "Diagnosepaket auswählen..."
+"更换诊断包…": "Diagnosepaket ändern..."
+"移除": "Entfernen"
+"全部类型": "Alle Typen"
+"单次任务": "Einzelaufgabe"
+"批量诊断": "Stapeldiagnose"
+"缓存导出": "Cache-Export"
+"按用户、任务或目录筛选…": "Nach Benutzer, Aufgabe oder Ordner filtern..."
+"显示旧格式": "Altes Format anzeigen"
+"任务 / 类型": "Aufgabe / Typ"
+"记录时间": "Aufgezeichnet am"
+"帧数 / 体积": "Frames / Größe"
+"目录": "Ordner"
+"仍在写入": "Wird geschrieben"
+"可上传": "Bereit"
+"旧格式，不支持": "Altes Format (nicht unterstützt)"
+"{n} 帧 · {size}": "{n} Frames · {size}"
+"没有符合筛选条件的诊断包。": "Keine Diagnosepakete entsprechen dem aktuellen Filter."
+"旧格式目录不支持作为诊断包上传": "Ordner im alten Format können nicht als Diagnosepaket hochgeladen werden"
+"诊断包超过 64MB，可点「改为只提交最后一段」生成瘦包后再选": "Diagnosepaket überschreitet 64 MB; klicken Sie auf „Nur letzten Abschnitt senden“, um eine gekürzte Version zu erstellen"
+"目录：{path}": "Ordner: {path}"
+"已导出当前缓存：{name}": "Aktueller Cache exportiert: {name}"
+"已生成只保留最后一段的瘦包：{name}": "Gekürztes Paket (nur letzter Abschnitt) erstellt: {name}"
+"目录 {name}": "Ordner {name}"
+"已选：{source} · {n} 帧 · {size} · 目录 {dir_name}": "Ausgewählt: {source} · {n} Frames · {size} · Ordner {dir_name}"
+"包含 {n} 段任务：{tasks} · 目录：{path}": "Enthält {n} Aufgabenabschnitte: {tasks} · Ordner: {path}"
+"反馈已提交": "Feedback gesendet"
+"反馈已提交，请等待回复": "Feedback gesendet, bitte warten Sie auf eine Antwort"
+"反馈编号：{id}\n回复将发送到：{email}": "Ticket-ID: {id}\nAntworten werden gesendet an: {email}"
+"作者精力有限，不承诺 SLA 时间，还请谅解。": "Aufgrund begrenzter Kapazitäten kann keine SLA-Antwortzeit garantiert werden. Vielen Dank für Ihr Verständnis."
+"知道了": "OK"

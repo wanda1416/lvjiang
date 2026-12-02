@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from loguru import logger
 from PyQt6.QtCore import QSize, Qt, QThread, QUrl, pyqtSignal
@@ -33,9 +34,7 @@ from PyQt6.QtWidgets import (
     QListWidgetItem,
     QPlainTextEdit,
     QPushButton,
-    QToolButton,
     QVBoxLayout,
-    QWidget,
 )
 
 from ...core.feedback import (
@@ -57,7 +56,6 @@ from ...core.task_diagnostics_bundle import (
     DiagnosticSessionInfo,
     format_byte_size,
     inspect_session,
-    list_diagnostic_sessions,
     pack_diagnostic_session,
     write_thin_session,
 )
@@ -66,6 +64,7 @@ from ...core.updates.release import GITHUB_REPO
 from ...i18n import tr
 from ..widgets.button_styles import apply_button_style
 from ..widgets.combo_box import AutoWidthComboBox, ComboWidthMode
+from .diagnostic_picker import DiagnosticBundlePickerDialog
 from .diagnostic_preview import DiagnosticBundlePreviewDialog
 from .feedback_attachments import (
     AttachmentError,
@@ -93,10 +92,6 @@ _BODY_PLACEHOLDER = (
     "发生了什么、你原本期望什么。\n"
     "如果是功能建议，直接写你的想法和使用场景就够了。"
 )
-
-_BUNDLE_EXPAND_KINDS = frozenset({
-    "bug", "recognition", "workflow", "crash", "performance",
-})
 
 
 class GroupQrDialog(QDialog):
@@ -209,20 +204,48 @@ class FeedbackTextEdit(QPlainTextEdit):
 
 
 class FeedbackSubmitThread(QThread):
-    """后台提交（正文 + 逐张附件），信号里不带任何 UI 对象。"""
+    """后台打包与提交（正文 + 逐张附件 + 诊断包），信号里不带任何 UI 对象。"""
 
     # 不能叫 finished：那会遮蔽 QThread.finished（线程真正退出唯一的可靠信号），
     # 而 deleteLater 必须挂在后者上，见 QrCodeRefresher 的同款注释。
+    status = pyqtSignal(str)
+    packed = pyqtSignal(object)
     progress = pyqtSignal(int, int, str)
     succeeded = pyqtSignal(object)
     failed = pyqtSignal(str)
 
-    def __init__(self, kwargs: dict, parent=None):
+    def __init__(
+        self,
+        kwargs: dict[str, Any],
+        parent=None,
+        *,
+        pack_session: Path | None = None,
+        pack_dest: Path | None = None,
+    ):
         super().__init__(parent)
-        self._kwargs = kwargs
+        self._kwargs = dict(kwargs)
+        self._pack_session = pack_session
+        self._pack_dest = pack_dest
 
     def run(self) -> None:
         try:
+            if self._pack_session is not None and self._pack_dest is not None:
+                self.status.emit(tr("正在打包诊断包…"))
+                try:
+                    self._pack_dest.parent.mkdir(parents=True, exist_ok=True)
+                    pack_diagnostic_session(
+                        self._pack_session,
+                        self._pack_dest,
+                        thin=False,
+                        max_bytes=MAX_UPLOAD_BYTES,
+                    )
+                except (OSError, ValueError) as exc:
+                    self.failed.emit(tr("打包诊断包失败：{error}").format(error=exc))
+                    return
+                self._kwargs["package"] = self._pack_dest
+                self._kwargs["package_name"] = self._pack_dest.name
+                self.packed.emit(self._pack_dest)
+            self.status.emit(tr("正在提交…"))
             result = feedback_client.submit_feedback(
                 **self._kwargs, on_progress=self.progress.emit)
         except feedback_client.FeedbackError as error:
@@ -257,21 +280,27 @@ class FeedbackAttachThread(QThread):
 
     def run(self) -> None:
         try:
+            has_package = self._package is not None and bool(self._package_seq)
+            total = len(self._attachments) + (1 if has_package else 0)
             uploaded, failures = feedback_client.upload_attachments(
                 self._feedback_id, self._ticket, self._attachments,
-                on_progress=self.progress.emit)
-            if self._package is not None and self._package_seq:
+                on_progress=self.progress.emit,
+                progress_total=total, emit_done=not has_package)
+            if has_package:
                 try:
                     feedback_client.upload_diagnostic_package(
                         self._feedback_id, self._ticket, self._package,
                         seq=self._package_seq, name=self._package_name,
                         package_type=self._package_type,
-                        on_progress=self.progress.emit)
+                        on_progress=self.progress.emit,
+                        progress_offset=len(self._attachments),
+                        progress_total=total)
                     uploaded += 1
                 except feedback_client.FeedbackError as error:
                     failures = (*failures, feedback_client.AttachmentFailure(
                         seq=self._package_seq, name=self._package_name,
                         message=str(error)))
+                    self.progress.emit(uploaded, total, "")
         except Exception as error:  # noqa: BLE001 - 线程边界统一转成信号
             logger.exception("[反馈] 附件补传异常")
             self.failed.emit(tr("补传失败：{error}").format(error=error))
@@ -306,23 +335,20 @@ class FeedbackDialog(QDialog):
         self._task_run_id = task_run_id
         self._dump_root = dump_root
         self._preselect_session = Path(preselect_session) if preselect_session else None
-        self._bundle_sessions: list[DiagnosticSessionInfo] = []
-        self._bundle_updating = False
+        self._selected_bundle_session: Path | None = None
         self._bundle_zip: Path | None = None
         self._thin_session: Path | None = None
         self._draft_bundle_path: Path | None = None
-        self._draft_bundle_sha = ""
         self._submission_key = ""
         self._package_seq = 0
         self._package_type = ""
 
         self._build_ui()
+        self._wire_submission_key_invalidation()
         self._load_draft()
         self._reload_log_days()
         self._on_kind_changed()
-        if self._preselect_session is not None:
-            self._set_bundle_expanded(True)
-        self._refresh_bundle_list()
+        self._refresh_bundle_summary()
         self._apply_bundle_preselect()
 
     # ─── 界面 ───────────────────────────────────────────
@@ -462,77 +488,43 @@ class FeedbackDialog(QDialog):
         box.addLayout(log_row)
         return group
 
-    def _build_bundle_group(self) -> QWidget:
-        box = QWidget()
-        layout = QVBoxLayout(box)
-        layout.setContentsMargins(0, 0, 0, 0)
+    def _build_bundle_group(self) -> QGroupBox:
+        group = QGroupBox(tr("诊断包"))
+        layout = QVBoxLayout(group)
         layout.setSpacing(6)
 
-        header = QHBoxLayout()
-        self._bundle_toggle = QToolButton()
-        self._bundle_toggle.setCheckable(True)
-        self._bundle_toggle.setChecked(False)
-        self._bundle_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self._bundle_toggle.setArrowType(Qt.ArrowType.RightArrow)
-        self._bundle_toggle.setText(tr("诊断包"))
-        self._bundle_toggle.setAutoRaise(True)
-        self._bundle_toggle.toggled.connect(self._set_bundle_expanded)
-        header.addWidget(self._bundle_toggle)
-        self._bundle_summary = QLabel(tr("未附带"))
-        self._bundle_summary.setStyleSheet("color: palette(mid); font-size: 12px;")
-        header.addWidget(self._bundle_summary, 1)
-        layout.addLayout(header)
-
-        self._bundle_content = QWidget()
-        content = QVBoxLayout(self._bundle_content)
-        content.setContentsMargins(18, 0, 0, 0)
-        content.setSpacing(6)
-
-        self._bundle_export_btn = QPushButton(tr("导出当前缓存并加入本次反馈"))
-        self._bundle_export_btn.setToolTip(tr("当前没有可导出的内存帧"))
-        self._bundle_export_btn.clicked.connect(self._export_bundle_cache)
-        apply_button_style(self._bundle_export_btn)
-        content.addWidget(self._bundle_export_btn)
-
-        self._bundle_empty = QLabel(tr(
-            "本地还没有可上传的诊断包。若要留下任务识别画面，请先在「工具 → 任务诊断」"
-            "开启内存记录或落盘后再回来。"))
-        self._bundle_empty.setWordWrap(True)
-        self._bundle_empty.setStyleSheet("color: palette(mid); font-size: 12px;")
-        content.addWidget(self._bundle_empty)
-
-        self._bundle_list = QListWidget()
-        self._bundle_list.setMaximumHeight(96)
-        self._bundle_list.itemChanged.connect(self._on_bundle_item_changed)
-        self._bundle_list.itemSelectionChanged.connect(self._on_bundle_selection_changed)
-        content.addWidget(self._bundle_list)
-
-        action_row = QHBoxLayout()
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        self._bundle_pick_btn = QPushButton(tr("选择诊断包…"))
+        self._bundle_pick_btn.clicked.connect(self._pick_bundle)
         self._bundle_preview_btn = QPushButton(tr("预览画面"))
         self._bundle_preview_btn.setEnabled(False)
         self._bundle_preview_btn.clicked.connect(self._preview_bundle_frames)
         self._bundle_thin_btn = QPushButton(tr("改为只提交最后一段"))
         self._bundle_thin_btn.setVisible(False)
         self._bundle_thin_btn.clicked.connect(self._thin_selected_bundle)
-        apply_button_style(self._bundle_preview_btn)
-        apply_button_style(self._bundle_thin_btn, variant="neutral")
-        action_row.addWidget(self._bundle_preview_btn)
-        action_row.addWidget(self._bundle_thin_btn)
-        action_row.addStretch()
-        content.addLayout(action_row)
+        self._bundle_clear_btn = QPushButton(tr("移除"))
+        self._bundle_clear_btn.setVisible(False)
+        self._bundle_clear_btn.clicked.connect(self._clear_bundle_selection)
+        apply_button_style(self._bundle_pick_btn, self._bundle_preview_btn)
+        apply_button_style(self._bundle_thin_btn, self._bundle_clear_btn, variant="neutral")
+        row.addWidget(self._bundle_pick_btn)
+        row.addWidget(self._bundle_preview_btn)
+        row.addWidget(self._bundle_thin_btn)
+        row.addWidget(self._bundle_clear_btn)
+        row.addStretch()
+        layout.addLayout(row)
+
+        self._bundle_summary = QLabel(tr("未附带"))
+        self._bundle_summary.setWordWrap(True)
+        self._bundle_summary.setStyleSheet("color: palette(mid); font-size: 12px;")
+        layout.addWidget(self._bundle_summary)
 
         self._bundle_log_note = QLabel(tr("将同时上传诊断包与日志，二者都会附上"))
         self._bundle_log_note.setStyleSheet("color: palette(mid); font-size: 12px;")
         self._bundle_log_note.setVisible(False)
-        content.addWidget(self._bundle_log_note)
-
-        self._bundle_collapse_hint = QLabel(tr("如需附上任务诊断包，可展开"))
-        self._bundle_collapse_hint.setStyleSheet("color: palette(mid); font-size: 12px;")
-        self._bundle_collapse_hint.setVisible(True)
-        layout.addWidget(self._bundle_collapse_hint)
-        layout.addWidget(self._bundle_content)
-        self._bundle_content.setVisible(False)
-        return box
+        layout.addWidget(self._bundle_log_note)
+        return group
 
     def _build_privacy_label(self) -> QLabel:
         label = QLabel(tr(
@@ -588,13 +580,6 @@ class FeedbackDialog(QDialog):
         # 建议类不显示复现细节：不能用 Bug 的表格把「提建议」变成填表。
         self._detail_group.setVisible(kind.detail_fields)
         self._hint_label.setText(tr(kind.evidence_hint))
-        # 切换类型只改诊断包分组展开，不清除已勾选的包。
-        if getattr(self, "_bundle_content", None) is None:
-            return
-        if self._preselect_session is not None:
-            self._set_bundle_expanded(True)
-        else:
-            self._set_bundle_expanded(kind.key in _BUNDLE_EXPAND_KINDS)
 
     # ─── 诊断包 ─────────────────────────────────────────
 
@@ -606,196 +591,115 @@ class FeedbackDialog(QDialog):
             return Path(diagnostics.dump_root)
         return default_diagnostics_dump_root()
 
-    def _set_bundle_expanded(self, expanded: bool) -> None:
-        if getattr(self, "_bundle_content", None) is None:
-            return
-        self._bundle_toggle.blockSignals(True)
-        self._bundle_toggle.setChecked(bool(expanded))
-        self._bundle_toggle.setArrowType(
-            Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow
-        )
-        self._bundle_toggle.blockSignals(False)
-        self._bundle_content.setVisible(bool(expanded))
-        self._bundle_collapse_hint.setVisible(not expanded)
-
-    def _refresh_bundle_list(self, *, keep_selected: Path | None = None) -> None:
-        selected = keep_selected or self._selected_bundle_path()
-        writing = None
+    def _active_writing_dir(self) -> Path | None:
         diagnostics = self._diagnostics
-        if diagnostics is not None and diagnostics.dumper.session_dir is not None:
-            writing = diagnostics.dumper.session_dir
-        self._bundle_sessions = list_diagnostic_sessions(
-            self._bundle_root(), writing_dir=writing, include_old=True,
-        )
-        self._bundle_updating = True
-        self._bundle_list.clear()
-        visible = [item for item in self._bundle_sessions]
-        has_new = any(not item.old_format for item in visible)
-        self._bundle_empty.setVisible(not has_new)
-        self._bundle_list.setVisible(bool(visible))
-        restored: QListWidgetItem | None = None
-        for info in visible:
-            item = QListWidgetItem(self._bundle_item_text(info))
-            item.setData(Qt.ItemDataRole.UserRole, str(info.path))
-            if info.selectable:
-                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-                item.setCheckState(Qt.CheckState.Unchecked)
-            else:
-                item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsUserCheckable)
-            if selected is not None and info.path.resolve() == Path(selected).resolve():
-                restored = item
-            self._bundle_list.addItem(item)
-        self._bundle_updating = False
-        if restored is not None and self._item_is_selectable(restored):
-            restored.setCheckState(Qt.CheckState.Checked)
-        self._sync_bundle_export_enabled()
-        self._refresh_bundle_summary()
+        if diagnostics is None:
+            return None
+        dumper = getattr(diagnostics, "dumper", None)
+        if dumper is None or not getattr(dumper, "active", False):
+            return None
+        return getattr(dumper, "session_dir", None)
 
-    def _bundle_item_text(self, info: DiagnosticSessionInfo) -> str:
-        if info.old_format:
-            return tr("{time} · 旧格式，不支持").format(time=info.started_at or info.path.name)
-        marks = []
-        if info.truncated:
-            marks.append(tr("已截断"))
-        if info.mid_start:
-            marks.append(tr("中途开启"))
-        if info.writing:
-            marks.append(tr("仍在写入，结束后或停止落盘后再附上"))
-        if info.over_upload_limit:
-            marks.append(tr("超过 64MB"))
-        suffix = (" · " + " · ".join(marks)) if marks else ""
-        return (
-            f"{info.label} · {info.started_at or info.path.name} · "
-            + tr("{n} 帧").format(n=info.frame_count)
-            + f" · {format_byte_size(info.nbytes)}"
-            + suffix
-        )
+    def _wire_submission_key_invalidation(self) -> None:
+        for sig in (
+            self._kind_combo.currentIndexChanged,
+            self._email_edit.textChanged,
+            self._title_edit.textChanged,
+            self._body_edit.textChanged,
+            self._steps_edit.textChanged,
+            self._expect_edit.textChanged,
+            self._actual_edit.textChanged,
+            self._freq_combo.currentIndexChanged,
+            self._log_check.toggled,
+            self._log_day_combo.currentIndexChanged,
+        ):
+            sig.connect(self._invalidate_submission_key)
 
-    def _item_is_selectable(self, item: QListWidgetItem) -> bool:
-        path = item.data(Qt.ItemDataRole.UserRole)
-        info = self._info_by_path(path)
-        return bool(info is not None and info.selectable)
+    def _invalidate_submission_key(self, *_args) -> None:
+        if self._submitted is None:
+            self._submission_key = ""
+
+    def _cleanup_bundle_zip(self) -> None:
+        if self._bundle_zip is not None:
+            try:
+                self._bundle_zip.unlink(missing_ok=True)
+            except OSError:
+                pass
+            self._bundle_zip = None
 
     def _info_by_path(self, path: str | Path | None) -> DiagnosticSessionInfo | None:
         if not path:
             return None
-        target = Path(path)
-        for info in self._bundle_sessions:
-            try:
-                if info.path.resolve() == target.resolve():
-                    return info
-            except OSError:
-                if info.path == target:
-                    return info
-        return inspect_session(target)
+        return inspect_session(Path(path), writing_dir=self._active_writing_dir())
 
     def _selected_bundle_path(self) -> Path | None:
-        if getattr(self, "_bundle_list", None) is None:
-            return None
-        for index in range(self._bundle_list.count()):
-            item = self._bundle_list.item(index)
-            if item is not None and item.checkState() == Qt.CheckState.Checked:
-                value = item.data(Qt.ItemDataRole.UserRole)
-                return Path(value) if value else None
-        return None
+        return self._selected_bundle_session
 
     def _selected_bundle(self) -> DiagnosticSessionInfo | None:
-        return self._info_by_path(self._selected_bundle_path())
+        return self._info_by_path(self._selected_bundle_session)
 
-    def _highlight_bundle_path(self, path: Path) -> None:
-        for index in range(self._bundle_list.count()):
-            item = self._bundle_list.item(index)
-            if item is None:
-                continue
-            value = item.data(Qt.ItemDataRole.UserRole)
-            if value and Path(value).resolve() == path.resolve():
-                self._bundle_list.setCurrentItem(item)
-                return
-
-    def _on_bundle_item_changed(self, item: QListWidgetItem) -> None:
-        if self._bundle_updating:
-            return
-        if item.checkState() != Qt.CheckState.Checked:
-            self._thin_session = None
-            self._refresh_bundle_summary()
-            return
-        if not self._item_is_selectable(item):
-            self._bundle_updating = True
-            item.setCheckState(Qt.CheckState.Unchecked)
-            self._bundle_updating = False
-            self._refresh_bundle_summary()
-            return
-        switched = False
-        self._bundle_updating = True
-        for index in range(self._bundle_list.count()):
-            other = self._bundle_list.item(index)
-            if other is not None and other is not item and other.checkState() == Qt.CheckState.Checked:
-                other.setCheckState(Qt.CheckState.Unchecked)
-                switched = True
-        self._bundle_updating = False
+    def _select_bundle_path(self, path: Path | None) -> None:
+        self._selected_bundle_session = Path(path) if path is not None else None
         self._thin_session = None
-        if switched:
-            self._set_status(tr("每次反馈只能附 1 个诊断包"))
+        self._cleanup_bundle_zip()
+        self._package_seq = 0
+        self._package_type = ""
+        self._invalidate_submission_key()
         self._refresh_bundle_summary()
 
-    def _on_bundle_selection_changed(self) -> None:
-        current = self._bundle_list.currentItem()
-        path = current.data(Qt.ItemDataRole.UserRole) if current is not None else None
-        info = self._info_by_path(path)
-        can_preview = bool(info is not None and not info.old_format and info.frame_count)
-        self._bundle_preview_btn.setEnabled(can_preview)
-        self._refresh_bundle_summary()
+    def _pick_bundle(self) -> None:
+        dialog = DiagnosticBundlePickerDialog(
+            dump_root=self._bundle_root(),
+            diagnostics=self._diagnostics,
+            current_selection=self._selected_bundle_session,
+            parent=self,
+        )
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            chosen = dialog.selected_path()
+            if chosen is not None:
+                self._select_bundle_path(chosen)
 
     def _refresh_bundle_summary(self) -> None:
         info = self._selected_bundle()
         if info is None:
             self._bundle_summary.setText(tr("未附带"))
+            self._bundle_summary.setToolTip("")
+            self._bundle_pick_btn.setText(tr("选择诊断包…"))
         else:
+            marks = []
+            if info.over_upload_limit:
+                marks.append(tr("超过 64MB"))
+            if info.truncated:
+                marks.append(tr("已截断"))
+            if info.mid_start:
+                marks.append(tr("中途开启"))
+            if info.writing:
+                marks.append(tr("仍在写入，结束后或停止落盘后再附上"))
+            suffix = (" · " + " · ".join(marks)) if marks else ""
             self._bundle_summary.setText(
-                tr("已选：{source} · {n} 帧 · {size}").format(
-                    source=info.label, n=info.frame_count, size=format_byte_size(info.nbytes),
+                tr("已选：{source} · {n} 帧 · {size} · 目录 {dir_name}").format(
+                    source=info.label,
+                    n=info.frame_count,
+                    size=format_byte_size(info.nbytes),
+                    dir_name=info.path.name,
                 )
+                + suffix
             )
+            self._bundle_summary.setToolTip(str(info.path))
+            self._bundle_pick_btn.setText(tr("更换诊断包…"))
+        can_preview = bool(
+            info is not None and not info.old_format and info.frame_count > 0
+        )
+        self._bundle_preview_btn.setEnabled(can_preview)
+        self._bundle_clear_btn.setVisible(self._selected_bundle_session is not None)
         log_on = bool(self._excerpt is not None and self._log_check.isChecked())
         self._bundle_log_note.setVisible(info is not None and log_on)
         self._bundle_thin_btn.setVisible(bool(info is not None and info.over_upload_limit))
 
-    def _sync_bundle_export_enabled(self) -> None:
-        diagnostics = self._diagnostics
-        has_frames = False
-        if diagnostics is not None:
-            history = diagnostics.latest
-            has_frames = bool(history is not None and history.frames())
-        self._bundle_export_btn.setEnabled(has_frames)
-        self._bundle_export_btn.setToolTip(
-            "" if has_frames else tr("当前没有可导出的内存帧")
-        )
-
-    def _export_bundle_cache(self) -> None:
-        diagnostics = self._diagnostics
-        if diagnostics is None:
-            self._set_status(tr("当前没有可导出的内存帧"), error=True)
-            return
-        path = diagnostics.export_memory()
-        if path is None:
-            self._set_status(tr("当前没有可导出的内存帧"), error=True)
-            self._sync_bundle_export_enabled()
-            return
-        self._refresh_bundle_list(keep_selected=path)
-        self._set_bundle_expanded(True)
-        self._set_status(tr("已导出当前缓存并加入本次反馈"))
-
     def _preview_bundle_frames(self) -> None:
-        current = self._bundle_list.currentItem()
-        path_value = None
-        if current is not None:
-            path_value = current.data(Qt.ItemDataRole.UserRole)
-        if not path_value:
-            selected = self._selected_bundle_path()
-            path_value = str(selected) if selected is not None else None
-        if not path_value:
+        path = self._selected_bundle_path()
+        if path is None:
             return
-        path = Path(path_value)
         if not path.exists():
             self._set_status(tr("所选诊断包已不可用"), error=True)
             self._clear_bundle_selection()
@@ -812,35 +716,24 @@ class FeedbackDialog(QDialog):
         except (OSError, ValueError) as exc:
             self._set_status(tr("瘦包失败：{error}").format(error=exc), error=True)
             return
+        self._select_bundle_path(path)
         self._thin_session = path
-        self._refresh_bundle_list(keep_selected=path)
         self._set_status(tr("已改为只提交最后一段瘦包"))
 
     def _clear_bundle_selection(self) -> None:
-        self._bundle_updating = True
-        for index in range(self._bundle_list.count()):
-            item = self._bundle_list.item(index)
-            if item is not None and item.checkState() == Qt.CheckState.Checked:
-                item.setCheckState(Qt.CheckState.Unchecked)
-        self._bundle_updating = False
-        self._thin_session = None
-        self._refresh_bundle_summary()
+        self._select_bundle_path(None)
 
     def _apply_bundle_preselect(self) -> None:
         if self._preselect_session is not None:
             path = self._preselect_session
             info = self._info_by_path(path)
             if info is None or info.old_format or not path.exists():
-                self._set_bundle_expanded(True)
                 self._set_status(tr("预选的诊断包不可用（旧格式或不存在）"))
                 return
-            self._highlight_bundle_path(path)
             if info.writing:
-                self._set_bundle_expanded(True)
                 self._set_status(tr("预选的诊断包仍在写入，结束后或停止落盘后再附上"))
                 return
-            self._refresh_bundle_list(keep_selected=path)
-            self._set_bundle_expanded(True)
+            self._select_bundle_path(path)
             self._set_status(
                 tr("已预选诊断包：{source} · {n} 帧").format(
                     source=info.label, n=info.frame_count,
@@ -854,7 +747,7 @@ class FeedbackDialog(QDialog):
         if info is None or not info.selectable or not path.exists():
             self._set_status(tr("草稿里的诊断包已不可用"))
             return
-        self._refresh_bundle_list(keep_selected=path)
+        self._select_bundle_path(path)
 
     def _validate_bundle(self) -> str:
         path = self._selected_bundle_path()
@@ -865,11 +758,7 @@ class FeedbackDialog(QDialog):
             return tr("所选诊断包已不可用")
         info = inspect_session(
             path,
-            writing_dir=(
-                self._diagnostics.dumper.session_dir
-                if self._diagnostics is not None
-                else None
-            ),
+            writing_dir=self._active_writing_dir(),
         )
         if info is None or info.old_format:
             self._clear_bundle_selection()
@@ -926,6 +815,7 @@ class FeedbackDialog(QDialog):
             self._set_status(str(error), error=True)
             return
         self._shots.append(attachment)
+        self._invalidate_submission_key()
         self._refresh_shot_list()
         self._set_status(tr("已附加 1 张截图（已压缩到 {kb} KB）").format(
             kb=max(1, len(attachment.data) // 1024)))
@@ -953,6 +843,7 @@ class FeedbackDialog(QDialog):
         if row < 0 or row >= len(self._shots):
             return
         del self._shots[row]
+        self._invalidate_submission_key()
         self._refresh_shot_list()
 
     def _view_selected_shot(self) -> None:
@@ -1086,16 +977,15 @@ class FeedbackDialog(QDialog):
             self._set_status(problem, error=True)
             return
         self._pending = self._attachments()
-        if self._selected_bundle() is not None:
-            self._set_status(tr("正在打包诊断包…"))
-            try:
-                self._pack_selected_bundle()
-            except (OSError, ValueError) as exc:
-                self._set_status(tr("打包诊断包失败：{error}").format(error=exc), error=True)
-                return
+        bundle_info = self._selected_bundle()
+        self._cleanup_bundle_zip()
+        self._package_seq = 0
+        self._package_type = ""
+        pack_session: Path | None = None
+        pack_dest: Path | None = None
         if not self._submission_key:
             self._submission_key = feedback_client.new_submission_key()
-        kwargs = {
+        kwargs: dict[str, Any] = {
             "kind": self._kind_key(),
             "title": self._title_edit.text().strip(),
             "body": self._body_edit.toPlainText().strip(),
@@ -1105,16 +995,19 @@ class FeedbackDialog(QDialog):
             "attachments": list(self._pending),
             "submission_key": self._submission_key,
         }
-        if self._bundle_zip is not None:
-            info = self._selected_bundle()
-            kwargs["package"] = self._bundle_zip
-            kwargs["package_name"] = self._bundle_zip.name
-            kwargs["package_type"] = info.package_type if info is not None else ""
+        if bundle_info is not None:
+            pack_session = bundle_info.path
+            pack_dest = Path(self._bundle_root()) / ".tmp" / f"{bundle_info.path.name}.zip"
+            kwargs["package_type"] = bundle_info.package_type
             self._package_seq = len(self._pending) + 1
-            self._package_type = str(kwargs["package_type"])
+            self._package_type = bundle_info.package_type
         self._set_busy(True)
-        self._set_status(tr("正在提交…"))
-        thread = FeedbackSubmitThread(kwargs, self)
+        self._set_status(tr("正在打包诊断包…") if pack_session is not None else tr("正在提交…"))
+        thread = FeedbackSubmitThread(
+            kwargs, self, pack_session=pack_session, pack_dest=pack_dest,
+        )
+        thread.status.connect(self._set_status)
+        thread.packed.connect(self._on_bundle_packed)
         thread.progress.connect(self._on_progress)
         thread.succeeded.connect(self._on_submitted)
         thread.failed.connect(self._on_failure)
@@ -1122,6 +1015,9 @@ class FeedbackDialog(QDialog):
         thread.finished.connect(self._on_thread_finished)
         self._thread = thread
         thread.start()
+
+    def _on_bundle_packed(self, dest: Path) -> None:
+        self._bundle_zip = Path(dest)
 
     def _on_progress(self, done: int, total: int, name: str) -> None:
         if total <= 0:
@@ -1139,9 +1035,11 @@ class FeedbackDialog(QDialog):
         self._set_busy(False)
         self._submit_btn.setEnabled(False)
         if result.complete:
+            email = normalize_email(self._email_edit.text())
             self._retry_btn.setVisible(False)
             self._set_status(tr("已提交，编号 {id}。回复会发到 {email}。").format(
-                id=result.id, email=normalize_email(self._email_edit.text())))
+                id=result.id, email=email))
+            self._show_submitted_confirmation(result.id, email)
             return
         failed = "、".join(item.name for item in result.failures)
         self._retry_btn.setVisible(True)
@@ -1157,6 +1055,7 @@ class FeedbackDialog(QDialog):
             return
         if self._thread is not None and self._thread.isRunning():
             return
+        self._set_busy(True)
         self._retry_btn.setEnabled(False)
         self._set_status(tr("正在补传附件…"))
         thread = FeedbackAttachThread(
@@ -1174,14 +1073,17 @@ class FeedbackDialog(QDialog):
         thread.start()
 
     def _on_retried(self, uploaded: int, failures: tuple) -> None:
+        self._set_busy(False)
         self._retry_btn.setEnabled(True)
         if not failures and self._submitted is not None:
+            email = normalize_email(self._email_edit.text())
             self._submitted = feedback_client.SubmitResult(
                 id=self._submitted.id, ticket=self._submitted.ticket,
                 uploaded=uploaded, declared=self._submitted.declared, failures=())
             self._retry_btn.setVisible(False)
             self._set_status(tr("附件已全部传上去，编号 {id}。").format(
                 id=self._submitted.id))
+            self._show_submitted_confirmation(self._submitted.id, email)
             return
         names = "、".join(item.name for item in failures)
         self._set_status(tr("还有 {n} 个附件没传上去：{names}").format(
@@ -1201,19 +1103,57 @@ class FeedbackDialog(QDialog):
         for widget in (self._submit_btn, self._preview_btn, self._paste_btn,
                        self._pick_btn, self._remove_btn, self._log_check,
                        self._log_day_combo, self._kind_combo,
-                       self._bundle_list, self._bundle_export_btn,
-                       self._bundle_preview_btn, self._bundle_thin_btn):
+                       self._bundle_pick_btn, self._bundle_preview_btn,
+                       self._bundle_thin_btn, self._bundle_clear_btn):
             widget.setEnabled(not busy)
         if not busy:
-            self._sync_bundle_export_enabled()
-            self._on_bundle_selection_changed()
-        if not busy:
+            self._refresh_bundle_summary()
             self._submit_btn.setEnabled(self._submitted is None)
 
     def _set_status(self, text: str, *, error: bool = False) -> None:
         self._status_label.setText(text)
         self._status_label.setStyleSheet(
             "color: #c0392b;" if error else "color: palette(mid);")
+
+    def _build_submitted_dialog(self, feedback_id: str, email: str) -> QDialog:
+        popup = QDialog(self)
+        popup.setWindowTitle(tr("反馈已提交"))
+        popup.setMinimumWidth(420)
+        box = QVBoxLayout(popup)
+        box.setContentsMargins(20, 18, 20, 16)
+        box.setSpacing(10)
+
+        heading = QLabel(tr("反馈已提交，请等待回复"))
+        heading.setWordWrap(True)
+        heading.setStyleSheet("font-size: 16px; font-weight: 700; color: #1f7a3f;")
+        box.addWidget(heading)
+
+        detail = QLabel(
+            tr("反馈编号：{id}\n回复将发送到：{email}").format(
+                id=feedback_id, email=email,
+            )
+        )
+        detail.setWordWrap(True)
+        detail.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        box.addWidget(detail)
+
+        notice = QLabel(tr("作者精力有限，不承诺 SLA 时间，还请谅解。"))
+        notice.setWordWrap(True)
+        notice.setStyleSheet("color: #b06a00; font-size: 12px;")
+        box.addWidget(notice)
+
+        btn_row = QHBoxLayout()
+        btn_row.addStretch()
+        ok_btn = QPushButton(tr("知道了"))
+        ok_btn.setDefault(True)
+        ok_btn.clicked.connect(popup.accept)
+        apply_button_style(ok_btn, variant="action")
+        btn_row.addWidget(ok_btn)
+        box.addLayout(btn_row)
+        return popup
+
+    def _show_submitted_confirmation(self, feedback_id: str, email: str) -> None:
+        self._build_submitted_dialog(feedback_id, email).exec()
 
     # ─── 预览 ───────────────────────────────────────────
 
@@ -1327,11 +1267,6 @@ class FeedbackDialog(QDialog):
         path = self._selected_bundle_path()
         if path is not None:
             data["diagnostic_session"] = str(path)
-            meta = path / "meta.jsonl"
-            try:
-                data["diagnostic_sha"] = str(meta.stat().st_mtime_ns)
-            except OSError:
-                data["diagnostic_sha"] = ""
         feedback_draft.save_draft(data)
 
     def _load_draft(self) -> None:
@@ -1353,14 +1288,14 @@ class FeedbackDialog(QDialog):
         raw_session = data.get("diagnostic_session") or ""
         if raw_session:
             self._draft_bundle_path = Path(str(raw_session))
-            self._draft_bundle_sha = str(data.get("diagnostic_sha") or "")
         self._dirty_hint = tr("已恢复上次未提交的草稿（截图需要重新粘贴），"
                               "提交成功后草稿自动清除。")
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt API
         super().showEvent(event)
         if self._dirty_hint:
-            self._set_status(self._dirty_hint)
+            if not self._status_label.text():
+                self._set_status(self._dirty_hint)
             self._dirty_hint = ""
 
     def reject(self) -> None:
@@ -1368,7 +1303,16 @@ class FeedbackDialog(QDialog):
             self._set_status(tr("正在提交，请稍候…"))
             return
         self._save_draft()
+        self._cleanup_bundle_zip()
         super().reject()
+
+    def done(self, result: int) -> None:
+        self._cleanup_bundle_zip()
+        super().done(result)
+
+    def closeEvent(self, event) -> None:  # noqa: N802 - Qt API
+        self._cleanup_bundle_zip()
+        super().closeEvent(event)
 
     # ─── 其它渠道 ───────────────────────────────────────
 

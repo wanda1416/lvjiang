@@ -75,67 +75,131 @@ notices:
   这个标识是本机随机生成的一串字符，不含你的账号或硬件信息，但确实能让我们知道同一台电脑的多次记录，你可以随时在设置里重置它。: "Mã định danh này là chuỗi ký tự ngẫu nhiên tạo trên máy bạn, không chứa thông tin tài khoản hay phần cứng, nhưng giúp chúng tôi biết nhiều bản ghi đến từ cùng một máy tính; bạn có thể đặt lại bất cứ lúc nào trong phần Cài đặt."
   重新获取: Lấy lại
   公告: Thông báo
+# ── 反馈与建议（0.15.18 改版 & 诊断包）──
 "  （无）": "  (không có)"
-GitHub 反馈: Phản hồi qua GitHub
+"GitHub 反馈": "Phản hồi qua GitHub"
+"{name}（{source}，{n} 帧，{size}{extra}）": "{name} ({source}, {n} khung, {size}{extra})"
+"{n} 帧": "{n} khung"
 "{n}/{limit} 张": "{n}/{limit} ảnh"
-一句话说清问题或建议: Mô tả vấn đề hoặc đề xuất trong một dòng
-依次做了什么，点哪个按钮: "Bạn đã làm gì theo từng bước, bấm nút nào"
-出现频率: Tần suất
-剪贴板里没有图片: Không có ảnh trong clipboard
+"一句话说清问题或建议": "Mô tả vấn đề hoặc đề xuất trong một dòng"
+"中途开启": "Bắt đầu giữa chừng"
+"仍在写入，结束后或停止落盘后再附上": "Đang ghi; đính kèm sau khi kết thúc hoặc dừng"
+"依次做了什么，点哪个按钮": "Bạn đã làm gì theo từng bước, bấm nút nào"
+"出现频率": "Tần suất"
+"剪贴板里没有图片": "Không có ảnh trong clipboard"
 "图片 (*.png *.jpg *.jpeg *.webp)": "Hình ảnh (*.png *.jpg *.jpeg *.webp)"
-图片无效，无法作为附件: "Ảnh không hợp lệ, không thể đính kèm"
-复现步骤: Các bước tái hiện
-复现细节（可选，填了更容易定位）: "Chi tiết (không bắt buộc, giúp xác định nhanh hơn)"
-复现细节：: "Chi tiết:"
-实际是什么样: Thực tế đã xảy ra gì
-实际结果: Kết quả thực tế
-将要提交的内容: Nội dung sẽ gửi
-已恢复上次未提交的草稿（截图需要重新粘贴），提交成功后草稿自动清除。: Đã khôi phục bản nháp chưa gửi (cần dán lại ảnh chụp); bản nháp sẽ bị xóa sau khi gửi thành công.
+"图片无效，无法作为附件": "Ảnh không hợp lệ, không thể đính kèm"
+"复现步骤": "Các bước tái hiện"
+"复现细节（可选，填了更容易定位）": "Chi tiết (không bắt buộc, giúp xác định nhanh hơn)"
+"复现细节：": "Chi tiết:"
+"实际是什么样": "Thực tế đã xảy ra gì"
+"实际结果": "Kết quả thực tế"
+"将同时上传诊断包与日志，二者都会附上": "Cả gói chẩn đoán và nhật ký sẽ đều được tải lên"
+"将在点提交时打包上传": "Sẽ được nén và tải lên khi bấm Gửi"
+"将要提交的内容": "Nội dung sẽ gửi"
+"已恢复上次未提交的草稿（截图需要重新粘贴），提交成功后草稿自动清除。": "Đã khôi phục bản nháp chưa gửi (cần dán lại ảnh chụp); bản nháp sẽ bị xóa sau khi gửi thành công."
+"已截断": "Đã cắt bớt"
 "已提交，编号 {id}。回复会发到 {email}。": "Đã gửi với mã {id}. Phản hồi sẽ gửi tới {email}."
+"已改为只提交最后一段瘦包": "Đã chuyển sang chỉ gửi phần cuối rút gọn"
 "已附加 1 张截图（已压缩到 {kb} KB）": "Đã đính kèm 1 ảnh chụp (nén còn {kb} KB)"
-必填：回复会发到这个邮箱: Bắt buộc — phản hồi sẽ gửi tới địa chỉ này
-截图与日志: Ảnh chụp và nhật ký
-截图预览: Xem trước ảnh chụp
-提交: Gửi
+"已预选诊断包：{source} · {n} 帧": "Đã chọn sẵn gói chẩn đoán: {source} · {n} khung"
+"序号 {index}  ·  frame_seq={seq}  ·  source={source}  ·  {name}": "STT {index}  ·  frame_seq={seq}  ·  source={source}  ·  {name}"
+"当前无法作为完整包提交": "Hiện không thể gửi dưới dạng gói đầy đủ"
+"当前没有可导出的内存帧": "Không có khung hình trong bộ nhớ để xuất"
+"必填：回复会发到这个邮箱": "Bắt buộc — phản hồi sẽ gửi tới địa chỉ này"
+"截图与日志": "Ảnh chụp và nhật ký"
+"截图预览": "Xem trước ảnh chụp"
+"所选诊断包已不可用": "Gói chẩn đoán đã chọn không còn khả dụng"
+"打包诊断包失败：{error}": "Đóng gói chẩn đoán thất bại: {error}"
+"提交": "Gửi"
 "提交失败：{error}": "Gửi thất bại: {error}"
+"改为只提交最后一段": "Chỉ gửi đoạn cuối"
 "无法读取图片：{name}": "Không đọc được ảnh: {name}"
-日志会自动遮盖本机用户目录、令牌、设备序号与匿名标识；截图里的账号、角色名、ADB 序列号需要你自己确认遮挡。提交前可以用「预览」核对全部内容。: "Nhật ký được che tự động (thư mục người dùng, token, số sê-ri thiết bị, ID ẩn danh); trong ảnh chụp, bạn tự che tài khoản, tên nhân vật và ADB serial. Dùng «Xem trước» để kiểm tra toàn bộ trước khi gửi."
-日志片段（前 40 行，已脱敏）：: "Đoạn nhật ký (40 dòng đầu, đã che):"
-日志预览（将随反馈提交）: Xem trước nhật ký (sẽ gửi kèm)
+"无法阅读该诊断包": "Không thể đọc gói chẩn đoán này"
+"日志会自动遮盖本机用户目录、令牌、设备序号与匿名标识；截图里的账号、角色名、ADB 序列号需要你自己确认遮挡。提交前可以用「预览」核对全部内容。诊断包里是任务识别画面，不会自动打码，提交前请用「预览画面」看过。": "Nhật ký tự động che đường dẫn, token, serial thiết bị và ID ẩn danh; hãy tự che tài khoản, tên nhân vật và ADB serial trong ảnh. Gói chẩn đoán chứa khung hình không tự làm mờ—hãy kiểm tra bằng 'Xem trước khung hình' trước khi gửi."
+"日志片段（前 40 行，已脱敏）：": "Đoạn nhật ký (40 dòng đầu, đã che):"
+"日志预览（将随反馈提交）": "Xem trước nhật ký (sẽ gửi kèm)"
 "最多附加 {n} 张截图": "Tối đa {n} ảnh chụp"
-本来应该是什么样: Đáng lẽ phải thế nào
-标题: Tiêu đề
+"未正常封口": "Chưa đóng hoàn chỉnh"
+"未附带": "Chưa đính kèm"
+"本地还没有可上传的诊断包。若要留下任务识别画面，请先在「工具 → 任务诊断」开启内存记录或落盘后再回来。": "Chưa có gói chẩn đoán cục bộ. Hãy bật ghi bộ nhớ hoặc ghi đĩa trong 'Công cụ → Chẩn đoán tác vụ' trước."
+"本来应该是什么样": "Đáng lẽ phải thế nào"
+"标题": "Tiêu đề"
 "标题：{text}": "Tiêu đề: {text}"
 "正在上传附件 {done}/{total}：{name}": "Đang tải tệp đính kèm {done}/{total}: {name}"
-正在提交…: Đang gửi…
-正在提交，请稍候…: "Đang gửi, vui lòng chờ…"
-正在补传附件…: Đang gửi lại tệp đính kèm…
-"正文已提交，编号 {id}；{n} 个附件没传上去（{names}）。可以点「补传附件」重试，正文不会重复提交。": "Đã gửi với mã {id}; {n} tệp đính kèm không gửi được ({names}). Bấm «Gửi lại tệp đính kèm» — nội dung sẽ không gửi lại."
+"正在打包诊断包…": "Đang đóng gói chẩn đoán…"
+"正在提交…": "Đang gửi…"
+"正在提交，请稍候…": "Đang gửi, vui lòng chờ…"
+"正在补传附件…": "Đang gửi lại tệp đính kèm…"
+"正文已提交，编号 {id}；{n} 个附件没传上去（{names}）。可以点「补传附件」重试，正文不会重复提交；诊断包仍留在本机。": "Đã gửi nội dung (mã {id}); {n} tệp đính kèm lỗi ({names}). Bấm 'Thử lại đính kèm' để gửi lại mà không trùng nội dung; gói chẩn đoán vẫn ở máy."
 "正文已提交，附件完成 {done}/{total}": "Đã gửi nội dung, tệp đính kèm {done}/{total}"
-没有找到日志文件: Không tìm thấy tệp nhật ký
-环境信息（自动采集，不含用户名/角色名/路径）：: "Môi trường (thu thập tự động; không có tên người dùng, tên nhân vật hay đường dẫn):"
-移除所选: Xóa mục đã chọn
+"没有找到日志文件": "Không tìm thấy tệp nhật ký"
+"环境信息（自动采集，不含用户名/角色名/路径）：": "Môi trường (thu thập tự động; không có tên người dùng, tên nhân vật hay đường dẫn):"
+"瘦包失败：{error}": "Rút gọn gói thất bại: {error}"
+"移除所选": "Xóa mục đã chọn"
 "类型：{label}（{key}）": "Loại: {label} ({key})"
-粘贴截图 (Ctrl+V): Dán ảnh chụp (Ctrl+V)
+"粘贴截图 (Ctrl+V)": "Dán ảnh chụp (Ctrl+V)"
 "约 {kb} KB（已脱敏{suffix}）": "khoảng {kb} KB (đã che{suffix})"
-缺陷、功能建议、文档问题、账号同步问题都可以在这里提交；回复会发到你填写的邮箱。: "Có thể gửi lỗi, đề xuất, vấn đề tài liệu và tài khoản/đồng bộ tại đây; phản hồi sẽ gửi tới email bạn điền."
+"缺陷、功能建议、文档问题、账号同步问题都可以在这里提交；回复会发到你填写的邮箱。": "Có thể gửi lỗi, đề xuất, vấn đề tài liệu và tài khoản/đồng bộ tại đây; phản hồi sẽ gửi tới email bạn điền."
+"草稿里的诊断包已不可用": "Gói chẩn đoán trong bản nháp không còn khả dụng"
 "补传失败：{error}": "Gửi lại thất bại: {error}"
-补传附件: Gửi lại tệp đính kèm
-详细描述: Mô tả chi tiết
-详细描述：: "Mô tả:"
-详细规范: Quy định đầy đủ
-请填写标题: Vui lòng nhập tiêu đề
-请填写能收到回复的邮箱: Nhập email có thể nhận phản hồi
-请填写详细描述: Vui lòng mô tả
+"补传附件": "Gửi lại tệp đính kèm"
+"诊断包": "Gói chẩn đoán"
+"诊断包仍在写入，结束后或停止落盘后再附上": "Gói chẩn đoán vẫn đang ghi; hãy đính kèm sau khi xong hoặc dừng"
+"诊断包超过 64MB，请改为只提交最后一段或取消勾选": "Gói chẩn đoán vượt quá 64MB; vui lòng rút gọn đoạn cuối hoặc bỏ chọn"
+"诊断包：": "Gói chẩn đoán:"
+"详细描述": "Mô tả chi tiết"
+"详细描述：": "Mô tả:"
+"详细规范": "Quy định đầy đủ"
+"请填写标题": "Vui lòng nhập tiêu đề"
+"请填写能收到回复的邮箱": "Nhập email có thể nhận phản hồi"
+"请填写详细描述": "Vui lòng mô tả"
+"请自行检查截图是否包含敏感信息。": "Vui lòng tự kiểm tra xem ảnh chụp có chứa thông tin nhạy cảm không."
+"超过 64MB": "Vượt quá 64MB"
 "还有 {n} 个附件没传上去：{names}": "Vẫn còn {n} tệp đính kèm chưa gửi được: {names}"
-这一天没有可用的日志文件: Không có tệp nhật ký cho ngày đó
+"这一天没有可用的日志文件": "Không có tệp nhật ký cho ngày đó"
 "这张图太大，压到 {limit} KB 以内仍失败，请裁剪后重试": "Ảnh quá lớn, sau khi nén vẫn vượt {limit} KB; hãy cắt bớt rồi thử lại"
-选择图片…: Chọn ảnh…
-邮箱: Địa chỉ email
+"选择图片…": "Chọn ảnh…"
+"邮箱": "Địa chỉ email"
 "邮箱：{text}": "Địa chỉ email: {text}"
 "附件已全部传上去，编号 {id}。": "Đã gửi hết tệp đính kèm — {id}."
-附件：: "Tệp đính kèm:"
-附加最近日志: Đính kèm nhật ký gần đây
-预期结果: Kết quả mong đợi
-预览日志: Xem nhật ký
-，已截断: ", đã cắt bớt"
+"附件：": "Tệp đính kèm:"
+"附加最近日志": "Đính kèm nhật ký gần đây"
+"预期结果": "Kết quả mong đợi"
+"预览日志": "Xem nhật ký"
+"预览画面": "Xem trước khung hình"
+"预选的诊断包不可用（旧格式或不存在）": "Gói chẩn đoán chọn sẵn không khả dụng (định dạng cũ hoặc không tồn tại)"
+"预选的诊断包仍在写入，结束后或停止落盘后再附上": "Gói chẩn đoán chọn sẵn vẫn đang ghi; hãy đính kèm sau khi xong hoặc dừng"
+"，已截断": ", đã cắt bớt"
+"选择诊断包": "Chọn gói chẩn đoán"
+"选择诊断包…": "Chọn gói chẩn đoán..."
+"更换诊断包…": "Đổi gói chẩn đoán..."
+"移除": "Gỡ bỏ"
+"全部类型": "Tất cả loại"
+"单次任务": "Tác vụ đơn"
+"批量诊断": "Chẩn đoán hàng loạt"
+"缓存导出": "Xuất bộ nhớ đệm"
+"按用户、任务或目录筛选…": "Lọc theo người dùng, tác vụ hoặc thư mục..."
+"显示旧格式": "Hiện định dạng cũ"
+"任务 / 类型": "Tác vụ / Loại"
+"记录时间": "Thời gian ghi"
+"帧数 / 体积": "Khung hình / Dung lượng"
+"目录": "Thư mục"
+"仍在写入": "Đang ghi"
+"可上传": "Sẵn sàng"
+"旧格式，不支持": "Định dạng cũ (không hỗ trợ)"
+"{n} 帧 · {size}": "{n} khung · {size}"
+"没有符合筛选条件的诊断包。": "Không có gói chẩn đoán nào khớp bộ lọc."
+"旧格式目录不支持作为诊断包上传": "Không hỗ trợ tải lên thư mục định dạng cũ làm gói chẩn đoán"
+"诊断包超过 64MB，可点「改为只提交最后一段」生成瘦包后再选": "Gói chẩn đoán vượt quá 64MB; nhấn 'Chỉ gửi đoạn cuối' để tạo bản rút gọn rồi chọn lại"
+"目录：{path}": "Thư mục: {path}"
+"已导出当前缓存：{name}": "Đã xuất bộ nhớ đệm hiện tại: {name}"
+"已生成只保留最后一段的瘦包：{name}": "Đã tạo gói rút gọn (chỉ đoạn cuối): {name}"
+"目录 {name}": "Thư mục {name}"
+"已选：{source} · {n} 帧 · {size} · 目录 {dir_name}": "Đã chọn: {source} · {n} khung · {size} · Thư mục {dir_name}"
+"包含 {n} 段任务：{tasks} · 目录：{path}": "Gồm {n} đoạn tác vụ: {tasks} · Thư mục: {path}"
+"反馈已提交": "Đã gửi phản hồi"
+"反馈已提交，请等待回复": "Đã gửi phản hồi, vui lòng chờ phản hồi"
+"反馈编号：{id}\n回复将发送到：{email}": "Mã phản hồi: {id}\nPhản hồi sẽ được gửi tới: {email}"
+"作者精力有限，不承诺 SLA 时间，还请谅解。": "Tác giả có thời gian hạn chế và không cam kết thời gian phản hồi (SLA). Mong bạn thông cảm."
+"知道了": "Đã hiểu"

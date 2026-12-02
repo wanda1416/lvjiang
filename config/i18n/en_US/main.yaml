@@ -354,43 +354,62 @@ hotkey_settings:
   （不绑定）: (unbound)
   "按一次最小化到系统状态栏，再按一次唤回主界面。系统托盘图标可能因通知区域设置而不显示，这个热键是窗口隐藏后唯一可靠的恢复方式。": "Press once to minimize to the system tray and again to bring the window back. The tray icon may not appear depending on notification-area settings; this shortcut is the only reliable way back once the window is hidden."
 task_diagnostics_dialog:
-  任务诊断: Task diagnostics
-  启用开发诊断模式: Enable developer diagnostics
-  帧: frames
-  最近帧上限: Recent frame limit
-  压缩缓存上限: Compressed cache limit
-  诊断调试: Diagnostics
-  模拟运行: Simulation run
-  ' | 失败 {err}': ' | Failed {err}'
-  "{state} | {count}/{limit} 帧 ({mb:.1f} MB) | 淘汰 {evicted} | 丢帧 {dropped}": "{state} | {count}/{limit} frames ({mb:.1f} MB) | Evicted {evicted} | Dropped {dropped}"
-  【临时区保留 · 原缓存已淘汰】: '[Pinned · Evicted from ring]'
-  【临时区保留 · 来自上一任务】: '[Pinned · From previous task]'
-  上一帧 (←): Previous frame (←)
-  下一帧 (→): Next frame (→)
-  不完整: Incomplete
-  临时 / {total}: Pinned / {total}
-  创建落盘目录失败：{error}: 'Failed to create dump directory: {error}'
-  开始落盘: Start Dumping
-  停止落盘: Stop Dumping
-  回到最新: Back to Latest
-  "启用开发诊断模式并运行任务后，此处将实时展示识别用帧。": "Enable developer diagnostics and run a task to preview recognition frames here."
-  已停止落盘（共写入 {count} 帧）→ {path}: Dump stopped ({count} frames written) → {path}
-  已封口: Closed
-  "开启后将当前缓存帧与后续新帧异步写入 logs/diagnostics/ 下的独立新目录": "Asynchronously dumps buffered and incoming frames into a new folder under logs/diagnostics/"
+  "任务诊断": "Task diagnostics"
+  "帧": "frames"
+  "最近帧上限": "Recent frame limit"
+  "压缩缓存上限": "Compressed cache limit"
+  "诊断调试": "Diagnostics"
+  "模拟运行": "Simulation run"
+  " | 失败 {err}": " | Failed {err}"
+  "【临时区保留 · 原缓存已淘汰】": "[Pinned · Evicted from ring]"
+  "【临时区保留 · 来自上一任务】": "[Pinned · From previous task]"
+  "上一帧 (←)": "Previous frame (←)"
+  "下一帧 (→)": "Next frame (→)"
+  "不完整": "Incomplete"
+  "临时 / {total}": "Pinned / {total}"
+  "停止落盘": "Stop Dumping"
+  "回到最新": "Back to Latest"
+  "已封口": "Closed"
   "清空缓存": "Clear Cache"
   "清空当前内存缓存帧与临时区预览；后续开始落盘仅写入新采集的帧": "Clear buffered in-memory frames and the pinned preview so future dumps only write newly captured frames"
-  打开目录: Open folder
-  收尾中: Draining
-  暂无画面: No frame
-  暂无诊断帧记录: No diagnostic frames
-  最新一帧 (End): Latest frame (End)
-  最早一帧 (Home): Earliest frame (Home)
-  未开启落盘（仅内存缓存，退出清空）: Dump off (in-memory only, cleared on exit)
-  画面解码失败: Frame decode failed
-  落盘中（已写入 {count} 帧）→ {path}: Dumping ({count} frames written) → {path}
-  跟踪最新: Follow latest
-  "开发预览：默认关闭，重启程序后恢复关闭。修改仅对下次启动的任务或批次生效；不改变正在运行的任务。": "Developer preview: off by default, off again after a restart. Changes apply only to the next task or batch you start; running tasks are unaffected."
+  "打开目录": "Open folder"
+  "收尾中": "Draining"
+  "暂无画面": "No frame"
+  "暂无诊断帧记录": "No diagnostic frames"
+  "最新一帧 (End)": "Latest frame (End)"
+  "最早一帧 (Home)": "Earliest frame (Home)"
+  "画面解码失败": "Frame decode failed"
+  "跟踪最新": "Follow latest"
+  " | 中途开启": " | Mid-start"
+  " | 已截断": " | Truncated"
+  " | 已截断（超出磁盘配额）": " | Truncated (disk quota exceeded)"
+  "{state} | 最近 {count}/{limit} 帧 ({mb:.1f} MB) | 淘汰 {evicted} | 丢帧 {dropped}": "{state} | Recent {count}/{limit} frames ({mb:.1f} MB) | Evicted {evicted} | Dropped {dropped}"
+  "只保留最近 N 帧（先到的帧数 / 体积上限生效），不是整场任务的全程记录。可随时导出当前缓存；任务结束不会自动写盘。": "Keeps only the most recent N frames (whichever limit—frame count or byte size—is reached first), not the full task. You can export the buffer anytime; nothing is auto-dumped when the task ends."
+  "导出当前缓存": "Export Current Buffer"
+  "已停止落盘（共写入 {count} 帧 / {size}）→ {path}": "Dump stopped ({count} frames / {size} written) → {path}"
+  "已导出当前缓存（最近 N 帧）→ {path}": "Exported current buffer (recent N frames) → {path}"
+  "开启内存记录或落盘并运行任务后，此处将实时展示识别用帧。": "Enable memory capture or disk dump and run a task to preview recognition frames here."
+  "开启内存记录截屏": "Enable In-Memory Capture"
+  "开始落盘失败：{error}": "Failed to start dump: {error}"
+  "打开反馈与建议，并预选刚刚导出或最近一次落盘的会话。不会在此上传。": "Open Feedback with the latest exported or dumped session preselected. Nothing is uploaded here."
+  "把当前内存环写成一份「最近 N 帧」会话，不中止正在运行的任务。": "Write the current memory ring as a 'Recent N frames' session without stopping any running task."
+  "未开启落盘（内存环退出清空，不会自动写盘）": "Dump off (memory ring clears on exit, no auto-dump)"
+  "用于反馈": "Use in Feedback"
 cli:
   "无界面启动本地控制面服务（供薄壳 lvjiang-cli 提交任务）": "Start the local control-plane server headlessly (for thin lvjiang-cli)"
   "无头服务空闲退出秒数（0 表示跑完首单即退，负数表示常驻，默认 30）": "Idle exit timeout in seconds for headless server (0 to exit after first job, negative to stay running, default 30)"
   "指定 ADB 服务端口（1024-65535，默认 5037；等价于设置 ANDROID_ADB_SERVER_PORT）": "ADB server port (1024-65535, default 5037; same as ANDROID_ADB_SERVER_PORT)"
+"内存预览缓存": "Memory Preview Cache"
+"磁盘落盘": "Disk Recording"
+"不落盘": "Off"
+"不写盘（仅使用上方的内存预览缓存）": "Do not write to disk (use only the memory preview cache above)"
+"仅录本次/下次任务": "Current / Next Task Only"
+"只为下一场或当前这场任务写盘，该任务结束后自动切回「不落盘」。关闭本窗口不会中断进行中的落盘。": "Record only the current or next task to disk, then automatically switch back to Off when it ends. Closing this window does not stop an active recording."
+"持续落盘（批量/跨任务）": "Continuous (Batch / Multi-Task)"
+"持续记录全部识别帧，直到切回「不落盘」或点击「停止落盘」（或达到磁盘配额）。关闭本窗口不会停止。": "Continuously record all recognition frames until switched back to Off, Stop Recording is clicked, or disk quota is reached. Closing this window will not stop it."
+"已就绪：下一场任务将自动落盘，结束后自动停止": "Armed: next task will record to disk and stop automatically when finished"
+"单次任务落盘中（等待首帧，本场结束后自动停止）": "Recording single task (waiting for first frame; stops automatically when finished)"
+"单次任务落盘中（已写 {count} 帧 / {size}，本场结束后自动停止）→ {path}": "Recording single task ({count} frames / {size}, auto-stops when finished) → {path}"
+"持续落盘中（已写 {count} 帧 / {size}，等待首帧后创建目录）": "Continuous recording ({count} frames / {size}, waiting for first frame) "
+"持续落盘中（已写 {count} 帧 / {size}）→ {path}": "Continuous recording ({count} frames / {size}) → {path}"
+"默认关闭，重启程序后恢复关闭。内存缓存仅保留最近 N 帧用于实时预览，落盘录制支持单次任务或持续跨任务保存。关闭本窗口不会停止进行中的落盘。": "Disabled by default and reset on restart. Memory cache keeps only the latest N frames for live preview; disk recording supports single-task or continuous multi-task capture. Closing this window does not stop an active recording."

@@ -48,6 +48,12 @@ def dialog(tmp_path, monkeypatch, qtbot):
         lambda: dump_root,
     )
     widget = FeedbackDialog(dump_root=dump_root)
+    widget._submitted_popups = []  # type: ignore[attr-defined]
+    monkeypatch.setattr(
+        widget,
+        "_show_submitted_confirmation",
+        lambda fid, email: widget._submitted_popups.append((fid, email)),
+    )
     qtbot.addWidget(widget)
     return widget
 
@@ -164,7 +170,20 @@ def test_submitted_feedback_clears_draft(dialog, tmp_path, monkeypatch):
     assert not (tmp_path / "draft" / "draft.json").exists()
 
 
-def _write_session(root, name, *, package_type="task_dump", frames=2, writing=False, mid_start=False, nbytes=80):
+def _write_session(
+    root,
+    name,
+    *,
+    package_type="task_dump",
+    frames=2,
+    writing=False,
+    mid_start=False,
+    nbytes=80,
+    username="角色A",
+    task_name="每日签到",
+    run_mode="single",
+    batch_run_id="",
+):
     import json
 
     from lvjiang.core.task_diagnostics import DiagnosticFrame
@@ -180,6 +199,10 @@ def _write_session(root, name, *, package_type="task_dump", frames=2, writing=Fa
             "capture_scope": "s1",
             "captured_ns": seq,
             "task_run_id": "run-1",
+            "username": username,
+            "task_name": task_name,
+            "run_mode": run_mode,
+            **({"batch_run_id": batch_run_id} if batch_run_id else {}),
         }).encode("utf-8")
         frames_data.append(DiagnosticFrame(payload, meta))
     path = write_export_session(frames_data, base_dir=root)
@@ -194,99 +217,129 @@ def _write_session(root, name, *, package_type="task_dump", frames=2, writing=Fa
     header = json.loads(lines[0])
     header["package_type"] = package_type
     header["mid_start"] = mid_start
+    header.pop("session_kind", None)
+    if username:
+        header["username"] = username
+    if task_name:
+        header["task_name"] = task_name
+    if run_mode:
+        header["run_mode"] = run_mode
+    if batch_run_id:
+        header["batch_run_id"] = batch_run_id
     if writing:
         # drop session_end to look open; listing uses writing_dir flag though
         body = [json.dumps(header, ensure_ascii=False), *lines[1:-1]]
         path.joinpath("meta.jsonl").write_text("\n".join(body) + "\n", encoding="utf-8")
     else:
         lines[0] = json.dumps(header, ensure_ascii=False)
+        end = json.loads(lines[-1])
+        end.pop("session_kind", None)
+        lines[-1] = json.dumps(end, ensure_ascii=False)
         path.joinpath("meta.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
 
 
-def test_suggestion_collapses_bundle_group_bug_expands(dialog):
+def test_kind_switch_preserves_selected_bundle_and_compact_summary(dialog, tmp_path):
+    root = tmp_path / "diagnostics"
+    session = _write_session(root, "20260101_010101_000", package_type="task_dump", frames=2)
     assert dialog._kind_key() == "suggestion"
-    assert dialog._bundle_content.isHidden()
-    assert "如需附上任务诊断包" in dialog._bundle_collapse_hint.text()
+    assert dialog._bundle_summary.text() == "未附带"
+    dialog._select_bundle_path(session)
+    assert "单次任务：角色A-每日签到" in dialog._bundle_summary.text()
+    assert session.name in dialog._bundle_summary.text()
     dialog._kind_combo.setCurrentIndex(dialog._kind_combo.findData("bug"))
-    assert not dialog._bundle_content.isHidden()
-    # 切换类型不清除勾选：先在展开时确认空态可见
-    assert not dialog._bundle_empty.isHidden()
+    assert dialog._selected_bundle_path() == session
 
 
-def test_bundle_list_selects_new_format_and_ignores_old(dialog, tmp_path):
+def test_picker_filters_old_format_and_category_and_keyword(tmp_path, qtbot):
+    from lvjiang.ui.notices.diagnostic_picker import DiagnosticBundlePickerDialog
+
     root = tmp_path / "diagnostics"
     old = root / "legacy"
-    old.mkdir()
+    old.mkdir(parents=True)
     (old / "frames.jsonl").write_text("{}\n", encoding="utf-8")
-    session = _write_session(root, "20260101_010101_000", package_type="task_dump", frames=2)
-    dialog._refresh_bundle_list()
-    texts = [dialog._bundle_list.item(i).text() for i in range(dialog._bundle_list.count())]
-    assert any("一次性任务落盘" in text for text in texts)
-    assert any("旧格式，不支持" in text for text in texts)
-    from PyQt6.QtCore import Qt
+    s_single = _write_session(
+        root, "20260101_010101_000",
+        package_type="task_dump", frames=2, username="角色A", task_name="每日签到", run_mode="single",
+    )
+    s_batch = _write_session(
+        root, "20260101_010202_000",
+        package_type="live_dump", frames=3, username="", task_name="", run_mode="batch", batch_run_id="b1",
+    )
+    picker = DiagnosticBundlePickerDialog(dump_root=root)
+    qtbot.addWidget(picker)
+    # 默认隐藏旧格式
+    assert picker._table.topLevelItemCount() == 2
+    labels = [picker._table.topLevelItem(i).text(0) for i in range(2)]
+    assert "单次任务：角色A-每日签到" in labels
+    assert "批量诊断" in labels
 
-    # 勾选新格式
-    for i in range(dialog._bundle_list.count()):
-        item = dialog._bundle_list.item(i)
-        path = item.data(Qt.ItemDataRole.UserRole)
-        if path and Path(path).name == session.name:
-            item.setCheckState(Qt.CheckState.Checked)
-            break
+    # 勾选显示旧格式
+    picker._show_old_check.setChecked(True)
+    assert picker._table.topLevelItemCount() == 3
+
+    # 按类型筛选：批量诊断
+    picker._category_combo.setCurrentIndex(picker._category_combo.findData("batch"))
+    assert picker._table.topLevelItemCount() == 1
+    assert picker._table.topLevelItem(0).text(0) == "批量诊断"
+    assert picker._table.topLevelItem(0).text(4) == s_batch.name
+
+    # 按关键字筛选：角色A
+    picker._category_combo.setCurrentIndex(picker._category_combo.findData("all"))
+    picker._search_edit.setText("角色A")
+    assert picker._table.topLevelItemCount() == 1
+    assert picker._table.topLevelItem(0).text(4) == s_single.name
+
+
+def test_bundle_preview_and_clear_updates_summary(dialog, tmp_path):
+    root = tmp_path / "diagnostics"
+    session = _write_session(root, "20260101_010101_000", package_type="task_dump", frames=2)
+    dialog._select_bundle_path(session)
     preview = dialog._payload_preview_text()
     assert "诊断包：" in preview
-    assert "一次性任务落盘" in preview
+    assert "单次任务：角色A-每日签到" in preview
     assert "将在点提交时打包上传" in preview
     assert dialog._validate_bundle() == ""
 
-    # 未勾选时预览为（无）
     dialog._clear_bundle_selection()
     assert "（无）" in dialog._payload_preview_text()
+    assert dialog._bundle_summary.text() == "未附带"
 
 
-def test_in_progress_and_oversize_validation(dialog, tmp_path):
-    from PyQt6.QtCore import Qt
+def test_in_progress_and_oversize_validation(dialog, tmp_path, qtbot):
+    from lvjiang.ui.notices.diagnostic_picker import DiagnosticBundlePickerDialog
 
     root = tmp_path / "diagnostics"
-    writing = _write_session(root, "20260101_020202_000", package_type="live_dump", frames=1)
-    huge = _write_session(root, "20260101_030303_000", package_type="live_dump", frames=3, nbytes=30_000_000)
-    dialog._diagnostics = type("D", (), {"dumper": type("U", (), {"session_dir": writing})(), "latest": None, "dump_root": root, "export_memory": lambda **k: None})()
-    dialog._refresh_bundle_list()
+    writing = _write_session(root, "20260101_020202_000", package_type="live_dump", frames=1, username="", task_name="", run_mode="batch", batch_run_id="b1")
+    huge = _write_session(root, "20260101_030303_000", package_type="live_dump", frames=3, nbytes=30_000_000, username="", task_name="", run_mode="batch", batch_run_id="b2")
+    diag_stub = type("D", (), {"dumper": type("U", (), {"active": True, "session_dir": writing})(), "latest": None, "dump_root": root, "export_memory": lambda **k: None})()
+    dialog._diagnostics = diag_stub
 
-    writing_item = next(
-        dialog._bundle_list.item(i)
-        for i in range(dialog._bundle_list.count())
-        if str(writing) in str(dialog._bundle_list.item(i).data(Qt.ItemDataRole.UserRole))
-    )
-    assert writing_item.flags() & Qt.ItemFlag.ItemIsUserCheckable == Qt.ItemFlag(0)
-    assert "仍在写入" in writing_item.text()
+    picker = DiagnosticBundlePickerDialog(dump_root=root, diagnostics=diag_stub)
+    qtbot.addWidget(picker)
+    # 选中仍在写入的会话：确定按钮禁用
+    for i in range(picker._table.topLevelItemCount()):
+        it = picker._table.topLevelItem(i)
+        if str(writing) in str(it.data(0, 256)):
+            picker._table.setCurrentItem(it)
+            break
+    assert not picker._ok_btn.isEnabled()
+    assert "仍在写入" in picker._hint_label.text()
 
-    huge_item = next(
-        dialog._bundle_list.item(i)
-        for i in range(dialog._bundle_list.count())
-        if str(huge) in str(dialog._bundle_list.item(i).data(Qt.ItemDataRole.UserRole))
-    )
-    huge_item.setCheckState(Qt.CheckState.Checked)
-    assert "超过 64MB" in huge_item.text()
+    # 若强行选中超限会话，校验阻止提交
+    dialog._select_bundle_path(huge)
+    assert "超过 64MB" in dialog._bundle_summary.text()
     assert "无法作为完整包提交" in dialog._payload_preview_text()
     assert "超过 64MB" in dialog._validate_bundle()
 
 
 def test_submit_packs_local_zip_and_passes_package_to_upload(dialog, tmp_path, monkeypatch, qtbot):
-    from PyQt6.QtCore import Qt
-
     from lvjiang.core.feedback import client as feedback_client
     from lvjiang.core.feedback.client import SubmitResult
 
     root = tmp_path / "diagnostics"
     session = _write_session(root, "20260101_040404_000", package_type="memory_export", frames=2)
-    dialog._refresh_bundle_list()
-    item = next(
-        dialog._bundle_list.item(i)
-        for i in range(dialog._bundle_list.count())
-        if str(session) in str(dialog._bundle_list.item(i).data(Qt.ItemDataRole.UserRole))
-    )
-    item.setCheckState(Qt.CheckState.Checked)
+    dialog._select_bundle_path(session)
     _fill(dialog)
     # 诊断包不走 D1 attach 清单，单独作为 package 参数
     assert all(item.kind != "diagnostic_bundle" for item in dialog._attachments())
@@ -325,6 +378,243 @@ def test_preselect_session_checks_row(tmp_path, monkeypatch, qtbot):
     monkeypatch.setattr(feedback_draft, "draft_dir", lambda: tmp_path / "draft")
     widget = FeedbackDialog(dump_root=dump_root, preselect_session=session)
     qtbot.addWidget(widget)
-    assert not widget._bundle_content.isHidden()
     assert widget._selected_bundle_path() == session
+    assert widget._bundle_preview_btn.isEnabled()
     assert "已预选诊断包" in widget._status_label.text() or widget._dirty_hint == ""
+
+
+def test_finished_dump_with_real_service_is_selectable_not_writing(tmp_path, monkeypatch, qtbot):
+    import numpy as np
+
+    from lvjiang.core.feedback import draft as feedback_draft
+    from lvjiang.core.feedback import logtail
+    from lvjiang.core.task_diagnostics import DiagnosticFrame, TaskDiagnostics
+    from lvjiang.core.task_diagnostics_dump import PACKAGE_LIVE_DUMP
+
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    dump_root = tmp_path / "diagnostics"
+    dump_root.mkdir()
+    monkeypatch.setattr(logtail, "log_dir", lambda: logs)
+    monkeypatch.setattr(logtail, "available_days", lambda **kwargs: [])
+    monkeypatch.setattr(feedback_draft, "draft_dir", lambda: tmp_path / "draft")
+
+    service = TaskDiagnostics(dump_base_dir=dump_root)
+    service.start_live_dump(seed_frames=(
+        DiagnosticFrame(b"RIFF" + b"a" * 32, b'{"frame_seq":1,"source":"ocr","capture_scope":"s1","captured_ns":1}'),
+    ))
+    session = service.stop_live_dump()
+    assert session is not None
+    assert not service.dumper.active
+    assert service.dumper.session_dir == session
+
+    widget = FeedbackDialog(diagnostics=service, preselect_session=session, dump_root=dump_root)
+    qtbot.addWidget(widget)
+    info = widget._selected_bundle()
+    assert info is not None
+    assert info.package_type == PACKAGE_LIVE_DUMP
+    assert not info.writing
+    assert info.selectable
+    assert widget._selected_bundle_path() == session
+    assert widget._bundle_preview_btn.isEnabled()
+    assert widget._validate_bundle() == ""
+    _ = np  # silence unused if needed
+
+
+def test_unchecking_bundle_after_failed_submit_does_not_upload_stale_zip(
+    dialog, tmp_path, monkeypatch, qtbot,
+):
+    from lvjiang.core.feedback import client as feedback_client
+    from lvjiang.core.feedback.client import FeedbackError, SubmitResult
+
+    root = tmp_path / "diagnostics"
+    session = _write_session(root, "20260101_060606_000", package_type="task_dump", frames=2)
+    dialog._select_bundle_path(session)
+    _fill(dialog)
+
+    calls: list[dict] = []
+
+    def fail_first(**kwargs):
+        calls.append(kwargs)
+        if len(calls) == 1:
+            raise FeedbackError("网络超时", code="network")
+        return SubmitResult(id="F-20260101-12345678", ticket="cd" * 24,
+                            uploaded=1, declared=1, failures=())
+
+    monkeypatch.setattr(feedback_client, "submit_feedback", fail_first)
+    dialog._submit()
+    qtbot.waitUntil(lambda: len(calls) == 1 and dialog._submit_btn.isEnabled(), timeout=5000)
+    assert calls[0].get("package") is not None
+
+    # 移除后再次提交，不得静默上传旧包
+    dialog._clear_bundle_selection()
+    assert dialog._selected_bundle() is None
+    dialog._submit()
+    qtbot.waitUntil(lambda: len(calls) == 2 and dialog._submitted is not None, timeout=5000)
+    assert calls[1].get("package") is None
+    assert calls[0]["submission_key"] != calls[1]["submission_key"]
+
+
+def test_progress_never_exceeds_total_and_temp_zip_cleaned_on_close(
+    dialog, tmp_path, monkeypatch, qtbot,
+):
+    from lvjiang.core.feedback import client as feedback_client
+    from lvjiang.core.feedback.client import SubmitResult
+
+    root = tmp_path / "diagnostics"
+    session = _write_session(root, "20260101_070707_000", package_type="memory_export", frames=1)
+    dialog._select_bundle_path(session)
+    _fill(dialog)
+
+    seen_progress: list[tuple[int, int, str]] = []
+    monkeypatch.setattr(feedback_client, "access_token", lambda: "")
+
+    def fake_post(route, payload, **kwargs):
+        if route == "/api/feedback/submit":
+            return {"id": "F-20260101-aa11bb22", "ticket": "ef" * 24, "declared": 2, "received": 0}
+        if route == "/api/feedback/attach":
+            return {"stored": True, "received": 1, "declared": 2}
+        if route == "/api/feedback/package/init":
+            return {"already_complete": False, "seq": 2, "put_url": "/api/feedback/package/upload", "put_headers": {}}
+        if route == "/api/feedback/package/complete":
+            return {"stored": True, "received": 2, "declared": 2}
+        raise AssertionError(route)
+
+    monkeypatch.setattr(feedback_client, "_post", fake_post)
+    monkeypatch.setattr(feedback_client, "_put_bytes", lambda url, data, **kw: {"stored": True})
+
+    orig_submit = feedback_client.submit_feedback
+
+    def spy_submit(**kwargs):
+        cb = kwargs.get("on_progress")
+        def wrap(done, total, name):
+            seen_progress.append((done, total, name))
+            if cb:
+                cb(done, total, name)
+        kwargs["on_progress"] = wrap
+        return orig_submit(**kwargs)
+
+    monkeypatch.setattr(feedback_client, "submit_feedback", spy_submit)
+    dialog._submit()
+    qtbot.waitUntil(lambda: isinstance(dialog._submitted, SubmitResult), timeout=5000)
+    assert seen_progress
+    for done, total, name in seen_progress:
+        if name:
+            assert done + 1 <= total
+        else:
+            assert done <= total
+    zip_path = dialog._bundle_zip
+    assert zip_path is not None and zip_path.is_file()
+    dialog.close()
+    assert not zip_path.exists()
+
+
+def test_picker_export_cache_and_thin_pack(tmp_path, qtbot):
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from lvjiang.core.task_diagnostics import DiagnosticFrame, TaskDiagnostics
+    from lvjiang.ui.notices.diagnostic_picker import DiagnosticBundlePickerDialog
+
+    root = tmp_path / "diagnostics"
+    service = TaskDiagnostics(dump_base_dir=root)
+    service.set_memory_enabled(True)
+    req = service.launch_request()
+
+    eng = SimpleNamespace(capture_observer=None, return_value=0, _stop_check=lambda: False)
+    pixels = np.zeros((8, 8, 3), np.uint8)
+    with req.scope(task_run_id="r-exp", username="角色A", task_name="每日签到", run_mode="single")(eng, None):
+        eng.capture_observer({"frame_seq": 1, "source": "ocr", "captured_ns": 1}, pixels)
+
+    huge = _write_session(root, "20260101_030303_000", package_type="live_dump", frames=3, nbytes=30_000_000, username="", task_name="", run_mode="batch", batch_run_id="b2")
+
+    picker = DiagnosticBundlePickerDialog(dump_root=root, diagnostics=service)
+    qtbot.addWidget(picker)
+    assert picker._export_btn.isEnabled()
+    picker._export_cache()
+    assert "已导出当前缓存" in picker._hint_label.text()
+    cur = picker._current_info()
+    assert cur is not None and cur.package_type == "memory_export"
+    assert "缓存导出：角色A-每日签到" in cur.label
+
+    # 选中超限会话并瘦包
+    for i in range(picker._table.topLevelItemCount()):
+        it = picker._table.topLevelItem(i)
+        if str(huge) in str(it.data(0, 256)):
+            picker._table.setCurrentItem(it)
+            break
+    assert not picker._thin_btn.isHidden()
+    picker._thin_selected()
+    assert "已生成只保留最后一段的瘦包" in picker._hint_label.text()
+    thinned = picker._current_info()
+    assert thinned is not None and thinned.truncated and not thinned.over_upload_limit
+    _ = DiagnosticFrame
+
+
+def test_picker_searches_tasks_inside_batch_and_shows_segment_hint(tmp_path, qtbot):
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from lvjiang.core.task_diagnostics import TaskDiagnostics
+    from lvjiang.ui.notices.diagnostic_picker import DiagnosticBundlePickerDialog
+
+    root = tmp_path / "diagnostics"
+    service = TaskDiagnostics(dump_base_dir=root)
+    service.start_live_dump()
+    req = service.launch_request()
+    pixels = np.zeros((8, 8, 3), np.uint8)
+    e1 = SimpleNamespace(capture_observer=None, return_value=0, _stop_check=lambda: False)
+    with req.scope(task_run_id="r1", username="角色A", task_id="daily_sign", task_name="每日签到", run_mode="single")(e1, None):
+        e1.capture_observer({"frame_seq": 1, "source": "ocr", "captured_ns": 1}, pixels)
+    e2 = SimpleNamespace(capture_observer=None, return_value=0, _stop_check=lambda: False)
+    with req.scope(task_run_id="r2", username="角色B", task_id="auto_tuning", task_name="自动调律", run_mode="single")(e2, None):
+        e2.capture_observer({"frame_seq": 2, "source": "ocr", "captured_ns": 2}, pixels)
+    service.stop_live_dump()
+
+    picker = DiagnosticBundlePickerDialog(dump_root=root, diagnostics=service)
+    qtbot.addWidget(picker)
+    assert picker._table.topLevelItemCount() == 1
+    assert "包含 2 段任务" in picker._hint_label.text()
+    assert "角色A-每日签到(#1-1)" in picker._hint_label.text()
+    assert "角色B-自动调律(#2-2)" in picker._hint_label.text()
+
+    # 按批内 task_id / 用户名搜索可命中该批量诊断包
+    picker._search_edit.setText("auto_tuning")
+    assert picker._table.topLevelItemCount() == 1
+    picker._category_combo.setCurrentIndex(picker._category_combo.findData("batch"))
+    assert picker._table.topLevelItemCount() == 1
+    picker._category_combo.setCurrentIndex(picker._category_combo.findData("single"))
+    assert picker._table.topLevelItemCount() == 0
+
+
+def test_submitted_confirmation_popup_content_and_trigger(dialog, qtbot):
+    from PyQt6.QtWidgets import QLabel
+
+    from lvjiang.core.feedback.client import AttachmentFailure, SubmitResult
+
+    _fill(dialog, email="user@example.com", title="测试", body="内容")
+
+    # 1. 验证弹窗内容本身显目包含待回复与不承诺 SLA 说明
+    popup = dialog._build_submitted_dialog("F-20261203-deadbeef", "user@example.com")
+    qtbot.addWidget(popup)
+    texts = "\n".join(lbl.text() for lbl in popup.findChildren(QLabel))
+    assert "反馈已提交，请等待回复" in texts
+    assert "作者精力有限，不承诺 SLA 时间" in texts
+    assert "F-20261203-deadbeef" in texts
+    assert "user@example.com" in texts
+
+    # 2. 附件部分失败时不弹成功提示；补传全部成功后弹出
+    partial = SubmitResult(
+        id="F-20261203-partial01",
+        ticket="ab" * 24,
+        uploaded=0,
+        declared=1,
+        failures=(AttachmentFailure(seq=1, name="shot.png", message="timeout"),),
+    )
+    dialog._on_submitted(partial)
+    assert dialog._submitted_popups == []
+
+    dialog._on_retried(1, ())
+    assert dialog._submitted_popups == [("F-20261203-partial01", "user@example.com")]

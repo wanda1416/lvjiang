@@ -187,6 +187,9 @@ def upload_attachments(
     *,
     token: str = "",
     on_progress: Callable[[int, int, str], None] | None = None,
+    progress_offset: int = 0,
+    progress_total: int | None = None,
+    emit_done: bool = True,
 ) -> tuple[int, tuple[AttachmentFailure, ...]]:
     """逐张上传附件，返回 ``(成功张数, 失败清单)``。
 
@@ -196,10 +199,10 @@ def upload_attachments(
     """
     failures: list[AttachmentFailure] = []
     uploaded = 0
-    total = len(attachments)
+    total = len(attachments) if progress_total is None else progress_total
     for seq, item in enumerate(attachments, start=1):
         if on_progress is not None:
-            on_progress(uploaded, total, item.name)
+            on_progress(progress_offset + uploaded, total, item.name)
         blob = item.gzipped
         if len(blob) > MAX_ATTACHMENT_BYTES:
             failures.append(AttachmentFailure(
@@ -223,8 +226,8 @@ def upload_attachments(
         except FeedbackError as error:
             logger.info("反馈附件上传失败（{}）：{}", item.name, error)
             failures.append(AttachmentFailure(seq=seq, name=item.name, message=str(error)))
-    if on_progress is not None:
-        on_progress(uploaded, total, "")
+    if on_progress is not None and emit_done:
+        on_progress(progress_offset + uploaded, total, "")
     return uploaded, tuple(failures)
 
 
@@ -242,7 +245,7 @@ def _package_bytes(package: Path | bytes) -> bytes:
         raise FeedbackError("诊断包是空文件，无法上传", code="invalid_package")
     if len(data) > MAX_DIAGNOSTIC_BUNDLE_BYTES:
         raise FeedbackError(
-            f"诊断包有 {len(data) // 1024 // 1024} MB，超过 64MB 上限",
+            f"诊断包有 {len(data) / 1_000_000:.1f} MB，超过 64MB 上限",
             code="attachment_too_large")
     return data
 
@@ -284,12 +287,15 @@ def upload_diagnostic_package(
     package_type: str = "",
     token: str = "",
     on_progress: Callable[[int, int, str], None] | None = None,
+    progress_offset: int = 0,
+    progress_total: int | None = None,
 ) -> None:
     """按 init → PUT → complete 上传一个新格式诊断包（不走 attach）。"""
     data = _package_bytes(package)
     digest = hashlib.sha256(data).hexdigest()
+    total = 1 if progress_total is None else progress_total
     if on_progress is not None:
-        on_progress(0, 1, name)
+        on_progress(progress_offset, total, name)
     init_body: dict = {
         "id": feedback_id,
         "ticket": ticket,
@@ -304,7 +310,7 @@ def upload_diagnostic_package(
                  timeout=SUBMIT_TIMEOUT_S, retry=True)
     if init.get("already_complete"):
         if on_progress is not None:
-            on_progress(1, 1, name)
+            on_progress(progress_offset + 1, total, "")
         return
     headers = dict(init.get("put_headers") or {})
     if ticket and "x-feedback-ticket" not in headers:
@@ -321,7 +327,7 @@ def upload_diagnostic_package(
         "package_type": package_type,
     }, token=token, timeout=SUBMIT_TIMEOUT_S, retry=True)
     if on_progress is not None:
-        on_progress(1, 1, name)
+        on_progress(progress_offset + 1, total, "")
 
 
 def submit_feedback(
@@ -394,18 +400,23 @@ def submit_feedback(
     if not feedback_id or not ticket:
         raise FeedbackError("反馈服务响应不完整，请稍后重试", code="service_unavailable")
     declared = len(manifest)
-    uploaded, failures = upload_attachments(feedback_id, ticket, items,
-                                            token=auth, on_progress=on_progress)
+    uploaded, failures = upload_attachments(
+        feedback_id, ticket, items, token=auth, on_progress=on_progress,
+        progress_total=declared, emit_done=(package is None),
+    )
     if package is not None and package_seq:
         try:
             upload_diagnostic_package(
                 feedback_id, ticket, package, seq=package_seq,
                 name=package_name, package_type=package_type, token=auth,
-                on_progress=on_progress)
+                on_progress=on_progress, progress_offset=len(items),
+                progress_total=declared)
             uploaded += 1
         except FeedbackError as error:
             logger.info("反馈诊断包上传失败：{}", error)
             failures = (*failures, AttachmentFailure(
                 seq=package_seq, name=package_name, message=str(error)))
+            if on_progress is not None:
+                on_progress(uploaded, declared, "")
     return SubmitResult(id=feedback_id, ticket=ticket, uploaded=uploaded,
                         declared=declared, failures=failures)

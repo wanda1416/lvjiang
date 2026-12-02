@@ -355,43 +355,62 @@ hotkey_settings:
   （不绑定）: (não definido)
   "按一次最小化到系统状态栏，再按一次唤回主界面。系统托盘图标可能因通知区域设置而不显示，这个热键是窗口隐藏后唯一可靠的恢复方式。": "Pressione uma vez para minimizar para a bandeja e outra para voltar. A configuração da área de notificação pode ocultar o ícone; este atalho é a única forma confiável de recuperar a janela oculta."
 task_diagnostics_dialog:
-  任务诊断: Diagnóstico de tarefa
-  启用开发诊断模式: Ativar diagnóstico de desenvolvedor
-  帧: quadros
-  最近帧上限: Limite de quadros recentes
-  压缩缓存上限: Limite de cache comprimido
-  诊断调试: Diagnóstico
-  模拟运行: Execução simulada
-  ' | 失败 {err}': ' | Falhas {err}'
-  "{state} | {count}/{limit} 帧 ({mb:.1f} MB) | 淘汰 {evicted} | 丢帧 {dropped}": "{state} | {count}/{limit} quadros ({mb:.1f} MB) | Removidos {evicted} | Descartados {dropped}"
-  【临时区保留 · 原缓存已淘汰】: '[Fixado · Removido do cache]'
-  【临时区保留 · 来自上一任务】: '[Fixado · Tarefa anterior]'
-  上一帧 (←): Quadro anterior (←)
-  下一帧 (→): Próximo quadro (→)
-  不完整: Incompleto
-  临时 / {total}: Fixado / {total}
-  创建落盘目录失败：{error}: 'Falha ao criar pasta de gravação: {error}'
-  开始落盘: Iniciar gravação
-  停止落盘: Parar gravação
-  回到最新: Voltar ao mais recente
-  "启用开发诊断模式并运行任务后，此处将实时展示识别用帧。": "Ative o diagnóstico e execute uma tarefa para visualizar os quadros de reconhecimento ao vivo."
-  已停止落盘（共写入 {count} 帧）→ {path}: Gravação parada ({count} quadros) → {path}
-  已封口: Encerrado
-  "开启后将当前缓存帧与后续新帧异步写入 logs/diagnostics/ 下的独立新目录": "Grava de forma assíncrona os quadros em cache e novos em uma nova pasta sob logs/diagnostics/"
+  "任务诊断": "Diagnóstico de tarefa"
+  "帧": "quadros"
+  "最近帧上限": "Limite de quadros recentes"
+  "压缩缓存上限": "Limite de cache comprimido"
+  "诊断调试": "Diagnóstico"
+  "模拟运行": "Execução simulada"
+  " | 失败 {err}": " | Falhas {err}"
+  "【临时区保留 · 原缓存已淘汰】": "[Fixado · Removido do cache]"
+  "【临时区保留 · 来自上一任务】": "[Fixado · Tarefa anterior]"
+  "上一帧 (←)": "Quadro anterior (←)"
+  "下一帧 (→)": "Próximo quadro (→)"
+  "不完整": "Incompleto"
+  "临时 / {total}": "Fixado / {total}"
+  "停止落盘": "Parar gravação"
+  "回到最新": "Voltar ao mais recente"
+  "已封口": "Encerrado"
   "清空缓存": "Limpar cache"
   "清空当前内存缓存帧与临时区预览；后续开始落盘仅写入新采集的帧": "Limpa os quadros em memória e a prévia fixada para que a próxima gravação salve apenas novos quadros"
-  打开目录: Abrir pasta
-  收尾中: Finalizando
-  暂无画面: Sem imagem
-  暂无诊断帧记录: Sem quadros de diagnóstico
-  最新一帧 (End): Último quadro (End)
-  最早一帧 (Home): Primeiro quadro (Home)
-  未开启落盘（仅内存缓存，退出清空）: Gravação desativada (somente memória, limpo ao sair)
-  画面解码失败: Falha ao decodificar quadro
-  落盘中（已写入 {count} 帧）→ {path}: Gravando ({count} quadros) → {path}
-  跟踪最新: Seguir último
-  "开发预览：默认关闭，重启程序后恢复关闭。修改仅对下次启动的任务或批次生效；不改变正在运行的任务。": "Prévia para desenvolvedores: desativado por padrão e volta a ficar desativado ao reiniciar. As alterações valem apenas para a próxima tarefa ou lote iniciado; tarefas em execução não mudam."
+  "打开目录": "Abrir pasta"
+  "收尾中": "Finalizando"
+  "暂无画面": "Sem imagem"
+  "暂无诊断帧记录": "Sem quadros de diagnóstico"
+  "最新一帧 (End)": "Último quadro (End)"
+  "最早一帧 (Home)": "Primeiro quadro (Home)"
+  "画面解码失败": "Falha ao decodificar quadro"
+  "跟踪最新": "Seguir último"
+  " | 中途开启": " | Início no meio"
+  " | 已截断": " | Truncado"
+  " | 已截断（超出磁盘配额）": " | Truncado (cota de disco excedida)"
+  "{state} | 最近 {count}/{limit} 帧 ({mb:.1f} MB) | 淘汰 {evicted} | 丢帧 {dropped}": "{state} | Últimos {count}/{limit} quadros ({mb:.1f} MB) | Removidos {evicted} | Perdidos {dropped}"
+  "只保留最近 N 帧（先到的帧数 / 体积上限生效），不是整场任务的全程记录。可随时导出当前缓存；任务结束不会自动写盘。": "Mantém apenas os N quadros mais recentes (o limite atingido primeiro), não a tarefa inteira. Você pode exportar o cache a qualquer momento; não há gravação automática ao encerrar."
+  "导出当前缓存": "Exportar cache atual"
+  "已停止落盘（共写入 {count} 帧 / {size}）→ {path}": "Gravação parada ({count} quadros / {size} gravados) → {path}"
+  "已导出当前缓存（最近 N 帧）→ {path}": "Cache atual exportado (últimos N quadros) → {path}"
+  "开启内存记录或落盘并运行任务后，此处将实时展示识别用帧。": "Ative a captura em memória ou gravação em disco e execute uma tarefa para ver os quadros aqui."
+  "开启内存记录截屏": "Ativar captura em memória"
+  "开始落盘失败：{error}": "Falha ao iniciar gravação: {error}"
+  "打开反馈与建议，并预选刚刚导出或最近一次落盘的会话。不会在此上传。": "Abre Feedback com a sessão recente pré-selecionada. Nada é enviado aqui."
+  "把当前内存环写成一份「最近 N 帧」会话，不中止正在运行的任务。": "Grava o anel de memória atual como uma sessão 'Últimos N quadros' sem parar a tarefa."
+  "未开启落盘（内存环退出清空，不会自动写盘）": "Gravação desligada (o cache em memória limpa ao sair)"
+  "用于反馈": "Usar no feedback"
 cli:
   "无界面启动本地控制面服务（供薄壳 lvjiang-cli 提交任务）": "Iniciar o servidor de controle local sem interface (para lvjiang-cli)"
   "无头服务空闲退出秒数（0 表示跑完首单即退，负数表示常驻，默认 30）": "Segundos de inatividade para encerrar o servidor headless (0 = sair após a primeira tarefa, negativo = permanente, padrão 30)"
   "指定 ADB 服务端口（1024-65535，默认 5037；等价于设置 ANDROID_ADB_SERVER_PORT）": "Porta do servidor ADB (1024-65535, padrão 5037; equivale a ANDROID_ADB_SERVER_PORT)"
+"内存预览缓存": "Cache de prévia em memória"
+"磁盘落盘": "Gravação em disco"
+"不落盘": "Desativado"
+"不写盘（仅使用上方的内存预览缓存）": "Não gravar em disco (usar apenas o cache de prévia acima)"
+"仅录本次/下次任务": "Apenas tarefa atual/próxima"
+"只为下一场或当前这场任务写盘，该任务结束后自动切回「不落盘」。关闭本窗口不会中断进行中的落盘。": "Grava em disco apenas a tarefa atual ou próxima e volta automaticamente para Desativado ao concluir. Fechar esta janela não interrompe a gravação."
+"持续落盘（批量/跨任务）": "Contínuo (Lote / Várias tarefas)"
+"持续记录全部识别帧，直到切回「不落盘」或点击「停止落盘」（或达到磁盘配额）。关闭本窗口不会停止。": "Grava continuamente todos os quadros até voltar para Desativado, clicar em Parar ou atingir a cota de disco. Fechar esta janela não interrompe."
+"已就绪：下一场任务将自动落盘，结束后自动停止": "Pronto: a próxima tarefa será gravada e parada automaticamente ao terminar"
+"单次任务落盘中（等待首帧，本场结束后自动停止）": "Gravando tarefa única (aguardando primeiro quadro; para ao finalizar)"
+"单次任务落盘中（已写 {count} 帧 / {size}，本场结束后自动停止）→ {path}": "Gravando tarefa única ({count} quadros / {size}, para ao finalizar) → {path}"
+"持续落盘中（已写 {count} 帧 / {size}，等待首帧后创建目录）": "Gravação contínua ({count} quadros / {size}, aguardando primeiro quadro)"
+"持续落盘中（已写 {count} 帧 / {size}）→ {path}": "Gravação contínua ({count} quadros / {size}) → {path}"
+"默认关闭，重启程序后恢复关闭。内存缓存仅保留最近 N 帧用于实时预览，落盘录制支持单次任务或持续跨任务保存。关闭本窗口不会停止进行中的落盘。": "Desativado por padrão e redefinido ao reiniciar. O cache em memória mantém apenas os últimos N quadros para prévia; a gravação em disco suporta tarefa única ou contínua. Fechar esta janela não interrompe a gravação."

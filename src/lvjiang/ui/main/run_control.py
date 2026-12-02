@@ -1168,8 +1168,10 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             if engine is not None:
                 engine.execution_scope = request.scope(
                     task_run_id=run_context.task_run_id, target_scope=run_context.target_id,
+                    username=username or "", task_id=flow_id or "",
+                    task_name=flow_name or "", run_mode="single",
                     previous=engine.execution_scope)
-            else:
+            elif not request.standby:
                 logger.warning("任务诊断已开启，但当前没有可用的执行引擎；本次不记录最近帧")
         worker = WorkflowWorker(flow_id, execute_authorized, task_run=task_run)
         run_context.worker = worker

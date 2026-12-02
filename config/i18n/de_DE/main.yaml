@@ -355,43 +355,62 @@ hotkey_settings:
   （不绑定）: (nicht belegt)
   "按一次最小化到系统状态栏，再按一次唤回主界面。系统托盘图标可能因通知区域设置而不显示，这个热键是窗口隐藏后唯一可靠的恢复方式。": "Einmal drücken minimiert in den Infobereich, erneut drücken holt das Fenster zurück. Je nach Einstellung der Infobereichsymbole erscheint das Symbol möglicherweise nicht; dieses Kürzel ist der einzige verlässliche Weg zurück."
 task_diagnostics_dialog:
-  任务诊断: Aufgabendiagnose
-  启用开发诊断模式: Entwicklerdiagnose aktivieren
-  帧: Bilder
-  最近帧上限: Obergrenze aktueller Bilder
-  压缩缓存上限: Obergrenze des komprimierten Caches
-  诊断调试: Diagnose
-  模拟运行: Simulationslauf
-  ' | 失败 {err}': ' | Fehler {err}'
-  "{state} | {count}/{limit} 帧 ({mb:.1f} MB) | 淘汰 {evicted} | 丢帧 {dropped}": "{state} | {count}/{limit} Frames ({mb:.1f} MB) | Verdrängt {evicted} | Verworfen {dropped}"
-  【临时区保留 · 原缓存已淘汰】: '[Angeheftet · Aus Cache verdrängt]'
-  【临时区保留 · 来自上一任务】: '[Angeheftet · Vorherige Aufgabe]'
-  上一帧 (←): Vorheriger Frame (←)
-  下一帧 (→): Nächster Frame (→)
-  不完整: Unvollständig
-  临时 / {total}: Gepinnt / {total}
-  创建落盘目录失败：{error}: 'Dump-Ordner konnte nicht erstellt werden: {error}'
-  开始落盘: Speichern starten
-  停止落盘: Speichern stoppen
-  回到最新: Zum Neuesten
-  "启用开发诊断模式并运行任务后，此处将实时展示识别用帧。": "Aktiviere den Entwickler-Diagnosemodus und starte eine Aufgabe, um Erkennungsframes hier live anzuzeigen."
-  已停止落盘（共写入 {count} 帧）→ {path}: Speichern gestoppt ({count} Frames) → {path}
-  已封口: Geschlossen
-  "开启后将当前缓存帧与后续新帧异步写入 logs/diagnostics/ 下的独立新目录": "Speichert gepufferte und neue Frames asynchron in einem neuen Ordner unter logs/diagnostics/"
+  "任务诊断": "Aufgabendiagnose"
+  "帧": "Bilder"
+  "最近帧上限": "Obergrenze aktueller Bilder"
+  "压缩缓存上限": "Obergrenze des komprimierten Caches"
+  "诊断调试": "Diagnose"
+  "模拟运行": "Simulationslauf"
+  " | 失败 {err}": " | Fehler {err}"
+  "【临时区保留 · 原缓存已淘汰】": "[Angeheftet · Aus Cache verdrängt]"
+  "【临时区保留 · 来自上一任务】": "[Angeheftet · Vorherige Aufgabe]"
+  "上一帧 (←)": "Vorheriger Frame (←)"
+  "下一帧 (→)": "Nächster Frame (→)"
+  "不完整": "Unvollständig"
+  "临时 / {total}": "Gepinnt / {total}"
+  "停止落盘": "Speichern stoppen"
+  "回到最新": "Zum Neuesten"
+  "已封口": "Geschlossen"
   "清空缓存": "Cache leeren"
   "清空当前内存缓存帧与临时区预览；后续开始落盘仅写入新采集的帧": "Leert die zwischengespeicherten Frames im Speicher und die fixierte Vorschau, sodass beim nächsten Speichern nur neue Frames geschrieben werden"
-  打开目录: Ordner öffnen
-  收尾中: Abschließen
-  暂无画面: Kein Bild
-  暂无诊断帧记录: Keine Diagnoseframes
-  最新一帧 (End): Neuester Frame (End)
-  最早一帧 (Home): Ältester Frame (Home)
-  未开启落盘（仅内存缓存，退出清空）: Speichern aus (nur im RAM, beim Beenden geleert)
-  画面解码失败: Frame-Dekodierung fehlgeschlagen
-  落盘中（已写入 {count} 帧）→ {path}: Speichere ({count} Frames) → {path}
-  跟踪最新: Neuestem folgen
-  "开发预览：默认关闭，重启程序后恢复关闭。修改仅对下次启动的任务或批次生效；不改变正在运行的任务。": "Entwicklervorschau: standardmäßig aus, nach einem Neustart wieder aus. Änderungen gelten nur für die nächste gestartete Aufgabe oder den nächsten Stapel; laufende Aufgaben bleiben unverändert."
+  "打开目录": "Ordner öffnen"
+  "收尾中": "Abschließen"
+  "暂无画面": "Kein Bild"
+  "暂无诊断帧记录": "Keine Diagnoseframes"
+  "最新一帧 (End)": "Neuester Frame (End)"
+  "最早一帧 (Home)": "Ältester Frame (Home)"
+  "画面解码失败": "Frame-Dekodierung fehlgeschlagen"
+  "跟踪最新": "Neuestem folgen"
+  " | 中途开启": " | Mitten gestartet"
+  " | 已截断": " | Abgeschnitten"
+  " | 已截断（超出磁盘配额）": " | Abgeschnitten (Speicherkontingent überschritten)"
+  "{state} | 最近 {count}/{limit} 帧 ({mb:.1f} MB) | 淘汰 {evicted} | 丢帧 {dropped}": "{state} | Letzte {count}/{limit} Frames ({mb:.1f} MB) | Verdrängt {evicted} | Verworfen {dropped}"
+  "只保留最近 N 帧（先到的帧数 / 体积上限生效），不是整场任务的全程记录。可随时导出当前缓存；任务结束不会自动写盘。": "Behält nur die letzten N Frames (je nachdem, ob Frame- oder Größenlimit zuerst greift), keine vollständige Aufzeichnung. Der Puffer kann jederzeit exportiert werden; am Aufgabenende wird nicht automatisch gespeichert."
+  "导出当前缓存": "Puffer exportieren"
+  "已停止落盘（共写入 {count} 帧 / {size}）→ {path}": "Dump gestoppt ({count} Frames / {size} geschrieben) → {path}"
+  "已导出当前缓存（最近 N 帧）→ {path}": "Aktueller Puffer exportiert (letzte N Frames) → {path}"
+  "开启内存记录或落盘并运行任务后，此处将实时展示识别用帧。": "Aktivieren Sie die Speicheraufzeichnung oder den Dump und starten Sie eine Aufgabe, um hier Erkennungsframes anzuzeigen."
+  "开启内存记录截屏": "Speicheraufzeichnung aktivieren"
+  "开始落盘失败：{error}": "Dump konnte nicht gestartet werden: {error}"
+  "打开反馈与建议，并预选刚刚导出或最近一次落盘的会话。不会在此上传。": "Öffnet Feedback mit vorausgewählter letzter Sitzung. Hier wird nichts hochgeladen."
+  "把当前内存环写成一份「最近 N 帧」会话，不中止正在运行的任务。": "Schreibt den aktuellen Speicher-Ring als Sitzung 'Letzte N Frames', ohne die laufende Aufgabe zu stoppen."
+  "未开启落盘（内存环退出清空，不会自动写盘）": "Dump aus (Speicher-Ring wird beim Beenden geleert, kein Auto-Dump)"
+  "用于反馈": "Für Feedback nutzen"
 cli:
   "无界面启动本地控制面服务（供薄壳 lvjiang-cli 提交任务）": "Lokalen Steuerungsserver ohne GUI starten (für lvjiang-cli)"
   "无头服务空闲退出秒数（0 表示跑完首单即退，负数表示常驻，默认 30）": "Leerlauf-Timeout in Sekunden für Headless-Server (0 = nach erstem Auftrag beenden, negativ = dauerhaft, Standard 30)"
   "指定 ADB 服务端口（1024-65535，默认 5037；等价于设置 ANDROID_ADB_SERVER_PORT）": "ADB-Serverport festlegen (1024-65535, Standard 5037; entspricht ANDROID_ADB_SERVER_PORT)"
+"内存预览缓存": "Speicher-Vorschaucache"
+"磁盘落盘": "Festplattenaufzeichnung"
+"不落盘": "Aus"
+"不写盘（仅使用上方的内存预览缓存）": "Nicht auf Festplatte schreiben (nur den Speicher-Vorschaucache oben nutzen)"
+"仅录本次/下次任务": "Nur aktuelle/nächste Aufgabe"
+"只为下一场或当前这场任务写盘，该任务结束后自动切回「不落盘」。关闭本窗口不会中断进行中的落盘。": "Zeichnet nur die aktuelle oder nächste Aufgabe auf die Festplatte auf und schaltet danach automatisch auf „Aus“ zurück. Das Schließen dieses Fensters stoppt keine laufende Aufzeichnung."
+"持续落盘（批量/跨任务）": "Dauerhaft (Stapel/Mehrere Aufgaben)"
+"持续记录全部识别帧，直到切回「不落盘」或点击「停止落盘」（或达到磁盘配额）。关闭本窗口不会停止。": "Zeichnet alle Erkennungsframes fortlaufend auf, bis auf „Aus“ geschaltet, „Aufzeichnung stoppen“ geklickt oder das Festplattenkontingent erreicht wird. Schließen dieses Fensters stoppt die Aufzeichnung nicht."
+"已就绪：下一场任务将自动落盘，结束后自动停止": "Bereit: Nächste Aufgabe wird aufgezeichnet und endet danach automatisch"
+"单次任务落盘中（等待首帧，本场结束后自动停止）": "Einzelaufgabe wird aufgezeichnet (warte auf erstes Bild; endet automatisch)"
+"单次任务落盘中（已写 {count} 帧 / {size}，本场结束后自动停止）→ {path}": "Einzelaufgabe wird aufgezeichnet ({count} Frames / {size}, endet automatisch) → {path}"
+"持续落盘中（已写 {count} 帧 / {size}，等待首帧后创建目录）": "Daueraufzeichnung ({count} Frames / {size}, warte auf erstes Bild)"
+"持续落盘中（已写 {count} 帧 / {size}）→ {path}": "Daueraufzeichnung ({count} Frames / {size}) → {path}"
+"默认关闭，重启程序后恢复关闭。内存缓存仅保留最近 N 帧用于实时预览，落盘录制支持单次任务或持续跨任务保存。关闭本窗口不会停止进行中的落盘。": "Standardmäßig deaktiviert und beim Neustart zurückgesetzt. Der Speicher-Cache hält nur die letzten N Frames für die Live-Vorschau; die Festplattenaufzeichnung unterstützt Einzelaufgaben oder fortlaufende Erfassung. Das Schließen dieses Fensters stoppt keine laufende Aufzeichnung."

@@ -430,3 +430,209 @@ def test_mid_start_live_dump_from_all_off(tmp_path):
     assert path is not None
     assert _records(path)[0]["package_type"] == PACKAGE_LIVE_DUMP
     assert _records(path)[0]["mid_start"] is True
+
+
+def test_max_upload_bytes_matches_limits_and_thin_keeps_contiguous_tail(tmp_path):
+    from lvjiang.core.feedback.limits import MAX_DIAGNOSTIC_BUNDLE_BYTES
+    from lvjiang.core.task_diagnostics_dump import MAX_UPLOAD_BYTES
+
+    assert MAX_UPLOAD_BYTES == MAX_DIAGNOSTIC_BUNDLE_BYTES == 64_000_000
+
+    root = tmp_path / "diagnostics"
+    frames = [
+        _frame(1, payload=b"a" * 20),
+        _frame(2, payload=b"b" * 20),
+        _frame(3, payload=b"c" * 80),
+        _frame(4, payload=b"d" * 30),
+    ]
+    session = write_export_session(frames, base_dir=root)
+    assert session is not None
+    thin = write_thin_session(session, max_bytes=60)
+    seqs = [r["frame_seq"] for r in _records(thin) if r.get("record") == "frame"]
+    # 必须保持严格连续尾部，不能跳过 frame 3 去捡更早的 frame 1/2
+    assert seqs == [4]
+
+
+def test_batch_standby_dynamic_live_dump_and_task_dump_cleanup(tmp_path):
+    root = tmp_path / "diagnostics"
+    service = diag.TaskDiagnostics(dump_base_dir=root)
+    request = service.launch_request()
+    assert request.standby is True
+    pixels = np.zeros((8, 8, 3), np.uint8)
+
+    eng1 = SimpleNamespace(capture_observer=None, return_value=0, _stop_check=lambda: False)
+    with request.scope(task_run_id="batch-1")(eng1, None):
+        service.start_live_dump()
+        eng1.capture_observer({"frame_seq": 1, "source": "ocr_scene", "captured_ns": 1}, pixels)
+    eng2 = SimpleNamespace(capture_observer=None, return_value=0, _stop_check=lambda: False)
+    with request.scope(task_run_id="batch-2")(eng2, None):
+        assert eng2.capture_observer is not None
+        eng2.capture_observer({"frame_seq": 2, "source": "ocr_scene", "captured_ns": 2}, pixels)
+    _wait_written(service.dumper, 2)
+    path = service.stop_live_dump()
+    assert path is not None
+    assert [r["frame_seq"] for r in _records(path) if r.get("record") == "frame"] == [1, 2]
+
+    # 仅开一次性任务落盘跑批量：第 1 个脚本结束后第 2 个脚本不应再安装观察者
+    service2 = diag.TaskDiagnostics(dump_base_dir=tmp_path / "diag2")
+    service2.set_task_dump_armed(True)
+    req2 = service2.launch_request()
+    e1 = SimpleNamespace(capture_observer=None, return_value=0, _stop_check=lambda: False)
+    with req2.scope(task_run_id="t1")(e1, None):
+        e1.capture_observer({"frame_seq": 1, "source": "ocr_scene", "captured_ns": 1}, pixels)
+    assert not service2.task_dump_armed
+    e2 = SimpleNamespace(capture_observer=None, return_value=0, _stop_check=lambda: False)
+    with req2.scope(task_run_id="t2")(e2, None):
+        assert e2.capture_observer is None
+
+
+def test_start_live_dump_when_armed_clears_task_dump_armed(tmp_path):
+    service = diag.TaskDiagnostics(dump_base_dir=tmp_path / "diagnostics")
+    assert service.set_task_dump_armed(True) is True
+    assert service.task_dump_armed is True
+    assert service.start_live_dump() is True
+    assert service.task_dump_armed is False
+    service.stop_live_dump()
+    assert service.task_dump_armed is False
+
+
+def test_single_task_and_batch_metadata_and_labels(tmp_path):
+    import zipfile
+
+    from lvjiang.core.task_diagnostics_bundle import (
+        inspect_session,
+        pack_diagnostic_session,
+        write_thin_session,
+    )
+    from lvjiang.core.task_diagnostics_dump import (
+        SESSION_KIND_BATCH,
+        SESSION_KIND_MEMORY_EXPORT,
+        SESSION_KIND_SINGLE,
+    )
+
+    root = tmp_path / "diagnostics"
+    pixels = np.zeros((8, 8, 3), np.uint8)
+
+    # 1. 单次任务：目录名保持纯时间戳，meta.jsonl 记录 session_kind=single 与 tasks 帧分段
+    s1 = diag.TaskDiagnostics(dump_base_dir=root / "single")
+    s1.set_task_dump_armed(True)
+    req1 = s1.launch_request()
+    e1 = SimpleNamespace(capture_observer=None, return_value=0, _stop_check=lambda: False)
+    with req1.scope(
+        task_run_id="run-single-1",
+        username="角色A",
+        task_id="daily_sign",
+        task_name="每日签到",
+        run_mode="single",
+    )(e1, None):
+        e1.capture_observer({"frame_seq": 1, "source": "ocr_scene", "captured_ns": 1}, pixels)
+    _wait_written(s1.dumper, 1)
+    p1 = s1.last_session_dir
+    assert p1 is not None
+    assert "角色A" not in p1.name and "每日签到" not in p1.name
+    info1 = inspect_session(p1)
+    assert info1 is not None
+    assert info1.session_kind == SESSION_KIND_SINGLE
+    assert info1.label == "单次任务：角色A-每日签到"
+    assert not info1.is_batch
+    recs1 = _records(p1)
+    assert recs1[0]["session_kind"] == SESSION_KIND_SINGLE
+    assert recs1[0]["tasks"] == [
+        {
+            "task_run_id": "run-single-1",
+            "task_id": "daily_sign",
+            "task_name": "每日签到",
+            "username": "角色A",
+            "run_mode": "single",
+            "capture_scope": recs1[1]["capture_scope"],
+            "start_index": 1,
+            "end_index": 1,
+            "frame_count": 1,
+            "start_filename": recs1[1]["filename"],
+            "end_filename": recs1[1]["filename"],
+        }
+    ]
+    assert recs1[-1]["session_kind"] == SESSION_KIND_SINGLE
+    assert recs1[-1]["tasks"] == recs1[0]["tasks"]
+
+    # 2. 批量诊断：目录名保持纯时间戳，meta.jsonl 记录 session_kind=batch
+    s2 = diag.TaskDiagnostics(dump_base_dir=root / "batch")
+    s2.set_task_dump_armed(True)
+    req2 = s2.launch_request()
+    e2 = SimpleNamespace(capture_observer=None, return_value=0, _stop_check=lambda: False)
+    with req2.scope(
+        task_run_id="run-batch-1",
+        batch_run_id="batch-99",
+        username="角色A",
+        task_id="daily_sign",
+        task_name="每日签到",
+        run_mode="batch",
+    )(e2, None):
+        e2.capture_observer({"frame_seq": 1, "source": "ocr_scene", "captured_ns": 1}, pixels)
+    _wait_written(s2.dumper, 1)
+    p2 = s2.last_session_dir
+    assert p2 is not None and "批量诊断" not in p2.name
+    info2 = inspect_session(p2)
+    assert info2 is not None
+    assert info2.session_kind == SESSION_KIND_BATCH
+    assert info2.label == "批量诊断"
+    assert info2.is_batch
+
+    # 3. 持续落盘跨两个单次任务：记录 2 段任务的帧编号范围，并判定为 batch
+    s3 = diag.TaskDiagnostics(dump_base_dir=root / "multi")
+    s3.start_live_dump()
+    req3 = s3.launch_request()
+    ea = SimpleNamespace(capture_observer=None, return_value=0, _stop_check=lambda: False)
+    with req3.scope(
+        task_run_id="r1", username="角色A", task_id="daily_sign", task_name="每日签到", run_mode="single",
+    )(ea, None):
+        ea.capture_observer({"frame_seq": 1, "source": "ocr_scene", "captured_ns": 1}, pixels)
+        ea.capture_observer({"frame_seq": 2, "source": "ocr_scene", "captured_ns": 2}, pixels)
+    eb = SimpleNamespace(capture_observer=None, return_value=0, _stop_check=lambda: False)
+    with req3.scope(
+        task_run_id="r2", username="角色B", task_id="auto_tuning", task_name="自动调律", run_mode="single",
+    )(eb, None):
+        eb.capture_observer({"frame_seq": 3, "source": "ocr_scene", "captured_ns": 3}, pixels)
+        eb.capture_observer({"frame_seq": 4, "source": "ocr_scene", "captured_ns": 4}, pixels)
+    _wait_written(s3.dumper, 4)
+    p3 = s3.stop_live_dump()
+    assert p3 is not None
+    info3 = inspect_session(p3)
+    assert info3 is not None
+    assert info3.session_kind == SESSION_KIND_BATCH
+    assert info3.is_multi_task is True
+    assert info3.label == "批量诊断"
+    assert len(info3.tasks) == 2
+    assert (info3.tasks[0]["task_id"], info3.tasks[0]["start_index"], info3.tasks[0]["end_index"]) == ("daily_sign", 1, 2)
+    assert (info3.tasks[1]["task_id"], info3.tasks[1]["start_index"], info3.tasks[1]["end_index"]) == ("auto_tuning", 3, 4)
+
+    # 打包与瘦包均重新计算重编号后的任务分段索引
+    packed_zip = pack_diagnostic_session(p3, root / "packed.zip", thin=True, max_bytes=10_000_000)
+    with zipfile.ZipFile(packed_zip, "r") as zf:
+        packed_meta = [json.loads(line) for line in zf.read("meta.jsonl").decode("utf-8").splitlines() if line]
+        index_txt = zf.read("index.txt").decode("utf-8")
+    assert packed_meta[0]["session_kind"] == SESSION_KIND_BATCH
+    assert packed_meta[0]["tasks"][0]["start_index"] == 1
+    assert "session_kind: batch" in index_txt
+    assert "task_id=daily_sign" in index_txt
+
+    thin_dir = write_thin_session(p3, max_bytes=10_000_000)
+    thin_info = inspect_session(thin_dir)
+    assert thin_info is not None and thin_info.tasks[0]["start_index"] == 1
+
+    # 4. 内存导出：session_kind=memory_export，label 为 缓存导出：角色A-每日签到（最近 2 帧）
+    s4 = diag.TaskDiagnostics(dump_base_dir=root / "mem")
+    s4.set_memory_enabled(True)
+    req4 = s4.launch_request()
+    em = SimpleNamespace(capture_observer=None, return_value=0, _stop_check=lambda: False)
+    with req4.scope(
+        task_run_id="r4", username="角色A", task_id="daily_sign", task_name="每日签到", run_mode="single",
+    )(em, None):
+        em.capture_observer({"frame_seq": 1, "source": "ocr_scene", "captured_ns": 1}, pixels)
+        em.capture_observer({"frame_seq": 2, "source": "ocr_scene", "captured_ns": 2}, pixels)
+    p4 = s4.export_memory()
+    assert p4 is not None and "角色A" not in p4.name
+    info4 = inspect_session(p4)
+    assert info4 is not None
+    assert info4.session_kind == SESSION_KIND_MEMORY_EXPORT
+    assert info4.label == "缓存导出：角色A-每日签到（最近 2 帧）"

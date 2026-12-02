@@ -355,43 +355,62 @@ hotkey_settings:
   （不绑定）: (chưa gán)
   "按一次最小化到系统状态栏，再按一次唤回主界面。系统托盘图标可能因通知区域设置而不显示，这个热键是窗口隐藏后唯一可靠的恢复方式。": "Nhấn một lần để thu nhỏ xuống khay hệ thống, nhấn lần nữa để mở lại. Biểu tượng khay có thể không hiện tùy cấu hình vùng thông báo; phím tắt này là cách duy nhất đáng tin để lấy lại cửa sổ đã ẩn."
 task_diagnostics_dialog:
-  任务诊断: Chẩn đoán tác vụ
-  启用开发诊断模式: Bật chẩn đoán nhà phát triển
-  帧: khung
-  最近帧上限: Giới hạn khung gần nhất
-  压缩缓存上限: Giới hạn bộ nhớ đệm nén
-  诊断调试: Chẩn đoán
-  模拟运行: Chạy mô phỏng
-  ' | 失败 {err}': ' | Lỗi {err}'
-  "{state} | {count}/{limit} 帧 ({mb:.1f} MB) | 淘汰 {evicted} | 丢帧 {dropped}": "{state} | {count}/{limit} khung ({mb:.1f} MB) | Đã loại {evicted} | Mất {dropped}"
-  【临时区保留 · 原缓存已淘汰】: '[Ghim tạm · Đã loại khỏi bộ đệm]'
-  【临时区保留 · 来自上一任务】: '[Ghim tạm · Từ tác vụ trước]'
-  上一帧 (←): Khung trước (←)
-  下一帧 (→): Khung tiếp (→)
-  不完整: Chưa hoàn chỉnh
-  临时 / {total}: Ghim / {total}
-  创建落盘目录失败：{error}: 'Tạo thư mục lưu thất bại: {error}'
-  开始落盘: Bắt đầu ghi đĩa
-  停止落盘: Dừng ghi đĩa
-  回到最新: Về khung mới nhất
-  "启用开发诊断模式并运行任务后，此处将实时展示识别用帧。": "Bật chế độ chẩn đoán và chạy tác vụ để xem khung hình nhận diện trực tiếp tại đây."
-  已停止落盘（共写入 {count} 帧）→ {path}: Đã dừng lưu (ghi {count} khung) → {path}
-  已封口: Đã đóng
-  "开启后将当前缓存帧与后续新帧异步写入 logs/diagnostics/ 下的独立新目录": "Ghi bất đồng bộ các khung trong bộ đệm và khung mới vào thư mục mới dưới logs/diagnostics/"
+  "任务诊断": "Chẩn đoán tác vụ"
+  "帧": "khung"
+  "最近帧上限": "Giới hạn khung gần nhất"
+  "压缩缓存上限": "Giới hạn bộ nhớ đệm nén"
+  "诊断调试": "Chẩn đoán"
+  "模拟运行": "Chạy mô phỏng"
+  " | 失败 {err}": " | Lỗi {err}"
+  "【临时区保留 · 原缓存已淘汰】": "[Ghim tạm · Đã loại khỏi bộ đệm]"
+  "【临时区保留 · 来自上一任务】": "[Ghim tạm · Từ tác vụ trước]"
+  "上一帧 (←)": "Khung trước (←)"
+  "下一帧 (→)": "Khung tiếp (→)"
+  "不完整": "Chưa hoàn chỉnh"
+  "临时 / {total}": "Ghim / {total}"
+  "停止落盘": "Dừng ghi đĩa"
+  "回到最新": "Về khung mới nhất"
+  "已封口": "Đã đóng"
   "清空缓存": "Xóa bộ nhớ đệm"
   "清空当前内存缓存帧与临时区预览；后续开始落盘仅写入新采集的帧": "Xóa các khung hình đang lưu trong bộ nhớ và bản xem trước đã ghim để lần ghi đĩa sau chỉ lưu khung hình mới"
-  打开目录: Mở thư mục
-  收尾中: Đang hoàn tất
-  暂无画面: Chưa có hình
-  暂无诊断帧记录: Chưa có khung chẩn đoán
-  最新一帧 (End): Khung mới nhất (End)
-  最早一帧 (Home): Khung đầu tiên (Home)
-  未开启落盘（仅内存缓存，退出清空）: Tắt lưu đĩa (chỉ lưu RAM, xóa khi thoát)
-  画面解码失败: Giải mã khung hình thất bại
-  落盘中（已写入 {count} 帧）→ {path}: Đang lưu ({count} khung) → {path}
-  跟踪最新: Theo dõi mới nhất
-  "开发预览：默认关闭，重启程序后恢复关闭。修改仅对下次启动的任务或批次生效；不改变正在运行的任务。": "Bản xem trước cho nhà phát triển: mặc định tắt và tắt lại sau khi khởi động lại. Thay đổi chỉ áp dụng cho tác vụ hoặc lô kế tiếp bạn khởi chạy; tác vụ đang chạy không bị ảnh hưởng."
+  "打开目录": "Mở thư mục"
+  "收尾中": "Đang hoàn tất"
+  "暂无画面": "Chưa có hình"
+  "暂无诊断帧记录": "Chưa có khung chẩn đoán"
+  "最新一帧 (End)": "Khung mới nhất (End)"
+  "最早一帧 (Home)": "Khung đầu tiên (Home)"
+  "画面解码失败": "Giải mã khung hình thất bại"
+  "跟踪最新": "Theo dõi mới nhất"
+  " | 中途开启": " | Bắt đầu giữa chừng"
+  " | 已截断": " | Đã cắt bớt"
+  " | 已截断（超出磁盘配额）": " | Đã cắt bớt (vượt hạn mức đĩa)"
+  "{state} | 最近 {count}/{limit} 帧 ({mb:.1f} MB) | 淘汰 {evicted} | 丢帧 {dropped}": "{state} | Gần nhất {count}/{limit} khung ({mb:.1f} MB) | Loại {evicted} | Rơi {dropped}"
+  "只保留最近 N 帧（先到的帧数 / 体积上限生效），不是整场任务的全程记录。可随时导出当前缓存；任务结束不会自动写盘。": "Chỉ giữ N khung gần nhất (theo giới hạn số khung hoặc dung lượng đạt trước), không phải toàn bộ tác vụ. Có thể xuất bộ nhớ đệm bất cứ lúc nào; không tự ghi khi kết thúc."
+  "导出当前缓存": "Xuất bộ đệm hiện tại"
+  "已停止落盘（共写入 {count} 帧 / {size}）→ {path}": "Đã dừng ghi (đã lưu {count} khung / {size}) → {path}"
+  "已导出当前缓存（最近 N 帧）→ {path}": "Đã xuất bộ đệm hiện tại (N khung gần nhất) → {path}"
+  "开启内存记录或落盘并运行任务后，此处将实时展示识别用帧。": "Bật ghi bộ nhớ hoặc ghi đĩa và chạy tác vụ để xem khung nhận diện tại đây."
+  "开启内存记录截屏": "Bật ghi khung hình vào bộ nhớ"
+  "开始落盘失败：{error}": "Bắt đầu ghi thất bại: {error}"
+  "打开反馈与建议，并预选刚刚导出或最近一次落盘的会话。不会在此上传。": "Mở hộp thoại phản hồi và chọn sẵn phiên vừa xuất hoặc ghi gần nhất. Không tải lên tại đây."
+  "把当前内存环写成一份「最近 N 帧」会话，不中止正在运行的任务。": "Lưu vòng đệm bộ nhớ hiện tại thành một phiên 'N khung gần nhất' mà không dừng tác vụ đang chạy."
+  "未开启落盘（内存环退出清空，不会自动写盘）": "Chưa bật ghi (bộ nhớ đệm xóa khi thoát, không tự ghi đĩa)"
+  "用于反馈": "Dùng cho phản hồi"
 cli:
   "无界面启动本地控制面服务（供薄壳 lvjiang-cli 提交任务）": "Khởi chạy máy chủ điều khiển cục bộ không giao diện (cho lvjiang-cli)"
   "无头服务空闲退出秒数（0 表示跑完首单即退，负数表示常驻，默认 30）": "Số giây nhàn rỗi trước khi thoát máy chủ không giao diện (0 = thoát sau tác vụ đầu tiên, số âm = chạy liên tục, mặc định 30)"
   "指定 ADB 服务端口（1024-65535，默认 5037；等价于设置 ANDROID_ADB_SERVER_PORT）": "Cổng máy chủ ADB (1024-65535, mặc định 5037; tương đương ANDROID_ADB_SERVER_PORT)"
+"内存预览缓存": "Bộ nhớ đệm xem trước"
+"磁盘落盘": "Ghi ra đĩa"
+"不落盘": "Tắt"
+"不写盘（仅使用上方的内存预览缓存）": "Không ghi ra đĩa (chỉ dùng bộ nhớ đệm xem trước ở trên)"
+"仅录本次/下次任务": "Chỉ tác vụ này/tiếp theo"
+"只为下一场或当前这场任务写盘，该任务结束后自动切回「不落盘」。关闭本窗口不会中断进行中的落盘。": "Chỉ ghi tác vụ hiện tại hoặc tiếp theo ra đĩa, tự động chuyển về Tắt khi kết thúc. Đóng cửa sổ này không làm gián đoạn quá trình ghi."
+"持续落盘（批量/跨任务）": "Liên tục (Hàng loạt/Nhiều tác vụ)"
+"持续记录全部识别帧，直到切回「不落盘」或点击「停止落盘」（或达到磁盘配额）。关闭本窗口不会停止。": "Ghi liên tục mọi khung hình nhận dạng cho đến khi chuyển về Tắt, nhấn Dừng ghi hoặc đạt hạn mức đĩa. Đóng cửa sổ này sẽ không dừng lại."
+"已就绪：下一场任务将自动落盘，结束后自动停止": "Sẵn sàng: tác vụ tiếp theo sẽ tự ghi ra đĩa và tự dừng khi xong"
+"单次任务落盘中（等待首帧，本场结束后自动停止）": "Đang ghi tác vụ đơn (chờ khung đầu tiên; tự dừng khi xong)"
+"单次任务落盘中（已写 {count} 帧 / {size}，本场结束后自动停止）→ {path}": "Đang ghi tác vụ đơn ({count} khung / {size}, tự dừng khi xong) → {path}"
+"持续落盘中（已写 {count} 帧 / {size}，等待首帧后创建目录）": "Đang ghi liên tục ({count} khung / {size}, đang chờ khung đầu)"
+"持续落盘中（已写 {count} 帧 / {size}）→ {path}": "Đang ghi liên tục ({count} khung / {size}) → {path}"
+"默认关闭，重启程序后恢复关闭。内存缓存仅保留最近 N 帧用于实时预览，落盘录制支持单次任务或持续跨任务保存。关闭本窗口不会停止进行中的落盘。": "Mặc định tắt và đặt lại khi khởi động lại. Bộ nhớ đệm chỉ giữ N khung gần nhất để xem trước; ghi ra đĩa hỗ trợ tác vụ đơn hoặc liên tục. Đóng cửa sổ này không làm dừng việc ghi đang chạy."

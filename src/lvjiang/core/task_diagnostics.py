@@ -274,13 +274,26 @@ class DiagnosticRequest:
         task_run_id: str,
         batch_run_id: str = "",
         target_scope: str = "",
+        username: str = "",
+        task_id: str = "",
+        task_name: str = "",
+        run_mode: str = "",
         previous: Any = None,
     ):
+        effective_mode = run_mode or ("batch" if batch_run_id else "")
         identity = {
             "task_run_id": task_run_id,
             "batch_run_id": batch_run_id,
             "target_scope": target_scope,
         }
+        for key, value in (
+            ("username", username),
+            ("task_id", task_id),
+            ("task_name", task_name),
+            ("run_mode", effective_mode),
+        ):
+            if value:
+                identity[key] = value
 
         @contextmanager
         def capture_scope(engine: Any, source: Any):
@@ -288,8 +301,21 @@ class DiagnosticRequest:
                 engine.execution_scope = (
                     previous  # Never carry this diagnostic identity into reuse.
                 )
+            if self.standby:
+                should_install = self.service._acquisition_enabled()
+                scope_options = DiagnosticOptions(
+                    enabled=True,
+                    max_frames=self.service.options.max_frames,
+                    max_bytes=self.service.options.max_bytes,
+                    keep_ring=self.service.memory_enabled,
+                )
+            else:
+                should_install = (
+                    self.options.keep_ring or self.service._acquisition_enabled()
+                )
+                scope_options = self.options
             live = self.service._begin_scope(
-                engine, identity, install=not self.standby, options=self.options,
+                engine, identity, install=should_install, options=scope_options,
             )
             status = "failed"
             try:
@@ -497,6 +523,8 @@ class TaskDiagnostics:
 
         mid_start = self.active_scope() is not None or bool(self._live_stack)
         if self._dumper.active and self.dump_mode == PACKAGE_LIVE_DUMP:
+            with self._lock:
+                self._task_dump_armed = False
             self.attach_to_running()
             if seed_frames:
                 self._dumper.enqueue_many(seed_frames)
@@ -510,6 +538,8 @@ class TaskDiagnostics:
             if seed_frames:
                 self._dumper.enqueue_many(seed_frames)
             return True
+        with self._lock:
+            self._task_dump_armed = False
         history = self.active_scope()
         seeds: list[DiagnosticFrame] = list(seed_frames)
         if history is not None:
@@ -559,6 +589,10 @@ class TaskDiagnostics:
             "batch_run_id": snapshot.get("batch_run_id") or "",
             "capture_scope": snapshot.get("capture_scope") or "",
             "target_scope": snapshot.get("target_scope") or "",
+            "username": snapshot.get("username") or "",
+            "task_id": snapshot.get("task_id") or "",
+            "task_name": snapshot.get("task_name") or "",
+            "run_mode": snapshot.get("run_mode") or "",
         }
         path = write_export_session(frames, base_dir=self.dump_root, session_meta=meta)
         if path is not None:
@@ -709,6 +743,10 @@ class TaskDiagnostics:
                 "batch_run_id",
                 "capture_scope",
                 "target_scope",
+                "username",
+                "task_id",
+                "task_name",
+                "run_mode",
             ):
                 value = snap.get(key) or ""
                 if value:

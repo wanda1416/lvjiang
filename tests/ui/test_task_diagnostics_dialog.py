@@ -1,7 +1,14 @@
 """Tools-only opt-in preview controls; no simulation GUI pretence or persisted enable."""
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QCheckBox, QDialogButtonBox, QLabel, QMainWindow, QWidget
+from PyQt6.QtWidgets import (
+    QCheckBox,
+    QDialogButtonBox,
+    QLabel,
+    QMainWindow,
+    QRadioButton,
+    QWidget,
+)
 
 from lvjiang.core.task_diagnostics import TaskDiagnostics
 from lvjiang.ui.main.menu_ops import MenuOpsMixin
@@ -48,13 +55,16 @@ def test_diagnostic_tabs_defaults_ephemeral_settings_and_launch_freeze(qtbot):
     assert dialog.tabs.widget(1).findChildren(QWidget) == []
     assert {c.text() for c in dialog.findChildren(QCheckBox)} == {
         "开启内存记录截屏",
-        "开启任务实时落盘",
         "跟踪最新",
     }
-    assert dialog.btn_dump_toggle.isCheckable()
-    assert not dialog.btn_dump_toggle.isChecked()
-    assert dialog.btn_dump_toggle.text() == "开始落盘"
-    assert dialog.btn_dump_toggle.property("btnVariant") == "action"
+    assert {r.text() for r in dialog.findChildren(QRadioButton)} == {
+        "不落盘",
+        "仅录本次/下次任务",
+        "持续落盘（批量/跨任务）",
+    }
+    assert dialog.dump_off_radio.isChecked()
+    assert dialog.btn_stop_dump.isHidden()
+    assert dialog.btn_stop_dump.property("btnVariant") == "danger"
     assert dialog.btn_open_dump_dir.property("btnVariant") == "neutral"
     for nav_btn in (dialog.btn_first, dialog.btn_prev, dialog.btn_next, dialog.btn_last):
         assert nav_btn.property("btnVariant") == "neutral"
@@ -66,7 +76,8 @@ def test_diagnostic_tabs_defaults_ephemeral_settings_and_launch_freeze(qtbot):
 
     assert dialog.follow_check.isChecked()
     assert dialog.memory_check.text() == "开启内存记录截屏"
-    assert dialog.task_dump_check.text() == "开启任务实时落盘"
+    assert dialog.dump_task_radio.text() == "仅录本次/下次任务"
+    assert dialog.dump_live_radio.text() == "持续落盘（批量/跨任务）"
     # 内存环契约与完整落盘说明写在对话框里，菜单标题只保留四字。
     assert any("最近 N 帧" in label.text() for label in dialog.findChildren(QLabel))
     assert not dialog.memory_check.isChecked() and service.freeze() is None
@@ -290,10 +301,10 @@ def test_dump_toggle_writes_existing_and_new_frames_into_unique_session_folders(
         time.sleep(0.02)
     dialog.refresh_frames()
 
-    # 第一次开启落盘（目录在第一帧真正写入后才创建）
-    dialog.btn_dump_toggle.setChecked(True)
-    assert dialog.btn_dump_toggle.text() == "停止落盘"
-    assert dialog.btn_dump_toggle.property("btnVariant") == "danger"
+    # 第一次开启持续落盘（目录在第一帧真正写入后才创建）
+    dialog.dump_live_radio.setChecked(True)
+    assert not dialog.btn_stop_dump.isHidden()
+    assert dialog.btn_stop_dump.text() == "停止落盘"
     deadline = time.monotonic() + 3.0
     while (dialog._dumper.session_dir is None or dialog._dumper.written_count < 3) and time.monotonic() < deadline:
         time.sleep(0.02)
@@ -307,10 +318,10 @@ def test_dump_toggle_writes_existing_and_new_frames_into_unique_session_folders(
         time.sleep(0.02)
     dialog.refresh_frames()
 
-    # 关闭落盘并刷盘完成
-    dialog.btn_dump_toggle.setChecked(False)
-    assert dialog.btn_dump_toggle.text() == "开始落盘"
-    assert dialog.btn_dump_toggle.property("btnVariant") == "action"
+    # 点击停止落盘并刷盘完成，切回不落盘
+    dialog.btn_stop_dump.click()
+    assert dialog.dump_off_radio.isChecked()
+    assert dialog.btn_stop_dump.isHidden()
     assert not dialog._dumper.active
     assert dialog._dumper.written_count == 4
 
@@ -324,13 +335,13 @@ def test_dump_toggle_writes_existing_and_new_frames_into_unique_session_folders(
     assert not (dir1 / "frames.jsonl").exists()
 
     # 第二次开启落盘必须生成全新的目录（有缓存帧可作种子）
-    dialog.btn_dump_toggle.setChecked(True)
+    dialog.dump_live_radio.setChecked(True)
     deadline = time.monotonic() + 3.0
     while (dialog._dumper.session_dir is None or dialog._dumper.session_dir == dir1) and time.monotonic() < deadline:
         time.sleep(0.02)
     dir2 = dialog._dumper.session_dir
     assert dir2 is not None and dir2 != dir1 and dir2.parent == dump_root
-    dialog.btn_dump_toggle.setChecked(False)
+    dialog.dump_off_radio.setChecked(True)
 
     history.close("completed")
     dialog.close()
@@ -349,12 +360,12 @@ def test_push_dumper_captures_all_frames_without_polling_even_when_hidden(qtbot,
     dialog = TaskDiagnosticsDialog(service, dump_base_dir=tmp_path / "logs" / "diagnostics")
     qtbot.addWidget(dialog)
 
-    # 开始落盘与内存开关对等，未开内存时也可落盘；预览区使用 Ignored 策略不锁死缩窗
-    assert dialog.btn_dump_toggle.isEnabled()
+    # 持续落盘与内存开关对等，未开内存时也可落盘；预览区使用 Ignored 策略不锁死缩窗
+    assert dialog.dump_live_radio.isEnabled()
     assert dialog.preview_label.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.Ignored
     assert dialog.preview_label.sizePolicy().verticalPolicy() == QSizePolicy.Policy.Ignored
 
-    dialog.btn_dump_toggle.setChecked(True)
+    dialog.dump_live_radio.setChecked(True)
     assert dialog._dumper.active
     assert dialog._dumper.session_dir is None  # 第一帧写入前不建目录
 
@@ -373,7 +384,7 @@ def test_push_dumper_captures_all_frames_without_polling_even_when_hidden(qtbot,
         time.sleep(0.02)
 
     session_dir = dialog._dumper.session_dir
-    dialog.btn_dump_toggle.setChecked(False)
+    dialog.dump_off_radio.setChecked(True)
     assert session_dir is not None
     records = [json.loads(line) for line in (session_dir / "meta.jsonl").read_text(encoding="utf-8").splitlines() if line]
     assert [item["frame_seq"] for item in records if item.get("record") == "frame"] == [1, 2, 3, 4]
@@ -431,7 +442,7 @@ def test_clear_cache_button_clears_history_and_pinned_frame_before_next_dump(qtb
     assert not dialog.btn_clear_cache.isEnabled()
 
     # 清空后开始落盘：不应写入任何旧帧，仅写入后续新采集的帧
-    dialog.btn_dump_toggle.setChecked(True)
+    dialog.dump_live_radio.setChecked(True)
     assert dialog._dumper.active
 
     history2 = RecentFrameHistory(
@@ -445,7 +456,7 @@ def test_clear_cache_button_clears_history_and_pinned_frame_before_next_dump(qtb
     while dialog._dumper.written_count < 1 and time.monotonic() < deadline:
         time.sleep(0.02)
     session_dir = dialog._dumper.session_dir
-    dialog.btn_dump_toggle.setChecked(False)
+    dialog.dump_off_radio.setChecked(True)
     assert session_dir is not None
     records = [json.loads(line) for line in (session_dir / "meta.jsonl").read_text(encoding="utf-8").splitlines() if line]
     assert [item["frame_seq"] for item in records if item.get("record") == "frame"] == [10]
@@ -486,7 +497,7 @@ def test_clear_cache_while_recording_keeps_receiving_new_frames(qtbot, tmp_path)
     assert not dialog.btn_clear_cache.isEnabled()
 
     # 开启落盘并继续采集新帧 #3
-    dialog.btn_dump_toggle.setChecked(True)
+    dialog.dump_live_radio.setChecked(True)
     assert dialog._dumper.active
 
     _observe_color(history, 3, (200, 100, 50), "ocr")
@@ -500,7 +511,7 @@ def test_clear_cache_while_recording_keeps_receiving_new_frames(qtbot, tmp_path)
 
     history.close("completed")
     session_dir = dialog._dumper.session_dir
-    dialog.btn_dump_toggle.setChecked(False)
+    dialog.dump_off_radio.setChecked(True)
     assert session_dir is not None
     records = [json.loads(line) for line in (session_dir / "meta.jsonl").read_text(encoding="utf-8").splitlines() if line]
     assert [item["frame_seq"] for item in records if item.get("record") == "frame"] == [3]
@@ -513,10 +524,10 @@ def test_empty_start_stop_does_not_create_folder(qtbot, tmp_path):
     dump_root = tmp_path / "logs" / "diagnostics"
     dialog = TaskDiagnosticsDialog(service, dump_base_dir=dump_root)
     qtbot.addWidget(dialog)
-    dialog.btn_dump_toggle.setChecked(True)
+    dialog.dump_live_radio.setChecked(True)
     assert service.dumper.active
     assert service.dumper.session_dir is None
-    dialog.btn_dump_toggle.setChecked(False)
+    dialog.dump_off_radio.setChecked(True)
     assert not service.dumper.active
     assert not dump_root.exists() or list(dump_root.iterdir()) == []
     dialog.close()
@@ -532,7 +543,7 @@ def test_closing_dialog_does_not_stop_live_dump(qtbot, tmp_path):
     dump_root = tmp_path / "logs" / "diagnostics"
     dialog = TaskDiagnosticsDialog(service, dump_base_dir=dump_root)
     qtbot.addWidget(dialog)
-    dialog.btn_dump_toggle.setChecked(True)
+    dialog.dump_live_radio.setChecked(True)
     dialog.close()
     assert service.dumper.active
 
@@ -575,15 +586,86 @@ def test_export_current_cache_creates_memory_export(qtbot, tmp_path):
     dialog.close()
 
 
-def test_live_dump_disables_task_dump_switch(qtbot, tmp_path):
+def test_three_state_dump_mode_exclusivity_and_reopen_restore(qtbot, tmp_path):
+    """三态互斥：单次任务 ↔ 持续落盘互不冲突，支持切回与重开恢复。"""
     service = TaskDiagnostics()
     dialog = TaskDiagnosticsDialog(service, dump_base_dir=tmp_path / "logs" / "diagnostics")
     qtbot.addWidget(dialog)
-    dialog.btn_dump_toggle.setChecked(True)
-    assert not dialog.task_dump_check.isEnabled()
-    assert "完整落盘已在进行" in dialog.task_dump_hint.text()
-    dialog.task_dump_check.setChecked(True)
-    assert not dialog.task_dump_check.isChecked()
+
+    # off → task
+    dialog.dump_task_radio.setChecked(True)
+    assert service.task_dump_armed
+    assert not dialog.btn_stop_dump.isHidden()
+    assert "已就绪" in dialog.dump_status_label.text()
+
+    # 重开窗口应恢复到 task 模式
+    dialog.close()
+    reopened = TaskDiagnosticsDialog(service, dump_base_dir=tmp_path / "logs" / "diagnostics")
+    qtbot.addWidget(reopened)
+    assert reopened.dump_task_radio.isChecked()
+    assert not reopened.btn_stop_dump.isHidden()
+
+    # task → live：清除 task_dump_armed，进入持续落盘
+    reopened.dump_live_radio.setChecked(True)
+    assert reopened.dump_live_radio.isChecked()
+    assert not reopened.dump_task_radio.isChecked()
     assert not service.task_dump_armed
+    assert service.dumper.active
+
+    # live → task：先停止持续落盘，再进入单次任务就绪
+    reopened.dump_task_radio.setChecked(True)
+    assert reopened.dump_task_radio.isChecked()
+    assert not service.dumper.active
+    assert service.task_dump_armed
+
+    # 点停止落盘按钮：回到 off 并隐藏按钮
+    reopened.btn_stop_dump.click()
+    assert reopened.dump_off_radio.isChecked()
+    assert not service.task_dump_armed
+    assert reopened.btn_stop_dump.isHidden()
+    reopened.close()
+
+
+def test_promote_task_dump_unchecks_switch_and_export_keeps_status_and_selection(qtbot, tmp_path):
+    import time
+
+    from lvjiang.core.task_diagnostics import DiagnosticOptions, RecentFrameHistory
+
+    service = TaskDiagnostics()
+    dump_root = tmp_path / "logs" / "diagnostics"
+    dialog = TaskDiagnosticsDialog(service, dump_base_dir=dump_root)
+    qtbot.addWidget(dialog)
+
+    # 先进行一次持续落盘并停止，留下旧的 dump 目录
+    opts = DiagnosticOptions(enabled=True, max_frames=5, max_bytes=10_000_000)
+    history = RecentFrameHistory(opts, {"task_run_id": "run-export"}, on_frame=service._emit_frame)
+    service._remember(history)
+    dialog.dump_live_radio.setChecked(True)
+    _observe_color(history, 1, (10, 20, 240), "ocr")
+    deadline = time.monotonic() + 3.0
+    while service.dumper.written_count < 1 and time.monotonic() < deadline:
+        time.sleep(0.02)
+    dump_dir = service.stop_live_dump()
+    assert dump_dir is not None
+    dialog._sync_from_service()
+
+    # 导出当前缓存后刷新，状态应保持为导出提示，且 _preferred_session_dir 应选最新导出的目录
+    dialog.refresh_frames()
+    dialog.btn_export_cache.click()
+    export_dir = service.last_session_dir
+    assert export_dir is not None and export_dir != dump_dir
+    dialog.refresh_frames()
+    assert "已导出当前缓存" in dialog.dump_status_label.text()
+    assert dialog._preferred_session_dir() == export_dir
+
+    # 从单次任务提升到持续落盘时，单选组切到持续落盘且 task_dump_armed 立即清除
+    dialog.dump_task_radio.setChecked(True)
+    assert dialog.dump_task_radio.isChecked()
+    dialog.dump_live_radio.setChecked(True)
+    assert dialog.dump_live_radio.isChecked()
+    assert not dialog.dump_task_radio.isChecked()
+    assert not service.task_dump_armed
+
+    history.close("completed")
     dialog.close()
     service.stop_live_dump()

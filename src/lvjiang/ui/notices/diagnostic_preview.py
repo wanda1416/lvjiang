@@ -39,6 +39,7 @@ class DiagnosticBundlePreviewDialog(QDialog):
         self._info = inspect_session(session_dir)
         self._frames = session_frames(session_dir)
         self._index = max(0, len(self._frames) - 1)
+        self._current_pixmap: QPixmap | None = None
 
         layout = QVBoxLayout(self)
         self._summary = QLabel(self._summary_text())
@@ -93,6 +94,7 @@ class DiagnosticBundlePreviewDialog(QDialog):
             info.label,
             tr("{n} 帧").format(n=info.frame_count),
             format_byte_size(info.nbytes),
+            tr("目录 {name}").format(name=info.path.name),
         ]
         if info.truncated:
             parts.append(tr("已截断"))
@@ -126,6 +128,7 @@ class DiagnosticBundlePreviewDialog(QDialog):
         self._next.setEnabled(self._index + 1 < total)
         self._index_label.setText(f"{self._index + 1 if total else 0} / {total}")
         if not total:
+            self._current_pixmap = None
             self._image.setText(tr("暂无画面"))
             self._image.setPixmap(QPixmap())
             self._meta.setText("")
@@ -138,22 +141,49 @@ class DiagnosticBundlePreviewDialog(QDialog):
 
             pixmap = _decode_webp_pixmap(path.read_bytes())
         if pixmap is None or pixmap.isNull():
+            self._current_pixmap = None
             self._image.setText(tr("画面无法解码"))
             self._image.setPixmap(QPixmap())
         else:
+            self._current_pixmap = pixmap
+            self._scale_pixmap()
+        meta_text = tr("序号 {index}  ·  frame_seq={seq}  ·  source={source}  ·  {name}").format(
+            index=record.get("index", self._index + 1),
+            seq=record.get("frame_seq", ""),
+            source=record.get("source", ""),
+            name=record.get("filename", ""),
+        )
+        task_label = "-".join(
+            p for p in (
+                str(record.get("username") or "").strip(),
+                str(record.get("task_name") or record.get("task_id") or "").strip(),
+            ) if p
+        )
+        if task_label:
+            meta_text = f"{meta_text}  ·  {task_label}"
+        self._meta.setText(meta_text)
+
+    def _scale_pixmap(self) -> None:
+        if self._current_pixmap is None or self._current_pixmap.isNull():
+            return
+        avail = self._image.contentsRect().size()
+        if avail.width() <= 1 or avail.height() <= 1:
             self._image.setText("")
-            self._image.setPixmap(
-                pixmap.scaled(
-                    self._image.size(),
-                    Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation,
-                )
-            )
-        self._meta.setText(
-            tr("序号 {index}  ·  frame_seq={seq}  ·  source={source}  ·  {name}").format(
-                index=record.get("index", self._index + 1),
-                seq=record.get("frame_seq", ""),
-                source=record.get("source", ""),
-                name=record.get("filename", ""),
+            self._image.setPixmap(self._current_pixmap)
+            return
+        self._image.setText("")
+        self._image.setPixmap(
+            self._current_pixmap.scaled(
+                avail,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
             )
         )
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt API
+        super().showEvent(event)
+        self._scale_pixmap()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt API
+        super().resizeEvent(event)
+        self._scale_pixmap()

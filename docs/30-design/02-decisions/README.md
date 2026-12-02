@@ -83,6 +83,7 @@
 | [30-account-device-credential.md](04-platform/30-account-device-credential.md) | 设备 ID 作为重置密码凭据：服务端校验、预检接口与两端展示位置 |
 | [31-ui-theme-system.md](04-platform/31-ui-theme-system.md) | 桌面端三主题系统（纯白/宣纸/玄墨）、两层单一来源收口与原生标题栏同步 |
 | [32-android-channel-multitarget-recovery.md](04-platform/32-android-channel-multitarget-recovery.md) | Android 多目标通道切换、重连换绑与状态恢复：修复原则、边界与分批方案 |
+| [33-feedback-diagnostics-channel.md](04-platform/33-feedback-diagnostics-channel.md) | 反馈与任务诊断合流：两个开关 + 开始落盘、`meta.jsonl` 诊断包（R2）与后方 Agent 排查 |
 
 ## editor（编辑器域：WF 编辑器插件、任务历史、运行态与保存边界）
 

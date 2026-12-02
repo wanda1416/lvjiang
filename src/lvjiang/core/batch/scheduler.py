@@ -1293,7 +1293,13 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
         self.log.emit(message)
 
 
-    def _create_engine(self) -> WorkflowEngine:
+    def _create_engine(
+        self,
+        *,
+        username: str = "",
+        task_id: str = "",
+        task_name: str = "",
+    ) -> WorkflowEngine:
         """创建新引擎（共享后端引用，每个脚本独立实例）"""
         ctx = self._ctx
         engine = DeviceWorkflowEngineBuilder(
@@ -1325,7 +1331,12 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
             engine.execution_scope = ctx.diagnostics.scope(
                 task_run_id=getattr(self, "_diagnostic_task_id", "") or ctx.task_run_id,
                 batch_run_id=getattr(self, "_diagnostic_batch_id", ""),
-                target_scope=ctx.target_id, previous=engine.execution_scope)
+                target_scope=ctx.target_id,
+                username=username,
+                task_id=task_id,
+                task_name=task_name,
+                run_mode="batch",
+                previous=engine.execution_scope)
         return engine
 
 

@@ -355,43 +355,62 @@ hotkey_settings:
   （不绑定）: (non défini)
   "按一次最小化到系统状态栏，再按一次唤回主界面。系统托盘图标可能因通知区域设置而不显示，这个热键是窗口隐藏后唯一可靠的恢复方式。": "Appuyez une fois pour réduire dans la zone de notification, encore une fois pour revenir. Selon les réglages de la zone de notification, l'icône peut ne pas s'afficher ; ce raccourci est le seul moyen fiable de retrouver la fenêtre."
 task_diagnostics_dialog:
-  任务诊断: Diagnostic de tâche
-  启用开发诊断模式: Activer le diagnostic développeur
-  帧: trames
-  最近帧上限: Limite de trames récentes
-  压缩缓存上限: Limite du cache compressé
-  诊断调试: Diagnostic
-  模拟运行: Exécution simulée
-  ' | 失败 {err}': ' | Échecs {err}'
-  "{state} | {count}/{limit} 帧 ({mb:.1f} MB) | 淘汰 {evicted} | 丢帧 {dropped}": "{state} | {count}/{limit} images ({mb:.1f} Mo) | Évincées {evicted} | Perdues {dropped}"
-  【临时区保留 · 原缓存已淘汰】: '[Épinglée · Évincée du cache]'
-  【临时区保留 · 来自上一任务】: '[Épinglée · Tâche précédente]'
-  上一帧 (←): Image précédente (←)
-  下一帧 (→): Image suivante (→)
-  不完整: Incomplet
-  临时 / {total}: Épinglée / {total}
-  创建落盘目录失败：{error}: 'Échec de création du dossier : {error}'
-  开始落盘: Démarrer l'enregistrement
-  停止落盘: Arrêter l'enregistrement
-  回到最新: Retour au dernier
-  "启用开发诊断模式并运行任务后，此处将实时展示识别用帧。": "Activez le mode diagnostic et lancez une tâche pour afficher les images de reconnaissance en direct."
-  已停止落盘（共写入 {count} 帧）→ {path}: Enregistrement arrêté ({count} images) → {path}
-  已封口: Fermé
-  "开启后将当前缓存帧与后续新帧异步写入 logs/diagnostics/ 下的独立新目录": "Enregistre de façon asynchrone les images en mémoire et entrantes dans un nouveau dossier sous logs/diagnostics/"
+  "任务诊断": "Diagnostic de tâche"
+  "帧": "trames"
+  "最近帧上限": "Limite de trames récentes"
+  "压缩缓存上限": "Limite du cache compressé"
+  "诊断调试": "Diagnostic"
+  "模拟运行": "Exécution simulée"
+  " | 失败 {err}": " | Échecs {err}"
+  "【临时区保留 · 原缓存已淘汰】": "[Épinglée · Évincée du cache]"
+  "【临时区保留 · 来自上一任务】": "[Épinglée · Tâche précédente]"
+  "上一帧 (←)": "Image précédente (←)"
+  "下一帧 (→)": "Image suivante (→)"
+  "不完整": "Incomplet"
+  "临时 / {total}": "Épinglée / {total}"
+  "停止落盘": "Arrêter l'enregistrement"
+  "回到最新": "Retour au dernier"
+  "已封口": "Fermé"
   "清空缓存": "Vider le cache"
   "清空当前内存缓存帧与临时区预览；后续开始落盘仅写入新采集的帧": "Vide les images en mémoire et l'aperçu épinglé afin que le prochain enregistrement n'écrive que les nouvelles images"
-  打开目录: Ouvrir le dossier
-  收尾中: Finalisation
-  暂无画面: Aucune image
-  暂无诊断帧记录: Aucune image de diagnostic
-  最新一帧 (End): Dernière image (End)
-  最早一帧 (Home): Première image (Home)
-  未开启落盘（仅内存缓存，退出清空）: Enregistrement désactivé (mémoire uniquement)
-  画面解码失败: Échec du décodage de l'image
-  落盘中（已写入 {count} 帧）→ {path}: Enregistrement ({count} images) → {path}
-  跟踪最新: Suivre la dernière
-  "开发预览：默认关闭，重启程序后恢复关闭。修改仅对下次启动的任务或批次生效；不改变正在运行的任务。": "Aperçu développeur : désactivé par défaut, désactivé à nouveau après un redémarrage. Les modifications ne s'appliquent qu'à la prochaine tâche ou au prochain lot lancé ; les tâches en cours ne changent pas."
+  "打开目录": "Ouvrir le dossier"
+  "收尾中": "Finalisation"
+  "暂无画面": "Aucune image"
+  "暂无诊断帧记录": "Aucune image de diagnostic"
+  "最新一帧 (End)": "Dernière image (End)"
+  "最早一帧 (Home)": "Première image (Home)"
+  "画面解码失败": "Échec du décodage de l'image"
+  "跟踪最新": "Suivre la dernière"
+  " | 中途开启": " | Démarré en cours"
+  " | 已截断": " | Tronqué"
+  " | 已截断（超出磁盘配额）": " | Tronqué (quota disque dépassé)"
+  "{state} | 最近 {count}/{limit} 帧 ({mb:.1f} MB) | 淘汰 {evicted} | 丢帧 {dropped}": "{state} | {count}/{limit} dernières images ({mb:.1f} Mo) | Évincées {evicted} | Perdues {dropped}"
+  "只保留最近 N 帧（先到的帧数 / 体积上限生效），不是整场任务的全程记录。可随时导出当前缓存；任务结束不会自动写盘。": "Ne conserve que les N dernières images (selon la première limite atteinte), pas toute la tâche. Exportable à tout moment ; aucune écriture automatique en fin de tâche."
+  "导出当前缓存": "Exporter le tampon"
+  "已停止落盘（共写入 {count} 帧 / {size}）→ {path}": "Enregistrement arrêté ({count} images / {size} écrits) → {path}"
+  "已导出当前缓存（最近 N 帧）→ {path}": "Tampon exporté (N dernières images) → {path}"
+  "开启内存记录或落盘并运行任务后，此处将实时展示识别用帧。": "Activez la capture mémoire ou l'enregistrement disque et lancez une tâche pour voir les images ici."
+  "开启内存记录截屏": "Activer la capture mémoire"
+  "开始落盘失败：{error}": "Échec du démarrage de l'enregistrement : {error}"
+  "打开反馈与建议，并预选刚刚导出或最近一次落盘的会话。不会在此上传。": "Ouvre le dialogue de retour avec la session récente présélectionnée. Aucun envoi ici."
+  "把当前内存环写成一份「最近 N 帧」会话，不中止正在运行的任务。": "Écrit le tampon mémoire actuel en session « N dernières images » sans arrêter la tâche."
+  "未开启落盘（内存环退出清空，不会自动写盘）": "Enregistrement désactivé (tampon effacé à la sortie)"
+  "用于反馈": "Utiliser pour un retour"
 cli:
   "无界面启动本地控制面服务（供薄壳 lvjiang-cli 提交任务）": "Démarrer le serveur de contrôle local sans interface (pour lvjiang-cli)"
   "无头服务空闲退出秒数（0 表示跑完首单即退，负数表示常驻，默认 30）": "Délai d'inactivité avant arrêt en mode sans interface en secondes (0 = quitter après la première tâche, négatif = permanent, défaut 30)"
   "指定 ADB 服务端口（1024-65535，默认 5037；等价于设置 ANDROID_ADB_SERVER_PORT）": "Port du serveur ADB (1024-65535, défaut 5037 ; équivaut à ANDROID_ADB_SERVER_PORT)"
+"内存预览缓存": "Cache d'aperçu en mémoire"
+"磁盘落盘": "Enregistrement sur disque"
+"不落盘": "Désactivé"
+"不写盘（仅使用上方的内存预览缓存）": "Ne pas écrire sur le disque (utiliser uniquement le cache d'aperçu ci-dessus)"
+"仅录本次/下次任务": "Tâche en cours/suivante uniquement"
+"只为下一场或当前这场任务写盘，该任务结束后自动切回「不落盘」。关闭本窗口不会中断进行中的落盘。": "Enregistre uniquement la tâche en cours ou suivante sur le disque, puis repasse automatiquement sur Désactivé à la fin. Fermer cette fenêtre n'interrompt pas l'enregistrement."
+"持续落盘（批量/跨任务）": "Continu (Lot / Multi-tâches)"
+"持续记录全部识别帧，直到切回「不落盘」或点击「停止落盘」（或达到磁盘配额）。关闭本窗口不会停止。": "Enregistre en continu toutes les images de reconnaissance jusqu'au retour à Désactivé, un clic sur Arrêter ou l'atteinte du quota disque. Fermer cette fenêtre ne l'arrête pas."
+"已就绪：下一场任务将自动落盘，结束后自动停止": "Prêt : la prochaine tâche sera enregistrée et s'arrêtera automatiquement"
+"单次任务落盘中（等待首帧，本场结束后自动停止）": "Enregistrement tâche unique (attente de la 1re image ; arrêt auto à la fin)"
+"单次任务落盘中（已写 {count} 帧 / {size}，本场结束后自动停止）→ {path}": "Enregistrement tâche unique ({count} images / {size}, arrêt auto à la fin) → {path}"
+"持续落盘中（已写 {count} 帧 / {size}，等待首帧后创建目录）": "Enregistrement continu ({count} images / {size}, attente de la 1re image)"
+"持续落盘中（已写 {count} 帧 / {size}）→ {path}": "Enregistrement continu ({count} images / {size}) → {path}"
+"默认关闭，重启程序后恢复关闭。内存缓存仅保留最近 N 帧用于实时预览，落盘录制支持单次任务或持续跨任务保存。关闭本窗口不会停止进行中的落盘。": "Désactivé par défaut et réinitialisé au redémarrage. Le cache mémoire ne garde que les N dernières images pour l'aperçu ; l'enregistrement disque gère une tâche unique ou en continu. Fermer cette fenêtre n'arrête pas l'enregistrement."

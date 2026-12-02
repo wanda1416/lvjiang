@@ -75,67 +75,131 @@ notices:
   这个标识是本机随机生成的一串字符，不含你的账号或硬件信息，但确实能让我们知道同一台电脑的多次记录，你可以随时在设置里重置它。: Este identificador é uma sequência gerada aleatoriamente neste computador; não contém sua conta nem dados de hardware, mas permite reconhecer vários registros da mesma máquina. Você pode redefini-lo a qualquer momento nas Configurações.
   重新获取: Atualizar
   公告: Avisos
-'  （无）': '  (nenhum)'
-GitHub 反馈: Feedback no GitHub
-'{n}/{limit} 张': '{n}/{limit} imagens'
-一句话说清问题或建议: Descreva o problema ou o sugerimento em uma linha
-依次做了什么，点哪个按钮: O que você fez passo a passo e qual botão clicou
-出现频率: Frequência
-剪贴板里没有图片: Nenhuma imagem na área de transferência
-图片 (*.png *.jpg *.jpeg *.webp): Imagens (*.png *.jpg *.jpeg *.webp)
-图片无效，无法作为附件: Imagem inválida; não é possível anexar
-复现步骤: Passos para reproduzir
-复现细节（可选，填了更容易定位）: Detalhes (opcional, ajuda a localizar)
-复现细节：: 'Detalhes:'
-实际是什么样: O que aconteceu de fato
-实际结果: Resultado real
-将要提交的内容: O que será enviado
-已恢复上次未提交的草稿（截图需要重新粘贴），提交成功后草稿自动清除。: Rascunho não enviado restaurado (cole as capturas novamente); ele é apagado após o envio.
-已提交，编号 {id}。回复会发到 {email}。: Enviado como {id}. As respostas vão para {email}.
-已附加 1 张截图（已压缩到 {kb} KB）: 1 captura anexada (comprimida para {kb} KB)
-必填：回复会发到这个邮箱: Obrigatório — as respostas vão para este endereço
-截图与日志: Capturas e registros
-截图预览: Pré-visualização da captura
-提交: Enviar
-提交失败：{error}: 'Falha ao enviar: {error}'
-无法读取图片：{name}: 'Não foi possível ler a imagem: {name}'
-日志会自动遮盖本机用户目录、令牌、设备序号与匿名标识；截图里的账号、角色名、ADB 序列号需要你自己确认遮挡。提交前可以用「预览」核对全部内容。: Os registros são anonimizados automaticamente (pastas do usuário, tokens, seriais, ID anônimo); nas capturas, cabe a você cobrir conta, nomes de personagem e seriais ADB. Use «Pré-visualizar» para conferir tudo antes de enviar.
-日志片段（前 40 行，已脱敏）：: 'Trecho do registro (primeiras 40 linhas, anonimizado):'
-日志预览（将随反馈提交）: Pré-visualização do registro (será enviado)
-最多附加 {n} 张截图: No máximo {n} capturas
-本来应该是什么样: Como deveria ter sido
-标题: Título
-标题：{text}: 'Título: {text}'
-正在上传附件 {done}/{total}：{name}: 'Enviando anexo {done}/{total}: {name}'
-正在提交…: Enviando…
-正在提交，请稍候…: Enviando, aguarde…
-正在补传附件…: Reenviando anexos…
-正文已提交，编号 {id}；{n} 个附件没传上去（{names}）。可以点「补传附件」重试，正文不会重复提交。: Relato enviado como {id}; {n} anexo(s) falharam ({names}). Use «Reenviar anexos»; o relato não é reenviado.
-正文已提交，附件完成 {done}/{total}: Relato enviado; anexos {done}/{total}
-没有找到日志文件: Nenhum registro encontrado
-环境信息（自动采集，不含用户名/角色名/路径）：: 'Ambiente (coletado automaticamente; sem nomes de usuário, personagens ou caminhos):'
-移除所选: Remover selecionado
-类型：{label}（{key}）: 'Tipo: {label} ({key})'
-粘贴截图 (Ctrl+V): Colar captura (Ctrl+V)
-约 {kb} KB（已脱敏{suffix}）: cerca de {kb} KB (anonimizado{suffix})
-缺陷、功能建议、文档问题、账号同步问题都可以在这里提交；回复会发到你填写的邮箱。: Defeitos, sugestões, problemas de documentação e de conta/sincronização podem ser enviados aqui; as respostas vão para o e-mail informado.
-补传失败：{error}: 'Falha ao reenviar: {error}'
-补传附件: Reenviar anexos
-详细描述: Descrição
-详细描述：: 'Descrição:'
-详细规范: Diretrizes completas
-请填写标题: Informe um título
-请填写能收到回复的邮箱: Informe um e-mail para respondermos
-请填写详细描述: Descreva o problema
-还有 {n} 个附件没传上去：{names}: '{n} anexo(s) ainda não enviados: {names}'
-这一天没有可用的日志文件: Não há registro disponível para esse dia
-这张图太大，压到 {limit} KB 以内仍失败，请裁剪后重试: 'A imagem é grande demais: ainda passa de {limit} KB após comprimir; recorte e tente de novo'
-选择图片…: Escolher imagens…
-邮箱: E-mail
-邮箱：{text}: 'E-mail: {text}'
-附件已全部传上去，编号 {id}。: Todos os anexos enviados — {id}.
-附件：: 'Anexos:'
-附加最近日志: Anexar registro recente
-预期结果: Resultado esperado
-预览日志: Ver registro
-，已截断: ', truncado'
+# ── 反馈与建议（0.15.18 改版 & 诊断包）──
+"  （无）": "  (nenhum)"
+"GitHub 反馈": "Feedback no GitHub"
+"{name}（{source}，{n} 帧，{size}{extra}）": "{name} ({source}, {n} quadros, {size}{extra})"
+"{n} 帧": "{n} quadros"
+"{n}/{limit} 张": "{n}/{limit} imagens"
+"一句话说清问题或建议": "Descreva o problema ou o sugerimento em uma linha"
+"中途开启": "Início no meio"
+"仍在写入，结束后或停止落盘后再附上": "Ainda gravando; anexe após terminar ou parar"
+"依次做了什么，点哪个按钮": "O que você fez passo a passo e qual botão clicou"
+"出现频率": "Frequência"
+"剪贴板里没有图片": "Nenhuma imagem na área de transferência"
+"图片 (*.png *.jpg *.jpeg *.webp)": "Imagens (*.png *.jpg *.jpeg *.webp)"
+"图片无效，无法作为附件": "Imagem inválida; não é possível anexar"
+"复现步骤": "Passos para reproduzir"
+"复现细节（可选，填了更容易定位）": "Detalhes (opcional, ajuda a localizar)"
+"复现细节：": "Detalhes:"
+"实际是什么样": "O que aconteceu de fato"
+"实际结果": "Resultado real"
+"将同时上传诊断包与日志，二者都会附上": "O pacote de diagnóstico e os logs serão enviados juntos"
+"将在点提交时打包上传": "Será empacotado e enviado ao enviar"
+"将要提交的内容": "O que será enviado"
+"已恢复上次未提交的草稿（截图需要重新粘贴），提交成功后草稿自动清除。": "Rascunho não enviado restaurado (cole as capturas novamente); ele é apagado após o envio."
+"已截断": "Truncado"
+"已提交，编号 {id}。回复会发到 {email}。": "Enviado como {id}. As respostas vão para {email}."
+"已改为只提交最后一段瘦包": "Alterado para enviar apenas o trecho final reduzido"
+"已附加 1 张截图（已压缩到 {kb} KB）": "1 captura anexada (comprimida para {kb} KB)"
+"已预选诊断包：{source} · {n} 帧": "Pacote pré-selecionado: {source} · {n} quadros"
+"序号 {index}  ·  frame_seq={seq}  ·  source={source}  ·  {name}": "Índice {index}  ·  frame_seq={seq}  ·  source={source}  ·  {name}"
+"当前无法作为完整包提交": "Não é possível enviar como pacote completo no momento"
+"当前没有可导出的内存帧": "Nenhum quadro em memória para exportar"
+"必填：回复会发到这个邮箱": "Obrigatório — as respostas vão para este endereço"
+"截图与日志": "Capturas e registros"
+"截图预览": "Pré-visualização da captura"
+"所选诊断包已不可用": "O pacote de diagnóstico selecionado não está mais disponível"
+"打包诊断包失败：{error}": "Falha ao empacotar diagnóstico: {error}"
+"提交": "Enviar"
+"提交失败：{error}": "Falha ao enviar: {error}"
+"改为只提交最后一段": "Enviar apenas o trecho final"
+"无法读取图片：{name}": "Não foi possível ler a imagem: {name}"
+"无法阅读该诊断包": "Não foi possível ler este pacote de diagnóstico"
+"日志会自动遮盖本机用户目录、令牌、设备序号与匿名标识；截图里的账号、角色名、ADB 序列号需要你自己确认遮挡。提交前可以用「预览」核对全部内容。诊断包里是任务识别画面，不会自动打码，提交前请用「预览画面」看过。": "Logs ocultam automaticamente caminhos locais, tokens, seriais e IDs anônimos; cubra contas, personagens e seriais ADB nas capturas. Pacotes de diagnóstico contêm quadros sem desfoque automático; revise-os em 'Visualizar quadros'."
+"日志片段（前 40 行，已脱敏）：": "Trecho do registro (primeiras 40 linhas, anonimizado):"
+"日志预览（将随反馈提交）": "Pré-visualização do registro (será enviado)"
+"最多附加 {n} 张截图": "No máximo {n} capturas"
+"未正常封口": "Não finalizado"
+"未附带": "Não anexado"
+"本地还没有可上传的诊断包。若要留下任务识别画面，请先在「工具 → 任务诊断」开启内存记录或落盘后再回来。": "Nenhum pacote de diagnóstico local encontrado. Ative a captura ou gravação em 'Ferramentas → Diagnóstico de Tarefas' primeiro."
+"本来应该是什么样": "Como deveria ter sido"
+"标题": "Título"
+"标题：{text}": "Título: {text}"
+"正在上传附件 {done}/{total}：{name}": "Enviando anexo {done}/{total}: {name}"
+"正在打包诊断包…": "Empacotando diagnóstico…"
+"正在提交…": "Enviando…"
+"正在提交，请稍候…": "Enviando, aguarde…"
+"正在补传附件…": "Reenviando anexos…"
+"正文已提交，编号 {id}；{n} 个附件没传上去（{names}）。可以点「补传附件」重试，正文不会重复提交；诊断包仍留在本机。": "Texto enviado (ID {id}); {n} anexo(s) falharam ({names}). Clique em 'Reenviar anexos' sem duplicar o texto; o pacote permanece local."
+"正文已提交，附件完成 {done}/{total}": "Relato enviado; anexos {done}/{total}"
+"没有找到日志文件": "Nenhum registro encontrado"
+"环境信息（自动采集，不含用户名/角色名/路径）：": "Ambiente (coletado automaticamente; sem nomes de usuário, personagens ou caminhos):"
+"瘦包失败：{error}": "Falha ao reduzir pacote: {error}"
+"移除所选": "Remover selecionado"
+"类型：{label}（{key}）": "Tipo: {label} ({key})"
+"粘贴截图 (Ctrl+V)": "Colar captura (Ctrl+V)"
+"约 {kb} KB（已脱敏{suffix}）": "cerca de {kb} KB (anonimizado{suffix})"
+"缺陷、功能建议、文档问题、账号同步问题都可以在这里提交；回复会发到你填写的邮箱。": "Defeitos, sugestões, problemas de documentação e de conta/sincronização podem ser enviados aqui; as respostas vão para o e-mail informado."
+"草稿里的诊断包已不可用": "O pacote de diagnóstico do rascunho não está mais disponível"
+"补传失败：{error}": "Falha ao reenviar: {error}"
+"补传附件": "Reenviar anexos"
+"诊断包": "Pacote de Diagnóstico"
+"诊断包仍在写入，结束后或停止落盘后再附上": "O pacote ainda está sendo gravado; anexe após concluir ou parar"
+"诊断包超过 64MB，请改为只提交最后一段或取消勾选": "O pacote excede 64 MB; reduza para o trecho final ou desmarque"
+"诊断包：": "Pacote de diagnóstico:"
+"详细描述": "Descrição"
+"详细描述：": "Descrição:"
+"详细规范": "Diretrizes completas"
+"请填写标题": "Informe um título"
+"请填写能收到回复的邮箱": "Informe um e-mail para respondermos"
+"请填写详细描述": "Descreva o problema"
+"请自行检查截图是否包含敏感信息。": "Verifique se as capturas contêm informações sensíveis."
+"超过 64MB": "Acima de 64 MB"
+"还有 {n} 个附件没传上去：{names}": "{n} anexo(s) ainda não enviados: {names}"
+"这一天没有可用的日志文件": "Não há registro disponível para esse dia"
+"这张图太大，压到 {limit} KB 以内仍失败，请裁剪后重试": "A imagem é grande demais: ainda passa de {limit} KB após comprimir; recorte e tente de novo"
+"选择图片…": "Escolher imagens…"
+"邮箱": "E-mail"
+"邮箱：{text}": "E-mail: {text}"
+"附件已全部传上去，编号 {id}。": "Todos os anexos enviados — {id}."
+"附件：": "Anexos:"
+"附加最近日志": "Anexar registro recente"
+"预期结果": "Resultado esperado"
+"预览日志": "Ver registro"
+"预览画面": "Visualizar quadros"
+"预选的诊断包不可用（旧格式或不存在）": "O pacote pré-selecionado está indisponível (formato antigo ou ausente)"
+"预选的诊断包仍在写入，结束后或停止落盘后再附上": "O pacote pré-selecionado ainda está sendo gravado; anexe após concluir"
+"，已截断": ", truncado"
+"选择诊断包": "Selecionar pacote de diagnóstico"
+"选择诊断包…": "Selecionar pacote de diagnóstico..."
+"更换诊断包…": "Alterar pacote de diagnóstico..."
+"移除": "Remover"
+"全部类型": "Todos os tipos"
+"单次任务": "Tarefa única"
+"批量诊断": "Diagnóstico em lote"
+"缓存导出": "Exportação de cache"
+"按用户、任务或目录筛选…": "Filtrar por usuário, tarefa ou pasta..."
+"显示旧格式": "Mostrar formato antigo"
+"任务 / 类型": "Tarefa / Tipo"
+"记录时间": "Registrado em"
+"帧数 / 体积": "Quadros / Tamanho"
+"目录": "Pasta"
+"仍在写入": "Gravando"
+"可上传": "Pronto"
+"旧格式，不支持": "Formato antigo (não suportado)"
+"{n} 帧 · {size}": "{n} quadros · {size}"
+"没有符合筛选条件的诊断包。": "Nenhum pacote de diagnóstico corresponde ao filtro."
+"旧格式目录不支持作为诊断包上传": "Pastas em formato antigo não podem ser enviadas como pacote de diagnóstico"
+"诊断包超过 64MB，可点「改为只提交最后一段」生成瘦包后再选": "O pacote excede 64 MB; clique em 'Enviar apenas o último trecho' para gerar uma versão reduzida"
+"目录：{path}": "Pasta: {path}"
+"已导出当前缓存：{name}": "Cache atual exportado: {name}"
+"已生成只保留最后一段的瘦包：{name}": "Pacote reduzido criado (apenas último trecho): {name}"
+"目录 {name}": "Pasta {name}"
+"已选：{source} · {n} 帧 · {size} · 目录 {dir_name}": "Selecionado: {source} · {n} quadros · {size} · Pasta {dir_name}"
+"包含 {n} 段任务：{tasks} · 目录：{path}": "Inclui {n} segmentos de tarefa: {tasks} · Pasta: {path}"
+"反馈已提交": "Feedback enviado"
+"反馈已提交，请等待回复": "Feedback enviado, aguarde uma resposta"
+"反馈编号：{id}\n回复将发送到：{email}": "ID do chamado: {id}\nAs respostas serão enviadas para: {email}"
+"作者精力有限，不承诺 SLA 时间，还请谅解。": "O autor tem disponibilidade limitada e não garante prazo de resposta (SLA). Obrigado pela compreensão."
+"知道了": "Entendi"

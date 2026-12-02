@@ -129,8 +129,14 @@ class LedgerMixin:
         self, username: str, type_: str, key: str, *, operation: str = 'sum',
         source: str | None = None, change_types: list[str] | None = None,
         direction: str = 'all', since: str | None = None, until: str | None = None,
+        exclude_change_types: list[str] | None = None,
     ) -> float:
-        """按当前连接聚合实际变动量；事务内可见尚未提交的关联写入。"""
+        """按当前连接聚合实际变动量；事务内可见尚未提交的关联写入。
+
+        since / until 是账本时间边界（字符串比较）；exclude_change_types 给
+        「按周期聚合」用：周期窗口起点上可能落着上一周期收尾的 reset 行
+        （值 0、delta_value 为负），把它算进本周期会凭空多出一笔负变动。
+        """
         operations = {'sum': 'SUM', 'count': 'COUNT', 'min': 'MIN', 'max': 'MAX', 'avg': 'AVG'}
         if operation not in operations:
             raise ValueError(f'不支持的历史聚合方式: {operation}')
@@ -149,6 +155,10 @@ class LedgerMixin:
                 return 0.0
             conditions.append('op_type IN (' + ','.join('?' for _ in change_types) + ')')
             params.extend(change_types)
+        if exclude_change_types:
+            conditions.append(
+                'op_type NOT IN (' + ','.join('?' for _ in exclude_change_types) + ')')
+            params.extend(exclude_change_types)
         if direction != 'all':
             conditions.append(amount + (' > 0' if direction == 'pos' else ' < 0'))
         conn = self._borrow_connection()

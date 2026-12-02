@@ -236,7 +236,7 @@ end
 | `profile_all` | `() -> dict` | 获取全部 profile 数据，regen 条目返回计算后的当前值 |
 | `profile_observe` | `(key, value) -> dict` | 上报外部观测值（仅 quota 模型），同周期内拒绝更小的值 |
 | `profile_declare` | `(model_type, key, definition) -> dict` | 声明工作流依赖的 profile key，不存在时按 definition 创建（幂等）；返回 `{ok, created, key}` |
-| `profile_history_aggregate` | `(key, operation?, source?, change_types?, direction?, since?, until?) -> float` | 当前用户历史 delta 聚合；支持 sum/count/min/max/avg、来源/类型/方向过滤和时间区间 |
+| `profile_history_aggregate` | `(key, operation?, source?, change_types?, direction?, period?) -> float` | 按周期聚合当前用户的历史变动量；`period` 取 `current`（key 自身声明的周期）或周期名，省略为全部历史；支持 sum/count/min/max/avg 与来源/类型/方向过滤 |
 | `profile_reject` | `(message)` | 同步变更脚本拒绝当前事务，原始写入及同步子链一起回滚 |
 | `profile_locked` | `(key, username?) -> bool` | 该用户是否把这个 key 标记为失效（锁定后引擎忽略其值：读空、写拒绝、不再重置） |
 

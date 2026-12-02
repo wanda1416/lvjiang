@@ -11,6 +11,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from .models import DEFAULT_RESET_TIME
+
 ProfilePeriodResolver = Callable[[str, datetime, int], datetime]
 
 
@@ -129,6 +131,42 @@ def next_period_boundary(
             return candidate
         probe *= 2
     return None
+
+
+def key_period(kd) -> tuple[str, str, int] | None:
+    """key 定义声明的周期：(周期名, reset_time, reset_day)。
+
+    没有周期概念的定义返回 None：quota 用 period；regen 只有 boundary 类型
+    按 regen_period 分周期（realtime 是连续恢复，没有边界）；stock / note
+    没有周期。
+    """
+    if kd is None:
+        return None
+    regen_type = getattr(kd, "regen_type", None)
+    if regen_type is not None and regen_type != "boundary":
+        return None
+    name = str(getattr(kd, "period", None) or getattr(kd, "regen_period", "") or "").strip()
+    if not name:
+        return None
+    reset_time = str(getattr(kd, "reset_time", "") or DEFAULT_RESET_TIME)
+    reset_day = int(getattr(kd, "reset_day", 0) or 0)
+    return name, reset_time, reset_day
+
+
+def current_period_window(
+    period: str,
+    reset_time: str,
+    reset_day: int = 0,
+    now: datetime | None = None,
+) -> tuple[datetime, datetime | None]:
+    """本周期窗口 [起点, 下一边界)；下一边界解不出来时只留起点。
+
+    周期边界只有本模块的解析器知道，所以「按周期聚合」在 Python 侧翻译成
+    账本时间边界，工作流脚本不自己算时间。
+    """
+    moment = now or datetime.now()
+    start = get_period_boundary(period, reset_time, moment, reset_day)
+    return start, next_period_boundary(period, reset_time, moment, reset_day)
 
 
 def _day_boundary(reset_time: str, now: datetime, _reset_day: int) -> datetime:

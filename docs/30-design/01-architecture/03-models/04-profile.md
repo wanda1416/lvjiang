@@ -292,9 +292,19 @@ local 的 `workflows/profile/example.wf` 提供通用事件、混合链、防环
 ### 历史聚合与拒绝
 
 `profile_history_aggregate(key, operation="sum", source=null, change_types=null,
-direction="all", since=null, until=null)` 聚合当前执行用户的历史变动量。
-key 可以写成 `stock:key`；operation 支持 sum/count/min/max/avg，空结果为 0。
-direction 为 all/pos/neg；类型可用字符串或列表；时间范围为 `[since, until)`。
+direction="all", period=null)` 聚合当前执行用户的历史变动量。
+key 可以写成 `stock:key`；operation 支持 sum/count/min/max/avg，空结果为 0；
+direction 为 all/pos/neg；类型可用字符串或列表。
+
+`period` 是**聚合口径**，不是时间范围：省略（或 `all`）统计全部历史；`current`
+按该 key 自己声明的周期取本周期（quota 的 `period`、boundary 型 regen 的
+`regen_period`）；也可以直接写周期名（`day` / `week` / `month` / `season` /
+`half_season`）。边界时刻与 `reset_day` 一律取自 key 定义，由
+`periods.current_period_window()` 翻译成账本时间窗口 `[本周期起点, 下一边界)`——
+周期边界只有周期解析器知道，脚本不自己算时间。没有周期概念的 stock / note /
+realtime regen 只能省略 `period`。窗口内不计 `reset` 行：它把上一周期余额固化成 0、
+`event_at` 恰好落在窗口起点，算进来会让本周期凭空多一笔负变动；要统计它须显式传
+`change_types`。
 查询使用参数化 SQL，事务内可见已暂存的历史，不受历史对话框分页上限影响。
 缺少 delta 的旧记录按新旧值之差读取，不修改原历史。
 `profile_reject(message)` 仅用于同步脚本，拒绝整个当前事务并给出可行动原因。
@@ -303,8 +313,10 @@ direction 为 all/pos/neg；类型可用字符串或列表；时间范围为 `[s
 
 local 的 `profile/chengyinshi_limit.wf` 校验承音石获取：天赋领奖 4、等级提升 4、
 不肝商店 13、赛季不肝 8、武墓证道 3；脚本顶部参数区可修改上限。
-正向 action/override 按来源累计，消耗不退额度，未知获取来源拒绝；
-`历史累计 + 候选实际增量 > 上限` 时拒绝，不按当前余额或自动周期重置。
+正向 set/delta 按来源累计（覆写同样是一条 set，也占额度），消耗不退额度，未知获取来源拒绝；
+累计口径是**当前赛季**（`period="season"`，边界取游戏配置的赛季切换时刻，不是半赛季）：
+`本赛季累计 + 候选实际增量 > 上限` 时拒绝，不按当前余额计算。赛季配置解不出当前时间时
+聚合直接报错，不退化成「全部历史」。
 
 ### 满值锁定
 

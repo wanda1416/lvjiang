@@ -34,25 +34,85 @@ def _profile_reject(_engine, message: str, *args):
     reject_write(str(message))
 
 
-@builtin_func('profile_history_aggregate')
+@builtin_func(
+    'profile_history_aggregate',
+    group=GROUP,
+    returns='float',
+    summary='按周期聚合当前用户的历史变动量',
+    params={
+        'key': '档案键名，可写 model:key',
+        'operation': 'sum / count / min / max / avg；空结果为 0',
+        'source': '只统计该来源；省略为全部来源',
+        'change_types': '只统计这些变动类型，字符串或列表；省略为全部类型',
+        'direction': 'all / pos / neg；按实际变动量正负筛选',
+        'period': 'current 取该 key 自己声明的周期；也可直接写周期名；省略为全部历史',
+    },
+)
 def _profile_history_aggregate(
     _engine, key: str, operation: str = 'sum', source: str | None = None,
-    change_types=None, direction: str = 'all', since: str | None = None, until: str | None = None,
+    change_types=None, direction: str = 'all', period: str | None = None,
 ) -> float:
-    """历史 delta 聚合，当前用户隔离；默认所有类型，可指定来源、类型、方向及时间范围。"""
-    from ...core.profile.models import parse_sync_key
+    """按周期聚合历史变动量，当前用户隔离。
+
+    period 省略（或 all）时聚合全部历史；current 按该 key 自己声明的周期
+    （quota 的 period、boundary 型 regen 的 regen_period）取本周期；也可以直接
+    写周期名（day / week / month / season / half_season …）。周期边界时刻与
+    reset_day 一律取自 key 定义，脚本不自己算时间。
+    quota 与 boundary 型 regen 之外的 key 没有周期概念，只能省略 period。
+
+    周期窗口是 [本周期起点, 下一边界)；窗口内不计 reset 行——它把上一周期余额
+    固化成 0、event_at 恰好落在窗口起点上，算进来会让本周期凭空多一笔负变动。
+    要把 reset 也统计进去时显式传 change_types。
+
+    .wf 用法:
+        # 全部历史：该来源累计获得（正向 set/delta）
+        eval $received = profile_history_aggregate($key, "sum", $source, ["set", "delta"], "pos")
+        # 本周期（key 声明的周期）内的净变动
+        eval $net = profile_history_aggregate("niaoniao_of_week", "sum", null, null, "all", "current")
+    """
+    from ...core.profile.models import DEFAULT_RESET_TIME, parse_sync_key
+    from ...core.profile.periods import current_period_window, key_period
     from ...core.profile.repository import get_profile_db
     from ...core.profile.schema import get_profile_config
 
     model, name = parse_sync_key(key)
-    resolved_model = model or get_profile_config().get_model_type(name)
+    config = get_profile_config()
+    resolved_model = model or config.get_model_type(name)
     if resolved_model is None or resolved_model == 'note':
         raise ValueError('历史数值聚合需要明确的数值模型 key')
     if isinstance(change_types, str):
         change_types = [change_types]
+
+    since = until = None
+    exclude_types = None
+    wanted = str(period or "").strip()
+    if wanted.lower() not in ("", "all", "none"):
+        declared = key_period(config.get_key(name, model_type=resolved_model))
+        if wanted.lower() == "current":
+            if declared is None:
+                raise ValueError(
+                    f"profile_history_aggregate: {name} 没有声明周期（仅 quota 与"
+                    " boundary 型 regen 有），无法按当前周期聚合")
+            period_name, reset_time, reset_day = declared
+        else:
+            period_name = wanted
+            reset_time, reset_day = declared[1:] if declared else (DEFAULT_RESET_TIME, 0)
+        try:
+            start, end = current_period_window(period_name, reset_time, reset_day)
+        except ValueError as error:
+            # 赛季类周期的边界来自游戏配置：配置没覆盖当前时间就必须报错，
+            # 不能悄悄退回「全部历史」把聚合口径变成另一回事。
+            raise ValueError(
+                f"profile_history_aggregate: 无法解析周期 {period_name} 的边界（{error}）") from error
+        since = start.isoformat(timespec="seconds")
+        until = end.isoformat(timespec="seconds") if end else None
+        if change_types is None:
+            exclude_types = ["reset"]
+
     return get_profile_db().aggregate_history(
         _get_username(_engine), resolved_model, name, operation=operation, source=source,
         change_types=change_types, direction=direction, since=since, until=until,
+        exclude_change_types=exclude_types,
     )
 
 

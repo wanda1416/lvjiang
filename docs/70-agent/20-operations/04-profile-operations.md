@@ -103,13 +103,13 @@ DSL 的 `profile_set` / `profile_inc` 都是 `profile_action` 的薄包装，行
   冲突会抛 `ProfileWriteConflict`，重读后重试，别硬写。
 - 按 `delta` 写由管线在同一事务内算，一般不丢更新。
 - **重跑不是幂等**：同一批 `delta` 再来一遍会再加一次。重跑前用账本判断已经落地到哪一步
-  （`profile_history_aggregate` 按 `source` / 时间范围聚合，或在界面按来源筛历史），
+  （`profile_history_aggregate` 按 `source` 或按周期聚合，或在界面按来源筛历史），
   只补缺的那一步；不要整批重放。
 
 ## 9. 写完怎么自证
 
 - 读回：`profile_read` 拿到派生值，和自己算的目标值比对。
-- 聚合核对：`profile_history_aggregate(key, operation="sum", source=..., since=...)`，
+- 聚合核对：`profile_history_aggregate(key, operation="sum", source=..., period="current")`，
   确认本次来源的累计增减与预期一致。
 - 联动核对：被 `sync_targets` 牵连的目标 key 也要读一遍，别只看源字段。
 - 报告时区分「已写入」和「拒绝/跳过」：`profile_observe` 的 `accepted`、`profile_declare` 的

@@ -442,7 +442,8 @@ class TaskDiagnosticsDialog(QDialog):
         elif mode == "live":
             seeds: list[DiagnosticFrame] = []
             if (
-                self._pinned_frame is not None
+                self._diagnostics.memory_enabled
+                and self._pinned_frame is not None
                 and self._diagnostics.active_scope() is not None
                 and str(self._pinned_meta.get("capture_scope") or "") == self._current_scope
             ):
@@ -595,8 +596,21 @@ class TaskDiagnosticsDialog(QDialog):
         )
         dialog.exec()
 
+    def _completed_session_dir(self) -> Path | None:
+        """最近一份已经结束的会话。正在写入的目录不能预选去补传。"""
+        active = None
+        if self._dumper.active and self._dumper.session_dir is not None:
+            active = self._dumper.session_dir.resolve()
+        for candidate in (self._diagnostics.last_session_dir, self._last_dump_dir):
+            if candidate is None:
+                continue
+            if active is not None and Path(candidate).resolve() == active:
+                continue
+            return Path(candidate)
+        return None
+
     def _attach_to_existing_feedback(self) -> None:
-        session = self._preferred_session_dir()
+        session = self._completed_session_dir()
         parent = self.parent()
         opener = getattr(parent, "_open_my_feedback", None)
         if callable(opener):

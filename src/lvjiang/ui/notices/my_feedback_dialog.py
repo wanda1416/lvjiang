@@ -443,6 +443,16 @@ class MyFeedbackDialog(QDialog):
         thread.finished.connect(thread.deleteLater)
         thread.start()
 
+    def _writing_dir(self) -> Path | None:
+        diagnostics = self._diagnostics
+        if diagnostics is None:
+            return None
+        dumper = getattr(diagnostics, "dumper", None)
+        if dumper is None or not getattr(dumper, "active", False):
+            return None
+        session = getattr(dumper, "session_dir", None)
+        return Path(session) if session is not None else None
+
     def _attach_package(self) -> None:
         if not self._current_id:
             return
@@ -459,7 +469,7 @@ class MyFeedbackDialog(QDialog):
         if session is None:
             self._set_status(tr("请选择要补传的诊断包"), error=True)
             return
-        info = inspect_session(session)
+        info = inspect_session(session, writing_dir=self._writing_dir())
         if info is None or info.old_format:
             self._set_status(tr("这是旧格式诊断包，已不再支持上传"), error=True)
             return

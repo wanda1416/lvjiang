@@ -284,6 +284,14 @@ def _put_bytes(url: str, data: bytes, *, headers: dict[str, str],
         raise FeedbackError(f"{hint}，请检查网络后重试", code="network") from None
 
 
+def _same_service(url: str) -> bool:
+    """相对路径和本服务绝对地址才附带登录令牌；第三方预签名 URL 不能加 Authorization。"""
+    if url.startswith("/"):
+        return True
+    base = SERVICE_BASE.rstrip("/")
+    return url == base or url.startswith(base + "/")
+
+
 def upload_diagnostic_package(
     feedback_id: str,
     ticket: str,
@@ -292,12 +300,13 @@ def upload_diagnostic_package(
     seq: int,
     name: str = "diagnostic_bundle.zip",
     package_type: str = "",
-    token: str = "",
+    token: str | None = None,
     on_progress: Callable[[int, int, str], None] | None = None,
     progress_offset: int = 0,
     progress_total: int | None = None,
 ) -> None:
     """按 init → PUT → complete 上传一个新格式诊断包（不走 attach）。"""
+    auth = token if token is not None else access_token()
     data = _package_bytes(package)
     digest = hashlib.sha256(data).hexdigest()
     total = 1 if progress_total is None else progress_total
@@ -313,7 +322,7 @@ def upload_diagnostic_package(
     }
     if package_type:
         init_body["package_type"] = package_type
-    init = _post("/api/feedback/package/init", init_body, token=token,
+    init = _post("/api/feedback/package/init", init_body, token=auth,
                  timeout=SUBMIT_TIMEOUT_S, retry=True)
     if init.get("already_complete"):
         if on_progress is not None:
@@ -323,6 +332,10 @@ def upload_diagnostic_package(
     if ticket and "x-feedback-ticket" not in headers:
         headers["x-feedback-ticket"] = ticket
     put_url = _package_url(str(init.get("put_url") or "/api/feedback/package/upload"))
+    if auth and _same_service(put_url) and not any(
+        key.lower() == "authorization" for key in headers
+    ):
+        headers["Authorization"] = f"Bearer {auth}"
     _put_bytes(put_url, data, headers=headers, timeout=PACKAGE_TIMEOUT_S)
     _post("/api/feedback/package/complete", {
         "id": feedback_id,
@@ -332,7 +345,7 @@ def upload_diagnostic_package(
         "size": len(data),
         "name": name,
         "package_type": package_type,
-    }, token=token, timeout=SUBMIT_TIMEOUT_S, retry=True)
+    }, token=auth, timeout=SUBMIT_TIMEOUT_S, retry=True)
     if on_progress is not None:
         on_progress(progress_offset + 1, total, "")
 

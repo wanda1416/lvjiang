@@ -409,6 +409,57 @@ def test_mid_start_task_dump_from_all_off_writes_current_task(tmp_path):
     assert [item["frame_seq"] for item in records if item.get("record") == "frame"] == [2, 3]
 
 
+def test_live_dump_seeds_ring_only_while_memory_stays_on(tmp_path):
+    root = tmp_path / "diagnostics"
+    pixels = np.zeros((8, 8, 3), np.uint8)
+
+    kept = diag.TaskDiagnostics(dump_base_dir=root / "on")
+    kept.set_memory_enabled(True)
+    request = kept.launch_request()
+    engine = SimpleNamespace(
+        capture_observer=None, return_value=0, _stop_check=lambda: False,
+    )
+    with request.scope(task_run_id="seed-on")(engine, None):
+        engine.capture_observer(
+            {"frame_seq": 1, "source": "ocr_scene", "captured_ns": 1}, pixels,
+        )
+        deadline = time.monotonic() + 3.0
+        while not kept.latest.frames() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        kept.start_live_dump()
+        engine.capture_observer(
+            {"frame_seq": 2, "source": "ocr_scene", "captured_ns": 2}, pixels,
+        )
+        _wait_written(kept.dumper, 2)
+    kept_path = kept.stop_live_dump()
+    assert kept_path is not None
+    assert [item["frame_seq"] for item in _records(kept_path) if item.get("record") == "frame"] == [1, 2]
+
+    dropped = diag.TaskDiagnostics(dump_base_dir=root / "off")
+    dropped.set_memory_enabled(True)
+    request = dropped.launch_request()
+    engine = SimpleNamespace(
+        capture_observer=None, return_value=0, _stop_check=lambda: False,
+    )
+    with request.scope(task_run_id="seed-off")(engine, None):
+        engine.capture_observer(
+            {"frame_seq": 1, "source": "ocr_scene", "captured_ns": 1}, pixels,
+        )
+        deadline = time.monotonic() + 3.0
+        while not dropped.latest.frames() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        dropped.set_memory_enabled(False)
+        assert dropped.latest.frames()
+        dropped.start_live_dump()
+        engine.capture_observer(
+            {"frame_seq": 2, "source": "ocr_scene", "captured_ns": 2}, pixels,
+        )
+        _wait_written(dropped.dumper, 1)
+    dropped_path = dropped.stop_live_dump()
+    assert dropped_path is not None
+    assert [item["frame_seq"] for item in _records(dropped_path) if item.get("record") == "frame"] == [2]
+
+
 def test_mid_start_live_dump_from_all_off(tmp_path):
     root = tmp_path / "diagnostics"
     service = diag.TaskDiagnostics(dump_base_dir=root)

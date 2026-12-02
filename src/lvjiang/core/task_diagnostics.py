@@ -542,7 +542,8 @@ class TaskDiagnostics:
             self._task_dump_armed = False
         history = self.active_scope()
         seeds: list[DiagnosticFrame] = list(seed_frames)
-        if history is not None:
+        # 关掉内存记录后环里留下的是更早的帧，不能当成这次落盘的起点。
+        if history is not None and self.memory_enabled:
             seeds.extend(history.frames())
         self._start_dump(
             PACKAGE_LIVE_DUMP, mid_start=mid_start, history=history, seed=seeds,

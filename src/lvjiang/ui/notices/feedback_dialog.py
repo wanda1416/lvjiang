@@ -1322,6 +1322,10 @@ class FeedbackDialog(QDialog):
         super().done(result)
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt API
+        if self._thread is not None and self._thread.isRunning():
+            self._set_status(tr("正在提交，请稍候…"))
+            event.ignore()
+            return
         self._cleanup_bundle_zip()
         super().closeEvent(event)
 

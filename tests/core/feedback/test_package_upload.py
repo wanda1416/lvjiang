@@ -33,6 +33,7 @@ class _Store:
         self.submissions: dict[str, dict] = {}
         self.r2 = True
         self.submit_calls = 0
+        self.put_authorization = ""
 
 
 def _handler(store: _Store):
@@ -86,8 +87,12 @@ def _handler(store: _Store):
                 if not store.r2:
                     self._json({"error": "r2_unavailable"}, 503)
                     return
-                fid, ticket = body["id"], body["ticket"]
-                if store.tickets[fid]["ticket"] != ticket:
+                fid, ticket = body["id"], body.get("ticket") or ""
+                record = store.tickets[fid]
+                bearer = self.headers.get("authorization") or ""
+                ticket_ok = bool(ticket) and record["ticket"] == ticket
+                bearer_ok = bool(record.get("owner_token")) and bearer == f"Bearer {record['owner_token']}"
+                if not ticket_ok and not bearer_ok:
                     self._json({"error": "unauthorized"}, 401)
                     return
                 seq = int(body["seq"])
@@ -107,7 +112,7 @@ def _handler(store: _Store):
                     "put_headers": {
                         "content-type": "application/zip",
                         "x-feedback-id": fid,
-                        "x-feedback-ticket": ticket,
+                        **({"x-feedback-ticket": ticket} if ticket else {}),
                         "x-feedback-seq": str(seq),
                         "x-feedback-sha256": body["sha256"],
                     },
@@ -148,7 +153,12 @@ def _handler(store: _Store):
             ticket = self.headers.get("x-feedback-ticket")
             seq = self.headers.get("x-feedback-seq")
             expected = self.headers.get("x-feedback-sha256")
-            if store.tickets.get(fid, {}).get("ticket") != ticket:
+            record = store.tickets.get(fid, {})
+            bearer = self.headers.get("authorization") or ""
+            store.put_authorization = bearer
+            ticket_ok = bool(ticket) and record.get("ticket") == ticket
+            bearer_ok = bool(record.get("owner_token")) and bearer == f"Bearer {record['owner_token']}"
+            if not ticket_ok and not bearer_ok:
                 self._json({"error": "unauthorized"}, 401)
                 return
             digest = hashlib.sha256(data).hexdigest()
@@ -245,4 +255,16 @@ def test_package_retry_completes_after_init_already_stored(package_server):
     feedback_client.upload_diagnostic_package(
         result.id, result.ticket, zip_bytes, seq=1, name="diag.zip",
         package_type="task_dump")
+    assert len(package_server.objects) == 1
+
+
+def test_logged_in_upload_without_local_ticket_sends_bearer(package_server, monkeypatch):
+    created = feedback_client.submit_feedback(
+        kind="bug", title="标题", body="描述正文要够长", email="user@example.com",
+    )
+    package_server.tickets[created.id]["owner_token"] = "session-token"
+    monkeypatch.setattr(feedback_client, "access_token", lambda: "session-token")
+    feedback_client.upload_diagnostic_package(
+        created.id, "", _new_format_zip(), seq=1, name="diag.zip", package_type="task_dump")
+    assert package_server.put_authorization == "Bearer session-token"
     assert len(package_server.objects) == 1

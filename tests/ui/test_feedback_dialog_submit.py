@@ -509,6 +509,32 @@ def test_progress_never_exceeds_total_and_temp_zip_cleaned_on_close(
     assert not zip_path.exists()
 
 
+def test_titlebar_close_during_submit_keeps_zip_for_retry(dialog, qtbot):
+    from PyQt6.QtCore import QThread
+
+    class _Busy(QThread):
+        def run(self) -> None:
+            self.msleep(400)
+
+    session = _write_session(
+        dialog._dump_root, "20260101_080808_000", package_type="memory_export", frames=1,
+    )
+    dialog._select_bundle_path(session)
+    assert dialog._pack_selected_bundle() is not None
+    zip_path = dialog._bundle_zip
+    assert zip_path is not None and zip_path.is_file()
+    thread = _Busy(dialog)
+    dialog._thread = thread
+    thread.start()
+    dialog.close()
+    assert zip_path.is_file()
+    assert "正在提交" in dialog._status_label.text()
+    thread.wait(2000)
+    dialog._thread = None
+    dialog.close()
+    assert not zip_path.exists()
+
+
 def test_picker_export_cache_and_thin_pack(tmp_path, qtbot):
     from types import SimpleNamespace
 

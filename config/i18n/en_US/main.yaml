@@ -137,8 +137,9 @@ menu_ops:
   隐藏预览: Hide Preview
   任务历史: Task History
   任务参数: Task Parameters
-  待受理反馈 ({count}): Pending feedback ({count})
-  "控制台有 {count} 条待受理反馈，点击打开网页管理控制台": "{count} pending feedback items in the console; click to open the web admin console"
+  待确认反馈 ({count}): Feedback to review ({count})
+  "控制台有 {count} 条待你确认的反馈，点击打开网页管理控制台": "{count} feedback items are waiting for your review; click to open the web admin console"
+  "控制台有 {count} 条待你确认的反馈，其中 {urgent} 条无法定位（加急）。点击打开网页管理控制台": "{count} feedback items are waiting for your review, including {urgent} that could not be located (urgent). Click to open the web admin console"
 mobile:
   设备端代理: On-device Agent
 platforms:

@@ -137,8 +137,9 @@ menu_ops:
   隐藏预览: Ocultar prévia
   任务历史: Histórico de tarefas
   任务参数: Parâmetros de tarefas
-  待受理反馈 ({count}): Feedback pendente ({count})
-  "控制台有 {count} 条待受理反馈，点击打开网页管理控制台": "Há {count} feedbacks pendentes no console; clique para abrir o console de administração web"
+  待确认反馈 ({count}): Feedback para confirmar ({count})
+  "控制台有 {count} 条待你确认的反馈，点击打开网页管理控制台": "Há {count} feedbacks aguardando sua confirmação; clique para abrir o console de administração web"
+  "控制台有 {count} 条待你确认的反馈，其中 {urgent} 条无法定位（加急）。点击打开网页管理控制台": "Há {count} feedbacks aguardando sua confirmação, dos quais {urgent} não puderam ser localizados (urgente). Clique para abrir o console de administração web"
 mobile:
   设备端代理: Agente no dispositivo
 platforms:

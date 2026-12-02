@@ -137,8 +137,9 @@ menu_ops:
   隐藏预览: Vorschau ausblenden
   任务历史: Aufgabenverlauf
   任务参数: Aufgabenparameter
-  待受理反馈 ({count}): Offenes Feedback ({count})
-  "控制台有 {count} 条待受理反馈，点击打开网页管理控制台": "{count} offene Feedback-Einträge in der Konsole; klicken Sie, um die Web-Verwaltungskonsole zu öffnen"
+  待确认反馈 ({count}): Zu bestätigendes Feedback ({count})
+  "控制台有 {count} 条待你确认的反馈，点击打开网页管理控制台": "{count} Feedback-Einträge warten auf deine Bestätigung; klicken, um die Web-Verwaltungskonsole zu öffnen"
+  "控制台有 {count} 条待你确认的反馈，其中 {urgent} 条无法定位（加急）。点击打开网页管理控制台": "{count} Feedback-Einträge warten auf deine Bestätigung, davon {urgent} nicht lokalisierbar (dringend). Klicken, um die Web-Verwaltungskonsole zu öffnen"
 mobile:
   设备端代理: Geräte-Agent
 platforms:

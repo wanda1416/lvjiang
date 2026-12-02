@@ -15,6 +15,79 @@ from lvjiang.ui.main.menu_ops import MenuOpsMixin
 from lvjiang.ui.task_diagnostics_dialog import TaskDiagnosticsDialog
 
 
+def test_attach_preselect_skips_session_still_being_written(qtbot, tmp_path):
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    root = tmp_path / "diagnostics"
+    service = TaskDiagnostics(dump_base_dir=root)
+    dialog = TaskDiagnosticsDialog(service, dump_base_dir=root)
+    qtbot.addWidget(dialog)
+    captured: dict = {}
+
+    class Host(QMainWindow):
+        def _open_my_feedback(self, **kwargs):
+            captured.update(kwargs)
+
+    host = Host()
+    qtbot.addWidget(host)
+    dialog.setParent(host)
+    pixels = np.zeros((8, 8, 3), np.uint8)
+    request = service.launch_request()
+    engine = SimpleNamespace(capture_observer=None, return_value=0, _stop_check=lambda: False)
+    with request.scope(task_run_id="writing")(engine, None):
+        service.start_live_dump()
+        engine.capture_observer(
+            {"frame_seq": 1, "source": "ocr_scene", "captured_ns": 1}, pixels,
+        )
+        qtbot.waitUntil(lambda: service.dumper.session_dir is not None, timeout=3000)
+        dialog._attach_to_existing_feedback()
+        assert captured["attach_session"] is None
+        assert service.dumper.session_dir is not None
+    path = service.stop_live_dump()
+    dialog._last_dump_dir = path
+    dialog._attach_to_existing_feedback()
+    assert captured["attach_session"] == path
+
+
+def test_my_feedback_refuses_to_pack_session_still_being_written(qtbot, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from lvjiang.ui.notices import my_feedback_dialog as feedback_ui
+
+    monkeypatch.setattr(feedback_ui.feedback_client, "list_my_feedback", lambda **_kwargs: [])
+    monkeypatch.setattr(
+        feedback_ui.feedback_client, "unread_my_feedback", lambda **_kwargs: {"items": []},
+    )
+    monkeypatch.setattr(feedback_ui.feedback_receipts, "receipt_payloads", lambda: [])
+    root = tmp_path / "diagnostics"
+    service = TaskDiagnostics(dump_base_dir=root)
+    pixels = np.zeros((8, 8, 3), np.uint8)
+    request = service.launch_request()
+    engine = SimpleNamespace(capture_observer=None, return_value=0, _stop_check=lambda: False)
+    with request.scope(task_run_id="writing")(engine, None):
+        service.start_live_dump()
+        engine.capture_observer(
+            {"frame_seq": 1, "source": "ocr_scene", "captured_ns": 1}, pixels,
+        )
+        qtbot.waitUntil(lambda: service.dumper.session_dir is not None, timeout=3000)
+        dialog = feedback_ui.MyFeedbackDialog(
+            attach_session=service.dumper.session_dir,
+            diagnostics=service,
+            dump_root=root,
+        )
+        qtbot.addWidget(dialog)
+        qtbot.waitUntil(lambda: dialog._thread is None, timeout=3000)
+        dialog._current_id = "F-20260101-aabbccdd"
+        dialog._attach_package()
+        assert "仍在写入" in dialog._status.text()
+        assert dialog._thread is None
+    service.stop_live_dump()
+
+
 def test_tools_menu_opens_one_modeless_diagnostic_dialog(qtbot):
     class Host(MenuOpsMixin, QMainWindow):
         def _open_batch_config(self):

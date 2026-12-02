@@ -137,8 +137,9 @@ menu_ops:
   隐藏预览: Ẩn xem trước
   任务历史: Lịch sử tác vụ
   任务参数: Tham số tác vụ
-  待受理反馈 ({count}): Phản hồi chờ xử lý ({count})
-  "控制台有 {count} 条待受理反馈，点击打开网页管理控制台": "Có {count} phản hồi chờ xử lý trong bảng điều khiển; nhấp để mở bảng điều khiển quản trị web"
+  待确认反馈 ({count}): Phản hồi chờ xác nhận ({count})
+  "控制台有 {count} 条待你确认的反馈，点击打开网页管理控制台": "Có {count} phản hồi đang chờ bạn xác nhận; nhấp để mở bảng điều khiển quản trị web"
+  "控制台有 {count} 条待你确认的反馈，其中 {urgent} 条无法定位（加急）。点击打开网页管理控制台": "Có {count} phản hồi đang chờ bạn xác nhận, trong đó {urgent} phản hồi không định vị được (khẩn). Nhấp để mở bảng điều khiển quản trị web"
 mobile:
   设备端代理: Tác nhân trên thiết bị
 platforms:

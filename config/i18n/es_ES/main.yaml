@@ -137,8 +137,9 @@ menu_ops:
   隐藏预览: Ocultar vista previa
   任务历史: Historial de tareas
   任务参数: Parámetros de tareas
-  待受理反馈 ({count}): Comentarios pendientes ({count})
-  "控制台有 {count} 条待受理反馈，点击打开网页管理控制台": "Hay {count} comentarios pendientes en la consola; haz clic para abrir la consola de administración web"
+  待确认反馈 ({count}): Comentarios por confirmar ({count})
+  "控制台有 {count} 条待你确认的反馈，点击打开网页管理控制台": "Hay {count} comentarios esperando tu confirmación; haz clic para abrir la consola de administración web"
+  "控制台有 {count} 条待你确认的反馈，其中 {urgent} 条无法定位（加急）。点击打开网页管理控制台": "Hay {count} comentarios esperando tu confirmación, de los cuales {urgent} no se pudieron localizar (urgente). Haz clic para abrir la consola de administración web"
 mobile:
   设备端代理: Agente del dispositivo
 platforms:

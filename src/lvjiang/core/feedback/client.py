@@ -13,17 +13,19 @@ import base64
 import gzip
 import hashlib
 import json
+import secrets
 import time
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from http.client import HTTPException
+from pathlib import Path
 from urllib import error as urlerror
 from urllib import request as urlrequest
 
 from loguru import logger
 
 from ..account.transport import RETRY_DELAY_S, network_hint
-from .limits import MAX_ATTACHMENT_BYTES
+from .limits import MAX_ATTACHMENT_BYTES, MAX_DIAGNOSTIC_BUNDLE_BYTES
 
 #: 与账号服务同一个域，同一个 Worker。
 SERVICE_BASE = "https://lvjiang.wyxj.net"
@@ -33,6 +35,8 @@ USER_AGENT = "lvjiang-feedback-client"
 SUBMIT_TIMEOUT_S = 15
 #: 单个附件超时（上传体积大，弱网下放宽）。
 ATTACH_TIMEOUT_S = 45
+#: 诊断包直传超时（最大 64MB）。
+PACKAGE_TIMEOUT_S = 180
 
 _ERROR_MESSAGES = {
     "invalid_email": "邮箱格式不正确，填错了就没法回复你",
@@ -43,6 +47,13 @@ _ERROR_MESSAGES = {
     "not_found": "反馈编号不存在，可能已被删除",
     "unauthorized": "附件上传凭据已失效，请关闭对话框后重新提交",
     "service_unavailable": "反馈服务暂时不可用，请稍后再试",
+    "r2_unavailable": "诊断包存储暂不可用，原包留在本机，截图和日志仍可提交；稍后可补传诊断包",
+    "sha_mismatch": "诊断包与已声明的内容不一致，无法覆盖",
+    "old_format": "这是旧格式诊断包，已不再支持上传",
+    "invalid_package": "诊断包不是有效的新格式 ZIP（需要 meta.jsonl）",
+    "package_expired": "诊断包已过期，无法下载",
+    "use_package_api": "诊断包请走专用上传接口，不能当作普通附件提交",
+    "seq_conflict": "该序号已被其他附件占用",
 }
 #: 服务端明确说「这个凭据不行」以外的错误都不该被当成"内容有问题"。
 _NETWORK_CODES = frozenset({"network", "service_unavailable", "rejected"})
@@ -146,11 +157,13 @@ def _http_error(exc: urlerror.HTTPError) -> FeedbackError:
             code = details["error"]
     except (ValueError, UnicodeDecodeError, OSError):
         pass
+    if code and code in _ERROR_MESSAGES:
+        return FeedbackError(_ERROR_MESSAGES[code], code=code)
     if exc.code >= 500:
         return FeedbackError(_ERROR_MESSAGES["service_unavailable"],
                              code=code or "service_unavailable")
     if code:
-        return FeedbackError(_ERROR_MESSAGES.get(code, f"反馈提交失败（{code}）"), code=code)
+        return FeedbackError(f"反馈提交失败（{code}）", code=code)
     return FeedbackError(f"反馈服务拒绝了请求（HTTP {exc.code}），请稍后重试",
                          code="rejected")
 
@@ -215,6 +228,102 @@ def upload_attachments(
     return uploaded, tuple(failures)
 
 
+def new_submission_key() -> str:
+    """一次性高熵幂等键：同一键重试 submit 不会再建票。"""
+    return secrets.token_hex(16)
+
+
+def _package_bytes(package: Path | bytes) -> bytes:
+    if isinstance(package, (bytes, bytearray, memoryview)):
+        data = bytes(package)
+    else:
+        data = Path(package).read_bytes()
+    if not data:
+        raise FeedbackError("诊断包是空文件，无法上传", code="invalid_package")
+    if len(data) > MAX_DIAGNOSTIC_BUNDLE_BYTES:
+        raise FeedbackError(
+            f"诊断包有 {len(data) // 1024 // 1024} MB，超过 64MB 上限",
+            code="attachment_too_large")
+    return data
+
+
+def _package_url(put_url: str) -> str:
+    if put_url.startswith("https://") or put_url.startswith("http://"):
+        return put_url
+    if put_url.startswith("/"):
+        return SERVICE_BASE + put_url
+    return SERVICE_BASE + "/" + put_url
+
+
+def _put_bytes(url: str, data: bytes, *, headers: dict[str, str],
+               timeout: float) -> dict:
+    """把 ZIP 字节 PUT 到一次性上传 URL；响应可以是 JSON 或空 2xx。"""
+    req_headers = {"User-Agent": USER_AGENT, "Accept": "application/json", **headers}
+    prepared = urlrequest.Request(url, data=data, headers=req_headers, method="PUT")
+    try:
+        with urlrequest.build_opener().open(prepared, timeout=timeout) as response:
+            raw = response.read(1_000_001).decode("utf-8")
+            if not raw.strip():
+                return {}
+            parsed = json.loads(raw)
+            return parsed if isinstance(parsed, dict) else {}
+    except urlerror.HTTPError as exc:
+        raise _http_error(exc) from None
+    except (urlerror.URLError, TimeoutError, OSError, HTTPException, ValueError) as exc:
+        hint = network_hint(exc) if isinstance(exc, Exception) else "连不上反馈服务"
+        raise FeedbackError(f"{hint}，请检查网络后重试", code="network") from None
+
+
+def upload_diagnostic_package(
+    feedback_id: str,
+    ticket: str,
+    package: Path | bytes,
+    *,
+    seq: int,
+    name: str = "diagnostic_bundle.zip",
+    package_type: str = "",
+    token: str = "",
+    on_progress: Callable[[int, int, str], None] | None = None,
+) -> None:
+    """按 init → PUT → complete 上传一个新格式诊断包（不走 attach）。"""
+    data = _package_bytes(package)
+    digest = hashlib.sha256(data).hexdigest()
+    if on_progress is not None:
+        on_progress(0, 1, name)
+    init_body: dict = {
+        "id": feedback_id,
+        "ticket": ticket,
+        "seq": seq,
+        "sha256": digest,
+        "size": len(data),
+        "name": name,
+    }
+    if package_type:
+        init_body["package_type"] = package_type
+    init = _post("/api/feedback/package/init", init_body, token=token,
+                 timeout=SUBMIT_TIMEOUT_S, retry=True)
+    if init.get("already_complete"):
+        if on_progress is not None:
+            on_progress(1, 1, name)
+        return
+    headers = dict(init.get("put_headers") or {})
+    if ticket and "x-feedback-ticket" not in headers:
+        headers["x-feedback-ticket"] = ticket
+    put_url = _package_url(str(init.get("put_url") or "/api/feedback/package/upload"))
+    _put_bytes(put_url, data, headers=headers, timeout=PACKAGE_TIMEOUT_S)
+    _post("/api/feedback/package/complete", {
+        "id": feedback_id,
+        "ticket": ticket,
+        "seq": int(init.get("seq") or seq),
+        "sha256": digest,
+        "size": len(data),
+        "name": name,
+        "package_type": package_type,
+    }, token=token, timeout=SUBMIT_TIMEOUT_S, retry=True)
+    if on_progress is not None:
+        on_progress(1, 1, name)
+
+
 def submit_feedback(
     *,
     kind: str,
@@ -224,10 +333,14 @@ def submit_feedback(
     fields: dict | None = None,
     env: dict | None = None,
     attachments: Iterable[OutgoingAttachment] = (),
+    package: Path | bytes | None = None,
+    package_name: str = "diagnostic_bundle.zip",
+    package_type: str = "",
+    submission_key: str = "",
     on_progress: Callable[[int, int, str], None] | None = None,
     token: str | None = None,
 ) -> SubmitResult:
-    """提交一条反馈：正文先落库，附件随后逐张上传。
+    """提交一条反馈：正文先落库，附件随后逐张上传；诊断包走 R2 协议。
 
     Args:
         kind: 分类 key（见 ``kinds.FEEDBACK_KINDS``）。
@@ -236,7 +349,12 @@ def submit_feedback(
         email: **必填**，回复走它。
         fields: 类型专属字段（复现步骤等），全部可选。
         env: 环境快照，见 :func:`payload.collect_environment`。
-        attachments: 附件序列，顺序即 seq。
+        attachments: 截图 / 日志等 D1 附件，顺序即 seq。
+        package: 可选的本地新格式诊断包（路径或已读字节），声明为
+            ``kind=diagnostic_bundle`` 后走 init/PUT/complete。
+        package_name: 诊断包展示名。
+        package_type: ``memory_export`` / ``task_dump`` / ``live_dump``。
+        submission_key: 一次性幂等键；缺省自动生成（仅本次调用内复用）。
         on_progress: ``(已上传, 总数, 当前名称)`` 回调，供 UI 更新进度。
         token: 指定 access 令牌；缺省自动取当前登录态（取不到即匿名）。
 
@@ -244,6 +362,20 @@ def submit_feedback(
         FeedbackError: 正文没能入库（附件失败不算，见 ``result.failures``）。
     """
     items = list(attachments)
+    manifest = _manifest(items)
+    package_seq = 0
+    if package is not None:
+        data = _package_bytes(package)
+        package_seq = len(items) + 1
+        manifest.append({
+            "seq": package_seq,
+            "name": package_name,
+            "kind": "diagnostic_bundle",
+            "mime": "application/zip",
+            "size": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(),
+        })
+        package = data
     payload = {
         "kind": kind,
         "title": title,
@@ -251,7 +383,8 @@ def submit_feedback(
         "email": email,
         "fields": fields or {},
         "env": env or {},
-        "attachments": _manifest(items),
+        "attachments": manifest,
+        "submission_key": submission_key or new_submission_key(),
     }
     auth = token if token is not None else access_token()
     created = _post("/api/feedback/submit", payload, token=auth,
@@ -260,7 +393,19 @@ def submit_feedback(
     ticket = str(created.get("ticket") or "")
     if not feedback_id or not ticket:
         raise FeedbackError("反馈服务响应不完整，请稍后重试", code="service_unavailable")
+    declared = len(manifest)
     uploaded, failures = upload_attachments(feedback_id, ticket, items,
                                             token=auth, on_progress=on_progress)
+    if package is not None and package_seq:
+        try:
+            upload_diagnostic_package(
+                feedback_id, ticket, package, seq=package_seq,
+                name=package_name, package_type=package_type, token=auth,
+                on_progress=on_progress)
+            uploaded += 1
+        except FeedbackError as error:
+            logger.info("反馈诊断包上传失败：{}", error)
+            failures = (*failures, AttachmentFailure(
+                seq=package_seq, name=package_name, message=str(error)))
     return SubmitResult(id=feedback_id, ticket=ticket, uploaded=uploaded,
-                        declared=len(items), failures=failures)
+                        declared=declared, failures=failures)

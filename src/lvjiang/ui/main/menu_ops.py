@@ -555,10 +555,18 @@ class MenuOpsMixin:
         from ...core.updates.release import GITHUB_REPO
         QDesktopServices.openUrl(QUrl(f"https://github.com/{GITHUB_REPO}/blob/master/docs/60-guide/README.md"))
 
-    def _open_feedback(self):
+    def _open_feedback(self, *args, preselect_session=None, diagnostics=None, task_run_id=""):
         """打开反馈规范与反馈渠道对话框。"""
         from ..notices.feedback_dialog import FeedbackDialog
-        dialog = FeedbackDialog(self)
+        service = diagnostics if diagnostics is not None else getattr(
+            self, "_task_diagnostics", None
+        )
+        dialog = FeedbackDialog(
+            self,
+            diagnostics=service,
+            preselect_session=preselect_session,
+            task_run_id=task_run_id,
+        )
         dialog.exec()
 
     def _open_sponsor(self):

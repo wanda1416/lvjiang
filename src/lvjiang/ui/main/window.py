@@ -1368,7 +1368,7 @@ class MainWindow(
             ocr=run_context.ocr,
             input_ctrl=target_snapshot.input_ctrl,
             layout=layout,
-            diagnostics=(self._task_diagnostics.freeze()
+            diagnostics=(self._task_diagnostics.launch_request()
                          if getattr(self, "_task_diagnostics", None) is not None else None),
             target_id=target_snapshot.id,
             target_kind=target_snapshot.kind,

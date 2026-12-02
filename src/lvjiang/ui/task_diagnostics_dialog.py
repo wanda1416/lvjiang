@@ -27,9 +27,11 @@ from PyQt6.QtWidgets import (
 )
 
 from .. import constants
-from ..core.task_diagnostics import DiagnosticFrame, DiagnosticOptions, TaskDiagnostics
+from ..core.task_diagnostics import DiagnosticFrame, TaskDiagnostics
 from ..core.task_diagnostics_dump import (
-    DiagnosticFrameDumper,
+    PACKAGE_LIVE_DUMP,
+    PACKAGE_TASK_DUMP,
+    format_byte_size,
     frame_identity,
     parse_frame_metadata,
 )
@@ -81,8 +83,9 @@ class TaskDiagnosticsDialog(QDialog):
         self.resize(960, 680)
         self.setMinimumSize(760, 520)
         self._diagnostics = diagnostics
-        self._dumper = DiagnosticFrameDumper(base_dir=dump_base_dir)
-        self._last_dump_dir: Path | None = None
+        if dump_base_dir is not None:
+            diagnostics.configure_dump_root(dump_base_dir)
+        self._last_dump_dir: Path | None = diagnostics.last_session_dir
 
         # 临时区状态：正在查看的帧保持不可变引用，即使底层 FIFO 淘汰或切新任务也不被清除
         self._follow_latest = True
@@ -104,7 +107,9 @@ class TaskDiagnosticsDialog(QDialog):
         # ── 顶部开发预览说明 ──
         preview = QLabel(
             tr(
-                "开发预览：默认关闭，重启程序后恢复关闭。修改仅对下次启动的任务或批次生效；不改变正在运行的任务。"
+                "默认关闭，重启程序后恢复关闭。内存记录只保留最近 N 帧，不是全程记录，"
+                "直到你关掉；任务实时落盘只对下一场或当前这场任务有效，结束后自行关闭。"
+                "「开始落盘」是完整记录，不随任务结束关闭。关闭本窗口不会停止进行中的落盘。"
             )
         )
         preview.setWordWrap(True)
@@ -113,9 +118,12 @@ class TaskDiagnosticsDialog(QDialog):
         # ── 配置参数行（独立一行，避免窄窗与长译文挤压状态摘要）──
         controls_row = QHBoxLayout()
         controls_row.setSpacing(8)
-        self.enabled_check = QCheckBox(tr("启用开发诊断模式"))
-        self.enabled_check.setChecked(diagnostics.options.enabled)
-        controls_row.addWidget(self.enabled_check)
+        self.memory_check = QCheckBox(tr("开启内存记录截屏"))
+        self.memory_check.setChecked(diagnostics.memory_enabled)
+        self.memory_check.setToolTip(
+            tr("只保留最近 N 帧（先到的帧数 / 体积上限生效），不是整场任务的全程记录。可随时导出当前缓存；任务结束不会自动写盘。")
+        )
+        controls_row.addWidget(self.memory_check)
 
         controls_row.addSpacing(8)
         controls_row.addWidget(QLabel(tr("最近帧上限")))
@@ -135,6 +143,18 @@ class TaskDiagnosticsDialog(QDialog):
         controls_row.addStretch(1)
         debug_layout.addLayout(controls_row)
 
+        dump_switch_row = QHBoxLayout()
+        dump_switch_row.setSpacing(8)
+        self.task_dump_check = QCheckBox(tr("开启任务实时落盘"))
+        self.task_dump_check.setToolTip(
+            tr("只为下一场或当前这场任务写盘，该任务结束后自行关闭。关闭本窗口不会中断进行中的落盘。")
+        )
+        dump_switch_row.addWidget(self.task_dump_check)
+        self.task_dump_hint = QLabel("")
+        self.task_dump_hint.setStyleSheet("color: palette(mid);")
+        dump_switch_row.addWidget(self.task_dump_hint, 1)
+        debug_layout.addLayout(dump_switch_row)
+
         # ── 落盘控制与运行摘要行 ──
         dump_row = QHBoxLayout()
         dump_row.setSpacing(8)
@@ -145,7 +165,7 @@ class TaskDiagnosticsDialog(QDialog):
         self.btn_dump_toggle = QPushButton(tr("开始落盘"))
         self.btn_dump_toggle.setCheckable(True)
         self.btn_dump_toggle.setToolTip(
-            tr("开启后将当前缓存帧与后续新帧异步写入 logs/diagnostics/ 下的独立新目录")
+            tr("完整记录全部识别帧，直到按停止或碰到磁盘配额。不随任务结束关闭；关闭本窗口也不会停止。")
         )
         apply_compact_button_style(self.btn_dump_toggle, variant="action")
         dump_row.addWidget(self.btn_dump_toggle)
@@ -155,6 +175,17 @@ class TaskDiagnosticsDialog(QDialog):
             QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred
         )
         dump_row.addWidget(self.dump_status_label, 1)
+
+        self.btn_export_cache = QPushButton(tr("导出当前缓存"))
+        self.btn_export_cache.setEnabled(False)
+        self.btn_export_cache.setToolTip(tr("把当前内存环写成一份「最近 N 帧」会话，不中止正在运行的任务。"))
+        apply_compact_button_style(self.btn_export_cache, variant="neutral")
+        dump_row.addWidget(self.btn_export_cache)
+
+        self.btn_use_feedback = QPushButton(tr("用于反馈"))
+        self.btn_use_feedback.setToolTip(tr("打开反馈与建议，并预选刚刚导出或最近一次落盘的会话。不会在此上传。"))
+        apply_compact_button_style(self.btn_use_feedback, variant="action")
+        dump_row.addWidget(self.btn_use_feedback)
 
         self.btn_clear_cache = QPushButton(tr("清空缓存"))
         self.btn_clear_cache.setEnabled(False)
@@ -176,7 +207,7 @@ class TaskDiagnosticsDialog(QDialog):
 
         meta_row = QHBoxLayout()
         meta_row.setSpacing(8)
-        self.meta_label = QLabel(tr("启用开发诊断模式并运行任务后，此处将实时展示识别用帧。"))
+        self.meta_label = QLabel(tr("开启内存记录或落盘并运行任务后，此处将实时展示识别用帧。"))
         self.meta_label.setWordWrap(True)
         self.meta_label.setFont(
             QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
@@ -258,10 +289,13 @@ class TaskDiagnosticsDialog(QDialog):
 
         # ── 信号绑定、键盘导航拦截与定时刷新 ──
         self._sync_limits_enabled()
-        self.enabled_check.toggled.connect(self._changed)
+        self.memory_check.toggled.connect(self._changed)
         self.frames_spin.valueChanged.connect(self._changed)
         self.capacity_spin.valueChanged.connect(self._changed)
+        self.task_dump_check.toggled.connect(self._on_task_dump_toggled)
         self.btn_dump_toggle.toggled.connect(self._on_dump_toggled)
+        self.btn_export_cache.clicked.connect(self._export_cache)
+        self.btn_use_feedback.clicked.connect(self._open_feedback)
         self.btn_clear_cache.clicked.connect(self._clear_cache)
         self.btn_open_dump_dir.clicked.connect(self._open_dump_dir)
         self.btn_return_latest.clicked.connect(self._jump_last)
@@ -277,6 +311,7 @@ class TaskDiagnosticsDialog(QDialog):
         self._poll_timer = QTimer(self)
         self._poll_timer.setInterval(250)
         self._poll_timer.timeout.connect(self.refresh_frames)
+        self._sync_from_service()
         self.refresh_frames()
 
     def _install_keyboard_nav_filter(self) -> None:
@@ -286,15 +321,24 @@ class TaskDiagnosticsDialog(QDialog):
                 continue
             child.installEventFilter(self)
 
+    @property
+    def _dumper(self):
+        return self._diagnostics.dumper
+
     # ─── 配置同步 ─────────────────────────────────────────
 
     def _sync_limits_enabled(self) -> None:
-        enabled = self.enabled_check.isChecked()
+        enabled = self.memory_check.isChecked()
         self.frames_spin.setEnabled(enabled)
         self.capacity_spin.setEnabled(enabled)
         has_frames = bool(self._current_frames) or self._pinned_frame is not None
-        self.btn_dump_toggle.setEnabled(enabled or has_frames or self._dumper.active)
+        live = self._diagnostics.dump_mode == PACKAGE_LIVE_DUMP
+        self.btn_dump_toggle.setEnabled(True)
+        self.task_dump_check.setEnabled(not live)
         self.btn_clear_cache.setEnabled(has_frames)
+        self.btn_export_cache.setEnabled(has_frames)
+        session_dir = self._dumper.session_dir or self._last_dump_dir or self._diagnostics.last_session_dir
+        self.btn_open_dump_dir.setEnabled(bool(session_dir is not None and session_dir.exists()))
 
     def _sync_dump_button_style(self, active: bool) -> None:
         if active:
@@ -308,12 +352,12 @@ class TaskDiagnosticsDialog(QDialog):
 
     def _changed(self, *_args) -> None:
         # 只在用户真的改动时回写：打开对话框不应把取整后的上限覆盖回去。
-        self._sync_limits_enabled()
-        self._diagnostics.options = DiagnosticOptions(
-            self.enabled_check.isChecked(),
-            self.frames_spin.value(),
-            self.capacity_spin.value() * 1_000_000,
+        self._diagnostics.set_memory_enabled(self.memory_check.isChecked())
+        self._diagnostics.set_limits(
+            max_frames=self.frames_spin.value(),
+            max_bytes=self.capacity_spin.value() * 1_000_000,
         )
+        self._sync_limits_enabled()
 
     # ─── 落盘控制 ─────────────────────────────────────────
 
@@ -323,63 +367,154 @@ class TaskDiagnosticsDialog(QDialog):
         except ValueError:
             return str(path)
 
+    def _on_task_dump_toggled(self, checked: bool) -> None:
+        ok = self._diagnostics.set_task_dump_armed(checked)
+        if checked and not ok:
+            self.task_dump_check.blockSignals(True)
+            self.task_dump_check.setChecked(False)
+            self.task_dump_check.blockSignals(False)
+        self._sync_limits_enabled()
+        self._refresh_dump_status()
+
     def _on_dump_toggled(self, checked: bool) -> None:
         if checked:
+            seeds: list[DiagnosticFrame] = []
+            if self._pinned_frame is not None:
+                seeds.append(self._pinned_frame)
             try:
-                session_dir = self._dumper.start()
+                self._diagnostics.start_live_dump(seed_frames=tuple(seeds))
             except OSError as exc:
                 self.btn_dump_toggle.blockSignals(True)
                 self.btn_dump_toggle.setChecked(False)
                 self.btn_dump_toggle.blockSignals(False)
                 self._sync_dump_button_style(False)
                 self.dump_status_label.setText(
-                    tr("创建落盘目录失败：{error}").format(error=exc)
+                    tr("开始落盘失败：{error}").format(error=exc)
                 )
                 self.dump_status_label.setToolTip(self.dump_status_label.text())
                 return
-            self._last_dump_dir = session_dir
-            self.btn_open_dump_dir.setEnabled(True)
             self._sync_dump_button_style(True)
-            # 先把临时区正在查看的图（可能已被 FIFO 淘汰）和当前缓存全部入队落盘
-            initial_frames: list[DiagnosticFrame] = []
-            if self._pinned_frame is not None:
-                initial_frames.append(self._pinned_frame)
-            history = self._diagnostics.latest
-            if history is not None:
-                initial_frames.extend(history.frames())
-            self._diagnostics.set_frame_listener(self._dumper.enqueue_frame)
-            self._dumper.enqueue_many(initial_frames)
             self._sync_limits_enabled()
             self._refresh_dump_status()
             return
-        self._diagnostics.set_frame_listener(None)
-        self._dumper.stop()
+        path = self._diagnostics.stop_live_dump()
+        if path is not None:
+            self._last_dump_dir = path
         self._sync_dump_button_style(False)
         self._sync_limits_enabled()
         self._refresh_dump_status()
 
     def _refresh_dump_status(self) -> None:
-        session_dir = self._dumper.session_dir or self._last_dump_dir
-        if self._dumper.active and session_dir is not None:
-            rel = self._format_dump_dir(session_dir)
-            text = tr("落盘中（已写入 {count} 帧）→ {path}").format(
-                count=self._dumper.written_count, path=rel
-            )
+        live = self._diagnostics.dump_mode == PACKAGE_LIVE_DUMP
+        task_active = self._diagnostics.dump_mode == PACKAGE_TASK_DUMP
+        if live:
+            self.task_dump_hint.setText(tr("完整落盘已在进行"))
+        elif task_active or self._diagnostics.task_dump_armed:
+            self.task_dump_hint.setText(tr("本场任务结束后关闭"))
+        else:
+            self.task_dump_hint.setText("")
+
+        if self.task_dump_check.isEnabled() and self.task_dump_check.isChecked() != (
+            self._diagnostics.task_dump_armed or task_active
+        ):
+            self.task_dump_check.blockSignals(True)
+            self.task_dump_check.setChecked(self._diagnostics.task_dump_armed or task_active)
+            self.task_dump_check.blockSignals(False)
+
+        session_dir = (
+            self._dumper.session_dir
+            or self._last_dump_dir
+            or self._diagnostics.last_session_dir
+        )
+        count = self._dumper.written_count
+        size = format_byte_size(self._dumper.written_bytes)
+        if self._dumper.active:
+            if session_dir is not None:
+                rel = self._format_dump_dir(session_dir)
+                text = tr("落盘中（已写 {count} 帧 / {size}）→ {path}").format(
+                    count=count, size=size, path=rel
+                )
+                self.dump_status_label.setToolTip(str(session_dir))
+            else:
+                text = tr("落盘中（已写 {count} 帧 / {size}，等待首帧后创建目录）").format(
+                    count=count, size=size
+                )
+                self.dump_status_label.setToolTip("")
+            if self._dumper.truncated:
+                text += tr(" | 已截断（超出磁盘配额）")
+            if self._dumper.mid_start:
+                text += tr(" | 中途开启")
             if self._dumper.error_count:
                 text += tr(" | 失败 {err}").format(err=self._dumper.error_count)
             self.dump_status_label.setText(text)
-            self.dump_status_label.setToolTip(str(session_dir))
-        elif session_dir is not None:
+        elif session_dir is not None and session_dir.exists():
             rel = self._format_dump_dir(session_dir)
-            self.dump_status_label.setText(
-                tr("已停止落盘（共写入 {count} 帧）→ {path}").format(
-                    count=self._dumper.written_count, path=rel
-                )
+            text = tr("已停止落盘（共写入 {count} 帧 / {size}）→ {path}").format(
+                count=count, size=size, path=rel
             )
+            if self._dumper.truncated:
+                text += tr(" | 已截断")
+            self.dump_status_label.setText(text)
             self.dump_status_label.setToolTip(str(session_dir))
         else:
-            self.dump_status_label.setText(tr("未开启落盘（仅内存缓存，退出清空）"))
+            self.dump_status_label.setText(tr("未开启落盘（内存环退出清空，不会自动写盘）"))
             self.dump_status_label.setToolTip("")
+        self.btn_open_dump_dir.setEnabled(bool(session_dir is not None and session_dir.exists()))
+
+    def _sync_from_service(self) -> None:
+        """按服务当前状态恢复开关和落盘按钮（窗口关闭期间落盘可能仍在进行）。"""
+        self.memory_check.blockSignals(True)
+        self.memory_check.setChecked(self._diagnostics.memory_enabled)
+        self.memory_check.blockSignals(False)
+        live = self._diagnostics.dump_mode == PACKAGE_LIVE_DUMP
+        task = self._diagnostics.dump_mode == PACKAGE_TASK_DUMP or self._diagnostics.task_dump_armed
+        self.task_dump_check.blockSignals(True)
+        self.task_dump_check.setChecked(False if live else task)
+        self.task_dump_check.blockSignals(False)
+        dumping = self._dumper.active and live
+        # 完整落盘或已提升的会话用「停止落盘」；一次性落盘用第二个开关表示。
+        self.btn_dump_toggle.blockSignals(True)
+        self.btn_dump_toggle.setChecked(dumping)
+        self.btn_dump_toggle.blockSignals(False)
+        self._sync_dump_button_style(dumping)
+        if self._dumper.session_dir is not None:
+            self._last_dump_dir = self._dumper.session_dir
+        elif self._diagnostics.last_session_dir is not None:
+            self._last_dump_dir = self._diagnostics.last_session_dir
+        self._sync_limits_enabled()
+        self._refresh_dump_status()
+
+    def _export_cache(self) -> None:
+        extra = (self._pinned_frame,) if self._pinned_frame is not None else ()
+        path = self._diagnostics.export_memory(extra_frames=extra)
+        if path is None:
+            self.dump_status_label.setText(tr("当前没有可导出的内存帧"))
+            self.dump_status_label.setToolTip("")
+            return
+        self._last_dump_dir = path
+        rel = self._format_dump_dir(path)
+        self.dump_status_label.setText(tr("已导出当前缓存（最近 N 帧）→ {path}").format(path=rel))
+        self.dump_status_label.setToolTip(str(path))
+        self.btn_open_dump_dir.setEnabled(True)
+
+    def _open_feedback(self) -> None:
+        session = self._dumper.session_dir or self._last_dump_dir or self._diagnostics.last_session_dir
+        parent = self.parent()
+        opener = getattr(parent, "_open_feedback", None)
+        if callable(opener):
+            opener(
+                preselect_session=session,
+                diagnostics=self._diagnostics,
+            )
+            return
+        from .notices.feedback_dialog import FeedbackDialog
+
+        dialog = FeedbackDialog(
+            parent or self,
+            diagnostics=self._diagnostics,
+            preselect_session=session,
+        )
+        dialog.exec()
 
     def _clear_cache(self) -> None:
         """清空内存缓存帧与临时区预览，避免后续开始落盘带入历史帧。"""
@@ -418,9 +553,6 @@ class TaskDiagnosticsDialog(QDialog):
         self._current_frames = frames
         self._current_scope = str(snap.get("capture_scope") or "")
 
-        if self._dumper.active and frames:
-            self._dumper.enqueue_many(frames)
-
         dropped_total = sum(int(v) for v in (snap.get("dropped") or {}).values())
         retained_mb = float(snap.get("retained_bytes") or 0) / 1_000_000.0
         state_map = {
@@ -431,7 +563,7 @@ class TaskDiagnosticsDialog(QDialog):
         }
         state_label = state_map.get(str(snap.get("state") or ""), str(snap.get("state") or ""))
         self.summary_label.setText(
-            tr("{state} | {count}/{limit} 帧 ({mb:.1f} MB) | 淘汰 {evicted} | 丢帧 {dropped}").format(
+            tr("{state} | 最近 {count}/{limit} 帧 ({mb:.1f} MB) | 淘汰 {evicted} | 丢帧 {dropped}").format(
                 state=state_label,
                 count=len(frames),
                 limit=int(snap.get("max_frames") or 0),
@@ -642,6 +774,7 @@ class TaskDiagnosticsDialog(QDialog):
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt
         super().showEvent(event)
+        self._sync_from_service()
         self.refresh_frames()
         if not self._poll_timer.isActive():
             self._poll_timer.start()
@@ -652,13 +785,7 @@ class TaskDiagnosticsDialog(QDialog):
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt
         self._poll_timer.stop()
-        self._diagnostics.set_frame_listener(None)
-        if self._dumper.active:
-            self._dumper.stop()
-            self.btn_dump_toggle.blockSignals(True)
-            self.btn_dump_toggle.setChecked(False)
-            self.btn_dump_toggle.blockSignals(False)
-            self._sync_dump_button_style(False)
+        # 落盘所有权在服务上：关闭窗口不得停止进行中的一次性或完整落盘。
         self._pinned_frame = None
         self._pinned_pixmap = None
         self._pinned_key = None

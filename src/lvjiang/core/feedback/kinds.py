@@ -30,23 +30,23 @@ FEEDBACK_KINDS: tuple[FeedbackKind, ...] = (
     ),
     FeedbackKind(
         "bug", "功能异常", True,
-        "建议附出错前后的截图与日志；能稳定复现的请写明步骤",
+        "建议附出错前后的截图与日志；能稳定复现的请写明步骤。可附上任务诊断包",
     ),
     FeedbackKind(
         "recognition", "识别或点击不准", True,
-        "这类问题几乎离不开截图：请贴一张出错时的画面",
+        "这类问题几乎离不开截图：请贴一张出错时的画面。可附上任务诊断包",
     ),
     FeedbackKind(
         "workflow", "工作流或脚本问题", True,
-        "写清工作流名称；日志默认会一起附上",
+        "写清工作流名称；日志默认会一起附上。可附上任务诊断包",
     ),
     FeedbackKind(
         "crash", "崩溃或闪退", True,
-        "请说明崩溃前在做什么；崩溃日志可在 logs/crashes 里找到",
+        "请说明崩溃前在做什么；崩溃日志可在 logs/crashes 里找到。可附上任务诊断包",
     ),
     FeedbackKind(
         "performance", "卡顿或性能", False,
-        "说明卡在哪个页面或哪个任务，以及大致持续多久",
+        "说明卡在哪个页面或哪个任务，以及大致持续多久。可附上任务诊断包",
     ),
     FeedbackKind(
         "account_sync", "账号与同步", False,

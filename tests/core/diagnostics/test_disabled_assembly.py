@@ -95,7 +95,8 @@ def test_disabled_desktop_keeps_backend_cache_scope_and_business_results(
         pytest.fail("Disabled path constructed diagnostic machinery")
 
     monkeypatch.setattr(diag, "RecentFrameHistory", forbidden)
-    monkeypatch.setattr(diag.DiagnosticRequest, "scope", forbidden)
+    # 打开过诊断窗口但三个控件都关时，允许待机 scope（不安装观察者/编码器），
+    # 以便中途开采集能挂到当前这场任务。禁止的是构造 RecentFrameHistory。
 
     class Host(RunControlMixin):
         def _on_workflow_finished(self, run_id):

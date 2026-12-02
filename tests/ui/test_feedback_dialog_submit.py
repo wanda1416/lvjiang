@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 from datetime import date
+from pathlib import Path
 
 import pytest
 from PyQt6.QtGui import QColor, QImage
@@ -40,7 +41,13 @@ def dialog(tmp_path, monkeypatch, qtbot):
     monkeypatch.setattr(logtail, "log_dir", lambda: logs)
     monkeypatch.setattr(logtail, "available_days", lambda **kwargs: [LOG_DAY])
     monkeypatch.setattr(feedback_draft, "draft_dir", lambda: tmp_path / "draft")
-    widget = FeedbackDialog()
+    dump_root = tmp_path / "diagnostics"
+    dump_root.mkdir()
+    monkeypatch.setattr(
+        "lvjiang.ui.notices.feedback_dialog.default_diagnostics_dump_root",
+        lambda: dump_root,
+    )
+    widget = FeedbackDialog(dump_root=dump_root)
     qtbot.addWidget(widget)
     return widget
 
@@ -155,3 +162,169 @@ def test_submitted_feedback_clears_draft(dialog, tmp_path, monkeypatch):
     assert (tmp_path / "draft" / "draft.json").is_file()
     feedback_draft.clear_draft()
     assert not (tmp_path / "draft" / "draft.json").exists()
+
+
+def _write_session(root, name, *, package_type="task_dump", frames=2, writing=False, mid_start=False, nbytes=80):
+    import json
+
+    from lvjiang.core.task_diagnostics import DiagnosticFrame
+    from lvjiang.core.task_diagnostics_dump import write_export_session
+
+    # Use the real writer then rewrite package_type if needed.
+    frames_data = []
+    for seq in range(1, frames + 1):
+        payload = b"x" * nbytes
+        meta = json.dumps({
+            "frame_seq": seq,
+            "source": "ocr",
+            "capture_scope": "s1",
+            "captured_ns": seq,
+            "task_run_id": "run-1",
+        }).encode("utf-8")
+        frames_data.append(DiagnosticFrame(payload, meta))
+    path = write_export_session(frames_data, base_dir=root)
+    assert path is not None
+    target = root / name
+    if path != target:
+        if target.exists():
+            raise AssertionError(f"session already exists: {target}")
+        path.rename(target)
+        path = target
+    lines = path.joinpath("meta.jsonl").read_text(encoding="utf-8").splitlines()
+    header = json.loads(lines[0])
+    header["package_type"] = package_type
+    header["mid_start"] = mid_start
+    if writing:
+        # drop session_end to look open; listing uses writing_dir flag though
+        body = [json.dumps(header, ensure_ascii=False), *lines[1:-1]]
+        path.joinpath("meta.jsonl").write_text("\n".join(body) + "\n", encoding="utf-8")
+    else:
+        lines[0] = json.dumps(header, ensure_ascii=False)
+        path.joinpath("meta.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def test_suggestion_collapses_bundle_group_bug_expands(dialog):
+    assert dialog._kind_key() == "suggestion"
+    assert dialog._bundle_content.isHidden()
+    assert "如需附上任务诊断包" in dialog._bundle_collapse_hint.text()
+    dialog._kind_combo.setCurrentIndex(dialog._kind_combo.findData("bug"))
+    assert not dialog._bundle_content.isHidden()
+    # 切换类型不清除勾选：先在展开时确认空态可见
+    assert not dialog._bundle_empty.isHidden()
+
+
+def test_bundle_list_selects_new_format_and_ignores_old(dialog, tmp_path):
+    root = tmp_path / "diagnostics"
+    old = root / "legacy"
+    old.mkdir()
+    (old / "frames.jsonl").write_text("{}\n", encoding="utf-8")
+    session = _write_session(root, "20260101_010101_000", package_type="task_dump", frames=2)
+    dialog._refresh_bundle_list()
+    texts = [dialog._bundle_list.item(i).text() for i in range(dialog._bundle_list.count())]
+    assert any("一次性任务落盘" in text for text in texts)
+    assert any("旧格式，不支持" in text for text in texts)
+    from PyQt6.QtCore import Qt
+
+    # 勾选新格式
+    for i in range(dialog._bundle_list.count()):
+        item = dialog._bundle_list.item(i)
+        path = item.data(Qt.ItemDataRole.UserRole)
+        if path and Path(path).name == session.name:
+            item.setCheckState(Qt.CheckState.Checked)
+            break
+    preview = dialog._payload_preview_text()
+    assert "诊断包：" in preview
+    assert "一次性任务落盘" in preview
+    assert "将在点提交时打包上传" in preview
+    assert dialog._validate_bundle() == ""
+
+    # 未勾选时预览为（无）
+    dialog._clear_bundle_selection()
+    assert "（无）" in dialog._payload_preview_text()
+
+
+def test_in_progress_and_oversize_validation(dialog, tmp_path):
+    from PyQt6.QtCore import Qt
+
+    root = tmp_path / "diagnostics"
+    writing = _write_session(root, "20260101_020202_000", package_type="live_dump", frames=1)
+    huge = _write_session(root, "20260101_030303_000", package_type="live_dump", frames=3, nbytes=30_000_000)
+    dialog._diagnostics = type("D", (), {"dumper": type("U", (), {"session_dir": writing})(), "latest": None, "dump_root": root, "export_memory": lambda **k: None})()
+    dialog._refresh_bundle_list()
+
+    writing_item = next(
+        dialog._bundle_list.item(i)
+        for i in range(dialog._bundle_list.count())
+        if str(writing) in str(dialog._bundle_list.item(i).data(Qt.ItemDataRole.UserRole))
+    )
+    assert writing_item.flags() & Qt.ItemFlag.ItemIsUserCheckable == Qt.ItemFlag(0)
+    assert "仍在写入" in writing_item.text()
+
+    huge_item = next(
+        dialog._bundle_list.item(i)
+        for i in range(dialog._bundle_list.count())
+        if str(huge) in str(dialog._bundle_list.item(i).data(Qt.ItemDataRole.UserRole))
+    )
+    huge_item.setCheckState(Qt.CheckState.Checked)
+    assert "超过 64MB" in huge_item.text()
+    assert "无法作为完整包提交" in dialog._payload_preview_text()
+    assert "超过 64MB" in dialog._validate_bundle()
+
+
+def test_submit_packs_local_zip_and_passes_package_to_upload(dialog, tmp_path, monkeypatch, qtbot):
+    from PyQt6.QtCore import Qt
+
+    from lvjiang.core.feedback import client as feedback_client
+    from lvjiang.core.feedback.client import SubmitResult
+
+    root = tmp_path / "diagnostics"
+    session = _write_session(root, "20260101_040404_000", package_type="memory_export", frames=2)
+    dialog._refresh_bundle_list()
+    item = next(
+        dialog._bundle_list.item(i)
+        for i in range(dialog._bundle_list.count())
+        if str(session) in str(dialog._bundle_list.item(i).data(Qt.ItemDataRole.UserRole))
+    )
+    item.setCheckState(Qt.CheckState.Checked)
+    _fill(dialog)
+    # 诊断包不走 D1 attach 清单，单独作为 package 参数
+    assert all(item.kind != "diagnostic_bundle" for item in dialog._attachments())
+
+    captured: dict = {}
+
+    def fake_submit(**kwargs):
+        captured.update(kwargs)
+        return SubmitResult(id="F-20260101-deadbeef", ticket="ab" * 24,
+                            uploaded=2, declared=2, failures=())
+
+    monkeypatch.setattr(feedback_client, "submit_feedback", fake_submit)
+    dialog._submit()
+    qtbot.waitUntil(lambda: bool(captured), timeout=5000)
+    package = captured.get("package")
+    assert package is not None
+    assert Path(package).is_file()
+    assert Path(package).suffix == ".zip"
+    assert captured.get("package_type") == "memory_export"
+    assert isinstance(captured.get("submission_key"), str) and len(captured["submission_key"]) >= 16
+    assert all(item.kind != "diagnostic_bundle" for item in captured["attachments"])
+
+
+def test_preselect_session_checks_row(tmp_path, monkeypatch, qtbot):
+
+    from lvjiang.core.feedback import draft as feedback_draft
+    from lvjiang.core.feedback import logtail
+
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    dump_root = tmp_path / "diagnostics"
+    dump_root.mkdir()
+    session = _write_session(dump_root, "20260101_050505_000", package_type="live_dump", frames=2)
+    monkeypatch.setattr(logtail, "log_dir", lambda: logs)
+    monkeypatch.setattr(logtail, "available_days", lambda **kwargs: [])
+    monkeypatch.setattr(feedback_draft, "draft_dir", lambda: tmp_path / "draft")
+    widget = FeedbackDialog(dump_root=dump_root, preselect_session=session)
+    qtbot.addWidget(widget)
+    assert not widget._bundle_content.isHidden()
+    assert widget._selected_bundle_path() == session
+    assert "已预选诊断包" in widget._status_label.text() or widget._dirty_hint == ""

@@ -1162,7 +1162,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             with lease.authorized():
                 return workflow_fn()
         diagnostics = getattr(self, "_task_diagnostics", None)
-        request = diagnostics.freeze() if diagnostics is not None else None
+        request = diagnostics.launch_request() if diagnostics is not None else None
         if request is not None:
             engine = getattr(self, "_current_engine", None)
             if engine is not None:

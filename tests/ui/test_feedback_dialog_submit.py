@@ -5,7 +5,7 @@
 1. 默认类型是「功能建议」而不是「功能异常」——反馈通道不能一开场就把提建议的
    人挡在一张 Bug 表格前；
 2. 复现细节只对需要它的类型显示，且**留空也能提交**（本地与服务端都不强制）；
-3. 邮箱必填：回复走邮箱，缺了就等于「找不到人」；
+3. 邮箱必填：便于补充通知；官方回复也可在「帮助 → 我的反馈」查看；
 4. 附件清单 = 截图 + 勾选的日志，顺序就是 seq（服务端按 seq 幂等）；
 5. 草稿能存回来，且不假装恢复了截图。
 """
@@ -99,9 +99,9 @@ def test_detail_fields_are_collected_with_stable_keys(dialog):
 
 
 def test_validate_requires_email_title_and_body(dialog):
-    assert dialog._validate() == "请填写能收到回复的邮箱"
+    assert dialog._validate() == "请填写用于联系的邮箱"
     _fill(dialog, email="not-an-email")
-    assert dialog._validate() == "请填写能收到回复的邮箱"
+    assert dialog._validate() == "请填写用于联系的邮箱"
     _fill(dialog, title="")
     assert dialog._validate() == "请填写标题"
     _fill(dialog, body="   ")
@@ -604,6 +604,7 @@ def test_submitted_confirmation_popup_content_and_trigger(dialog, qtbot):
     assert "作者精力有限，不承诺 SLA 时间" in texts
     assert "F-20261203-deadbeef" in texts
     assert "user@example.com" in texts
+    assert "帮助 → 我的反馈" in texts
 
     # 2. 附件部分失败时不弹成功提示；补传全部成功后弹出
     partial = SubmitResult(
@@ -618,3 +619,24 @@ def test_submitted_confirmation_popup_content_and_trigger(dialog, qtbot):
 
     dialog._on_retried(1, ())
     assert dialog._submitted_popups == [("F-20261203-partial01", "user@example.com")]
+
+
+
+def test_submitted_result_saves_local_receipt(dialog):
+    from lvjiang.core.feedback import receipts as feedback_receipts
+    from lvjiang.core.feedback.client import SubmitResult
+
+    _fill(dialog, email="user@example.com", title="闪退复现", body="内容")
+    result = SubmitResult(
+        id="F-20261203-receipt01",
+        ticket="ef" * 24,
+        uploaded=0,
+        declared=0,
+        failures=(),
+    )
+    dialog._on_submitted(result)
+    items = feedback_receipts.load_receipts()
+    assert items[0]["id"] == "F-20261203-receipt01"
+    assert items[0]["ticket"] == "ef" * 24
+    assert items[0]["title"] == "闪退复现"
+    assert dialog._submitted_popups == [("F-20261203-receipt01", "user@example.com")]

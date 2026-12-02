@@ -204,3 +204,70 @@ notices:
 "反馈编号：{id}\n回复将发送到：{email}": "Ticket ID: {id}\nReplies will be sent to: {email}"
 "作者精力有限，不承诺 SLA 时间，还请谅解。": "The author has limited bandwidth and cannot guarantee an SLA response time. Thank you for understanding."
 "知道了": "OK"
+
+# ── 我的反馈与官方回复 ──
+可在「帮助 → 我的反馈」查看回复，同时仍可能发到你填写的邮箱。: You can view replies in Help → My Feedback. A copy may also be sent to the email you provided.
+缺陷、功能建议、文档问题、账号同步问题都可以在这里提交；可在「帮助 → 我的反馈」查看回复，同时仍可能发到你填写的邮箱。: Bugs, suggestions, documentation issues, and account sync problems can all be submitted here. View replies in Help → My Feedback; a copy may also go to the email you provided.
+必填：用于联系，回复也可在「我的反馈」中查看: "Required: used for contact. You can also view replies in My Feedback."
+"已提交，编号 {id}。可在「帮助 → 我的反馈」查看回复，同时仍可能发到 {email}。": "Submitted as {id}. View replies in Help → My Feedback; a copy may also be sent to {email}."
+"反馈编号：{id}\n请保存编号；可在「帮助 → 我的反馈」查看回复，同时仍可能发到 {email}。": "Feedback ID: {id}\nPlease save this ID. View replies in Help → My Feedback; a copy may also be sent to {email}."
+请填写用于联系的邮箱: Please enter a contact email
+补传到已有反馈: Attach to existing feedback
+把刚导出或最近一次落盘的诊断包补传到原来的反馈，不要新开一张票。: Attach the latest exported or saved diagnostic bundle to the original ticket. Do not open a new one.
+登录后可查看账号名下的反馈；本机提交过的也会出现在这里。跨设备匿名查阅请填写编号和提交凭据。请妥善保存凭据，丢失后无法仅凭邮箱找回。: After signing in, feedback under your account appears here, along with tickets submitted on this device. To view an anonymous ticket on another device, enter the ID and submission credential. Keep the credential safe; it cannot be recovered from the email alone.
+反馈编号，例如 F-20260101-abcd1234: Feedback ID, e.g. F-20260101-abcd1234
+提交时得到的凭据: Credential issued at submission
+添加凭据: Add credential
+刷新: Refresh
+补充说明（每条最多 1000 字，每票最多 5 条）: Additional notes (max 1000 characters, up to 5 per ticket)
+补传诊断包: Upload diagnostic bundle
+提交补充说明: Submit additional notes
+归到当前账号: Link to current account
+正在加载…: Loading…
+"加载失败：{error}": "Failed to load: {error}"
+"操作失败：{error}": "Operation failed: {error}"
+"共 {n} 条反馈": "{n} feedback item(s)"
+还没有可查看的反馈: No feedback to show yet
+已准备诊断包，请选择要补传的反馈后点击「补传诊断包」。: A diagnostic bundle is ready. Select a ticket, then click “Upload diagnostic bundle”.
+正在加载详情…: Loading details…
+详情格式不正确: The details response was not valid
+类型: Type
+状态: Status
+提交时间: Submitted at
+描述: Description
+附件: Attachments
+已完整: Complete
+已过期: Expired
+未传完: Incomplete
+无: None
+尚未传完: Not fully uploaded
+官方回复: Official replies
+暂无官方回复: No official replies yet
+已撤回: Withdrawn
+这条回复已撤回，不再作为有效答复。: This reply was withdrawn and is no longer an official answer.
+补充说明: Additional notes
+"已加载 {id}": "Loaded {id}"
+请同时填写编号和凭据: Please enter both the ID and the credential
+正在校验凭据…: Checking the credential…
+请先填写补充说明: Please enter additional notes first
+正在提交补充说明…: Submitting additional notes…
+补充说明已提交: Additional notes submitted
+这条反馈没有保存在本机的凭据，无法归户: This ticket has no local credential, so it cannot be linked to the account
+已归到当前账号: Linked to the current account
+请选择要补传的诊断包: Please choose a diagnostic bundle to upload
+这是旧格式诊断包，已不再支持上传: This is a legacy diagnostic bundle and can no longer be uploaded
+该诊断包仍在写入或无法选择，请待会话结束后再补传: This bundle is still being written or cannot be selected. Wait until the session ends.
+正在补传诊断包…: Uploading the diagnostic bundle…
+"诊断包已补传到 {id}": "The diagnostic bundle was attached to {id}"
+"● {label}（{n} 条未读）": "● {label} ({n} unread)"
+已提交，等待处理: Submitted, waiting for review
+处理中（含已确认并进入排期）: In progress (including confirmed and scheduled)
+待你补充信息: Waiting for more information from you
+已处理: Resolved
+已关闭: Closed
+人工: Human
+自动回复: Automatic reply
+反馈回复: Feedback replies
+"你有 {n} 条反馈回复，可在「帮助 → 我的反馈」中查看。": "You have {n} feedback reply(ies). Open Help → My Feedback to read them."
+查看回复: View replies
+稍后: Later

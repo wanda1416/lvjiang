@@ -252,7 +252,7 @@ class MenuOpsMixin:
         # ── 帮助 ──
         help_menu = menubar.addMenu(tr("帮助"))
 
-        announcements = QAction(tr("公告"), self)
+        announcements = QAction(tr("查看公告"), self)
         announcements.triggered.connect(self._open_announcements)
         help_menu.addAction(announcements)
 
@@ -265,19 +265,25 @@ class MenuOpsMixin:
             offline = is_offline_mode()
             check_update.setEnabled(not offline)
             check_update.setToolTip(tr("离线模式下不能检查更新") if offline else "")
+            self._refresh_my_feedback_menu()
 
         help_menu.aboutToShow.connect(update_network_access)
         update_network_access()
 
-        docs = QAction(tr("文档"), self)
+        docs = QAction(tr("打开文档"), self)
         docs.triggered.connect(self._open_docs)
         help_menu.addAction(docs)
 
-        feedback = QAction(tr("反馈"), self)
+        feedback = QAction(tr("反馈与建议"), self)
         feedback.triggered.connect(self._open_feedback)
         help_menu.addAction(feedback)
 
-        sponsor = QAction(tr("赞助"), self)
+        self._my_feedback_action = QAction(tr("我的反馈"), self)
+        self._my_feedback_action.triggered.connect(self._open_my_feedback)
+        help_menu.addAction(self._my_feedback_action)
+        self._my_feedback_unread = 0
+
+        sponsor = QAction(tr("支持作者"), self)
         sponsor.triggered.connect(self._open_sponsor)
         help_menu.addAction(sponsor)
 
@@ -554,6 +560,31 @@ class MenuOpsMixin:
 
         from ...core.updates.release import GITHUB_REPO
         QDesktopServices.openUrl(QUrl(f"https://github.com/{GITHUB_REPO}/blob/master/docs/60-guide/README.md"))
+
+    def _refresh_my_feedback_menu(self, count: int | None = None) -> None:
+        action = getattr(self, "_my_feedback_action", None)
+        if action is None:
+            return
+        if count is not None:
+            self._my_feedback_unread = max(0, int(count))
+        unread = int(getattr(self, "_my_feedback_unread", 0) or 0)
+        if unread:
+            action.setText(tr("我的反馈（{n}）").format(n=unread))
+        else:
+            action.setText(tr("我的反馈"))
+
+    def _open_my_feedback(self, *args, attach_session=None, focus_id: str = "", diagnostics=None):
+        """打开独立的「我的反馈」对话框，不并入提交反馈窗口。"""
+        from ..notices.my_feedback_dialog import MyFeedbackDialog
+        service = diagnostics if diagnostics is not None else getattr(self, "_task_diagnostics", None)
+        dialog = MyFeedbackDialog(
+            self,
+            attach_session=attach_session,
+            focus_id=focus_id,
+            diagnostics=service,
+        )
+        dialog.exec()
+        self._refresh_my_feedback_menu(0)
 
     def _open_feedback(self, *args, preselect_session=None, diagnostics=None, task_run_id=""):
         """打开反馈规范与反馈渠道对话框。"""

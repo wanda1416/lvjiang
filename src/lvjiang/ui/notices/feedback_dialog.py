@@ -4,8 +4,8 @@
 
 1. **反馈 ≠ Bug**：缺陷、功能建议、文档问题、性能、账号同步都走同一条通道，
    类型只是分类标签；类型专属的「复现细节」永远可选，且只对需要它的类型显示。
-2. **门槛是邮箱**：回复走邮箱，所以邮箱必填；登录与否只影响作者能不能顺手在
-   控制台里看到账号，不影响能不能提交。
+2. **门槛是邮箱**：邮箱必填，便于补充通知；官方回复也可在「帮助 → 我的反馈」里查看。
+   登录与否只影响作者能不能顺手在控制台里看到账号，不影响能不能提交。
 3. **证据随手上传**：Ctrl+V 直接贴图（最多 10 张，自动缩边压缩），日志默认勾选
    并自动脱敏、可预览——「让用户自己去两千行日志里遮盖隐私」等于不遮盖。
 
@@ -49,6 +49,7 @@ from ...core.feedback import (
 )
 from ...core.feedback import client as feedback_client
 from ...core.feedback import draft as feedback_draft
+from ...core.feedback import receipts as feedback_receipts
 from ...core.feedback.client import OutgoingAttachment
 from ...core.qrcode import group as group_qrcode
 from ...core.task_diagnostics_bundle import (
@@ -364,7 +365,7 @@ class FeedbackDialog(QDialog):
 
         subtitle = QLabel(tr(
             "缺陷、功能建议、文档问题、账号同步问题都可以在这里提交；"
-            "回复会发到你填写的邮箱。"))
+            "可在「帮助 → 我的反馈」查看回复，同时仍可能发到你填写的邮箱。"))
         subtitle.setWordWrap(True)
         layout.addWidget(subtitle)
 
@@ -381,7 +382,7 @@ class FeedbackDialog(QDialog):
         form.addRow(tr("类型"), self._kind_combo)
 
         self._email_edit = QLineEdit()
-        self._email_edit.setPlaceholderText(tr("必填：回复会发到这个邮箱"))
+        self._email_edit.setPlaceholderText(tr("必填：用于联系，回复也可在「我的反馈」中查看"))
         self._email_edit.setMaxLength(254)
         form.addRow(tr("邮箱"), self._email_edit)
 
@@ -960,7 +961,7 @@ class FeedbackDialog(QDialog):
 
     def _validate(self) -> str:
         if not is_valid_email(normalize_email(self._email_edit.text())):
-            return tr("请填写能收到回复的邮箱")
+            return tr("请填写用于联系的邮箱")
         if not self._title_edit.text().strip():
             return tr("请填写标题")
         if not self._body_edit.toPlainText().strip():
@@ -1029,15 +1030,25 @@ class FeedbackDialog(QDialog):
             self._set_status(tr("正文已提交，附件完成 {done}/{total}").format(
                 done=done, total=total))
 
+
+    def _remember_receipt(self, result: feedback_client.SubmitResult) -> None:
+        feedback_receipts.save_receipt(
+            feedback_id=result.id,
+            ticket=result.ticket,
+            title=self._title_edit.text().strip(),
+            kind=self._kind_key(),
+        )
+
     def _on_submitted(self, result: feedback_client.SubmitResult) -> None:
         self._submitted = result
+        self._remember_receipt(result)
         feedback_draft.clear_draft()
         self._set_busy(False)
         self._submit_btn.setEnabled(False)
         if result.complete:
             email = normalize_email(self._email_edit.text())
             self._retry_btn.setVisible(False)
-            self._set_status(tr("已提交，编号 {id}。回复会发到 {email}。").format(
+            self._set_status(tr("已提交，编号 {id}。可在「帮助 → 我的反馈」查看回复，同时仍可能发到 {email}。").format(
                 id=result.id, email=email))
             self._show_submitted_confirmation(result.id, email)
             return
@@ -1129,7 +1140,7 @@ class FeedbackDialog(QDialog):
         box.addWidget(heading)
 
         detail = QLabel(
-            tr("反馈编号：{id}\n回复将发送到：{email}").format(
+            tr("反馈编号：{id}\n请保存编号；可在「帮助 → 我的反馈」查看回复，同时仍可能发到 {email}。").format(
                 id=feedback_id, email=email,
             )
         )

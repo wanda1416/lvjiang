@@ -407,7 +407,7 @@ python -m mypy
 
 欢迎通过以下方式反馈问题：
 
-- **微信交流群**：主窗口「帮助 → 反馈」中点击「扫码加群」
+- **微信交流群**：主窗口「帮助 → 反馈与建议」中点击「扫码加群」
 - **GitHub Issue**：[github.com/wanda1416/lvjiang/issues](https://github.com/wanda1416/lvjiang/issues)
 - **提交规范**：[常见问题与反馈](docs/60-guide/04-desktop/09-faq-and-feedback.md)
 
@@ -437,7 +437,7 @@ python -m mypy
 
 </details>
 
-赞助完全自愿：不换取功能、授权或优先支持，也不影响任何既有功能。也可以直接打开[赞助页面](https://lvjiang.wyxj.net/#/support)，或从主窗口「帮助 → 赞助」查看。
+赞助完全自愿：不换取功能、授权或优先支持，也不影响任何既有功能。也可以直接打开[赞助页面](https://lvjiang.wyxj.net/#/support)，或从主窗口「帮助 → 支持作者」查看。
 
 ---
 

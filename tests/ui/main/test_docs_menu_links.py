@@ -21,7 +21,7 @@ def opened_urls(monkeypatch):
 
 
 def test_open_docs_targets_the_public_guide_entry(qtbot, opened_urls):
-    """主窗口「帮助 → 文档」必须打开公开仓的新用户指南入口 docs/60-guide/README.md。"""
+    """主窗口「帮助 → 打开文档」必须打开公开仓的新用户指南入口 docs/60-guide/README.md。"""
 
     class _Stub(MenuOpsMixin):
         pass

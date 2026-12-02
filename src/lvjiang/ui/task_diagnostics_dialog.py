@@ -218,6 +218,10 @@ class TaskDiagnosticsDialog(QDialog):
         self.btn_use_feedback.setToolTip(tr("打开反馈与建议，并预选刚刚导出或最近一次落盘的会话。不会在此上传。"))
         apply_compact_button_style(self.btn_use_feedback, variant="action")
         dump_row.addWidget(self.btn_use_feedback)
+        self.btn_attach_feedback = QPushButton(tr("补传到已有反馈"))
+        self.btn_attach_feedback.setToolTip(tr("把刚导出或最近一次落盘的诊断包补传到原来的反馈，不要新开一张票。"))
+        apply_compact_button_style(self.btn_attach_feedback, variant="neutral")
+        dump_row.addWidget(self.btn_attach_feedback)
         dump_group_layout.addLayout(dump_row)
         debug_layout.addWidget(dump_group)
 
@@ -324,6 +328,7 @@ class TaskDiagnosticsDialog(QDialog):
         self.btn_stop_dump.clicked.connect(lambda: self.dump_off_radio.setChecked(True))
         self.btn_export_cache.clicked.connect(self._export_cache)
         self.btn_use_feedback.clicked.connect(self._open_feedback)
+        self.btn_attach_feedback.clicked.connect(self._attach_to_existing_feedback)
         self.btn_clear_cache.clicked.connect(self._clear_cache)
         self.btn_open_dump_dir.clicked.connect(self._open_dump_dir)
         self.btn_return_latest.clicked.connect(self._jump_last)
@@ -589,6 +594,21 @@ class TaskDiagnosticsDialog(QDialog):
             preselect_session=session,
         )
         dialog.exec()
+
+    def _attach_to_existing_feedback(self) -> None:
+        session = self._preferred_session_dir()
+        parent = self.parent()
+        opener = getattr(parent, "_open_my_feedback", None)
+        if callable(opener):
+            opener(attach_session=session, diagnostics=self._diagnostics)
+            return
+        from .notices.my_feedback_dialog import MyFeedbackDialog
+
+        MyFeedbackDialog(
+            parent or self,
+            attach_session=session,
+            diagnostics=self._diagnostics,
+        ).exec()
 
     def _clear_cache(self) -> None:
         """清空内存缓存帧与临时区预览，避免后续开始落盘带入历史帧。"""

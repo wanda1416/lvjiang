@@ -54,6 +54,13 @@ _ERROR_MESSAGES = {
     "package_expired": "诊断包已过期，无法下载",
     "use_package_api": "诊断包请走专用上传接口，不能当作普通附件提交",
     "seq_conflict": "该序号已被其他附件占用",
+    "too_many_supplements": "这条反馈的补充说明已达上限",
+    "already_claimed": "这条反馈已经归在另一个账号下",
+    "stale_evidence": "证据已更新，请重新拉取后再提交决策",
+    "already_decided": "该证据版本已经提交过决策",
+    "outbound_blocked": "自动回复未通过出站检查",
+    "status_forbidden": "不能把工单标为该状态",
+    "confidence_too_low": "置信度不足，不能自动回复该结论",
 }
 #: 服务端明确说「这个凭据不行」以外的错误都不该被当成"内容有问题"。
 _NETWORK_CODES = frozenset({"network", "service_unavailable", "rejected"})
@@ -352,7 +359,7 @@ def submit_feedback(
         kind: 分类 key（见 ``kinds.FEEDBACK_KINDS``）。
         title: 标题（≤120 字）。
         body: 描述正文（≤6000 字）。
-        email: **必填**，回复走它。
+        email: **必填**，用于补充通知；回复也可在「我的反馈」中查看。
         fields: 类型专属字段（复现步骤等），全部可选。
         env: 环境快照，见 :func:`payload.collect_environment`。
         attachments: 截图 / 日志等 D1 附件，顺序即 seq。
@@ -420,3 +427,70 @@ def submit_feedback(
                 on_progress(uploaded, declared, "")
     return SubmitResult(id=feedback_id, ticket=ticket, uploaded=uploaded,
                         declared=declared, failures=failures)
+
+
+def list_my_feedback(*, receipts: list[dict] | None = None, token: str | None = None) -> list[dict]:
+    """列出当前账号及本机回执对应的工单；列表不带回 ticket。"""
+    payload: dict = {}
+    if receipts:
+        payload["receipts"] = receipts
+    auth = token if token is not None else access_token()
+    data = _post("/api/feedback/mine/list", payload, token=auth,
+                 timeout=SUBMIT_TIMEOUT_S, retry=True)
+    items = data.get("items")
+    if not isinstance(items, list):
+        return []
+    from . import receipts as feedback_receipts
+    return feedback_receipts.apply_local_unread(
+        [item for item in items if isinstance(item, dict)])
+
+
+def get_my_feedback(feedback_id: str, *, ticket: str = "", token: str | None = None) -> dict:
+    """读取一条自己的工单详情；必须提供 ticket 或登录且为提交账号。"""
+    payload = {"id": feedback_id}
+    if ticket:
+        payload["ticket"] = ticket
+    auth = token if token is not None else access_token()
+    return _post("/api/feedback/mine/get", payload, token=auth,
+                 timeout=SUBMIT_TIMEOUT_S, retry=True)
+
+
+def unread_my_feedback(*, receipts: list[dict] | None = None, token: str | None = None) -> dict:
+    """启动检查用的未读官方回复计数。失败由调用方静默跳过。"""
+    payload: dict = {}
+    if receipts:
+        payload["receipts"] = receipts
+    auth = token if token is not None else access_token()
+    data = _post("/api/feedback/mine/unread", payload, token=auth,
+                 timeout=SUBMIT_TIMEOUT_S, retry=True)
+    from . import receipts as feedback_receipts
+    return feedback_receipts.adjust_unread(data if isinstance(data, dict) else {})
+
+
+def mark_my_feedback_read(feedback_id: str, *, ticket: str = "",
+                          reply_ids: list[str] | None = None,
+                          token: str | None = None) -> dict:
+    payload: dict = {"id": feedback_id}
+    if ticket:
+        payload["ticket"] = ticket
+    if reply_ids:
+        payload["reply_ids"] = reply_ids
+    auth = token if token is not None else access_token()
+    return _post("/api/feedback/mine/mark_read", payload, token=auth,
+                 timeout=SUBMIT_TIMEOUT_S, retry=True)
+
+
+def add_my_supplement(feedback_id: str, body: str, *, ticket: str = "",
+                      token: str | None = None) -> dict:
+    payload = {"id": feedback_id, "body": body}
+    if ticket:
+        payload["ticket"] = ticket
+    auth = token if token is not None else access_token()
+    return _post("/api/feedback/mine/supplement", payload, token=auth,
+                 timeout=SUBMIT_TIMEOUT_S, retry=True)
+
+
+def claim_my_feedback(feedback_id: str, ticket: str, *, token: str | None = None) -> dict:
+    auth = token if token is not None else access_token()
+    return _post("/api/feedback/mine/claim", {"id": feedback_id, "ticket": ticket},
+                 token=auth, timeout=SUBMIT_TIMEOUT_S, retry=True)

@@ -114,7 +114,62 @@ class StartupOpsMixin:
             return
         from ..notices.telemetry_consent_dialog import maybe_prompt_and_record
         maybe_prompt_and_record(self)
-        self._start_telemetry_report_on_startup()
+        self._start_feedback_inbox_check_on_startup()
+
+
+    def _start_feedback_inbox_check_on_startup(self):
+        """公告与更新之后检查未读官方回复；失败静默，不得阻断启动。"""
+        if self._startup_chain_closed():
+            return
+        from ...core.telemetry.consent import is_offline_mode
+        if is_offline_mode():
+            self._start_telemetry_report_on_startup()
+            return
+        from ..notices.feedback_inbox_checker import FeedbackInboxChecker
+
+        checker = FeedbackInboxChecker(self)
+
+        def continue_chain():
+            self._start_telemetry_report_on_startup()
+
+        def on_finished(data):
+            try:
+                if self._startup_chain_closed():
+                    return
+                count = int((data or {}).get("count") or 0)
+                refresh = getattr(self, "_refresh_my_feedback_menu", None)
+                if callable(refresh):
+                    refresh(count)
+                if count > 0:
+                    from typing import cast
+
+                    from PyQt6.QtWidgets import QMessageBox, QWidget
+
+                    from ...i18n import tr
+                    from ..widgets.button_styles import exec_styled_message_box
+                    box = QMessageBox(
+                        QMessageBox.Icon.Information,
+                        tr("反馈回复"),
+                        tr("你有 {n} 条反馈回复，可在「帮助 → 我的反馈」中查看。").format(n=count),
+                        QMessageBox.StandardButton.Open | QMessageBox.StandardButton.Ignore,
+                        cast(QWidget, self),
+                    )
+                    box.setDefaultButton(QMessageBox.StandardButton.Open)
+                    box.button(QMessageBox.StandardButton.Open).setText(tr("查看回复"))
+                    box.button(QMessageBox.StandardButton.Ignore).setText(tr("稍后"))
+                    if exec_styled_message_box(box) == QMessageBox.StandardButton.Open:
+                        opener = getattr(self, "_open_my_feedback", None)
+                        if callable(opener):
+                            items = (data or {}).get("items") or []
+                            focus = items[0]["id"] if items and isinstance(items[0], dict) else ""
+                            opener(focus_id=focus)
+            finally:
+                continue_chain()
+
+        checker.finished.connect(on_finished)
+        checker.error.connect(lambda _message: continue_chain())
+        checker.start()
+        self._startup_feedback_inbox_checker = checker  # 防止被 GC
 
     def _start_telemetry_report_on_startup(self):
         """启动期的统计上报：心跳（若今天还没发过）+ 积压的调律批次。

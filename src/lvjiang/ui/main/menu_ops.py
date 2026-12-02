@@ -293,7 +293,7 @@ class MenuOpsMixin:
         about.triggered.connect(self._show_about)
         help_menu.addAction(about)
 
-        # ── 右上角：管理员待受理反馈气泡 + 主题切换（固定在菜单栏最右侧）──
+        # ── 右上角：管理员待确认反馈气泡 + 主题切换（固定在菜单栏最右侧）──
         corner = QWidget(menubar)
         corner_layout = QHBoxLayout(corner)
         corner_layout.setContentsMargins(0, 0, 4, 0)
@@ -356,8 +356,19 @@ class MenuOpsMixin:
         if btn is None or sip.isdeleted(btn):
             return
         if count > 0:
-            btn.setText(tr("待受理反馈 ({count})").format(count=count))
-            btn.setToolTip(tr("控制台有 {count} 条待受理反馈，点击打开网页管理控制台").format(count=count))
+            btn.setText(tr("待确认反馈 ({count})").format(count=count))
+            urgent = 0
+            try:
+                from ..users.account_dialog import account_holder
+                urgent = int(getattr(account_holder(), "admin_urgent_feedback", 0) or 0)
+            except Exception:  # noqa: BLE001 — 气泡文案读取加急数失败时仍显示主计数
+                urgent = 0
+            if urgent > 0:
+                btn.setToolTip(tr(
+                    "控制台有 {count} 条待你确认的反馈，其中 {urgent} 条无法定位（加急）。点击打开网页管理控制台"
+                ).format(count=count, urgent=urgent))
+            else:
+                btn.setToolTip(tr("控制台有 {count} 条待你确认的反馈，点击打开网页管理控制台").format(count=count))
             btn.show()
         else:
             btn.hide()

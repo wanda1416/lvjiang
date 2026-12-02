@@ -1,0 +1,455 @@
+#% id: purchase_dihua
+#% name: 购买袅袅之音·地华
+#% group: 日常
+#% runnable: true
+#% batchable: true
+#% batch_check: check_dihua_batch
+#% env: [android]
+
+# 在「商店 - 和鸣 - 地华商店」购买「袅袅之音·绑」（月库存 2，每个 12 地华）。
+#
+# 路径：菜单 → 商店 → 和鸣（顶栏页签）→ 地华商店（和鸣页左侧第五个栏目，
+#       上面是天精商店）。
+#
+# 地华商店的版面（购买面板在右侧，购买按钮在右下角）：
+#   · 左侧一列是和鸣系商店导航：和鸣商店 / 闻音商店 / 乾元商店 / 天精商店 /
+#     地华商店。当前选中的那一条是高亮白字，未选中的是暗字——切店之后必须
+#     用这个高亮确认真的切过去了（见 dihua_nav_selected）。
+#   · 中间是商品网格 3 列 × 2 行。「袅袅之音·绑」只要有货就排在第 (1,1) 格。
+#   · 右上角是地华余额（图标 + 数字）。
+#   · 右侧面板：商品名、持有数量、月库存 x/2、数量步进器、价格、购买按钮。
+#
+# 一次购买的完整动作：
+#   点 (1,1) → （必要时点一次「+」把数量加到 2）→ 点右下角「购买」
+#   → 弹标准二次确认框「是否使用地华×N兑换袅袅之音·绑×M？」（左下「取消」、
+#     右下「确认」，就是 general_control 的通用确认控件，不需要新区域）
+#   → 点确认 → 弹「获得」奖励展示 → 点一次空白区关掉 → 右侧面板刷新出新的
+#     持有数量与月库存，用它复查成交。
+#
+# 三条容易踩到的坑：
+#   1) 天精商店的 (1,1) 也是「袅袅之音·绑」，只是单价不同。切店没生效时
+#      画面几乎一样，所以必须用导航高亮确认当前就在地华商店，不能只看 (1,1)
+#      有没有袅袅之音。
+#   2) 地华余额只有两位数时字体极小，OCR 可能只读到一位或带噪字。读不到余额
+#      就按「读不到」处理（不猜数字），本次按额度上限买，成交结果由购买后的
+#      持有/月库存复查兜底。
+#   3) 本月额度买完后，(1,1) 会挂「库存不足」角标、右下角按钮文案也从「购买」
+#      变成「库存不足」——点下去只是空点。所以点购买前要再看一眼按钮文案。
+#
+# 额度（profile 门控）：
+#   · dihua_of_month —— 本月已购「绑」数（cap 2，月周期自动清零）。
+#   dihua_of_month >= 2 时整段跳过（批量前置判定同样只看这一条，不看余额：
+#   余额只决定这次买几个，同一轮里别的任务可能刚把地华扫出来）。
+#   买成后按本次实际个数累加 dihua_of_month。
+#
+# 购买按钮颜色只作提示、不作决策：判断能买却看到按钮是不可用色（灰）时弹一条
+# 通知并照常尝试，成交与否由购买后的复查决定——不让一个颜色阈值把本来能买的
+# 一轮挡掉。判定函数 detect_purchase_button_state 是通用的（传哪个区域的按钮
+# 就判哪个），地华商店灰（金光占比 0）与天精商店金（≈0.87）是标定样本。
+#
+# dihua_of_month 只在两种情况下写：复查读到持有/库存变化（按实际数量）、
+# 已经点过二次确认但复查没读到变化（按计划数量，视为已提交）；没弹确认、
+# 或确认前就退出的情况一律不写——额度记错会凭空吃掉本月的购买机会，
+# 宁可留给下一轮重试。
+#
+# 前置：在主页（内部走 nav_main_to_menu 进商店）。
+# 后置：成功时已回到主页；买成后累加 dihua_of_month。
+# 返回：0=已完成/额度满/余额不足（含正常结束）；-1=Profile 声明或导航失败。
+
+import "subcall/result_records.wf"
+global $record_result
+call $record_result = new_record_result()
+collect $record_result as "purchase_dihua"
+
+import "subcall/navigation.wf"
+import "subcall/page_detection.wf"
+import "subcall/profile_registry.wf"
+import "subcall/visual_state.wf"
+
+# ─── 本月额度检查（买满就直接跳过，连商店都不进） ──────────────────────
+call $profile_ok = declare_profiles(["dihua_of_month"])
+if $profile_ok < 0
+    call record_finish_if_open("failed", "Profile 声明失败")
+    return -1
+end
+
+eval $bought_month = profile_get("dihua_of_month")
+call record_observation("dihua_of_month", null, $bought_month)
+if $bought_month == null -> eval $bought_month = 0
+if $bought_month >= 2
+    call record_finish("already_done", "本月已买满 2 个袅袅之音·绑")
+    log "本月已买满 2 个袅袅之音·绑（dihua_of_month=" + $bought_month + "），跳过"
+    return 0
+end
+
+# ─── 导航：菜单 → 商店 → 和鸣 → 地华商店 ─────────────────────────────
+call $nav_result = nav_main_to_menu()
+if $nav_result < 0
+    call record_finish_if_open("failed", "导航失败")
+    return -1
+end
+
+scan [game_menu_page].[shop] as $nav_check by contains "商店"
+if not $nav_check
+    screenshot from last
+    eval pause("未找到「商店」入口，请确认在菜单页后点击继续")
+end
+click [game_menu_page].[shop] after wait @page_refresh
+
+# 商店顶栏切到「和鸣」（和鸣页默认停在和鸣商店，左侧导航列表就在这一页）
+click [shop_detail].[heming] after wait @page_refresh
+
+# 和鸣页左侧导航切到「地华商店」；切店有动画，首击偶尔被吃掉，重试一次
+click [shop_detail].[dihua_nav] after wait @page_refresh
+call $nav_ok = dihua_nav_selected()
+if not $nav_ok
+    log warn "点击「地华商店」后导航项未高亮，重试一次"
+    click [shop_detail].[dihua_nav] after wait @secondary_confirm
+    call $nav_ok = dihua_nav_selected()
+end
+if not $nav_ok
+    screenshot from last
+    call record_finish("failed", "未能确认进入地华商店")
+    log error "未能确认进入地华商店（左侧第五个栏目未高亮），为避免在天精商店误买，直接结束"
+    eval pause("未确认切换到「地华商店」，请手动切到地华商店后点击继续")
+    call $nav_ok = dihua_nav_selected()
+    if not $nav_ok
+        call $back_ok = back_to_main()
+        return -1
+    end
+end
+
+# ─── 确认 (1,1) 是袅袅之音·绑，并读单价与余额 ─────────────────────────
+click [shop_detail].[dihua_items][1][1] after wait @step_interval
+scan [shop_detail].[dihua_item_name] as $item_scan
+call $is_nn = is_niaoniao_bind($item_scan.dihua_item_name)
+if not $is_nn
+    screenshot from last
+    call record_item("niaoniao", "袅袅之音·绑", "not_found", "地华商店 (1,1) 未命中绑定商品", {})
+    call record_finish("not_purchased", "地华商店 (1,1) 没有袅袅之音·绑（可能本月已售罄）")
+    log "地华商店 (1,1) 未命中袅袅之音·绑（'" + $item_scan.dihua_item_name + "'），本月可能已售罄，跳过购买"
+    call $back_ok = back_to_main()
+    return 0
+end
+
+# 数量此时默认为 1，面板「价格」就是单价
+scan [shop_detail].[dihua_price] as $price_scan
+eval $unit_price = extract_int(replace($price_scan.dihua_price, ",", ""))
+scan [shop_detail].[dihua_currency] as $currency_scan
+eval $balance = extract_int(replace($currency_scan.dihua_currency, ",", ""))
+
+# 月库存 x/2 是游戏侧的剩余量；读不到就交给 profile 额度兜底（-1 表示未知）
+eval $stock_left = -1
+scan [shop_detail].[dihua_stock] as $stock_scan
+eval $stock_progress = extract_progress($stock_scan.dihua_stock)
+if $stock_progress.valid -> eval $stock_left = $stock_progress.current
+
+eval $held_before = -1
+scan [shop_detail].[dihua_held] as $held_scan
+eval $held_before = extract_int($held_scan.dihua_held)
+
+call $want = dihua_purchase_plan($bought_month, $balance, $unit_price, $stock_left)
+call record_observation("purchase_plan", null, {
+    "bought_month": $bought_month,
+    "balance": $balance,
+    "unit_price": $unit_price,
+    "stock_left": $stock_left,
+    "planned_quantity": $want
+})
+log "地华商店：单价 " + $unit_price + "，余额 " + $balance + "，月库存剩余 " + $stock_left + "，计划购买 " + $want + " 个"
+
+if $want <= 0
+    # 余额不足 1 个（或额度/月库存已空）：直接结束，不再点购买
+    call record_item("niaoniao", "袅袅之音·绑", "blocked", "地华余额不足或本月额度已满", {
+        "planned_quantity": 0
+    })
+    call record_finish("blocked", "地华余额不足或本月额度已满")
+    if $balance >= 0
+        log "地华余额 " + $balance + " 不足以购买 1 个（需 " + $unit_price + "），本次不购买"
+    else
+        log "本月额度或月库存已用完（余额读数 " + $balance + "），本次不购买"
+    end
+    call $back_ok = back_to_main()
+    return 0
+end
+
+# ─── 购买按钮颜色提示（只提示，不拦） ─────────────────────────────────
+call $btn_state = detect_purchase_button_state([shop_detail].[dihua_buy])
+if $btn_state == "disabled"
+    screenshot from last
+    log warn "判断可以购买，但「购买」按钮呈不可用色（灰），照常尝试并以后续复查为准"
+    eval notify("地华商店：判断可购买，但购买按钮颜色异常（不可用色），已照常尝试，请留意结果")
+end
+call record_observation("purchase_button", null, $btn_state)
+
+# 按钮文案也要看一眼：本月买完之后这里会从「购买」变成「库存不足」，
+# 那时点下去只是空点，不能把计划数量记成成交。
+scan [shop_detail].[dihua_buy] as $buy_scan
+if not $buy_scan.dihua_buy contains "购买"
+    screenshot from last
+    call record_item("niaoniao", "袅袅之音·绑", "blocked", "购买按钮显示库存不足或不可购买", {
+        "planned_quantity": $want
+    })
+    call record_finish("blocked", "购买按钮文案不是「购买」（库存不足）")
+    log "购买按钮文案为 '" + $buy_scan.dihua_buy + "'（不是「购买」），本次不购买"
+    call $back_ok = back_to_main()
+    return 0
+end
+
+# ─── 数量：买 2 个时点一次「+」把数量从 1 加到 2 ───────────────────────
+if $want >= 2
+    click [shop_detail].[dihua_qty_plus] after wait @step_interval
+    # 数量与价格两路取证：任一路确认加到 2 就可以，两路都明确说不是 2 才退回买 1 个，
+    # 避免按 1 个的成交写 2 个的额度。数量字很小（1 常被 OCR 认成 L），所以价格
+    # 那一跳（12 → 24）通常更可靠。
+    call $qty_ok = dihua_qty_is_two($unit_price)
+    if not $qty_ok
+        log warn "点「+」后数量没到 2（价格/数量都没翻倍），本次只买 1 个"
+        eval $want = 1
+    end
+end
+
+# ─── 购买：点右下角购买 → 二次确认 → 点一次空白区收掉奖励展示 ───────────
+click [shop_detail].[dihua_buy] after wait @page_refresh
+
+# 点「购买」后游戏会弹标准确认框（文案在上、左下「取消」、右下「确认」），
+# 复用 general_control 的通用控件即可，不用新建区域。
+# 文案里带币种和总价，例如「是否使用地华×24兑换袅袅之音·绑×2？」——
+# 读得到就核对一次币种，避免确认到别的弹窗。
+eval $confirm_text = ""
+eval $confirmed_click = 0
+scan [general_control].[confirm] as $confirm_btn by contains "确认"
+if not $confirm_btn
+    wait @page_refresh
+    scan [general_control].[confirm] as $confirm_btn by contains "确认"
+end
+if $confirm_btn
+    scan [general_control].[label] as $confirm_label
+    eval $confirm_text = $confirm_label.label
+    log "二次确认：" + $confirm_text
+    if $confirm_text contains "地华" or $confirm_text contains "兑换"
+        click [general_control].[confirm] after wait @page_refresh
+        eval $confirmed_click = 1
+    else
+        screenshot from last
+        log error "二次确认内容不含「地华/兑换」，疑似不是本任务的兑换确认（'" + $confirm_text + "'），点取消退出"
+        click [general_control].[cancel] after wait @step_interval
+        call record_item("niaoniao", "袅袅之音·绑", "rejected", "二次确认文案异常，未确认", {})
+        call record_finish("not_purchased", "二次确认文案异常")
+        call $back_ok = back_to_main()
+        return 0
+    end
+else
+    log warn "点击购买后未出现二次确认弹窗（按钮可能不可用，或直接成交）"
+end
+call record_observation("confirm_dialog", $confirm_text, $confirmed_click)
+
+# 确认后会弹「获得」奖励展示，点一次空白区收掉，右侧面板才刷新出新的持有/月库存
+click [general_control].[blank_area] after wait @step_interval
+call record_item("niaoniao", "袅袅之音·绑", "purchase_attempted", "已点击购买并确认；以下为成交复查", {
+    "planned_quantity": $want
+})
+
+# ─── 成交复查：持有数量增加，或月库存减少，才算买成 ────────────────────
+eval $confirmed = 0
+scan [shop_detail].[dihua_held] as $held_after
+eval $held_after_value = extract_int($held_after.dihua_held)
+if $held_before >= 0 and $held_after_value >= 0
+    eval $delta = $held_after_value - $held_before
+    if $delta >= $want
+        eval $confirmed = $want
+    else
+        if $delta > 0 -> eval $confirmed = $delta
+    end
+end
+if $confirmed == 0 and $stock_left >= 0
+    scan [shop_detail].[dihua_stock] as $stock_after
+    eval $stock_progress_after = extract_progress($stock_after.dihua_stock)
+    if $stock_progress_after.valid
+        eval $stock_delta = $stock_left - $stock_progress_after.current
+        if $stock_delta > 0 -> eval $confirmed = $stock_delta
+    end
+end
+
+if $confirmed > 0
+    # 买几个就加几个（quota 自动 clamp 到 cap 2）
+    eval profile_inc("dihua_of_month", $confirmed, "地华商店")
+    call record_item("niaoniao", "袅袅之音·绑", "success", "持有/库存复查确认成交", {
+        "purchased": $confirmed
+    })
+    log "地华商店已购买 " + $confirmed + " 个 袅袅之音·绑，dihua_of_month 增加 " + $confirmed
+    call record_finish("processed", "")
+else
+    if $confirmed_click == 1
+        # 二次确认已经点过、只是复查没读到变化：按「已提交、未确认」记计划数量，
+        # 免得下一轮又买一次（游戏侧月库存在兜底，但额度不该凭空白涨）
+        eval profile_inc("dihua_of_month", $want, "地华商店")
+        call record_item("niaoniao", "袅袅之音·绑", "not_confirmed", "购买后未读到持有/库存变化，按计划数量记额度", {
+            "planned_quantity": $want
+        })
+        log "购买后未确认成交（持有 " + $held_before + " -> " + $held_after_value + "），按计划数量 " + $want + " 记入 dihua_of_month"
+        call record_finish("processed", "")
+    else
+        # 没弹过二次确认（或确认前就退出了）、又没读到成交：大概率没买成。
+        # 不写额度——写错了会凭空吃掉本月的购买机会，交给下一轮重试。
+        call record_item("niaoniao", "袅袅之音·绑", "blocked", "购买按钮不可用且未读到成交变化", {
+            "planned_quantity": $want
+        })
+        log "购买未成功（按钮状态 " + $btn_state + "，持有 " + $held_before + " -> " + $held_after_value + "），不写 dihua_of_month"
+        call record_finish("not_purchased", "购买按钮不可用且未读到成交变化")
+    end
+end
+
+# ─── 返回主页：商店 → 菜单 → 主页，两跳 ────────────────────────────────
+call $back_ok = back_to_main()
+log "购买袅袅之音·地华 流程结束。"
+call record_finish_if_open("processed", "")
+
+# ─── back_to_main ─────────────────────────────────────────
+# 购买结束后退回主页：商店 → 菜单 → 主页，逐级点击直到认出主页。
+#
+# 参数：无。
+# 前置：在「商店」或「菜单」页。
+# 后置：尽量回到主页；最后一跳失败只记 warn + 截图，不再打断流程
+#       （购买已经结束，没必要卡住整轮任务）。
+# 返回：1=已确认回到主页；0=未能确认。
+def back_to_main()
+    eval $tries = 0
+    loop while $tries < 4
+        # 菜单页先判：主页面板被菜单盖住时，主页判据仍能读到顶栏的
+        # 「菜单/活动/武林录」，只按主页判断会停在菜单页不前。
+        call $in_menu = is_in_menu_page()
+        if $in_menu
+            click [game_menu_page].[back] after wait @step_interval
+            eval $tries = $tries + 1
+            continue
+        end
+        call $in_main = is_in_main_page()
+        if $in_main -> return 1
+        click [shop_detail].[back] after wait @step_interval
+        eval $tries = $tries + 1
+    end
+    call $in_menu = is_in_menu_page()
+    if $in_menu
+        log warn "返回后仍停在菜单页"
+        screenshot from last
+        return 0
+    end
+    call $in_main = is_in_main_page()
+    if $in_main -> return 1
+    log warn "返回后未确认游戏主页"
+    screenshot from last
+    return 0
+end
+
+# ─── dihua_qty_is_two ────────────────────────────────────
+# 点过「+」之后确认购买数量真的到了 2（内部过程）。
+#
+# 参数：
+#   $unit_price — 单价；<=0 表示没读到，此时只看数量
+# 前置：已点过一次「+」，面板已刷新。
+# 后置：无副作用（只截图识别，不点击）。
+# 返回：1=已加到 2；0=没有（数量与价格都指向 1）。
+#
+# 两路取证：面板「数量」直接读数字，价格 = 单价 × 数量。数量的字很小，
+# OCR 常把 1 认成 L，所以任一路读到 2 就认可；两路都判否才退回买 1 个。
+def dihua_qty_is_two($unit_price)
+    scan [shop_detail].[dihua_qty] as $qty_scan
+    eval $qty_value = extract_int($qty_scan.dihua_qty)
+    if $qty_value == 2 -> return 1
+    scan [shop_detail].[dihua_price] as $price_scan
+    eval $price_value = extract_int(replace($price_scan.dihua_price, ",", ""))
+    if $unit_price > 0 and $price_value == $unit_price * 2 -> return 1
+    return 0
+end
+
+# ─── dihua_purchase_plan ─────────────────────────────────
+# 按本月已购数、地华余额、单价与游戏侧月库存算本次购买数量。
+#
+# 参数：
+#   $bought_month — 本月已购「绑」数（dihua_of_month）
+#   $balance      — 地华余额；读不到传 -1
+#   $unit_price   — 单价；读不到传 -1 或 0
+#   $stock_left   — 月库存剩余（x/2 的 x）；读不到传 -1
+# 前置：无。
+# 后置：无副作用（只计算，不写 profile）。
+# 返回：本次最多可购买的数量；0 表示不值得走购买流程。
+#
+# 余额或单价读不到时返回额度上限（不猜数字）：真正的购买限制在游戏侧，
+# 成交与否由购买后的持有/库存复查兜底。
+def dihua_purchase_plan($bought_month, $balance, $unit_price, $stock_left)
+    eval $remaining = 2 - $bought_month
+    if $remaining <= 0 -> return 0
+    if $stock_left >= 0 and $stock_left < $remaining -> eval $remaining = $stock_left
+    if $remaining <= 0 -> return 0
+    if $unit_price <= 0 -> return $remaining
+    if $balance < 0 -> return $remaining
+    eval $want = 0
+    loop while $want < $remaining and ($want + 1) * $unit_price <= $balance
+        eval $want = $want + 1
+    end
+    return $want
+end
+
+# ─── is_niaoniao_bind ─────────────────────────────────────
+# 判断商品名是否为袅袅之音·绑（内部过程）。
+#
+# 参数：
+#   $text — 商品名区域的 OCR 原文
+# 前置：无。
+# 后置：无副作用。
+# 返回：1=命中；0=未命中。
+#
+# 同时含「音」与「绑」：OCR 常把「袅」误识为「枭」，不匹配「袅」；
+# 「音+绑」既容错误字，又能和绕梁之音等其它商品区分开。
+def is_niaoniao_bind($text)
+    if not $text contains "音" -> return 0
+    if not $text contains "绑" -> return 0
+    return 1
+end
+
+# ─── dihua_nav_selected ───────────────────────────────────
+# 判断和鸣页左侧「地华商店」导航项是否处于选中态（内部过程）。
+#
+# 参数：无（区域固定为 [shop_detail].[dihua_nav]）。
+# 前置：已进入和鸣页。
+# 后置：无副作用（只截图算比例，不点击）。
+# 返回：1=已选中；0=未选中。
+#
+# 选中项整块变亮、未选中是暗字；按白色像素占比区分（实测选中 ≈0.37，
+# 未选中 ≈0.04）。天精商店的 (1,1) 也是袅袅之音·绑，切店没生效时光看商品名
+# 分不出来，这条判定是防止在天精商店误买的关键闸门。
+# 注意：这一条栏目的可点击带在商店名上方（实测 y≈0.754~0.794 有效，
+# 写在店名文字上点不动），区域按可点击带标定，高亮也落在同一带里。
+def dihua_nav_selected()
+    eval $ratios = pixel_ratios([shop_detail].[dihua_nav], {
+        "selected": {
+            "min_rgb_min": 170
+        }
+    }, 2)
+    if $ratios.selected >= 0.15 -> return 1
+    return 0
+end
+
+# ─── check_dihua_batch ────────────────────────────────────
+# 批量执行前置判定：本月已买满 2 个才不必为它登录。
+#
+# 参数：
+#   $params — 批量调度器冻结的任务参数字典（本判定不读它）
+# 前置：无。
+# 后置：无副作用（只读 profile）。
+# 返回：{"status", "message"}；skipped=本月已买满，success=仍需登录。
+#
+# 只看 dihua_of_month，不看余额——余额不足只决定这次买几个，
+# 不构成「不必为它登录」的理由。Profile 定义失败时保守返回 success。
+def check_dihua_batch($params)
+    call $profile_ok = declare_profiles(["dihua_of_month"])
+    if $profile_ok < 0
+        return {"status": "success", "message": "Profile 定义失败，保守执行并在正文重试"}
+    end
+    eval $bought_month = profile_get("dihua_of_month")
+    if $bought_month >= 2
+        return {"status": "skipped", "message": "本月袅袅之音·绑已买满 2 个"}
+    end
+    return {"status": "success", "message": ""}
+end

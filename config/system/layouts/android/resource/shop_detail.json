@@ -1,5 +1,5 @@
 {
-  "content_version": 5,
+  "content_version": 7,
   "regions": [
     {
       "key": "jingxuan",
@@ -42,6 +42,76 @@
       "y_ratio": 0.547619,
       "w_ratio": 0.10428570000000004,
       "h_ratio": 0.06832747898354918
+    },
+    {
+      "key": "heming",
+      "x_ratio": 0.2999,
+      "y_ratio": 0.02,
+      "w_ratio": 0.0606,
+      "h_ratio": 0.0659
+    },
+    {
+      "key": "dihua_nav",
+      "x_ratio": 0.045,
+      "y_ratio": 0.75,
+      "w_ratio": 0.07,
+      "h_ratio": 0.055
+    },
+    {
+      "key": "dihua_item_name",
+      "x_ratio": 0.76,
+      "y_ratio": 0.15,
+      "w_ratio": 0.23,
+      "h_ratio": 0.062
+    },
+    {
+      "key": "dihua_currency",
+      "x_ratio": 0.828,
+      "y_ratio": 0.03,
+      "w_ratio": 0.058,
+      "h_ratio": 0.048
+    },
+    {
+      "key": "dihua_held",
+      "x_ratio": 0.748,
+      "y_ratio": 0.272,
+      "w_ratio": 0.095,
+      "h_ratio": 0.046
+    },
+    {
+      "key": "dihua_stock",
+      "x_ratio": 0.872,
+      "y_ratio": 0.272,
+      "w_ratio": 0.09,
+      "h_ratio": 0.046
+    },
+    {
+      "key": "dihua_qty",
+      "x_ratio": 0.8186695428114945,
+      "y_ratio": 0.7336989006946841,
+      "w_ratio": 0.0643304571885055,
+      "h_ratio": 0.05398342616598084
+    },
+    {
+      "key": "dihua_qty_plus",
+      "x_ratio": 0.883,
+      "y_ratio": 0.735,
+      "w_ratio": 0.032,
+      "h_ratio": 0.052
+    },
+    {
+      "key": "dihua_price",
+      "x_ratio": 0.895,
+      "y_ratio": 0.8,
+      "w_ratio": 0.058,
+      "h_ratio": 0.048
+    },
+    {
+      "key": "dihua_buy",
+      "x_ratio": 0.835,
+      "y_ratio": 0.8894,
+      "w_ratio": 0.165,
+      "h_ratio": 0.0825
     }
   ],
   "panels": [
@@ -65,6 +135,18 @@
       "h_ratio": 0.662179370565763,
       "cols": 5,
       "rows": 1,
+      "min_visible": 0.95,
+      "calibration": "even",
+      "scroll_direction": "none"
+    },
+    {
+      "key": "dihua_items",
+      "x_ratio": 0.108,
+      "y_ratio": 0.245,
+      "w_ratio": 0.3078,
+      "h_ratio": 0.51,
+      "cols": 3,
+      "rows": 2,
       "min_visible": 0.95,
       "calibration": "even",
       "scroll_direction": "none"

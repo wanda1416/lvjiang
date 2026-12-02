@@ -10,6 +10,7 @@
 #   detect_equipment_lock_state      — 装备锁定状态（locked / unlock / unknown）
 #   detect_baiye_reward_state        — 百业按钮/活动底栏（claimable / unavailable / unknown）
 #   detect_baiye_dividend_state      — 百业分红（claimable / unavailable / unknown）
+#   detect_purchase_button_state     — 商店购买按钮可用色（available / disabled / unknown）
 
 # 不含金光只表示当前不可领取，不能据此回写“已领”。区域由 Android 调用方传入，
 # 公共库不增加 Android 专属布局引用。采样活动底栏时必须避开奖励物品图标。
@@ -121,5 +122,33 @@ def detect_equipment_lock_state($lock_region)
     if $ratios.foreground < 0.10 -> return "unknown"
     if $ratios.locked_red >= 0.10 -> return "locked"
     if $ratios.locked_red <= 0.02 -> return "unlock"
+    return "unknown"
+end
+
+# ─── detect_purchase_button_state ─────────────────────────
+# 商店「购买」按钮是否呈可用色（金光），用于给「能不能买」的自主判断做旁证。
+#
+# 参数：
+#   $region — 购买按钮区域，由调用方按当前布局给出
+# 前置：停在商品购买面板上（数量/价格已显示）。
+# 后置：无副作用（只截图算比例），不点击购买。
+# 返回：available / disabled / unknown。
+#
+# 标定样本（安卓「商店 - 和鸣」）：地华商店余额不足时按钮整块变灰，
+# 金光占比 0.00；天精商店 1,1 的袅袅之音·绑按钮是金色，占比 ≈0.87。
+# 阈值沿用本文件其它判定的三态口径：中间带返回 unknown，不猜。
+# 颜色只作提示——按钮变灰也可能是别的条件（限购、等级）没满足，
+# 调用方应照常尝试并把成交结果交给购买后的复查。
+def detect_purchase_button_state($region)
+    eval $ratios = pixel_ratios($region, {
+        "gold": {
+            "r_min": 140,
+            "g_min": 120,
+            "r_g_min": -5,
+            "g_b_min": 25
+        }
+    }, 2)
+    if $ratios.gold >= 0.30 -> return "available"
+    if $ratios.gold <= 0.10 -> return "disabled"
     return "unknown"
 end

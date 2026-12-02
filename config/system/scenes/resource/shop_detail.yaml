@@ -1,4 +1,4 @@
-content_version: 4
+content_version: 5
 key: shop_detail
 name: 商店
 views:
@@ -10,6 +10,13 @@ views:
 - key: jingxuan_daoju
   name: 精选道具
   same_layer: false
+- key: heming
+  name: 和鸣
+  kind: page
+- key: dihua
+  name: 地华商店
+  kind: tab
+  owner: /heming
 hide_all_views: true
 regions:
 - key: jingxuan
@@ -60,6 +67,92 @@ regions:
   is_text: true
   is_clickable: true
   view: jingxuan
+- key: heming
+  name: 和鸣
+  type: func
+  is_text: true
+  is_clickable: true
+  views:
+  - base
+  - jingxuan
+  - jingxuan_daoju
+  - heming
+  - dihua
+  to: /heming
+- key: dihua_nav
+  name: 地华商店
+  type: func
+  is_text: true
+  is_clickable: true
+  views:
+  - heming
+  - dihua
+  to: /dihua
+  navigation: switch
+- key: dihua_item_name
+  name: 商品名称
+  type: attr
+  is_text: true
+  is_clickable: false
+  views:
+  - heming
+  - dihua
+- key: dihua_currency
+  name: 地华余额
+  type: attr
+  is_text: true
+  is_clickable: false
+  views:
+  - heming
+  - dihua
+- key: dihua_held
+  name: 持有数量
+  type: attr
+  is_text: true
+  is_clickable: false
+  views:
+  - heming
+  - dihua
+- key: dihua_stock
+  name: 月库存
+  type: attr
+  is_text: true
+  is_clickable: false
+  views:
+  - heming
+  - dihua
+- key: dihua_qty
+  name: 购买数量
+  type: attr
+  is_text: true
+  is_clickable: false
+  views:
+  - heming
+  - dihua
+- key: dihua_qty_plus
+  name: 数量加一
+  type: func
+  is_text: false
+  is_clickable: true
+  views:
+  - heming
+  - dihua
+- key: dihua_price
+  name: 购买价格
+  type: attr
+  is_text: true
+  is_clickable: false
+  views:
+  - heming
+  - dihua
+- key: dihua_buy
+  name: 购买
+  type: func
+  is_text: true
+  is_clickable: true
+  views:
+  - heming
+  - dihua
 panels:
 - key: gifts
   name: 礼包网格
@@ -67,3 +160,6 @@ panels:
 - key: items
   name: 购买列表
   view: jingxuan_daoju
+- key: dihua_items
+  name: 地华商店商品
+  view: dihua

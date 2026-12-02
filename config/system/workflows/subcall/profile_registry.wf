@@ -132,6 +132,20 @@ def declare_profiles($keys)
                 ]
             }
         },
+        "dihua_of_month": {
+            "model": "quota",
+            "definition": {
+                "label": "地华商店",
+                "cap": 2,
+                "period": "month",
+                "reset_time": "05:00",
+                "increment_only": true,
+                "sources": ["地华商店"],
+                "sync_targets": [
+                    {"key": "stock:niaoniao", "direction": "pos", "source": "地华商店"}
+                ]
+            }
+        },
         "baiye_of_week": {
             "model": "quota",
             "definition": {

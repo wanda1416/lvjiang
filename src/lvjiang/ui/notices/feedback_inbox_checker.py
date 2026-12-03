@@ -9,7 +9,8 @@ from ...core.feedback import receipts as feedback_receipts
 class FeedbackInboxChecker(QThread):
     """后台拉取未读官方回复计数。"""
 
-    finished = pyqtSignal(object)  # {"count": int, "items": [...]}
+    # 不能叫 finished：避免遮蔽 QThread.finished，deleteLater 必须挂在线程退出后。
+    succeeded = pyqtSignal(object)  # {"count": int, "items": [...]}
     error = pyqtSignal(str)
 
     def run(self):
@@ -20,7 +21,7 @@ class FeedbackInboxChecker(QThread):
         try:
             data = feedback_client.unread_my_feedback(
                 receipts=feedback_receipts.receipt_payloads())
-            self.finished.emit(data if isinstance(data, dict) else {"count": 0, "items": []})
+            self.succeeded.emit(data if isinstance(data, dict) else {"count": 0, "items": []})
         except feedback_client.FeedbackError as exc:
             logger.debug("启动时检查反馈回复失败：{}", exc)
             self.error.emit(str(exc))

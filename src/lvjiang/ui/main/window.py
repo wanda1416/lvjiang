@@ -1732,6 +1732,7 @@ class MainWindow(
         存活的 QThread 被析构。
         """
         from PyQt6.QtCore import QThread
+        from PyQt6.QtWidgets import QApplication
 
         # 设备扫描/连接循环靠取消标记退出，先置位再等线程结束。
         for worker in (
@@ -1750,6 +1751,14 @@ class MainWindow(
         ):
             if device_thread is not None and device_thread not in threads:
                 threads.append(device_thread)
+        # 独立对话框/二维码刷新等后台线程会挂在 QApplication 下，主窗口退出时一并收尾。
+        app = QApplication.instance()
+        if app is not None:
+            for app_thread in app.findChildren(
+                QThread, options=Qt.FindChildOption.FindDirectChildrenOnly
+            ):
+                if app_thread not in threads:
+                    threads.append(app_thread)
 
         for thread in threads:
             if not thread.isRunning():

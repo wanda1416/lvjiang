@@ -50,6 +50,8 @@ class StartupOpsMixin:
 
         def on_finished(result: AnnouncementFetchResult):
             try:
+                if self._startup_chain_closed():
+                    return
                 manifest = result.manifest
                 cache_manifest(manifest, result.etag)
                 if should_prompt_manifest(manifest):
@@ -66,8 +68,9 @@ class StartupOpsMixin:
             finally:
                 continue_to_update()
 
-        checker.finished.connect(on_finished)
+        checker.succeeded.connect(on_finished)
         checker.error.connect(lambda _message: continue_to_update())
+        checker.finished.connect(checker.deleteLater)
         checker.start()
         self._startup_announcement_checker = checker  # 防止被 GC
 
@@ -98,8 +101,9 @@ class StartupOpsMixin:
         def on_error(_error_msg: str):
             self._continue_after_update_check()  # 启动时检查失败静默忽略
 
-        checker.finished.connect(on_finished)
+        checker.succeeded.connect(on_finished)
         checker.error.connect(on_error)
+        checker.finished.connect(checker.deleteLater)
         checker.start()
         self._startup_update_checker = checker  # 防止被 GC
 
@@ -166,8 +170,9 @@ class StartupOpsMixin:
             finally:
                 continue_chain()
 
-        checker.finished.connect(on_finished)
+        checker.succeeded.connect(on_finished)
         checker.error.connect(lambda _message: continue_chain())
+        checker.finished.connect(checker.deleteLater)
         checker.start()
         self._startup_feedback_inbox_checker = checker  # 防止被 GC
 

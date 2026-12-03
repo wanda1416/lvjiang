@@ -923,15 +923,26 @@ class MobileDeviceDialog(QDialog):
             else:
                 worker.requestInterruption()
 
+    def _defer_close_if_busy(self) -> bool:
+        running = [worker for worker in self._workers if worker.isRunning()]
+        if not running:
+            return False
+        self._close_pending = True
+        self._cancel_workers()
+        self._stop_server()
+        self.setEnabled(False)
+        self.setWindowTitle(tr("移动设备（正在停止后台操作…）"))
+        return True
+
+    def reject(self) -> None:
+        if self._defer_close_if_busy():
+            return
+        self._stop_server()
+        super().reject()
+
     def closeEvent(self, event) -> None:  # noqa: N802
         """对话框关掉就收回临时开放的端口，不留后台服务。"""
-        running = [worker for worker in self._workers if worker.isRunning()]
-        if running:
-            self._close_pending = True
-            self._cancel_workers()
-            self._stop_server()
-            self.setEnabled(False)
-            self.setWindowTitle(tr("移动设备（正在停止后台操作…）"))
+        if self._defer_close_if_busy():
             event.ignore()
             return
         self._stop_server()

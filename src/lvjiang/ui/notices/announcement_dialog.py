@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from PyQt6.QtCore import QUrl
 from PyQt6.QtGui import QDesktopServices
@@ -25,6 +26,7 @@ from ...core.updates.announcement import (
     cache_manifest,
 )
 from ...i18n import tr
+from ..background import dialog_thread_host
 from ..widgets.button_styles import apply_button_style
 from .announcement_checker import AnnouncementChecker
 
@@ -49,7 +51,12 @@ class AnnouncementDialog(QDialog):
         super().__init__(parent)
         self._manifest = manifest
         self._notices_override = notices
+        self._closing = False
         self._checker: AnnouncementChecker | None = None
+        self._checker_slots: list[tuple[Any, Any]] = []
+        self.destroyed.connect(
+            lambda _obj=None, slots=self._checker_slots: _disconnect_slots(slots)
+        )
         self._setup_ui(allow_refresh)
         self.set_manifest(manifest, notices)
         self._update_refresh_access()
@@ -191,8 +198,19 @@ class AnnouncementDialog(QDialog):
         self._refresh_btn.setToolTip("" if allowed else tr("离线模式下可查看缓存，暂不联网刷新"))
         return allowed
 
+    def _detach_checker(self) -> None:
+        self._closing = True
+        _disconnect_slots(self._checker_slots)
+        self._checker = None
+
+    def done(self, result: int) -> None:  # noqa: N802 - Qt API
+        self._detach_checker()
+        super().done(result)
+
     def refresh(self) -> None:
         """异步刷新公告；失败时保留现有缓存内容。"""
+        if self._closing:
+            return
         if self._checker is not None and self._checker.isRunning():
             return
         if not self._update_refresh_access():
@@ -201,23 +219,37 @@ class AnnouncementDialog(QDialog):
         self._refresh_btn.setEnabled(False)
         self._refresh_btn.setText(tr("获取中..."))
         self._status_label.setText(tr("正在获取公告..."))
-        checker = AnnouncementChecker(self)
-        checker.finished.connect(self._on_refresh_finished)
+        checker = AnnouncementChecker(dialog_thread_host(self))
+        checker.succeeded.connect(self._on_refresh_finished)
         checker.error.connect(self._on_refresh_error)
+
+        def on_done() -> None:
+            if self._checker is checker:
+                self._checker = None
+                self._checker_slots.clear()
+
+        checker.finished.connect(on_done)
+        # deleteLater 只挂在 QThread.finished（线程真正退出后）上，不进断开列表。
         checker.finished.connect(checker.deleteLater)
-        checker.error.connect(checker.deleteLater)
+        self._checker_slots = [
+            (checker.succeeded, self._on_refresh_finished),
+            (checker.error, self._on_refresh_error),
+            (checker.finished, on_done),
+        ]
         self._checker = checker
         checker.start()
 
     def _on_refresh_finished(self, result: AnnouncementFetchResult) -> None:
-        self._checker = None
+        if self._closing:
+            return
         cache_manifest(result.manifest, result.etag)
         self._update_refresh_access()
         self._refresh_btn.setText(tr("重新获取"))
         self.set_manifest(result.manifest)
 
     def _on_refresh_error(self, message: str) -> None:
-        self._checker = None
+        if self._closing:
+            return
         self._update_refresh_access()
         self._refresh_btn.setText(tr("重新获取"))
         if self._manifest is None:
@@ -235,3 +267,12 @@ class AnnouncementDialog(QDialog):
                 value.replace("Z", "+00:00")).astimezone().strftime("%Y-%m-%d %H:%M")
         except ValueError:
             return value
+
+
+def _disconnect_slots(slots: list[tuple[Any, Any]]) -> None:
+    for signal, slot in slots:
+        try:
+            signal.disconnect(slot)
+        except (RuntimeError, TypeError):
+            pass
+    slots.clear()

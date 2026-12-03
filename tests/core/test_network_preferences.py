@@ -34,7 +34,12 @@ def test_startup_skips_disabled_checks_and_continues_chain(
     def checker(kind):
         class Checker:
             def __init__(self, parent):
-                self.finished, self.error = Signal(), Signal()
+                self.succeeded = Signal()
+                self.error = Signal()
+                self.finished = Signal()
+
+            def deleteLater(self):  # noqa: N802 - Qt API stub
+                pass
 
             def start(self):
                 events.append(kind)

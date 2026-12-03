@@ -532,6 +532,9 @@ class MenuOpsMixin:
         if is_offline_mode():
             QMessageBox.information(self, tr("检查更新"), tr("当前为离线模式，请关闭离线模式后检查更新"))
             return
+        existing = getattr(self, "_update_checker", None)
+        if existing is not None and existing.isRunning():
+            return
         checker = UpdateChecker(self)
 
         def on_finished(release):
@@ -559,8 +562,14 @@ class MenuOpsMixin:
             )
             exec_styled_message_box(box)
 
-        checker.finished.connect(on_finished)
+        def on_done() -> None:
+            if getattr(self, "_update_checker", None) is checker:
+                self._update_checker = None
+
+        checker.succeeded.connect(on_finished)
         checker.error.connect(on_error)
+        checker.finished.connect(on_done)
+        checker.finished.connect(checker.deleteLater)
         checker.start()
         self._update_checker = checker  # 防止被 GC
 

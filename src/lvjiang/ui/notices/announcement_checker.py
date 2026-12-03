@@ -9,7 +9,8 @@ from ...i18n import tr
 class AnnouncementChecker(QThread):
     """后台获取 GitHub Pages 公告。"""
 
-    finished = pyqtSignal(object)  # AnnouncementFetchResult
+    # 不能叫 finished：避免遮蔽 QThread.finished，deleteLater 必须挂在线程退出后。
+    succeeded = pyqtSignal(object)  # AnnouncementFetchResult
     error = pyqtSignal(str)
 
     def __init__(self, parent=None):
@@ -23,7 +24,7 @@ class AnnouncementChecker(QThread):
             self.error.emit(tr("当前为离线模式，请关闭离线模式后刷新公告"))
             return
         try:
-            self.finished.emit(announcement.fetch_announcement_manifest(
+            self.succeeded.emit(announcement.fetch_announcement_manifest(
                 etag=self._etag,
                 cached=self._cached,
             ))

@@ -147,3 +147,17 @@ def test_one_broken_cleanup_callback_does_not_block_the_rest() -> None:
     MainWindow._run_cleanup_callbacks(host)
 
     assert ran == ["ok"]
+
+
+def test_qapp_direct_child_qthread_is_stopped_on_window_close(qapp) -> None:
+    """挂在 QApplication 下的独立对话框线程在主窗口退出时也会被一并停止。"""
+    thread = _Cooperative(qapp)
+    thread.start()
+    try:
+        MainWindow._stop_running_qthreads(_host(), timeout_ms=3000)
+        assert not thread.isRunning()
+    finally:
+        if thread.isRunning():
+            thread.requestInterruption()
+            thread.wait(1000)
+        thread.setParent(None)

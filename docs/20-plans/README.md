@@ -29,4 +29,5 @@
 | [15-desktop-ui-polish.md](15-desktop-ui-polish.md) | 平台 | 桌面端高密度 UI 收口：真机巡检、文字减压、高 DPI 弹性与横幅/弹窗收敛 |
 | [16-macos-support.md](16-macos-support.md) | 平台 | macOS 平台支持计划与进度：Phase 1 真机验证、Phase 2 窗口模式、Phase 3 打包分发 |
 | [17-local-control-plane-and-thin-cli.md](17-local-control-plane-and-thin-cli.md) | 平台 | 本地控制面与纯 Python 薄壳 lvjiang-cli：三端 127.0.0.1 控制面、单槽位 409、无头自动拉起与独立瘦身打包 |
+| [18-feedback-diagnostics-channel.md](18-feedback-diagnostics-channel.md) | 平台 | 反馈通道与任务诊断包：提交、上传与后方排查 |
 | [19-feedback-inbox-and-agent-loop.md](19-feedback-inbox-and-agent-loop.md) | 平台 | 用户侧反馈查看与通知、原工单补传，以及防注入前提下的 Agent 自动循环 |

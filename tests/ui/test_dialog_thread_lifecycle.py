@@ -175,6 +175,58 @@ def test_about_dialog_reject_during_update_check_suppresses_popup(qtbot, monkeyp
     _wait_host_threads(qtbot, host)
 
 
+def test_about_dialog_destroyed_without_done_does_not_popup(qtbot, monkeypatch):
+    started = threading.Event()
+    gate = threading.Event()
+
+    class _Release:
+        version = "99.0.0"
+
+    def slow_release():
+        started.set()
+        gate.wait(3.0)
+        return _Release()
+
+    monkeypatch.setattr(background, "fetch_latest_release", slow_release)
+
+    host = QMainWindow()
+    qtbot.addWidget(host)
+    dialog = about_mod.AboutDialog(parent=host)
+    dialog._check_update()
+    assert started.wait(2.0)
+
+    # 不走 done()。若 destroyed 断的是构造时的空列表，99.0.0 会打开更新框。
+    sip.delete(dialog)
+    gate.set()
+
+    _wait_host_threads(qtbot, host)
+
+
+def test_announcement_dialog_destroyed_without_done_does_not_touch_widgets(qtbot, monkeypatch):
+    started = threading.Event()
+    gate = threading.Event()
+
+    def failing_fetch(**_kwargs):
+        started.set()
+        gate.wait(3.0)
+        raise ann.AnnouncementNetworkError("网络超时")
+
+    monkeypatch.setattr(ann, "fetch_announcement_manifest", failing_fetch)
+    monkeypatch.setattr(ann, "load_cached_manifest", lambda: None)
+    monkeypatch.setattr(ann, "get_cached_etag", lambda: "")
+
+    host = QMainWindow()
+    qtbot.addWidget(host)
+    dialog = ann_mod.AnnouncementDialog(None, parent=host)
+    dialog.refresh()
+    assert started.wait(2.0)
+
+    sip.delete(dialog)
+    gate.set()
+
+    _wait_host_threads(qtbot, host)
+
+
 def test_mobile_dialog_reject_defers_close_until_worker_finishes(qtbot, monkeypatch):
     started = threading.Event()
     gate = threading.Event()

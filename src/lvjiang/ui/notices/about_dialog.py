@@ -189,7 +189,8 @@ class AboutDialog(QDialog):
 
         checker.finished.connect(on_done)
         checker.finished.connect(checker.deleteLater)
-        self._checker_slots = [
+        # 就地改内容。destroyed 在构造时绑住了这份列表，重新赋值会让析构断开空列表。
+        self._checker_slots[:] = [
             (checker.succeeded, self._on_update_available),
             (checker.error, self._on_update_error),
             (checker.finished, on_done),

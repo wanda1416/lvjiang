@@ -42,6 +42,51 @@ def _host(*threads, device_worker=None):
     )
 
 
+def test_disconnect_update_result_slots_keeps_thread_finished() -> None:
+    """关闭时丢掉更新弹窗回调，线程退出后的 deleteLater 仍保留。"""
+    from PyQt6.QtCore import QObject, pyqtSignal
+
+    class _Checker(QObject):
+        succeeded = pyqtSignal(object)
+        error = pyqtSignal(str)
+        finished = pyqtSignal()
+
+    checker = _Checker()
+    prompts: list[str] = []
+    deleted: list[bool] = []
+
+    def on_ok(_release) -> None:
+        prompts.append("ok")
+
+    def on_err(_message) -> None:
+        prompts.append("err")
+
+    def on_done() -> None:
+        prompts.append("done")
+
+    checker.succeeded.connect(on_ok)
+    checker.error.connect(on_err)
+    checker.finished.connect(on_done)
+    checker.finished.connect(lambda: deleted.append(True))
+    host = types.SimpleNamespace(
+        _startup_update_slots=(
+            (checker.succeeded, on_ok),
+            (checker.error, on_err),
+        ),
+        _menu_update_slots=(
+            (checker.succeeded, on_ok),
+            (checker.error, on_err),
+            (checker.finished, on_done),
+        ),
+    )
+    MainWindow._disconnect_update_result_slots(host)
+    checker.succeeded.emit("99.0.0")
+    checker.error.emit("失败")
+    checker.finished.emit()
+    assert prompts == []
+    assert deleted == [True]
+
+
 def test_running_qthreads_are_stopped_before_destruction() -> None:
     """协作中断线程应在超时前正常结束，不触发强制终止。"""
     thread = _Cooperative()

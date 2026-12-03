@@ -231,7 +231,8 @@ class AnnouncementDialog(QDialog):
         checker.finished.connect(on_done)
         # deleteLater 只挂在 QThread.finished（线程真正退出后）上，不进断开列表。
         checker.finished.connect(checker.deleteLater)
-        self._checker_slots = [
+        # 就地改内容。destroyed 在构造时绑住了这份列表，重新赋值会让析构断开空列表。
+        self._checker_slots[:] = [
             (checker.succeeded, self._on_refresh_finished),
             (checker.error, self._on_refresh_error),
             (checker.finished, on_done),

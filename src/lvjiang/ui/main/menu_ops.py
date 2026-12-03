@@ -538,6 +538,8 @@ class MenuOpsMixin:
         checker = UpdateChecker(self)
 
         def on_finished(release):
+            if getattr(self, "_shutting_down", False):
+                return
             current_version = get_version()
 
             if is_newer_version(release.version, current_version):
@@ -553,6 +555,8 @@ class MenuOpsMixin:
                 exec_styled_message_box(box)
 
         def on_error(error_msg: str):
+            if getattr(self, "_shutting_down", False):
+                return
             box = QMessageBox(
                 QMessageBox.Icon.Warning,
                 tr("检查更新失败"),
@@ -563,6 +567,8 @@ class MenuOpsMixin:
             exec_styled_message_box(box)
 
         def on_done() -> None:
+            if getattr(self, "_shutting_down", False):
+                return
             if getattr(self, "_update_checker", None) is checker:
                 self._update_checker = None
 
@@ -570,6 +576,12 @@ class MenuOpsMixin:
         checker.error.connect(on_error)
         checker.finished.connect(on_done)
         checker.finished.connect(checker.deleteLater)
+        # 关闭时只断这些回调。deleteLater 留在 QThread.finished 上。
+        self._menu_update_slots = (
+            (checker.succeeded, on_finished),
+            (checker.error, on_error),
+            (checker.finished, on_done),
+        )
         checker.start()
         self._update_checker = checker  # 防止被 GC
 

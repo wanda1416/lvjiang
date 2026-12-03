@@ -1657,6 +1657,8 @@ class MainWindow(
         # 关闭期间不再新起启动期网络线程：公告失败会立刻把链推进到版本检查，
         # 收线之后又冒出运行中的 QThread，窗口销毁时 Qt 会 qFatal 打断进程。
         self._shutting_down = True
+        # 先于等待后台线程：检查若在 wait() 里结束，结果不会再排进关闭后的事件队列。
+        self._run_close_step("断开更新结果回调", self._disconnect_update_result_slots)
         if self._tray_icon is not None:
             self._tray_icon.hide()
         # 每一步都单独兜底：只读实例保存脚本参数会抛 AccessDeniedError，
@@ -1719,6 +1721,18 @@ class MainWindow(
             native.unregister_all()
         listener, self._hotkey_listener = self._hotkey_listener, None
         self._stop_listener_safely(listener)
+
+    def _disconnect_update_result_slots(self) -> None:
+        """断开启动检查和帮助菜单的更新结果回调，留下线程退出后的 deleteLater。"""
+        for slots in (
+            getattr(self, "_startup_update_slots", ()),
+            getattr(self, "_menu_update_slots", ()),
+        ):
+            for signal, slot in slots:
+                try:
+                    signal.disconnect(slot)
+                except (RuntimeError, TypeError):
+                    pass
 
     def _stop_running_qthreads(self, *, timeout_ms: int = 3000) -> None:
         """关闭前停掉仍在运行的 QThread。

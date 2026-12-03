@@ -89,6 +89,8 @@ class StartupOpsMixin:
 
         def on_finished(release):
             try:
+                if self._startup_chain_closed():
+                    return
                 if not should_prompt_update(release.version):
                     return  # 用户已选择跳过此版本
 
@@ -104,6 +106,11 @@ class StartupOpsMixin:
         checker.succeeded.connect(on_finished)
         checker.error.connect(on_error)
         checker.finished.connect(checker.deleteLater)
+        # 关闭时只断结果回调。deleteLater 留在 QThread.finished 上。
+        self._startup_update_slots = (
+            (checker.succeeded, on_finished),
+            (checker.error, on_error),
+        )
         checker.start()
         self._startup_update_checker = checker  # 防止被 GC
 

@@ -40,6 +40,25 @@ elif sys.platform == "darwin":
     hiddenimports += ["keyring.backends.macOS"]
 else:
     hiddenimports += ["keyring.backends.SecretService", "keyring.backends.kwallet"]
+# pynput 的平台后端由 importlib 动态导入，静态分析看不见；唯一的兜底是
+# pyinstaller-hooks-contrib 的 hook-pynput（collect_submodules("pynput")），
+# 而 pynput 在 import 阶段就会建立 X 连接（keyboard/_xorg.py、mouse/_xorg.py
+# 导入时初始化 Display）。无图形的构建环境（CI、SSH 构建）里该钩子会整体失败：
+# "Failed to collect submodules for 'pynput' because importing 'pynput' raised..."，
+# 冻结包中只剩下 pynput 的包 __init__，运行期报
+# "No module named 'pynput.keyboard._xorg'" 并静默降级为窗口内热键。
+# 因此按平台显式声明后端模块：分析阶段只读字节码，不需要 DISPLAY。
+if sys.platform == "darwin":
+    hiddenimports += ["pynput.keyboard._darwin", "pynput.mouse._darwin"]
+elif sys.platform == "win32":
+    hiddenimports += ["pynput.keyboard._win32", "pynput.mouse._win32"]
+else:
+    hiddenimports += [
+        "pynput.keyboard._xorg",
+        "pynput.mouse._xorg",
+        "pynput._util.xorg",
+        "pynput._util.xorg_keysyms",
+    ]
 hiddenimports += collect_submodules("uvicorn")
 datas += copy_metadata("keyring")
 datas += copy_metadata("mcp")

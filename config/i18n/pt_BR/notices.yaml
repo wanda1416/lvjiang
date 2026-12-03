@@ -99,14 +99,12 @@ notices:
 "将要提交的内容": "O que será enviado"
 "已恢复上次未提交的草稿（截图需要重新粘贴），提交成功后草稿自动清除。": "Rascunho não enviado restaurado (cole as capturas novamente); ele é apagado após o envio."
 "已截断": "Truncado"
-"已提交，编号 {id}。回复会发到 {email}。": "Enviado como {id}. As respostas vão para {email}."
 "已改为只提交最后一段瘦包": "Alterado para enviar apenas o trecho final reduzido"
 "已附加 1 张截图（已压缩到 {kb} KB）": "1 captura anexada (comprimida para {kb} KB)"
 "已预选诊断包：{source} · {n} 帧": "Pacote pré-selecionado: {source} · {n} quadros"
 "序号 {index}  ·  frame_seq={seq}  ·  source={source}  ·  {name}": "Índice {index}  ·  frame_seq={seq}  ·  source={source}  ·  {name}"
 "当前无法作为完整包提交": "Não é possível enviar como pacote completo no momento"
 "当前没有可导出的内存帧": "Nenhum quadro em memória para exportar"
-"必填：回复会发到这个邮箱": "Obrigatório — as respostas vão para este endereço"
 "截图与日志": "Capturas e registros"
 "截图预览": "Pré-visualização da captura"
 "所选诊断包已不可用": "O pacote de diagnóstico selecionado não está mais disponível"
@@ -140,7 +138,6 @@ notices:
 "类型：{label}（{key}）": "Tipo: {label} ({key})"
 "粘贴截图 (Ctrl+V)": "Colar captura (Ctrl+V)"
 "约 {kb} KB（已脱敏{suffix}）": "cerca de {kb} KB (anonimizado{suffix})"
-"缺陷、功能建议、文档问题、账号同步问题都可以在这里提交；回复会发到你填写的邮箱。": "Defeitos, sugestões, problemas de documentação e de conta/sincronização podem ser enviados aqui; as respostas vão para o e-mail informado."
 "草稿里的诊断包已不可用": "O pacote de diagnóstico do rascunho não está mais disponível"
 "补传失败：{error}": "Falha ao reenviar: {error}"
 "补传附件": "Reenviar anexos"
@@ -152,7 +149,6 @@ notices:
 "详细描述：": "Descrição:"
 "详细规范": "Diretrizes completas"
 "请填写标题": "Informe um título"
-"请填写能收到回复的邮箱": "Informe um e-mail para respondermos"
 "请填写详细描述": "Descreva o problema"
 "请自行检查截图是否包含敏感信息。": "Verifique se as capturas contêm informações sensíveis."
 "超过 64MB": "Acima de 64 MB"
@@ -200,12 +196,9 @@ notices:
 "包含 {n} 段任务：{tasks} · 目录：{path}": "Inclui {n} segmentos de tarefa: {tasks} · Pasta: {path}"
 "反馈已提交": "Feedback enviado"
 "反馈已提交，请等待回复": "Feedback enviado, aguarde uma resposta"
-"反馈编号：{id}\n回复将发送到：{email}": "ID do chamado: {id}\nAs respostas serão enviadas para: {email}"
 "作者精力有限，不承诺 SLA 时间，还请谅解。": "O autor tem disponibilidade limitada e não garante prazo de resposta (SLA). Obrigado pela compreensão."
 "知道了": "Entendi"
-
 # ── 我的反馈与官方回复 ──
-可在「帮助 → 我的反馈」查看回复，同时仍可能发到你填写的邮箱。: You can view replies in Help → My Feedback. A copy may also be sent to the email you provided.
 缺陷、功能建议、文档问题、账号同步问题都可以在这里提交；可在「帮助 → 我的反馈」查看回复，同时仍可能发到你填写的邮箱。: Bugs, suggestions, documentation issues, and account sync problems can all be submitted here. View replies in Help → My Feedback; a copy may also go to the email you provided.
 必填：用于联系，回复也可在「我的反馈」中查看: "Required: used for contact. You can also view replies in My Feedback."
 "已提交，编号 {id}。可在「帮助 → 我的反馈」查看回复，同时仍可能发到 {email}。": "Submitted as {id}. View replies in Help → My Feedback; a copy may also be sent to {email}."

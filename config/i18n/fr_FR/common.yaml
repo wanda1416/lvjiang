@@ -709,7 +709,6 @@ maps:
 menu_ops:
   公告: Annonces
   关于: À propos
-  反馈: Commentaires
   图像识别: OCR
   图库已刷新: Galerie actualisée
   图库管理: Gestionnaire de galerie
@@ -729,7 +728,6 @@ menu_ops:
   离线模式下不能检查更新: Impossible de vérifier les mises à jour en mode hors ligne
   移动设备: Appareil mobile
   脚本编辑: Édition de scripts
-  赞助: Soutenir
   配置已保存: Paramètres enregistrés
   配置管理: Paramètres
   隐藏预览: Masquer l'aperçu

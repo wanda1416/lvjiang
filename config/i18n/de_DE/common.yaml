@@ -709,7 +709,6 @@ maps:
 menu_ops:
   公告: Ankündigungen
   关于: Über
-  反馈: Feedback
   图像识别: OCR
   图库已刷新: Galerie aktualisiert
   图库管理: Referenzverwaltung
@@ -729,7 +728,6 @@ menu_ops:
   离线模式下不能检查更新: Im Offlinemodus kann nicht nach Updates gesucht werden
   移动设备: Mobilgerät
   脚本编辑: Skripteditor
-  赞助: Unterstützen
   配置已保存: Einstellungen gespeichert
   配置管理: Einstellungen
   隐藏预览: Vorschau ausblenden

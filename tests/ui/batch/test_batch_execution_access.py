@@ -367,7 +367,7 @@ def test_task_engine_uses_session_manager_users_dir(tmp_path, monkeypatch, qapp)
             assert initial_variables == {}
             return {}
 
-    monkeypatch.setattr(worker, "_create_engine", Engine)
+    monkeypatch.setattr(worker, "_create_engine", lambda **kwargs: Engine())
     monkeypatch.setattr(
         "lvjiang.workflows.discovery.resolve_workflow_path",
         lambda wf_file, script_id: (tmp_path / "test.wf", True),
@@ -403,7 +403,7 @@ def test_batch_check_loads_only_subcalls_and_passes_frozen_params(
             seen["called"] = (name, args)
             return {"status": "skipped", "message": "已完成"}
 
-    monkeypatch.setattr(worker, "_create_engine", Engine)
+    monkeypatch.setattr(worker, "_create_engine", lambda **kwargs: Engine())
     monkeypatch.setattr(
         "lvjiang.workflows.discovery.resolve_workflow_path",
         lambda wf_file, script_id: (wf_path, True),
@@ -452,7 +452,7 @@ def test_lifecycle_stage_receives_saved_workflow_parameters(
         def execute(self, workflow, initial_variables=None):
             received.update(initial_variables)
 
-    monkeypatch.setattr(worker, "_create_engine", Engine)
+    monkeypatch.setattr(worker, "_create_engine", lambda **kwargs: Engine())
     result = worker._run_stage(
         "prepare_item", "batch/prepare_item.wf", 0, "alice", {},
         round_number=1,

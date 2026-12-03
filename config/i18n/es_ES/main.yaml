@@ -112,7 +112,6 @@ menu_ops:
   宣纸: Papel Xuan
   玄墨: Tinta oscura
   切换界面主题（当前：{name}）: 'Cambiar tema (actual: {name})'
-  反馈: Comentarios
   图库已刷新: Galería actualizada
   地图管理: Gestor de mapas
   工具: Herramientas
@@ -126,7 +125,6 @@ menu_ops:
   用户管理: Gestión de usuarios
   离线模式下不能检查更新: No se pueden buscar actualizaciones en modo sin conexión
   移动设备: Dispositivo móvil
-  赞助: Patrocinar
   支持作者: Apoyar al autor
   "我的反馈（{n}）": "Mis comentarios ({n})"
   我的反馈: Mis comentarios

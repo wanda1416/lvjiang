@@ -112,7 +112,6 @@ menu_ops:
   宣纸: Xuan-Papier
   玄墨: Tuscheschwarz
   切换界面主题（当前：{name}）: 'Design wechseln (aktuell: {name})'
-  反馈: Feedback
   图库已刷新: Galerie aktualisiert
   地图管理: Kartenverwaltung
   工具: Werkzeuge
@@ -126,7 +125,6 @@ menu_ops:
   用户管理: Benutzerverwaltung
   离线模式下不能检查更新: Im Offlinemodus kann nicht nach Updates gesucht werden
   移动设备: Mobilgerät
-  赞助: Unterstützen
   支持作者: Autor unterstützen
   "我的反馈（{n}）": "Mein Feedback ({n})"
   我的反馈: Mein Feedback

@@ -238,7 +238,7 @@
       "path": "30-design/01-architecture/02-graduation/03-json-model.md",
       "title": "JSON v3 Schema 契约",
       "category": "30-architecture",
-      "sha256": "ff54f69656740d795ecbe60f6f7efdb396ce4ca9dc7774fb9593944ad8d7795d"
+      "sha256": "a0e7fd9883c0badbfb42a36f46d939f7c6ef07215a5b075743af21150150a74c"
     },
     {
       "id": "30-design:01-architecture:02-graduation:04-alias-resolution",
@@ -315,7 +315,7 @@
       "path": "30-design/01-architecture/03-models/04-profile.md",
       "title": "Profile 共享模块",
       "category": "30-architecture",
-      "sha256": "e2cb5564a535dc011a41999da342143f5699eacb304ac7306276386f54b71a8e"
+      "sha256": "eeb144997c871247184ff3899a4a9599a8d9768bc7a5700ff8d0ff164e561899"
     },
     {
       "id": "30-design:01-architecture:03-models:05-martial-arts-and-playstyles",
@@ -371,7 +371,7 @@
       "path": "30-design/01-architecture/05-platform/01-device-agent-protocol.md",
       "title": "设备端代理协议（PC ↔ 律匠 app）",
       "category": "30-architecture",
-      "sha256": "7858c8cbd3d6164aa2fcae5b3c8f3519b84d60dcda3734ecd88f0d3a32521af9"
+      "sha256": "9053c754f64dd1f6f1816b127d64c5ef5d36e6454fae27ff91cb7a7ef5eea9dd"
     },
     {
       "id": "30-design:01-architecture:05-platform:02-instance-access",
@@ -602,14 +602,14 @@
       "path": "30-design/01-architecture/09-workflows/06-workflow-simulation.md",
       "title": "全任务采集与离线工作流模拟（设计）",
       "category": "30-architecture",
-      "sha256": "aae41e11c7595926b06289daa09ba36b8386faf13f1407a0dd2d4c13e7802edf"
+      "sha256": "25db929a6f8638015d6a93a804a69e98a9213f7a1deee032d177a1512819c55c"
     },
     {
       "id": "30-design:01-architecture:09-workflows:README",
       "path": "30-design/01-architecture/09-workflows/README.md",
       "title": "流程编排（Workflows）",
       "category": "30-architecture",
-      "sha256": "03ede74af38af16218966a9f3bb6f6afb517a2de69ca321e94a06a3b3bd0c2ff"
+      "sha256": "851b105ea9297ba5f566b5367fc72fadcc6ff2bcc9d154fb3d537cd1ecf19266"
     },
     {
       "id": "architecture",
@@ -686,7 +686,7 @@
       "path": "30-design/02-decisions/02-editor/05-runtime-find-area.md",
       "title": "动态识别区域",
       "category": "30-architecture",
-      "sha256": "f90a8868200a1accece4d4fc50644957e156aa02d007e4a6599e7e9e99525d5a"
+      "sha256": "8c85549a3df0c6fb4c3196834e9698e55bf46e8c41f3f01610befecadf1d74a6"
     },
     {
       "id": "30-design:02-decisions:02-editor:06-runtime-drag-hold",
@@ -742,7 +742,7 @@
       "path": "30-design/02-decisions/02-editor/13-standalone-task-package.md",
       "title": "独立任务包（Standalone Task Package）与场景管理双模式设计",
       "category": "30-architecture",
-      "sha256": "da3566c0aa29716e691e4adfb27acac405555ee29a42b3428fd3063b161c72a1"
+      "sha256": "ad15287a3045613f02471fe57a81d909624e3ffea71cf9a002c5d73ad1345a11"
     },
     {
       "id": "30-design:02-decisions:03-equipment:01-loadout-management",
@@ -903,14 +903,14 @@
       "path": "30-design/02-decisions/04-platform/26-online-config-background-download.md",
       "title": "在线配置后台下载与下次启动安装",
       "category": "30-architecture",
-      "sha256": "a237e144b26b3c4ba825ef9f065b04105a9434ea348a2fb683d75abc769e60b6"
+      "sha256": "9252f79a2855be989489d65cf2338f004e11bce1f5d2bbc3f46d69ffea6f4942"
     },
     {
       "id": "30-design:02-decisions:04-platform:27-hotkeys-and-menu-shortcuts",
       "path": "30-design/02-decisions/04-platform/27-hotkeys-and-menu-shortcuts.md",
       "title": "键位分区：菜单快捷键与全局热键",
       "category": "30-architecture",
-      "sha256": "fc1ae97c0b98b0cf6aa9a93d1b86cf93104dba33124ebf722477b3b7df16b5c5"
+      "sha256": "fdb88b79c35915b232ad729e9af032a373823e955e2b7b4bbf5380849987646e"
     },
     {
       "id": "30-design:02-decisions:04-platform:28-account-document-sync",
@@ -948,6 +948,13 @@
       "sha256": "ce371f24e8aa8a217266bbc697710ae135e7c4e67d4221206fe298ac63e4220e"
     },
     {
+      "id": "30-design:02-decisions:04-platform:33-feedback-diagnostics-channel",
+      "path": "30-design/02-decisions/04-platform/33-feedback-diagnostics-channel.md",
+      "title": "反馈通道与任务诊断包：提交、上传与后方排查",
+      "category": "30-architecture",
+      "sha256": "99ddc502dd7ee192f091d4c3fdd64b7916b8e0a5228564cf6a109695a16502c6"
+    },
+    {
       "id": "30-design:02-decisions:05-profile:01-graduation-rate",
       "path": "30-design/02-decisions/05-profile/01-graduation-rate.md",
       "title": "毕业率分析需求与现行边界",
@@ -973,7 +980,7 @@
       "path": "30-design/02-decisions/05-profile/06-overview-layout-sync.md",
       "title": "用户总览页面结构与上传下载",
       "category": "30-architecture",
-      "sha256": "ab7af1cfa9fcbb6f0317386d712556e8eb2ba9a7a0cae2aa67de5c7b2cce173b"
+      "sha256": "1b58ebe92510f51b4fa440f9b2f0421d38e3140b85e15b44ef96486d363a4e8f"
     },
     {
       "id": "30-design:02-decisions:05-profile:07-set-only-v1.1",
@@ -987,7 +994,7 @@
       "path": "30-design/02-decisions/05-profile/08-profile-sync.md",
       "title": "Profile 同步 v1.4：类型三分类、覆盖语义、水位门与 meta 锁传播",
       "category": "30-architecture",
-      "sha256": "e14487de48da1ebadb19b9e1982cf8f527c70fd205be466b69a9db5e41eca526"
+      "sha256": "e03c6c5452d464ea4bd57f24d890d381870bdc91f84de0b31af95f92e5633d1a"
     },
     {
       "id": "30-design:02-decisions:06-tuning:01-auto-tuning",
@@ -1036,7 +1043,7 @@
       "path": "30-design/02-decisions/README.md",
       "title": "决策与规格记录（已实现需求）",
       "category": "30-architecture",
-      "sha256": "da84ba8adb12e834cd9f15e0cc63aa4a35aef1e46f50aaadab69bc34b4ee39dc"
+      "sha256": "cc687cd15bf27a0d940828c79384a472f6fef761e6d2e61adf40a742120e1d5e"
     },
     {
       "id": "40-reference:01-config:01-contract",
@@ -1078,7 +1085,7 @@
       "path": "40-reference/02-dsl/02-concepts.md",
       "title": "实体与坐标体系",
       "category": "30-architecture",
-      "sha256": "9b6bd7b790cd8efeb16dd879b225ee7cc7707c7c13e40e02d13665cfcadd7560"
+      "sha256": "d27c5c7006105f97dcbe071537ef4b9dcfaf71f9e23e06a4606d1a4d7b718c53"
     },
     {
       "id": "40-reference:02-dsl:03-interaction",
@@ -1162,7 +1169,7 @@
       "path": "40-reference/02-dsl/04.3-find.md",
       "title": "find — 文字坐标定位",
       "category": "30-architecture",
-      "sha256": "2dbaf2550a5b60aded8615a8fd28cd033004ec042e469ea4f171306322f8dd4a"
+      "sha256": "8ed911a32a481e4b4cec1cefcc71f7c70239f9df568a6718d0beecaa2785f569"
     },
     {
       "id": "40-reference:02-dsl:04.4-image-template",
@@ -1204,7 +1211,7 @@
       "path": "40-reference/02-dsl/06-functions.md",
       "title": "DSL 内置函数",
       "category": "30-architecture",
-      "sha256": "3003fa3211cd9fc42d441999bd7d2ddd720d6d4bf4be56700b3f0f13cd13e6b6"
+      "sha256": "3fa54169df241d2252381c115985379df91c0736c9175124721ce8235356b282"
     },
     {
       "id": "40-reference:02-dsl:06.1-basic-functions",
@@ -1218,7 +1225,7 @@
       "path": "40-reference/02-dsl/06.2-system-interaction.md",
       "title": "DSL 系统与交互函数",
       "category": "30-architecture",
-      "sha256": "c9ee8bc725ed9bccab563ac2e2034d7ac55222df94938b0c32aeee91a42c97b8"
+      "sha256": "85d765fc6e588c6fad1fcfbe6ea882e681f8606e0077d006efac5f9555b7f0af"
     },
     {
       "id": "40-reference:02-dsl:06.3-game-functions",
@@ -1260,7 +1267,7 @@
       "path": "40-reference/02-dsl/09-data-channels.md",
       "title": "数据通道",
       "category": "30-architecture",
-      "sha256": "7c35558c55194105930a6c41409b1a26b973c5077243ad8e784eab8f3cb8f384"
+      "sha256": "3408e5850ab0ebd9bc9f91605ddd524adcb68fa713fddf26d04503f144a11e90"
     },
     {
       "id": "dsl",
@@ -1274,7 +1281,7 @@
       "path": "40-reference/03-profile/01-data-model.md",
       "title": "Profile 数据字段模型",
       "category": "30-architecture",
-      "sha256": "fd5ac7d06b2ad56d0ba7404bab242773a2e3854f666e1754555a77e652a55045"
+      "sha256": "11163fc2c67c0cbae12888f171ec2a81389527df08d2dd4e93a095f9a4940771"
     },
     {
       "id": "40-reference:04-sync:01-offline-install",
@@ -1288,7 +1295,7 @@
       "path": "40-reference/04-sync/02-profile-and-account.md",
       "title": "契约 C：Profile 与账户同步",
       "category": "30-architecture",
-      "sha256": "aa491eeba819c4333f453e40dca0acccc4a282c21f0d17b369d0124ef5ed7552"
+      "sha256": "89b583b9db9813c0cbacaa5139d8bf6319ec6f4cba04674d0f5b381c1a00bab8"
     },
     {
       "id": "40-reference:05-plugins:01-contract",
@@ -1307,9 +1314,9 @@
     {
       "id": "60-guide:01-accounts:01-online-config-and-activation",
       "path": "60-guide/01-accounts/01-online-config-and-activation.md",
-      "title": "在线配置、会员内容与功能激活",
+      "title": "在线配置、激活内容与在线授权",
       "category": "60-userguide",
-      "sha256": "ebc7735bf5e75f93406df73a6744aceb522b6a6d34b6ec4840b8f24e3842ca59"
+      "sha256": "acfbc5d9579f2ee9408f6e887766c717341c96c93f5ff6924eaf97a9ed3c4ba6"
     },
     {
       "id": "60-guide:01-accounts:02-cloud-sync-and-privacy",
@@ -1449,21 +1456,21 @@
       "path": "60-guide/03-automation/06.07-system-scripts.md",
       "title": "6.7 系统脚本与工作流清单",
       "category": "60-userguide",
-      "sha256": "b77a7456f0340f2337fd3426ac9a80f8c1af74dc62d1a367f2ab1940cb222b45"
+      "sha256": "d16240c312cf40dc2fa973fae1d6f7adf86ea90b4101817f2dd998c10565212d"
     },
     {
       "id": "60-guide:04-desktop:01-quick-start",
       "path": "60-guide/04-desktop/01-quick-start.md",
       "title": "1. 快速开始",
       "category": "60-userguide",
-      "sha256": "e2c8b1ddc7a5b097e65245c54162b7d46ae8c632a19f967b6f59394e1101f210"
+      "sha256": "c6ff35c3ad5141e3c7b043b587e38b19bc330a20756893dfeae00829115902b7"
     },
     {
       "id": "60-guide:04-desktop:02-main-interface",
       "path": "60-guide/04-desktop/02-main-interface.md",
       "title": "2. 主界面与用户管理",
       "category": "60-userguide",
-      "sha256": "3ecaaa44879ad3e5897a75b1889e3435ec580adaef6eefa8d2a01f3c5c3795e4"
+      "sha256": "4b498862cdf23d3e7396d73224f609966722cb027b76b04689cce41bc7c6768f"
     },
     {
       "id": "60-guide:04-desktop:03.01-base-config",
@@ -1519,7 +1526,7 @@
       "path": "60-guide/04-desktop/09-faq-and-feedback.md",
       "title": "9. 常见问题与反馈",
       "category": "60-userguide",
-      "sha256": "903c932f90a7b3811456dfc0c2de75a9a007c2adec427eaae81be15739e0f409"
+      "sha256": "4847921782bb05f775d68d74f3703b7474c8cacb18e555eafaf98f60f22af5b1"
     },
     {
       "id": "60-guide:04-desktop:10-command-line",
@@ -1540,7 +1547,7 @@
       "path": "60-guide/README.md",
       "title": "律匠用户指南",
       "category": "60-userguide",
-      "sha256": "8d5ae19c4fa6ac4d971e4b0cf2c40ab69d5237425c28ab9f6b49edb9cbf97c29"
+      "sha256": "ac869c1f443e62f06fde13620767d591a056484e225f8b909f766d484ccb4ab9"
     },
     {
       "id": "70-agent:05-ai-connection",
@@ -1596,7 +1603,7 @@
       "path": "70-agent/20-operations/04-profile-operations.md",
       "title": "Profile 读写操作",
       "category": "70-agent",
-      "sha256": "ff9975d667ea5eecff07cdde589677274095a727c6177d3152952d1de82265af"
+      "sha256": "a9a88bd97a11653858d912d2a36e8cdf56e4554d3b56088302354f190131b39c"
     },
     {
       "id": "workbuddy",

@@ -710,7 +710,6 @@ maps:
 menu_ops:
   "公告": "Announcements"
   "关于": "About"
-  "反馈": "Feedback"
   "图像识别": "OCR"
   "图库已刷新": "Gallery Refreshed"
   "图库管理": "Reference Manager"
@@ -730,7 +729,6 @@ menu_ops:
   "离线模式下不能检查更新": "Cannot check for updates in offline mode"
   "移动设备": "Mobile Device"
   "脚本编辑": "Script Editing"
-  "赞助": "Sponsor"
   "配置已保存": "Settings saved"
   "配置管理": "Settings"
   "隐藏预览": "Hide Preview"

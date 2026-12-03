@@ -310,7 +310,7 @@ def test_stage_abort_is_recorded_as_a_redirect_not_a_stage_error(
     worker = _worker(tmp_path, _spec())
     engine = MagicMock()
     engine.execute.side_effect = UnattendedInterrupt("无法进入选择角色页面")
-    monkeypatch.setattr(worker, "_create_engine", lambda: engine)
+    monkeypatch.setattr(worker, "_create_engine", lambda **kwargs: engine)
     errors: list = []
     infos: list = []
     monkeypatch.setattr(runner_mod.logger, "error", errors.append)

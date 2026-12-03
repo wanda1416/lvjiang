@@ -112,7 +112,6 @@ menu_ops:
   宣纸: Papier Xuan
   玄墨: Encre sombre
   切换界面主题（当前：{name}）: 'Changer de thème (actuel : {name})'
-  反馈: Retours
   图库已刷新: Galerie actualisée
   地图管理: Gestionnaire de cartes
   工具: Outils
@@ -126,7 +125,6 @@ menu_ops:
   用户管理: Gestion des utilisateurs
   离线模式下不能检查更新: Impossible de rechercher des mises à jour en mode hors ligne
   移动设备: Appareil mobile
-  赞助: Soutenir
   "支持作者": "Soutenir l'auteur"
   "我的反馈（{n}）": "Mes retours ({n})"
   我的反馈: Mes retours

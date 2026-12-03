@@ -99,14 +99,12 @@ notices:
 "将要提交的内容": "Ce qui sera envoyé"
 "已恢复上次未提交的草稿（截图需要重新粘贴），提交成功后草稿自动清除。": "Brouillon non envoyé restauré (recollez les captures) ; il est supprimé après un envoi réussi."
 "已截断": "Tronqué"
-"已提交，编号 {id}。回复会发到 {email}。": "Envoyé sous {id}. Les réponses arriveront à {email}."
 "已改为只提交最后一段瘦包": "Basculé vers l'envoi de la fin uniquement"
 "已附加 1 张截图（已压缩到 {kb} KB）": "1 capture jointe (compressée à {kb} Ko)"
 "已预选诊断包：{source} · {n} 帧": "Paquet présélectionné : {source} · {n} images"
 "序号 {index}  ·  frame_seq={seq}  ·  source={source}  ·  {name}": "N° {index}  ·  frame_seq={seq}  ·  source={source}  ·  {name}"
 "当前无法作为完整包提交": "Impossible d'envoyer comme paquet complet actuellement"
 "当前没有可导出的内存帧": "Aucune image en mémoire à exporter"
-"必填：回复会发到这个邮箱": "Obligatoire — les réponses arrivent à cette adresse"
 "截图与日志": "Captures et journaux"
 "截图预览": "Aperçu de la capture"
 "所选诊断包已不可用": "Le paquet de diagnostic sélectionné n'est plus disponible"
@@ -140,7 +138,6 @@ notices:
 "类型：{label}（{key}）": "Type : {label} ({key})"
 "粘贴截图 (Ctrl+V)": "Coller une capture (Ctrl+V)"
 "约 {kb} KB（已脱敏{suffix}）": "environ {kb} Ko (nettoyé{suffix})"
-"缺陷、功能建议、文档问题、账号同步问题都可以在这里提交；回复会发到你填写的邮箱。": "Signalez ici bogues, suggestions, problèmes de documentation ou de compte/synchronisation ; les réponses arrivent à l'e-mail indiqué."
 "草稿里的诊断包已不可用": "Le paquet de diagnostic du brouillon n'est plus disponible"
 "补传失败：{error}": "Échec du nouvel envoi : {error}"
 "补传附件": "Renvoyer les pièces jointes"
@@ -152,7 +149,6 @@ notices:
 "详细描述：": "Description :"
 "详细规范": "Règles complètes"
 "请填写标题": "Indiquez un titre"
-"请填写能收到回复的邮箱": "Indiquez une adresse e-mail à laquelle répondre"
 "请填写详细描述": "Décrivez le problème"
 "请自行检查截图是否包含敏感信息。": "Veuillez vérifier que les captures ne contiennent pas d'informations sensibles."
 "超过 64MB": "Plus de 64 Mo"
@@ -200,12 +196,9 @@ notices:
 "包含 {n} 段任务：{tasks} · 目录：{path}": "Contient {n} segments de tâche : {tasks} · Dossier : {path}"
 "反馈已提交": "Commentaires envoyés"
 "反馈已提交，请等待回复": "Commentaires envoyés, veuillez attendre une réponse"
-"反馈编号：{id}\n回复将发送到：{email}": "Numéro de ticket : {id}\nLes réponses seront envoyées à : {email}"
 "作者精力有限，不承诺 SLA 时间，还请谅解。": "L'auteur dispose d'un temps limité et ne garantit aucun délai de réponse (SLA). Merci de votre compréhension."
 "知道了": "OK"
-
 # ── 我的反馈与官方回复 ──
-可在「帮助 → 我的反馈」查看回复，同时仍可能发到你填写的邮箱。: You can view replies in Help → My Feedback. A copy may also be sent to the email you provided.
 缺陷、功能建议、文档问题、账号同步问题都可以在这里提交；可在「帮助 → 我的反馈」查看回复，同时仍可能发到你填写的邮箱。: Bugs, suggestions, documentation issues, and account sync problems can all be submitted here. View replies in Help → My Feedback; a copy may also go to the email you provided.
 必填：用于联系，回复也可在「我的反馈」中查看: "Required: used for contact. You can also view replies in My Feedback."
 "已提交，编号 {id}。可在「帮助 → 我的反馈」查看回复，同时仍可能发到 {email}。": "Submitted as {id}. View replies in Help → My Feedback; a copy may also be sent to {email}."

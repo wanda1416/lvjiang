@@ -112,7 +112,6 @@ menu_ops:
   宣纸: Giấy Tuyên
   玄墨: Mực đen
   切换界面主题（当前：{name}）: 'Đổi giao diện (hiện tại: {name})'
-  反馈: Phản hồi
   图库已刷新: Đã làm mới thư viện ảnh
   地图管理: Quản lý bản đồ
   工具: Công cụ
@@ -126,7 +125,6 @@ menu_ops:
   用户管理: Quản lý người dùng
   离线模式下不能检查更新: Không thể kiểm tra cập nhật ở chế độ ngoại tuyến
   移动设备: Thiết bị di động
-  赞助: Tài trợ
   支持作者: Ủng hộ tác giả
   "我的反馈（{n}）": "Phản hồi của tôi ({n})"
   我的反馈: Phản hồi của tôi

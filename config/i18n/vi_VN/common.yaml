@@ -709,7 +709,6 @@ maps:
 menu_ops:
   公告: Thông báo
   关于: Giới thiệu
-  反馈: Phản hồi
   图像识别: Nhận dạng ảnh (OCR)
   图库已刷新: Đã làm mới thư viện ảnh
   图库管理: Quản lý thư viện ảnh
@@ -729,7 +728,6 @@ menu_ops:
   离线模式下不能检查更新: Không thể kiểm tra cập nhật ở chế độ ngoại tuyến
   移动设备: Thiết bị di động
   脚本编辑: Chỉnh sửa kịch bản
-  赞助: Tài trợ
   配置已保存: Đã lưu cấu hình
   配置管理: Quản lý cấu hình
   隐藏预览: Ẩn xem trước

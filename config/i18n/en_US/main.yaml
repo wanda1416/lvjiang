@@ -112,7 +112,6 @@ menu_ops:
   宣纸: Xuan Paper
   玄墨: Ink Dark
   切换界面主题（当前：{name}）: 'Switch theme (current: {name})'
-  反馈: Feedback
   图库已刷新: Gallery Refreshed
   地图管理: Map Manager
   工具: Tools
@@ -126,7 +125,6 @@ menu_ops:
   用户管理: User Management
   离线模式下不能检查更新: Cannot check for updates in offline mode
   移动设备: Mobile Device
-  赞助: Sponsor
   支持作者: Support the Author
   "我的反馈（{n}）": "My Feedback ({n})"
   我的反馈: My Feedback

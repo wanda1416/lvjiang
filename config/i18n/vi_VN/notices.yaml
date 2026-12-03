@@ -99,14 +99,12 @@ notices:
 "将要提交的内容": "Nội dung sẽ gửi"
 "已恢复上次未提交的草稿（截图需要重新粘贴），提交成功后草稿自动清除。": "Đã khôi phục bản nháp chưa gửi (cần dán lại ảnh chụp); bản nháp sẽ bị xóa sau khi gửi thành công."
 "已截断": "Đã cắt bớt"
-"已提交，编号 {id}。回复会发到 {email}。": "Đã gửi với mã {id}. Phản hồi sẽ gửi tới {email}."
 "已改为只提交最后一段瘦包": "Đã chuyển sang chỉ gửi phần cuối rút gọn"
 "已附加 1 张截图（已压缩到 {kb} KB）": "Đã đính kèm 1 ảnh chụp (nén còn {kb} KB)"
 "已预选诊断包：{source} · {n} 帧": "Đã chọn sẵn gói chẩn đoán: {source} · {n} khung"
 "序号 {index}  ·  frame_seq={seq}  ·  source={source}  ·  {name}": "STT {index}  ·  frame_seq={seq}  ·  source={source}  ·  {name}"
 "当前无法作为完整包提交": "Hiện không thể gửi dưới dạng gói đầy đủ"
 "当前没有可导出的内存帧": "Không có khung hình trong bộ nhớ để xuất"
-"必填：回复会发到这个邮箱": "Bắt buộc — phản hồi sẽ gửi tới địa chỉ này"
 "截图与日志": "Ảnh chụp và nhật ký"
 "截图预览": "Xem trước ảnh chụp"
 "所选诊断包已不可用": "Gói chẩn đoán đã chọn không còn khả dụng"
@@ -140,7 +138,6 @@ notices:
 "类型：{label}（{key}）": "Loại: {label} ({key})"
 "粘贴截图 (Ctrl+V)": "Dán ảnh chụp (Ctrl+V)"
 "约 {kb} KB（已脱敏{suffix}）": "khoảng {kb} KB (đã che{suffix})"
-"缺陷、功能建议、文档问题、账号同步问题都可以在这里提交；回复会发到你填写的邮箱。": "Có thể gửi lỗi, đề xuất, vấn đề tài liệu và tài khoản/đồng bộ tại đây; phản hồi sẽ gửi tới email bạn điền."
 "草稿里的诊断包已不可用": "Gói chẩn đoán trong bản nháp không còn khả dụng"
 "补传失败：{error}": "Gửi lại thất bại: {error}"
 "补传附件": "Gửi lại tệp đính kèm"
@@ -152,7 +149,6 @@ notices:
 "详细描述：": "Mô tả:"
 "详细规范": "Quy định đầy đủ"
 "请填写标题": "Vui lòng nhập tiêu đề"
-"请填写能收到回复的邮箱": "Nhập email có thể nhận phản hồi"
 "请填写详细描述": "Vui lòng mô tả"
 "请自行检查截图是否包含敏感信息。": "Vui lòng tự kiểm tra xem ảnh chụp có chứa thông tin nhạy cảm không."
 "超过 64MB": "Vượt quá 64MB"
@@ -200,12 +196,9 @@ notices:
 "包含 {n} 段任务：{tasks} · 目录：{path}": "Gồm {n} đoạn tác vụ: {tasks} · Thư mục: {path}"
 "反馈已提交": "Đã gửi phản hồi"
 "反馈已提交，请等待回复": "Đã gửi phản hồi, vui lòng chờ phản hồi"
-"反馈编号：{id}\n回复将发送到：{email}": "Mã phản hồi: {id}\nPhản hồi sẽ được gửi tới: {email}"
 "作者精力有限，不承诺 SLA 时间，还请谅解。": "Tác giả có thời gian hạn chế và không cam kết thời gian phản hồi (SLA). Mong bạn thông cảm."
 "知道了": "Đã hiểu"
-
 # ── 我的反馈与官方回复 ──
-可在「帮助 → 我的反馈」查看回复，同时仍可能发到你填写的邮箱。: You can view replies in Help → My Feedback. A copy may also be sent to the email you provided.
 缺陷、功能建议、文档问题、账号同步问题都可以在这里提交；可在「帮助 → 我的反馈」查看回复，同时仍可能发到你填写的邮箱。: Bugs, suggestions, documentation issues, and account sync problems can all be submitted here. View replies in Help → My Feedback; a copy may also go to the email you provided.
 必填：用于联系，回复也可在「我的反馈」中查看: "Required: used for contact. You can also view replies in My Feedback."
 "已提交，编号 {id}。可在「帮助 → 我的反馈」查看回复，同时仍可能发到 {email}。": "Submitted as {id}. View replies in Help → My Feedback; a copy may also be sent to {email}."

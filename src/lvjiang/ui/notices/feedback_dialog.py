@@ -359,10 +359,6 @@ class FeedbackDialog(QDialog):
         layout.setContentsMargins(18, 16, 18, 16)
         layout.setSpacing(10)
 
-        title = QLabel(tr("反馈与建议"))
-        title.setStyleSheet("font-size: 15px; font-weight: 600;")
-        layout.addWidget(title)
-
         subtitle = QLabel(tr(
             "缺陷、功能建议、文档问题、账号同步问题都可以在这里提交；"
             "可在「帮助 → 我的反馈」查看回复，同时仍可能发到你填写的邮箱。"))

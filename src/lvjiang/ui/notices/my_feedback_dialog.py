@@ -122,9 +122,6 @@ class MyFeedbackDialog(QDialog):
         layout.setContentsMargins(16, 14, 16, 14)
         layout.setSpacing(8)
 
-        heading = QLabel(tr("我的反馈"))
-        heading.setStyleSheet("font-size: 15px; font-weight: 600;")
-        layout.addWidget(heading)
         hint = QLabel(tr(
             "登录后可查看账号名下的反馈；本机提交过的也会出现在这里。"
             "跨设备匿名查阅请填写编号和提交凭据。请妥善保存凭据，丢失后无法仅凭邮箱找回。"

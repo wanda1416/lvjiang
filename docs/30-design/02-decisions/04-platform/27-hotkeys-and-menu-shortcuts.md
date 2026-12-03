@@ -65,6 +65,13 @@
   兜底。原因：允许修饰键之后，pynput 的"按下集合恰好等于目标集合"判定会被系统菜单
   模式吞掉 Alt 的 release，表现为第一次能触发、之后永久无响应。
 - 系统热键注册失败时整组退回 pynput，并在日志里指出是哪一条被占用。
+- pynput 的**启动**跑在后台线程，结果通过信号回到 GUI 线程再置「全局通道是否可用」。
+  Linux 上 `import pynput` 自己就会连 X（`keyboard/_xorg.py` 导入时初始化 Display），
+  X 不可用时 Xlib 是阻塞 connect，留在 GUI 线程会把主窗口初始化卡死（Xwayland
+  队列满时实测 60 秒走不完）；启动失败只降级为窗口内热键，不影响主流程。
+- 冻结包必须显式声明 pynput 的平台后端（`packaging/lvjiang.spec`）：后端是
+  importlib 动态导入，而上游 hook（`collect_submodules("pynput")`）在无显示环境里
+  会因同一个 import 失败而整体收集不到，Linux 包会只剩包 `__init__`。
 - 窗口内兜底（`keyPressEvent`）只在全局通道不可用时接管，且按 `event.modifiers()`
   比对——否则 `Ctrl+F9` 这类配置在降级路径永远不触发。
 - 菜单快捷键改绑后直接写回已存在的 `QAction`，不需要重启。

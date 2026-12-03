@@ -737,19 +737,15 @@ class MenuOpsMixin:
             self._refresh_pause_button()
             return
 
-        from ...core.platforms import start_global_hotkeys
         old_hotkeys = self._user_config.hotkeys
         old_listener = self._hotkey_listener
 
         # 先起新的一套，失败时旧通道仍可用，不会把当前进程留在无全局热键的
-        # 半切换状态。
+        # 半切换状态。pynput 的启动会连 X（Linux 上 X 不可用时 Xlib 的阻塞
+        # connect 会一直挂住），所以它走后台线程，GUI 线程只负责切换状态。
         self._user_config.hotkeys = hotkeys
         try:
             native_ok = self._register_native_hotkeys()
-            new_listener = None
-            if not native_ok:
-                new_listener = start_global_hotkeys(
-                    self._main_global_hotkey_bindings(include_toggle=True))
         except Exception as exc:
             self._user_config.hotkeys = old_hotkeys
             logger.error(f"热键立即生效失败: {exc}")
@@ -759,17 +755,13 @@ class MenuOpsMixin:
                    "本次运行继续使用原热键，重启后将重试新设置。"))
             return
 
-        self._hotkey_listener = new_listener
-        self._global_hotkeys_active = bool(native_ok or new_listener is not None)
-        if old_listener is not None:
-            try:
-                old_listener.stop()
-                old_listener.join(3.0)
-                if old_listener.is_alive():
-                    logger.warning("旧热键监听线程 3 秒内未退出")
-            except Exception as exc:
-                logger.warning(f"旧热键监听注销失败: {exc}")
+        if not native_ok:
+            self._start_pynput_listener_async(old_listener=old_listener, notify=True)
+            return
 
+        self._hotkey_listener = None
+        self._global_hotkeys_active = True
+        self._stop_listener_safely(old_listener)
         self._refresh_run_button()
         self._refresh_pause_button()
         status_bar = self.statusBar()

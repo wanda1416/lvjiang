@@ -284,6 +284,8 @@ class MainWindow(
     toggle_window_requested = pyqtSignal()
     _pause_acknowledged = pyqtSignal(str)
     _scrcpy_frame_ready = pyqtSignal(str, object)
+    # pynput 监听器在后台线程启动；(新监听器, 被替换的旧监听器)，None 表示未就绪。
+    _hotkey_listener_ready = pyqtSignal(object, object)
     # 宿主信号：自动化状态（含暂停中/结束中过渡态）与用户切换
     automation_state_changed = pyqtSignal(str)
     run_instance_state_changed = pyqtSignal(str, str, str)
@@ -401,7 +403,12 @@ class MainWindow(
         # （keyPressEvent 使用当前配置）。_global_hotkeys_active 记录"全局通道
         # 是否真的在工作"，窗口内兜底绝不能与它同时响应同一次按键。
         self._global_hotkeys_active = False
-        self._hotkey_listener = self._start_main_global_hotkeys()
+        self._hotkey_listener = None
+        self._hotkey_worker: threading.Thread | None = None
+        self._hotkey_notify_pending = False
+        self._hotkeys_off = False
+        self._hotkey_listener_ready.connect(self._on_hotkey_listener_ready)
+        self._start_main_global_hotkeys()
 
         logger.info("主窗口已初始化")
 
@@ -491,24 +498,97 @@ class MainWindow(
         else:
             self._restore_from_tray()
 
-    def _start_main_global_hotkeys(self):
+    def _start_main_global_hotkeys(self) -> None:
         """主实例注册全局热键；只读实例完全不创建全局监听器。
 
         系统热键能承载全部动作时不再启动 pynput 监听——两套同时生效会让同一次
         按键触发两次（例如暂停/恢复互相抵消）。
+
+        pynput 的 import 在 Linux 上就会建立 X 连接（``keyboard/_xorg.py`` 导入时
+        初始化 Display），X 不可用时 Xlib 的阻塞 connect 会把调用线程一直挂住。
+        这条降级路径若留在 GUI 线程，启动就会停在主窗口初始化：实测 Xwayland
+        队列满（新连接 EAGAIN）时 60 秒都到不了「主窗口已初始化」。所以 pynput
+        的启动交给后台线程，结果经 ``_hotkey_listener_ready`` 回到 GUI 线程，
+        再决定是否让窗口内热键让位。
         """
         from ...core.access import is_readonly
         if is_readonly():
             logger.info("只读实例不注册全局热键")
-            return None
+            return
         if self._register_native_hotkeys():
             self._global_hotkeys_active = True
-            return None
+            return
+        self._start_pynput_listener_async(old_listener=None, notify=False)
+
+    def _start_pynput_listener_async(self, *, old_listener, notify: bool) -> None:
+        """在后台线程启动 pynput 监听器；就绪或失败后由 GUI 线程接管。
+
+        ``old_listener`` 是热键改绑时要替换掉的旧监听器：先起新的、成功后再停
+        旧的，失败时旧通道继续工作。``notify`` 为真时在切换成功后刷新按钮状态
+        并提示「热键已更新」。
+        """
+        bindings = self._main_global_hotkey_bindings(include_toggle=True)
+        self._hotkey_notify_pending = self._hotkey_notify_pending or notify
+        worker = threading.Thread(
+            target=self._run_pynput_start,
+            args=(bindings, old_listener),
+            name="hotkey-start",
+            daemon=True,
+        )
+        self._hotkey_worker = worker
+        worker.start()
+
+    def _run_pynput_start(self, bindings, old_listener) -> None:
+        """后台线程：只做会阻塞的启动动作，不碰任何 Qt 控件状态。"""
         from ...core.platforms import start_global_hotkeys
-        listener = start_global_hotkeys(
-            self._main_global_hotkey_bindings(include_toggle=True))
-        self._global_hotkeys_active = listener is not None
-        return listener
+        try:
+            listener = start_global_hotkeys(bindings)
+        except Exception as exc:  # noqa: BLE001 - 启动失败按窗口内热键继续
+            logger.warning(f"全局热键启动失败，使用窗口内热键: {exc}")
+            listener = None
+        self._hotkey_listener_ready.emit(listener, old_listener)
+
+    def _on_hotkey_listener_ready(self, listener, old_listener) -> None:
+        """GUI 线程：接管新监听器（或保持原状），并同步通道状态。"""
+        notify, self._hotkey_notify_pending = self._hotkey_notify_pending, False
+        self._hotkey_worker = None
+        if self._hotkeys_off:
+            # 启动途中就开始退出：晚到的监听器必须立刻注销，否则钩子留在进程里。
+            self._stop_listener_safely(listener)
+            return
+        if listener is None:
+            if old_listener is not None:
+                logger.warning("新全局热键未生效，继续使用原热键")
+                status_bar = self.statusBar()
+                if status_bar is not None:
+                    status_bar.showMessage(
+                        tr("新热键已保存，但当前进程重建全局监听失败；"
+                           "本次运行继续使用原热键，重启后将重试新设置。"), 8000)
+            return
+        self._hotkey_listener = listener
+        self._global_hotkeys_active = True
+        logger.debug("全局热键通道已启用")
+        if old_listener is not None and old_listener is not listener:
+            self._stop_listener_safely(old_listener)
+        if notify:
+            self._refresh_run_button()
+            self._refresh_pause_button()
+            status_bar = self.statusBar()
+            if status_bar is not None:
+                status_bar.showMessage(tr("热键已更新并立即生效"), 3000)
+
+    @staticmethod
+    def _stop_listener_safely(listener) -> None:
+        """停一个 pynput 监听器并等钩子卸载；None 与异常都只记日志。"""
+        if listener is None:
+            return
+        try:
+            listener.stop()
+            listener.join(3.0)
+            if listener.is_alive():
+                logger.warning("热键监听线程 3 秒内未退出，钩子可能未卸载")
+        except Exception as exc:  # noqa: BLE001 - 退出/切换路径不该被异常中断
+            logger.warning(f"热键监听停止失败: {exc}")
 
     # ─── 热键回调 ────────────────────────────────────────────
 
@@ -1628,17 +1708,17 @@ class MainWindow(
         logger.debug(f"关闭清理：{label} 完成")
 
     def _stop_hotkey_listener(self) -> None:
-        """停全局热键并等待钩子卸载，避免清理期间回调踩空。"""
+        """停全局热键并等待钩子卸载，避免清理期间回调踩空。
+
+        置 ``_hotkeys_off`` 后，仍在后台线程里启动的监听器一到就绪就会被立刻
+        注销，不会在退出过程中悄悄装上钩子。
+        """
+        self._hotkeys_off = True
         native = getattr(self, "_native_hotkeys", None)
         if native is not None:
             native.unregister_all()
-        listener = self._hotkey_listener
-        if listener is None:
-            return
-        listener.stop()
-        listener.join(3.0)
-        if listener.is_alive():
-            logger.warning("热键监听线程 3 秒内未退出，钩子可能未卸载")
+        listener, self._hotkey_listener = self._hotkey_listener, None
+        self._stop_listener_safely(listener)
 
     def _stop_running_qthreads(self, *, timeout_ms: int = 3000) -> None:
         """关闭前停掉仍在运行的 QThread。

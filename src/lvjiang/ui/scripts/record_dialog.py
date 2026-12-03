@@ -92,11 +92,17 @@ class ScriptRecordDialog(EscapeCloseConfirmationMixin, QDialog):
         return str(getattr(hotkeys, "record", "F12"))
 
     def _start_f12_hotkey(self):
-        """对话框打开后才注册系统全局录制热键。"""
+        """对话框打开后才注册系统全局录制热键。
+
+        录制依赖桌面后端（仅 Windows）。其它平台既不支持录制，这条热键也没用，
+        却要在 GUI 线程里 import pynput——Linux 上该 import 会连 X，X 不可用时
+        会把界面挂住，所以非桌面平台直接跳过注册。
+        """
         if self._f12_hotkey_listener is not None:
             return
         from ...core.access import is_readonly
-        if is_readonly():
+        from ...core.platforms import DESKTOP_BACKEND_AVAILABLE
+        if is_readonly() or not DESKTOP_BACKEND_AVAILABLE:
             return
         from ...core.platforms import hotkey_pynput_token, start_global_hotkeys
         try:

@@ -67,3 +67,43 @@ def test_report_keeps_skip_reason_and_breaks_down_by_reason(tmp_path):
     assert "原因：用户声明跳过" in lines
     assert "角色在线：1" in lines
     assert "用户声明跳过：1" in lines
+
+
+def test_user_lock_skip_emits_reason_to_progress_detail(monkeypatch, tmp_path):
+    """用户模式碰到用户锁时，_emit_progress 必须把原因带给 progress_detail。"""
+    from types import SimpleNamespace
+
+    from lvjiang.core.access import AccessDeniedError
+    from lvjiang.core.batch import scheduler as sched_mod
+    from lvjiang.core.batch.models import BatchContext, BatchRunSpec, BatchScript
+
+    monkeypatch.setattr(
+        "lvjiang.core.history.daily.try_create_batch_run", lambda **kw: None)
+    monkeypatch.setattr(
+        sched_mod.BatchScheduler, "_needs_portrait_recovery", lambda self: False)
+    monkeypatch.setattr(
+        "lvjiang.core.access.acquire_user",
+        lambda username, users_dir: (_ for _ in ()).throw(AccessDeniedError("busy")),
+    )
+    monkeypatch.setattr(
+        sched_mod.BatchScheduler, "_describe_user_conflict",
+        lambda self, username, exc: "角色在线",
+    )
+
+    spec = BatchRunSpec(
+        group_id="g1",
+        name="测试",
+        entries=("蔡元君",),
+        scripts=(BatchScript(id="s1", name="任务一", wf_file="a.wf", scope="daily"),),
+        skip_lifecycle_for_single_item=True,
+    )
+    ctx = BatchContext(None, None, None, None)
+    sm = SimpleNamespace(_users_dir=tmp_path)
+    sched = sched_mod.BatchScheduler(spec, ctx, sm, lambda: False)
+    sched._execution_lease = None
+    detail_sink = _Sink()
+    sched.progress_detail = detail_sink
+
+    sched._run_locked()
+
+    assert detail_sink.events == [(1, 0, "蔡元君", "s1", ST_SKIPPED, "角色在线")]

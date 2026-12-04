@@ -491,7 +491,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                     report.end_entry()
                     for script in self._scripts:
                         self._emit_progress(
-                            round_number, run_idx, label, script.id, ST_SKIPPED)
+                            round_number, run_idx, label, script.id, ST_SKIPPED, reason)
                     self._log(f"[批量] {label} 跳过: {reason}")
                     continue
                 self._user_scope.enter_context(self._execution_lease.authorized())

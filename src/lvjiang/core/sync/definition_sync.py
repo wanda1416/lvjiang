@@ -1,26 +1,39 @@
-"""profile 定义同步 —— profile.yaml 走 definition 专用表（不是文档）。
+"""profile 定义同步与历史版本 —— profile.yaml 走 definition 只追加版本表。
 
-- 上行：本地文件 sha ≠ 云端 sha 即推送（携带 ``expected_sha`` 乐观锁，
-  冲突时拉云端新版本就地落盘——定义以最后写入者为准）。
-- 下行：本地文件缺失时从云端拉回。
-- **方向控制**：``allow_push=False``（镜像端，如 Android）时永不上行——手机上
-  的 profile.yaml 是 PC 离线包的副本，上行会把云端定义回退成旧版。
+常规同步优先快进，只在双边真正分叉时按云端基线做 key 级三方合并：
+1. 本机 sha == 云端 sha：只记版本，不上传。
+2. 本机未改（local_sha == stored_sha）：直接快进拉取云端最新版。
+3. 云端未改（stored_version == remote_version 或 stored_sha == remote_sha）：直接带 ``expected_version`` 上传。
+4. 双边分叉（或无基线记录）：按 ``stored_version`` 从云端取基线（取不到则退化为空文档）做三方合并；
+   有冲突则记入 ``_sync/definition_conflicts.json`` 等待用户在账号页裁决，无冲突则合并并上传。
+
+``allow_push=False``（镜像端，如 Android）只拉不推。
+页面结构不在这里，它在 ``layout_sync.py`` 按多版本槽位手动管理。
 """
 from __future__ import annotations
 
 import base64
 import gzip
 import hashlib
+import json
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import yaml
 from loguru import logger
 
 from ..account.service import profile_sync_state, save_profile_sync_state
 from ..config import dump_yaml
-from .client import SyncError, post
+from ..fs_util import atomic_write_bytes
+from ..json_files import formatted_json
+from ..profile.definition_merge import DefinitionConflict, merge_definitions
+from .client import SyncConflict, SyncError, post
 from .round_state import cloud_state, invalidate
+
+_ROUTE = "/api/sync/profile/definition"
+_LEGACY_BASELINE_NAME = "definition_base.yaml"
+_CONFLICTS_NAME = "definition_conflicts.json"
 
 
 @dataclass
@@ -30,78 +43,587 @@ class DefinitionSyncReport:
     errors: list[str] = field(default_factory=list)
 
 
-def _local_sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+@dataclass(frozen=True)
+class DefinitionVersion:
+    """云端的一份定义历史版本（payload 按需解压）。"""
+
+    version: int
+    sha256: str
+    updated_at: str = ""
+    origin_instance_id: str = ""
+    origin_name: str = ""
+    platform: str = ""
+    size: int = 0
+    restored_from: int | None = None
+    summary: str = ""
+    payload_base64: str = ""
+    zipped: bool = False
+
+    @property
+    def short_sha(self) -> str:
+        return self.sha256[:8]
+
+    @property
+    def origin_label(self) -> str:
+        return self.origin_name or "未记录设备"
+
+    def describe(self) -> str:
+        parts = [f"版本 {self.version}", f"来源 {self.origin_label}"]
+        if self.updated_at:
+            parts.append(self.updated_at)
+        if self.size:
+            parts.append(f"{self.size} 字节")
+        if self.restored_from is not None:
+            parts.append(f"恢复自 v{self.restored_from}")
+        elif self.summary:
+            parts.append(self.summary)
+        return " · ".join(parts)
+
+    def decode(self) -> bytes:
+        raw = base64.b64decode(self.payload_base64 or "")
+        if self.zipped:
+            raw = gzip.decompress(raw)
+        return raw
+
+
+def _parse_version(item: object) -> DefinitionVersion | None:
+    if not isinstance(item, dict):
+        return None
+    ver = _version(item.get("version"))
+    sha = item.get("sha256")
+    if ver is None or ver < 1 or not isinstance(sha, str) or not sha:
+        return None
+    restored = item.get("restored_from")
+    restored_from = restored if (isinstance(restored, int) and not isinstance(restored, bool) and restored >= 1) else None
+    return DefinitionVersion(
+        version=ver,
+        sha256=sha,
+        updated_at=str(item.get("updated_at") or item.get("created_at") or ""),
+        origin_instance_id=str(item.get("origin_instance_id") or ""),
+        origin_name=str(item.get("origin_name") or ""),
+        platform=str(item.get("platform") or ""),
+        size=int(item.get("size") or 0),
+        restored_from=restored_from,
+        summary=str(item.get("summary") or ""),
+        payload_base64=str(item.get("payload_base64") or ""),
+        zipped=bool(item.get("zipped")),
+    )
+
+
+def list_definition_versions(token: str) -> list[DefinitionVersion]:
+    """列出云端保存的定义历史版本，新的在前。"""
+    body = post(_ROUTE, {"action": "list"}, token)
+    raw = body.get("versions") if isinstance(body, dict) else None
+    if not isinstance(raw, list):
+        return []
+    found: list[DefinitionVersion] = []
+    for item in raw:
+        parsed = _parse_version(item)
+        if parsed is not None:
+            found.append(parsed)
+    return found
+
+
+def fetch_definition_version(token: str, version: int) -> DefinitionVersion | None:
+    """按版本号读取云端的一份定义历史（含正文）。"""
+    return _parse_version(post(_ROUTE, {"version": version}, token).get("definition"))
+
+
+def restore_definition_version(
+    token: str, target_version: int, yaml_path: Path | None = None,
+) -> DefinitionVersion:
+    """把指定历史版本恢复为新的云端最新版并落盘。"""
+    target = fetch_definition_version(token, target_version)
+    if target is None:
+        raise SyncError(f"云端不存在版本 {target_version}")
+    try:
+        raw = target.decode()
+    except (ValueError, OSError, gzip.BadGzipFile) as exc:
+        raise ValueError(f"历史版本内容无法解码：{exc}") from exc
+    target_doc = _load_doc(raw, f"版本 {target_version}")
+
+    latest_meta = post(_ROUTE, {}, token).get("definition")
+    latest_version = _version(latest_meta.get("version")) if isinstance(latest_meta, dict) else None
+    latest_sha = str(latest_meta.get("sha256") or "") if isinstance(latest_meta, dict) else None
+
+    path = _yaml_path(yaml_path)
+    removed: set[tuple[str, str]] = set()
+    if path.is_file():
+        local_doc = _safe_load_doc(path.read_bytes())
+        if local_doc is not None:
+            removed = _removed_keys(local_doc, target_doc)
+
+    body: dict[str, Any] = {
+        "payload_base64": base64.b64encode(gzip.compress(raw)).decode("ascii"),
+        "sha256": _sha(raw),
+        "restored_from": target_version,
+        "summary": f"恢复自版本 {target_version}",
+    }
+    if latest_sha:
+        body["expected_sha"] = latest_sha
+    if latest_version is not None:
+        body["expected_version"] = latest_version
+
+    result = post(_ROUTE, body, token)
+    invalidate()
+    new_version = _version(result.get("version"))
+    if new_version is None:
+        new_version = None if latest_version is None else latest_version + 1
+    new_sha = str(result.get("sha256") or _sha(raw))
+
+    _write_profile_locked(path, raw)
+    if removed:
+        from ..profile.key_rename import purge_deleted_key_references
+        purge_deleted_key_references(removed)
+    _adopt(new_sha, new_version)
+    _clear_conflicts(path)
+    return DefinitionVersion(
+        version=new_version if new_version is not None else target_version,
+        sha256=new_sha,
+        updated_at=str(result.get("updated_at") or ""),
+        size=len(raw),
+        restored_from=target_version,
+        summary=body["summary"],
+    )
+
+
+def clear_definition_sync_cache() -> None:
+    """删掉定义冲突记录和遗留基线文件。清除同步水位时调用。"""
+    directory = _sync_dir(_yaml_path(None))
+    for name in (_LEGACY_BASELINE_NAME, _CONFLICTS_NAME):
+        (directory / name).unlink(missing_ok=True)
+
+
+def definition_conflicts_pending(yaml_path: Path | None = None) -> bool:
+    """本机是否还有未裁决的定义冲突。"""
+    path = _conflicts_path(_yaml_path(yaml_path))
+    data = _read_json(path)
+    conflicts = data.get("conflicts") if isinstance(data, dict) else None
+    return isinstance(conflicts, list) and bool(conflicts)
+
+
+def load_definition_conflicts(yaml_path: Path | None = None) -> list[dict[str, Any]]:
+    path = _conflicts_path(_yaml_path(yaml_path))
+    data = _read_json(path)
+    conflicts = data.get("conflicts") if isinstance(data, dict) else None
+    if not isinstance(conflicts, list):
+        return []
+    return [item for item in conflicts if isinstance(item, dict)]
+
+
+def load_definition_resolutions(yaml_path: Path | None = None) -> dict[str, str]:
+    """已经记下、尚未被下一轮同步消化的选择。"""
+    path = _conflicts_path(_yaml_path(yaml_path))
+    data = _read_json(path)
+    found = data.get("resolutions") if isinstance(data, dict) else None
+    if not isinstance(found, dict):
+        return {}
+    return {
+        str(key): value for key, value in found.items() if value in ("local", "remote")
+    }
+
+
+def save_definition_resolutions(
+    choices: dict[str, str], yaml_path: Path | None = None,
+) -> None:
+    """记下用户对当前冲突的选择。下一轮同步按这些选择合并，不再逐条追问。"""
+    path = _conflicts_path(_yaml_path(yaml_path))
+    data = _read_json(path)
+    if not isinstance(data, dict):
+        data = {}
+    data["resolutions"] = {
+        key: value for key, value in choices.items() if value in ("local", "remote")
+    }
+    _write_json(path, data)
 
 
 def sync_definition(token: str, yaml_path: Path | None = None,
                     on_progress=None, *, allow_push: bool = True) -> DefinitionSyncReport:
-    """一轮定义同步：每次核对云端 sha，本地与云端不同就上推，冲突时拉云端。
-
-    ``allow_push=False`` 时是纯镜像端语义：只拉不推。云端还没有定义时保持
-    本地文件不动（镜像端不能创建云端定义）。
-    """
-    if yaml_path is None:
-        from ...constants import SESSION_CONFIG_DIR
-
-        yaml_path = SESSION_CONFIG_DIR / "profile.yaml"
+    """一轮定义同步。网络失败不覆盖本机；双边分叉时做 key 级三方合并。"""
+    path = _yaml_path(yaml_path)
     report = DefinitionSyncReport()
     if on_progress:
         on_progress({"step": "definition", "detail": "检查"})
-    state = profile_sync_state()
-
-    if not yaml_path.is_file():
-        # 本地无定义（初始同步备份后 / 全新实例）：从远端拉回并重载 schema。
-        _pull_to_local(token, yaml_path, report)
+    if not path.is_file():
+        _pull_to_local(token, path, report)
         return report
 
-    local_sha = _local_sha256(yaml_path)
-
-    # 云端定义摘要直接取同步版本行（轮内共用同一次 state）：相同就结束，不再
-    # 每轮下载整份定义只为比 sha。版本行没给这个字段（老服务端）才退回 GET。
     try:
         cloud = cloud_state(token, post)
-        if "definition_sha256" in cloud:
-            remote_sha = cloud.get("definition_sha256") or None
-        else:
-            remote = post("/api/sync/profile/definition", {}, token).get("definition")
-            remote_sha = remote.get("sha256") if isinstance(remote, dict) else None
     except SyncError as error:
         report.errors.append(str(error))
         return report
+
+    local_bytes = path.read_bytes()
+    local_sha = _sha(local_bytes)
+    remote_sha, remote_version, fetched = _remote_head(token, cloud, report)
+    if report.errors:
+        return report
+
     if remote_sha == local_sha:
-        state["definition_sha"] = local_sha      # 云端已是同内容（他机推过）
-        save_profile_sync_state(state)
+        _adopt(local_sha, remote_version)
+        _clear_conflicts(path)
         return report
 
     if not allow_push:
-        # 镜像端：本地是离线包副本，绝不能反推云端（会把 PC 的新定义回退）。
         if remote_sha is None:
             logger.debug("[definition] 云端暂无定义；镜像端不上行，保持本地")
             return report
-        _pull_to_local(token, yaml_path, report)
+        _pull_to_local(token, path, report, fetched=fetched)
         return report
 
-    try:
-        body = {"payload_base64": base64.b64encode(gzip.compress(yaml_path.read_bytes())).decode(),
-                "sha256": local_sha, "expected_sha": remote_sha}
-        post("/api/sync/profile/definition", body, token)
-        invalidate()
-        state["definition_sha"] = local_sha
-        save_profile_sync_state(state)
-        report.pushed = 1
-        if on_progress:
-            on_progress({"step": "definition", "detail": "已上传",
-                         "pushed": 1})
-    except SyncError as error:
-        # 乐观锁冲突（他机刚推）或网络失败：拉云端版本落盘，以云端为准
-        report.errors.append(str(error))
-        _pull_to_local(token, yaml_path, report)
+    if remote_sha is None:
+        _push_bytes(
+            token, path, local_bytes,
+            remote_sha=None,
+            remote_version=0 if "definition_version" in cloud else None,
+            cloud=cloud, report=report, on_progress=on_progress, creating=True,
+        )
+        return report
+
+    state = profile_sync_state()
+    stored_sha = state.get("definition_sha")
+    stored_version = _version(state.get("definition_version"))
+
+    # 1. 本机未改、云端更新 → 直接快进拉取
+    if isinstance(stored_sha, str) and stored_sha == local_sha:
+        _fast_forward_pull(
+            token, path, local_bytes, remote_sha, remote_version, fetched, report)
+        return report
+
+    # 2. 云端未改、本机改了 → 直接带 expected_version 上传（1 次 PUT，免去先 GET）
+    if (
+        (stored_version is not None and remote_version is not None and stored_version == remote_version)
+        or (isinstance(stored_sha, str) and stored_sha == remote_sha)
+    ):
+        _push_bytes(
+            token, path, local_bytes,
+            remote_sha=remote_sha, remote_version=remote_version,
+            cloud=cloud, report=report, on_progress=on_progress,
+        )
+        return report
+
+    # 3. 双边分叉（或升级后无完整基线）：取云端最新 + 历史基线做 key 级三方合并
+    if fetched is None:
+        fetched = _fetch(token, report)
+        if report.errors or fetched is None:
+            return report
+        remote_sha = str(fetched[1].get("sha256") or remote_sha)
+        if remote_version is None:
+            remote_version = _version(fetched[1].get("version"))
+
+    base_doc = _fetch_base_doc(token, stored_version, report)
+    if report.errors:
+        return report
+
+    _merge_and_sync(
+        token, path, base_doc, local_bytes, fetched,
+        remote_sha, remote_version, cloud, report, on_progress,
+    )
     return report
 
 
+def _fast_forward_pull(
+    token: str, path: Path, local_bytes: bytes,
+    remote_sha: str, remote_version: int | None,
+    fetched, report: DefinitionSyncReport,
+) -> None:
+    current = fetched if fetched is not None else _fetch(token, report)
+    if report.errors or current is None:
+        return
+    remote_bytes, meta = current
+    actual_sha = str(meta.get("sha256") or remote_sha)
+    actual_ver = remote_version if remote_version is not None else _version(meta.get("version"))
+
+    removed: set[tuple[str, str]] = set()
+    local_doc = _safe_load_doc(local_bytes)
+    remote_doc = _safe_load_doc(remote_bytes)
+    if local_doc is not None and remote_doc is not None:
+        removed = _removed_keys(local_doc, remote_doc)
+
+    _write_profile_locked(path, remote_bytes)
+    if removed:
+        from ..profile.key_rename import purge_deleted_key_references
+        purge_deleted_key_references(removed)
+    _adopt(actual_sha, actual_ver)
+    _clear_conflicts(path)
+    report.pulled = 1
+    logger.info("[definition] 已快进拉取云端定义（本地未改，schema 已重载）")
+
+
+def _fetch_base_doc(
+    token: str, stored_version: int | None, report: DefinitionSyncReport,
+) -> Any:
+    """按上次同步的版本号取不可变基线。没有版本号或远端已不存在时退化为空文档。"""
+    if stored_version is None or stored_version < 1:
+        return {}
+    try:
+        remote = post(_ROUTE, {"version": stored_version}, token).get("definition")
+    except SyncError as error:
+        if error.code == "not_found":
+            return {}
+        report.errors.append(str(error))
+        return {}
+    decoded = _decode_definition(remote, report)
+    if report.errors or decoded is None:
+        return {}
+    raw, _meta = decoded
+    try:
+        return _load_doc(raw, "基线")
+    except ValueError:
+        return {}
+
+
+def _merge_and_sync(
+    token: str, path: Path, base_doc: Any, local_bytes: bytes, fetched,
+    remote_sha: str, remote_version: int | None, cloud: dict,
+    report: DefinitionSyncReport, on_progress,
+) -> None:
+    remote_bytes, meta = fetched
+    try:
+        local_doc = _load_doc(local_bytes, "本机定义")
+        remote_doc = _load_doc(remote_bytes, "云端定义")
+    except ValueError as error:
+        report.errors.append(str(error))
+        return
+
+    resolutions = _resolutions_for(path, remote_version, remote_sha)
+    merged = merge_definitions(base_doc, local_doc, remote_doc, resolutions)
+    removed = _removed_keys(local_doc, merged.document)
+    if removed:
+        from ..profile.key_rename import drop_dangling_sync_targets
+        drop_dangling_sync_targets(merged.document, removed)
+
+    if merged.conflicts:
+        _store_conflicts(path, remote_version, remote_sha, merged.conflicts, resolutions)
+        if merged.document != local_doc:
+            _write_profile_locked(path, dump_yaml(merged.document).encode("utf-8"))
+            if removed:
+                from ..profile.key_rename import purge_deleted_key_references
+                purge_deleted_key_references(removed)
+        report.errors.append(
+            f"定义有 {len(merged.conflicts)} 处冲突需要裁决，请在账号页点「裁决定义冲突」。")
+        return
+
+    if merged.document == remote_doc:
+        outgoing = remote_bytes
+    else:
+        outgoing = dump_yaml(merged.document).encode("utf-8")
+
+    if outgoing != local_bytes:
+        _write_profile_locked(path, outgoing)
+        if removed:
+            from ..profile.key_rename import purge_deleted_key_references
+            purge_deleted_key_references(removed)
+
+    if _sha(outgoing) == remote_sha:
+        _adopt(remote_sha, remote_version if remote_version is not None else _version(meta.get("version")))
+        _clear_conflicts(path)
+        report.pulled = 1
+        return
+
+    _push_bytes(
+        token, path, outgoing,
+        remote_sha=remote_sha, remote_version=remote_version,
+        cloud=cloud, report=report, on_progress=on_progress,
+    )
+
+
+def _push_bytes(
+    token: str, path: Path, raw: bytes,
+    *, remote_sha: str | None, remote_version: int | None,
+    cloud: dict, report: DefinitionSyncReport, on_progress,
+    creating: bool = False,
+) -> None:
+    body: dict[str, Any] = {
+        "payload_base64": base64.b64encode(gzip.compress(raw)).decode("ascii"),
+        "sha256": _sha(raw),
+    }
+    if remote_sha:
+        body["expected_sha"] = remote_sha
+    version = remote_version
+    if version is None and creating and "definition_version" in cloud:
+        version = 0
+    if version is not None:
+        body["expected_version"] = version
+
+    try:
+        result = post(_ROUTE, body, token)
+    except SyncConflict:
+        invalidate()
+        report.errors.append(
+            "云端定义在上传期间已有更新，本机文件未改，将在下一轮同步合并。"
+            if not creating else "云端定义在上传期间已有版本，本机文件未改。")
+        return
+    except SyncError as error:
+        report.errors.append(str(error))
+        return
+
+    invalidate()
+    new_version = _version(result.get("version"))
+    if new_version is None:
+        new_version = None if remote_version is None else remote_version + 1
+    sha = str(result.get("sha256") or _sha(raw))
+    _adopt(sha, new_version)
+    _clear_conflicts(path)
+    report.pushed = 1
+    if on_progress:
+        on_progress({"step": "definition", "detail": "已上传", "pushed": 1})
+
+
+def _removed_keys(local_doc: Any, target_doc: Any) -> set[tuple[str, str]]:
+    """本机还有、目标文档里没有的 key。"""
+    if not isinstance(local_doc, dict):
+        return set()
+    target = target_doc if isinstance(target_doc, dict) else {}
+    removed: set[tuple[str, str]] = set()
+    for section, items in local_doc.items():
+        if not isinstance(items, list):
+            continue
+        kept: set[str] = set()
+        current = target.get(section)
+        if isinstance(current, list):
+            for item in current:
+                if isinstance(item, dict) and isinstance(item.get("key"), str) and item["key"]:
+                    kept.add(item["key"])
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            key = item.get("key")
+            if isinstance(key, str) and key and key not in kept:
+                removed.add((str(section), key))
+    return removed
+
+
+def _load_doc(raw: bytes, label: str) -> Any:
+    try:
+        data = yaml.safe_load(raw.decode("utf-8"))
+    except (UnicodeDecodeError, yaml.YAMLError) as exc:
+        raise ValueError(f"{label}不是合法 YAML，未上传也未覆盖。") from exc
+    return {} if data is None else data
+
+
+def _safe_load_doc(raw: bytes) -> Any | None:
+    try:
+        return _load_doc(raw, "")
+    except ValueError:
+        return None
+
+
+def _remote_head(token: str, cloud: dict, report: DefinitionSyncReport):
+    """返回 (sha, version, fetched)。老服务端的 state 没有摘要时再 GET 一次。"""
+    if "definition_sha256" in cloud:
+        sha = cloud.get("definition_sha256") or None
+        return sha, _version(cloud.get("definition_version")), None
+    fetched = _fetch(token, report)
+    if report.errors or fetched is None:
+        return None, None, None
+    meta = fetched[1]
+    return meta.get("sha256") or None, _version(meta.get("version")), fetched
+
+
+def _fetch(token: str, report: DefinitionSyncReport, body: dict | None = None):
+    try:
+        remote = post(_ROUTE, body or {}, token).get("definition")
+    except SyncError as error:
+        report.errors.append(str(error))
+        return None
+    return _decode_definition(remote, report)
+
+
+def _decode_definition(remote: Any, report: DefinitionSyncReport):
+    if not isinstance(remote, dict):
+        return None
+    try:
+        raw = base64.b64decode(remote.get("payload_base64") or "")
+        if remote.get("zipped"):
+            raw = gzip.decompress(raw)
+    except (ValueError, OSError, gzip.BadGzipFile) as exc:
+        report.errors.append(f"云端定义无法解码：{exc}")
+        return None
+    return raw, remote
+
+
+def _pull_to_local(token: str, path: Path, report: DefinitionSyncReport,
+                   fetched=None) -> None:
+    """整份镜像或本地文件缺失时使用。解码失败不写文件。"""
+    current = fetched if fetched is not None else _fetch(token, report)
+    if report.errors or current is None:
+        return
+    raw, remote = current
+    _write_profile_locked(path, raw)
+    sha = str(remote.get("sha256") or _sha(raw))
+    _adopt(sha, _version(remote.get("version")))
+    _clear_conflicts(path)
+    report.pulled = 1
+    logger.info("[definition] 已拉取云端定义（本地让位，schema 已重载）")
+
+
+def _adopt(sha: str, version: int | None) -> None:
+    state = profile_sync_state()
+    state["definition_sha"] = sha
+    if version is not None:
+        state["definition_version"] = version
+    save_profile_sync_state(state)
+
+
+def _resolutions_for(path: Path, remote_version: int | None, remote_sha: str) -> dict[str, str]:
+    data = _read_json(_conflicts_path(path))
+    if not isinstance(data, dict) or not _same_remote(data, remote_version, remote_sha):
+        return {}
+    found = data.get("resolutions")
+    if not isinstance(found, dict):
+        return {}
+    return {str(key): value for key, value in found.items() if value in ("local", "remote")}
+
+
+def _store_conflicts(path: Path, remote_version: int | None, remote_sha: str,
+                     conflicts: tuple[DefinitionConflict, ...],
+                     resolutions: dict[str, str]) -> None:
+    dest = _conflicts_path(path)
+    if not conflicts:
+        dest.unlink(missing_ok=True)
+        return
+    ids = {item.id for item in conflicts}
+    _write_json(dest, {
+        "remote_version": remote_version,
+        "remote_sha": remote_sha,
+        "conflicts": [item.to_json() for item in conflicts],
+        "resolutions": {key: value for key, value in resolutions.items() if key in ids},
+    })
+
+
+def _same_remote(data: dict, remote_version: int | None, remote_sha: str) -> bool:
+    if remote_version is not None:
+        return data.get("remote_version") == remote_version
+    return data.get("remote_sha") == remote_sha
+
+
+def _clear_conflicts(path: Path) -> None:
+    _conflicts_path(path).unlink(missing_ok=True)
+
+
+def _write_profile_locked(path: Path, raw: bytes) -> None:
+    """在锁内原子替换 profile.yaml 并重载内存 schema（不建 _backup-* 目录）。"""
+    from ..fs_util import interprocess_lock
+    from ..profile.maintenance import profile_lock
+
+    with profile_lock, interprocess_lock(path, suffix="profile"):
+        current = path.read_bytes() if path.is_file() else None
+        if current == raw:
+            return
+        if current is not None and _is_canonical(current) and not _is_canonical(raw):
+            logger.warning(
+                "[definition] 云端定义的 YAML 排版与本机序列化器不同"
+                "（可能由网页端或其它工具写入），已原样落盘；"
+                "下次本地保存会按本机口径整篇重排")
+        atomic_write_bytes(path, raw, prefix=".profile_sync_")
+        if _is_live_profile(path):
+            from ..profile.schema import reload_profile_config
+            reload_profile_config()
+
+
 def _is_canonical(raw: bytes) -> bool:
-    """这份字节是否由本仓库的 `dump_yaml()` 写出（纯 YAML round-trip，不经 schema）。"""
     try:
         data = yaml.safe_load(raw.decode("utf-8"))
     except (UnicodeDecodeError, yaml.YAMLError):
@@ -111,33 +633,49 @@ def _is_canonical(raw: bytes) -> bool:
     return dump_yaml(data).encode("utf-8") == raw
 
 
-def _pull_to_local(token: str, yaml_path: Path, report: DefinitionSyncReport) -> None:
+def _is_live_profile(path: Path) -> bool:
+    from ..profile.schema import _PROFILE_PATH
     try:
-        remote = post("/api/sync/profile/definition", {}, token).get("definition")
-        if not isinstance(remote, dict):
-            return
-        raw = base64.b64decode(remote["payload_base64"])
-        if remote.get("zipped"):
-            raw = gzip.decompress(raw)
-        yaml_path.parent.mkdir(parents=True, exist_ok=True)
-        was_canonical = yaml_path.is_file() and _is_canonical(yaml_path.read_bytes())
-        yaml_path.write_bytes(raw)
-        # 排版口径不同会在下次本地保存时整篇重排（内容不变、diff 两千行）。
-        # 这里只把事实报出来，不重写云端那份：定义的解释权归推送方。
-        if was_canonical and not _is_canonical(raw):
-            logger.warning(
-                "[definition] 云端定义的 YAML 排版与本机序列化器不同"
-                "（可能由网页端或其它工具写入），已原样落盘；"
-                "下次本地保存会按本机口径整篇重排")
-        state = profile_sync_state()
-        state["definition_sha"] = remote.get("sha256") or _local_sha256(yaml_path)
-        save_profile_sync_state(state)
-        # 定义必须**先提交到内存**再进入账本回放：同一同步周期里，回放端
-        # 若拿着旧 schema 处理新 key（改名场景），引擎会把新 key 当未知项
-        # 忽略、UI 不显示——文件新内存旧正是状态不一致的来源。
-        from ..profile.schema import reload_profile_config
-        reload_profile_config()
-        report.pulled = 1
-        logger.info("[definition] 已拉取云端定义（本地让位，schema 已重载）")
-    except (SyncError, OSError, ValueError) as error:
-        report.errors.append(str(error))
+        return path.resolve() == _PROFILE_PATH.resolve()
+    except OSError:
+        return False
+
+
+def _yaml_path(path: Path | None) -> Path:
+    if path is not None:
+        return path
+    from ...constants import SESSION_CONFIG_DIR
+    return SESSION_CONFIG_DIR / "profile.yaml"
+
+
+def _sync_dir(path: Path) -> Path:
+    return path.parent / "_sync"
+
+
+def _conflicts_path(path: Path) -> Path:
+    return _sync_dir(path) / _CONFLICTS_NAME
+
+
+def _sha(raw: bytes) -> str:
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _version(value: Any) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
+
+
+def _read_json(path: Path) -> dict:
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _write_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(formatted_json(data), encoding="utf-8", newline="\n")

@@ -397,22 +397,7 @@ def _profile_declare(
                 "reason": "definition 必须是字典"}
 
     from ...core.profile.models import parse_key_def
-    from ...core.profile.schema import (
-        get_profile_config,
-        reload_profile_config,
-        save_profile_config,
-    )
-
-    schema = get_profile_config()
-    existing_model = schema.get_model_type(key)
-    if existing_model:
-        if existing_model != model_type:
-            logger.warning(
-                f"profile_declare: '{key}' 已定义为 {existing_model} 模型，"
-                f"与声明的 {model_type} 不一致，保留现有定义不修改")
-        return {"ok": True, "created": False, "key": key,
-                "reason": "already_defined"}
-
+    from ...core.profile.schema import edit_profile_config
     from ...core.profile.transactions import current_transaction, reject_write
     if current_transaction() is not None:
         reject_write('Profile 事务内不能创建文件中的模型定义；请在任务开始前声明依赖')
@@ -425,21 +410,20 @@ def _profile_declare(
         return {"ok": False, "created": False, "key": key,
                 "reason": f"invalid_definition: {exc}"}
 
-    schema.keys_by_model.setdefault(model_type, []).append(key_def)
     try:
-        save_profile_config(schema)
-        reload_profile_config()
+        with edit_profile_config() as edit:
+            existing_model = edit.schema.get_model_type(key)
+            if existing_model:
+                edit.skip()
+                if existing_model != model_type:
+                    logger.warning(
+                        f"profile_declare: '{key}' 已定义为 {existing_model} 模型，"
+                        f"与声明的 {model_type} 不一致，保留现有定义不修改")
+                return {"ok": True, "created": False, "key": key,
+                        "reason": "already_defined"}
+            edit.schema.keys_by_model.setdefault(model_type, []).append(key_def)
     except Exception as exc:  # noqa: BLE001
         logger.error(f"profile_declare: 保存 profile.yaml 失败（{key}）: {exc}")
-        # schema 是全局单例，上面的 append 已污染内存；从磁盘重建，避免
-        # 「内存已定义、磁盘无」的不一致延续到后续 profile_model/profile_set
-        # （进程重启后 key 又消失）。重建也失败时仅记日志，保持返回契约不抛异常。
-        try:
-            reload_profile_config()
-        except Exception as reload_exc:  # noqa: BLE001
-            logger.error(
-                f"profile_declare: 回滚内存配置失败，运行期配置可能脏: "
-                f"{reload_exc}")
         return {"ok": False, "created": False, "key": key,
                 "reason": f"save_failed: {exc}"}
 

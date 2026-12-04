@@ -43,8 +43,10 @@ from .periods import get_profile_period
 # 配置文件路径（用户级数据，位于 session 目录）
 _PROFILE_PATH = SESSION_CONFIG_DIR / "profile.yaml"
 
-# 全局单例
+# 全局单例。_stat 是上次读入时的 (mtime_ns, size)；文件变了就重新读。
 _config: ProfileSchema | None = None
+_stat: tuple[int, int] | None = None
+_MISSING_STAT = (-1, -1)
 
 
 @dataclass
@@ -226,11 +228,33 @@ def _validate_sync_targets(keys_by_model: dict[str, list[KeyDef]]) -> None:
                     )
 
 
+def _remember_stat() -> None:
+    global _stat
+    try:
+        stat = _PROFILE_PATH.stat()
+    except OSError:
+        _stat = _MISSING_STAT
+        return
+    _stat = (stat.st_mtime_ns, stat.st_size)
+
+
+def _stat_matches() -> bool:
+    if _config is None or _stat is None:
+        return False
+    try:
+        stat = _PROFILE_PATH.stat()
+    except OSError:
+        return _stat == _MISSING_STAT
+    return _stat == (stat.st_mtime_ns, stat.st_size)
+
+
 def get_profile_config() -> ProfileSchema:
-    """获取全局配置单例（懒加载）"""
+    """获取全局配置单例（懒加载）。文件的 mtime 或大小变了就重新读。"""
     global _config
-    if _config is None:
-        _config = _load_config()
+    if _config is not None and _stat_matches():
+        return _config
+    _config = _load_config()
+    _remember_stat()
     return _config
 
 
@@ -238,6 +262,7 @@ def reload_profile_config() -> ProfileSchema:
     """重新加载配置（用于定义保存后刷新）"""
     global _config
     _config = _load_config()
+    _remember_stat()
     return _config
 
 
@@ -285,18 +310,81 @@ def save_profile_config(schema: ProfileSchema) -> None:
     """保存配置到 profile.yaml。
 
     profile 定义是运行期可编辑内容，两个实例都能保存；跨进程锁只保证两次
-    保存不交错，不要求主节点。
+    保存不交错，不要求主节点。留底数据补回之后才更新内存单例。
     """
+    global _config
     from ..fs_util import interprocess_lock
     try:
         # 只校验进了索引的定义——留底的那些本来就是核心解释不了的，拿它们
         # 去校验只会把用户锁在"存不进去"的状态里。
         _reject_unknown_periods(schema.keys_by_model)
-        data = _carry_over_preserved(schema).to_dict()
+        preserved = _carry_over_preserved(schema)
+        preserved._rebuild_index()
+        data = preserved.to_dict()
         with interprocess_lock(_PROFILE_PATH, suffix="profile"):
             _PROFILE_PATH.parent.mkdir(parents=True, exist_ok=True)
             save_yaml(_PROFILE_PATH, data)
+        _config = preserved
+        _remember_stat()
         logger.info(f"已保存 profile.yaml: {_PROFILE_PATH}")
     except Exception as e:
         logger.error(f"保存 profile.yaml 失败: {e}")
         raise
+
+
+class _ProfileEdit:
+    """``edit_profile_config`` 交给调用方的编辑对象。``skip`` 表示这次不写盘。"""
+
+    def __init__(self, schema: ProfileSchema):
+        self.schema = schema
+        self.skipped = False
+
+    def skip(self) -> None:
+        self.skipped = True
+
+
+def edit_profile_config():
+    """在进程锁和文件锁里重读、修改、保存 profile.yaml。
+
+    调用方改 ``edit.schema``。正常退出时保存；``skip()`` 或异常时按磁盘
+    重建单例，不把半截修改留在内存里。已定义的 ``profile_declare`` 用
+    ``skip()`` 避免无意义重写文件。
+    """
+    from contextlib import contextmanager
+
+    from ..fs_util import interprocess_lock
+    from .maintenance import profile_lock
+
+    @contextmanager
+    def _edit():
+        global _config
+        with profile_lock, interprocess_lock(_PROFILE_PATH, suffix="profile"):
+            _config = _load_config()
+            _remember_stat()
+            edit = _ProfileEdit(_config)
+            try:
+                yield edit
+            except Exception:
+                _restore_singleton()
+                raise
+            if edit.skipped:
+                _restore_singleton()
+                return
+            try:
+                save_profile_config(edit.schema)
+            except Exception:
+                _restore_singleton()
+                raise
+
+    return _edit()
+
+
+def _restore_singleton() -> None:
+    global _config, _stat
+    try:
+        _config = _load_config()
+        _remember_stat()
+    except Exception:
+        _config = None
+        _stat = None
+        logger.warning("回读 profile.yaml 失败，已丢弃内存中的定义单例")

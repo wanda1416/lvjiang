@@ -38,10 +38,7 @@ from ...core.profile.regen import (
 )
 from ...core.profile.repository import db_read_index
 from ...core.profile.rows import Entry
-from ...core.profile.schema import (
-    get_profile_config,
-    save_profile_config,
-)
+from ...core.profile.schema import get_profile_config
 from ...core.profile.service import EXPECT_ABSENT, _ExpectAbsent
 from ...core.profile.store import get_groups
 from ...errors import log_failure
@@ -587,7 +584,8 @@ class ProfileCellEditingMixin:
                 log_failure(f"{user_name} {model_type}.{key} 回写失败", error)
                 QMessageBox.warning(self, tr("保存失败"), tr("回写用户数据失败:\n{e}").format(e=error))
             elif kd is not None and source:
-                self._register_new_source(kd, source, kd.sources if delta > 0 else kd.uses)
+                self._register_new_source(
+                    kd, source, "sources" if delta > 0 else "uses")
             current_group = self._get_current_group_name()
             table = self._tables.get(current_group)
             if table:
@@ -609,21 +607,21 @@ class ProfileCellEditingMixin:
             force_write=force_write or missing_entry,
         ), complete)
 
-    def _register_new_source(self: ProfileTab, kd: KeyDef, source: str, vocab: list[str]) -> None:  # type: ignore[misc]
-        """新词条自动追加到对应词表（来源/用途）并持久化到 profile.yaml
+    def _register_new_source(self: ProfileTab, kd: KeyDef, source: str, field_name: str) -> None:  # type: ignore[misc]
+        """新词条追加到锁内重读后的来源/用途词表，避免改到过期单例。"""
+        from ...core.profile.schema import edit_profile_config
 
-        保存与内存修改原子化：save 失败时回滚内存词表，避免"会话内可见、重启后丢失"。
-        """
-        if not source or source in vocab:
+        if not source or field_name not in ("sources", "uses"):
             return
-        vocab.append(source)
         try:
-            save_profile_config(get_profile_config())
+            with edit_profile_config() as edit:
+                current = edit.schema.get_key(kd.key)
+                vocab = list(getattr(current, field_name, []) or []) if current is not None else []
+                if current is None or source in vocab:
+                    edit.skip()
+                    return
+                getattr(current, field_name).append(source)
         except Exception as e:
-            try:
-                vocab.remove(source)
-            except ValueError:
-                pass
             logger.warning(f"持久化新词条 '{source}' 失败: {e}")
 
     def _adjust_value_custom(  # type: ignore[misc]

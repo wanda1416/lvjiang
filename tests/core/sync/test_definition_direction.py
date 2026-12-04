@@ -79,7 +79,9 @@ def test_pc_end_still_pushes_when_cloud_differs(monkeypatch, tmp_path):
                                "zipped": True, "sha256": "old-sha"}}
 
     monkeypatch.setattr(definition_sync, "post", fake_post)
-    monkeypatch.setattr(definition_sync, "profile_sync_state", lambda: {})
+    # 上次同步摘要等于云端：云端正文就是基线，本机新增可以推上去。
+    monkeypatch.setattr(
+        definition_sync, "profile_sync_state", lambda: {"definition_sha": "old-sha"})
     monkeypatch.setattr(definition_sync, "save_profile_sync_state", lambda s: None)
 
     yaml_path = tmp_path / "profile.yaml"

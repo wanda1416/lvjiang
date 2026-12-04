@@ -65,6 +65,9 @@ def clear_local_sync_state() -> None:
         profile.pop("document_sync", None)
 
     mutate_profile(_clear)
+    from .definition_sync import clear_definition_sync_cache
+
+    clear_definition_sync_cache()
     logger.info("[initial sync] 本地同步水位已清除")
 
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from copy import deepcopy
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from ..fs_util import atomic_write_text
 from ..json_files import formatted_json
@@ -98,7 +98,7 @@ def recover_rename(db: ProfileDB) -> None:
     renames = [tuple(item) for item in journal.get("renames", [])]
     if renames:
         from .schema import reload_profile_config
-        # 重放只认磁盘。保存函数不更新内存单例，用改名前的单例会把旧 key 写回去。
+        # 重放只认磁盘。先丢掉内存单例，避免把改名前的定义写回去。
         reload_profile_config()
         db.rename_keys(
             renames,
@@ -143,6 +143,148 @@ def _rename_interface(data: dict, renames: list[tuple[str, str, str]]) -> None:
             profile_key = params.get("profile_key")
             if isinstance(profile_key, str) and profile_key:
                 params["profile_key"] = replace_key(profile_key, renames)
+
+
+def _reference_matches(reference: str, deleted: set[tuple[str, str]]) -> bool:
+    """引用是否指向被删掉的定义。裸 key 只要名字相同就算；带模型时还要对上模型。"""
+    model, key = parse_sync_key(reference)
+    if not key:
+        return False
+    for kind, name in deleted:
+        if key == name and (not model or model == kind):
+            return True
+    return False
+
+
+def drop_dangling_sync_targets(document: Any, deleted: set[tuple[str, str]]) -> bool:
+    """从定义原文里去掉仍指向这些 key 的 ``sync_targets``。返回是否改过。"""
+    if not deleted or not isinstance(document, dict):
+        return False
+    changed = False
+    for items in document.values():
+        if not isinstance(items, list):
+            continue
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            targets = item.get("sync_targets")
+            if not isinstance(targets, list):
+                continue
+            kept = [
+                target for target in targets
+                if not (
+                    isinstance(target, dict)
+                    and isinstance(target.get("key"), str)
+                    and _reference_matches(target["key"], deleted)
+                )
+            ]
+            if len(kept) != len(targets):
+                item["sync_targets"] = kept
+                changed = True
+    return changed
+
+
+def drop_schema_sync_targets(
+    schema: ProfileSchema, deleted: set[tuple[str, str]],
+) -> None:
+    """从内存 ``ProfileSchema`` 里清掉仍指向被删 key 的 ``sync_targets``。"""
+    if not deleted:
+        return
+    for definitions in schema.keys_by_model.values():
+        for definition in definitions:
+            definition.sync_targets = [
+                target for target in definition.sync_targets
+                if not _reference_matches(target.key, deleted)
+            ]
+
+
+def purge_deleted_key_references(
+    deleted: set[tuple[str, str]], schema: ProfileSchema | None = None,
+) -> None:
+    """显式删除定义后清掉仍指向这些 key 的引用。
+
+    清的是同步目标、批量草稿里的 ``profile_key``、排序键和告警标识。
+    总览列留在 ``profile.json`` 里，不在这里动。重复执行结果相同。
+    """
+    if not deleted:
+        return
+    names = {key for _, key in deleted}
+    if schema is not None:
+        drop_schema_sync_targets(schema, deleted)
+    from ... import constants
+    from ..config import get_interface_store
+    from ..config.interface import interface_path
+
+    path = interface_path()
+    if path.is_file():
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and _purge_interface(data, deleted, names):
+            atomic_write_text(
+                path, formatted_json(data),
+                prefix=".profile_purge_")
+            get_interface_store().reload()
+    if constants.BATCH_CONFIG_PATH.is_file():
+        data = json.loads(constants.BATCH_CONFIG_PATH.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and _purge_batch(data, deleted):
+            atomic_write_text(
+                constants.BATCH_CONFIG_PATH,
+                formatted_json(data),
+                prefix=".profile_purge_")
+
+
+def _purge_interface(data: dict, deleted: set[tuple[str, str]], names: set[str]) -> bool:
+    changed = False
+    alerts = data.get("alert_history")
+    if isinstance(alerts, dict):
+        for name in list(alerts):
+            parts = name.split(":")
+            if len(parts) == 4 and parts[1] in names:
+                alerts.pop(name)
+                changed = True
+    batch = data.get("batch")
+    if not isinstance(batch, dict):
+        return changed
+    drafts = batch.get("drafts")
+    if not isinstance(drafts, dict):
+        return changed
+    for draft in drafts.values():
+        if isinstance(draft, dict):
+            changed = _purge_draft_refs(draft, deleted) or changed
+    return changed
+
+
+def _purge_draft_refs(draft: dict, deleted: set[tuple[str, str]]) -> bool:
+    changed = False
+    sort_key = draft.get("profile_sort_key")
+    if isinstance(sort_key, str) and _reference_matches(sort_key, deleted):
+        draft.pop("profile_sort_key", None)
+        changed = True
+    params_by_phase = draft.get("workflow_params")
+    if not isinstance(params_by_phase, dict):
+        return changed
+    for params in params_by_phase.values():
+        if not isinstance(params, dict):
+            continue
+        profile_key = params.get("profile_key")
+        if isinstance(profile_key, str) and _reference_matches(profile_key, deleted):
+            params.pop("profile_key", None)
+            changed = True
+    return changed
+
+
+def _purge_batch(data: dict, deleted: set[tuple[str, str]]) -> bool:
+    changed = False
+    groups = data.get("groups")
+    if not isinstance(groups, dict):
+        return False
+    for group in groups.values():
+        if not isinstance(group, dict):
+            continue
+        sort_key = group.get("profile_sort_key")
+        if isinstance(sort_key, str) and _reference_matches(sort_key, deleted):
+            group.pop("profile_sort_key", None)
+            changed = True
+    return changed
 
 
 def _rename_batch_parameters(data: dict, renames: list[tuple[str, str, str]]) -> None:

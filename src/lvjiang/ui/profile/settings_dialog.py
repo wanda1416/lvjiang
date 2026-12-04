@@ -999,9 +999,16 @@ class ProfileDefinitionDialog(QDialog):
     def _setup_ui(self):
         layout = QVBoxLayout(self)
 
+        header = QHBoxLayout()
         info = QLabel(tr("定义数据模型的 key。双击非分组列可编辑，右键可批量更改分组。"))
-        info.setStyleSheet("color: palette(mid); margin-bottom: 10px;")
-        layout.addWidget(info)
+        info.setStyleSheet("color: palette(mid);")
+        self._history_button = QPushButton(tr("历史版本"))
+        apply_button_style(self._history_button, variant="neutral")
+        self._history_button.clicked.connect(self._open_history_versions)
+        header.addWidget(info, stretch=1)
+        header.addWidget(self._history_button)
+        header.setContentsMargins(0, 0, 0, 10)
+        layout.addLayout(header)
 
         # 模型 Tab
         self._tab_widget = QTabWidget()
@@ -1363,28 +1370,40 @@ class ProfileDefinitionDialog(QDialog):
     def _save_key_definition(model_type: str, original_key: str | None, definition: KeyDef) -> None:
         """单 key 保存合并最新配置，不把外层编辑草稿整体写回。"""
         from ...core.profile.key_rename import save_renamed_definitions
-        from ...core.profile.maintenance import profile_lock
-        from ...core.profile.schema import reload_profile_config, save_profile_config
-        with profile_lock:
-            current = deepcopy(reload_profile_config())
+        from ...core.profile.schema import edit_profile_config
+        with edit_profile_config() as edit:
+            current = edit.schema
             definitions = current.keys_by_model.setdefault(model_type, [])
             if original_key is None:
                 if current.get_key(definition.key) is not None:
                     raise ValueError(tr("Key '{key}' 已存在").format(key=definition.key))
                 definitions.append(deepcopy(definition))
-            else:
-                for index, item in enumerate(definitions):
+                current._rebuild_index()
+                return
+            renaming = original_key != definition.key
+            if renaming:
+                # 改名函数自己保存，并要求磁盘上的旧 key 还在。这里改副本，
+                # 然后跳过外层保存，避免把改名前的单例再写回去。
+                working = deepcopy(current)
+                copied = working.keys_by_model.setdefault(model_type, [])
+                for index, item in enumerate(copied):
                     if item.key == original_key:
-                        definitions[index] = deepcopy(definition)
+                        copied[index] = deepcopy(definition)
                         break
                 else:
                     raise ValueError(tr("原 key 已不存在，请重新打开编辑对话框"))
-            current._rebuild_index()
-            if original_key is not None and original_key != definition.key:
-                save_renamed_definitions(current, [(model_type, original_key, definition.key)])
+                working._rebuild_index()
+                save_renamed_definitions(
+                    working, [(model_type, original_key, definition.key)])
+                edit.skip()
+                return
+            for index, item in enumerate(definitions):
+                if item.key == original_key:
+                    definitions[index] = deepcopy(definition)
+                    break
             else:
-                save_profile_config(current)
-                reload_profile_config()
+                raise ValueError(tr("原 key 已不存在，请重新打开编辑对话框"))
+            current._rebuild_index()
 
     @staticmethod
     def open_key_editor(
@@ -1876,16 +1895,37 @@ class ProfileDefinitionDialog(QDialog):
 
     # ─── 保存 ────────────────────────────────────────────────
 
+    def _open_history_versions(self) -> None:
+        from .definition_history_dialog import prompt_definition_history
+        from .layout_transfer import access_token
+
+        token = access_token()
+        if not token:
+            QMessageBox.information(
+                self, tr("历史版本"), tr("请先在「账号」里登录后再查看历史版本。"))
+            return
+        restored = prompt_definition_history(
+            self, token, has_unsaved_drafts=(self._drafts != self._baseline))
+        if restored is not None:
+            self._load_data()
+            self.has_saved_changes = True
+
     def _on_save(self):
         """只合并外层尚未保存的增删、分组和排序，不覆盖已保存的定义。"""
-        from ...core.profile.maintenance import profile_lock
-        from ...core.profile.schema import reload_profile_config, save_profile_config
+        from ...core.profile.key_rename import (
+            drop_schema_sync_targets,
+            purge_deleted_key_references,
+        )
+        from ...core.profile.schema import edit_profile_config
         try:
-            with profile_lock:
-                current = deepcopy(reload_profile_config())
+            removed: set[tuple[str, str]] = set()
+            with edit_profile_config() as edit:
+                current = edit.schema
                 for model_type in _MODEL_ORDER:
                     baseline = {kd.key: kd for kd in self._baseline[model_type]}
                     desired = {kd.key: kd for kd in self._drafts[model_type]}
+                    removed.update(
+                        (model_type, key) for key in baseline if key not in desired)
                     latest = current.get_keys_by_model(model_type)
                     merged = [
                         replace(kd, group=desired[kd.key].group)
@@ -1908,8 +1948,8 @@ class ProfileDefinitionDialog(QDialog):
                         merged = [next(ordered) if kd.key in desired else kd for kd in merged]
                     current.keys_by_model[model_type] = merged
                 current._rebuild_index()
-                save_profile_config(current)
-                reload_profile_config()
+                drop_schema_sync_targets(current, removed)
+            purge_deleted_key_references(removed)
             self.has_saved_changes = True
             self.accept()
         except Exception as e:

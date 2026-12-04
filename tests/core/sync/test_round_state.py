@@ -88,7 +88,6 @@ def test_definition_unchanged_skips_download(monkeypatch, tmp_path):
     monkeypatch.setattr(definition_sync, "post", fake_post)
     monkeypatch.setattr(definition_sync, "profile_sync_state", lambda: {})
     monkeypatch.setattr(definition_sync, "save_profile_sync_state", lambda s: None)
-    monkeypatch.setattr(definition_sync, "_local_sha256", lambda path: local_sha)
     report = definition_sync.sync_definition("t", yaml_path)
     assert report.errors == []
     assert routes == ["/api/sync/state"]

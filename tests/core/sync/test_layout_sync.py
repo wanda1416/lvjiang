@@ -30,7 +30,9 @@ class FakeLayoutServer:
         self.sha = ""
         self.origin_instance = ""
         self.origin_name = "书房PC"
+        self.version = None
         self.puts = 0
+        self.last_put: dict | None = None
 
     def meta(self, *, with_payload: bool) -> dict:
         meta = {
@@ -41,6 +43,8 @@ class FakeLayoutServer:
             "origin_name": self.origin_name,
             "platform": "win32",
         }
+        if self.version is not None:
+            meta["version"] = self.version
         if with_payload and self.payload is not None:
             meta["payload_base64"] = base64.b64encode(self.payload).decode()
             meta["zipped"] = True
@@ -58,6 +62,7 @@ class FakeLayoutServer:
         self.sha = data["sha256"]
         self.origin_instance = stable_instance_id()
         self.puts += 1
+        self.last_put = data
         return {"layout": self.meta(with_payload=False)}
 
 
@@ -193,3 +198,66 @@ def test_download_replaces_without_backup(server):
     doc = layout.load()
     assert doc.overview.groups["乙组"].columns == ["b"]
     assert doc.overview.groups["乙组"].show_totals is True
+
+
+def test_upload_sends_target_version_when_the_remote_has_one(server):
+    """新服务端带回版本号时，默认原地更新该版本（带 target_version 和 expected_sha）。"""
+    _local_doc(["a"])
+    server.payload = b"old"
+    server.sha = "remote-sha"
+    server.origin_instance = stable_instance_id()
+    server.version = 3
+
+    assert layout_sync.upload("token").status == "uploaded"
+
+    assert server.last_put is not None
+    assert server.last_put["expected_sha"] == "remote-sha"
+    assert server.last_put["target_version"] == 3
+
+
+def test_upload_create_new_and_target_version_payloads(monkeypatch):
+    _local_doc(["a"])
+    puts: list[dict] = []
+
+    def post(route, data, token):
+        if "payload_base64" in data:
+            puts.append(data)
+            return {"layout": {"sha256": data["sha256"], "version": 2, "name": data.get("name", "")}}
+        return {"layout": {"sha256": "v1-sha", "version": 1, "name": "旧版",
+                           "origin_instance_id": stable_instance_id()}}
+
+    monkeypatch.setattr(layout_sync, "post", post)
+
+    created = layout_sync.upload("token", create_new=True, name="书房大屏")
+    assert created.status == "uploaded"
+    assert puts[0]["create_new"] is True
+    assert puts[0]["name"] == "书房大屏"
+
+    updated = layout_sync.upload("token", target_version=1, name="新版名称")
+    assert updated.status == "uploaded"
+    assert puts[1]["target_version"] == 1
+    assert puts[1]["expected_sha"] == "v1-sha"
+    assert puts[1]["name"] == "新版名称"
+
+
+def test_list_versions_missing_on_old_server_is_empty(server):
+    """老服务端的读取响应没有 versions 时，fetch_version_catalog 返回 None，list_versions 为空。"""
+    server.payload = b"old"
+    server.sha = "remote-sha"
+    assert layout_sync.fetch_version_catalog("token") is None
+    assert layout_sync.list_versions("token") == []
+
+
+def test_fetch_version_asks_for_that_version(monkeypatch):
+    seen = {}
+
+    def post(route, data, token):
+        seen["route"] = route
+        seen["data"] = data
+        return {"layout": {"sha256": "abc", "version": 2, "payload_base64": ""}}
+
+    monkeypatch.setattr(layout_sync, "post", post)
+    remote = layout_sync.fetch_version("token", 2)
+    assert seen["route"] == "/api/sync/profile/layout"
+    assert seen["data"] == {"version": 2}
+    assert remote is not None and remote.version == 2

@@ -25,6 +25,8 @@ from .combo_box import (
 
 __all__ = [
     "add_dialog_footer",
+    "card_frame",
+    "dialog_hint",
     "combo_contents_width",
     "fit_combo_popup_to_contents",
     "fit_combo_to_contents",
@@ -60,6 +62,23 @@ def configure_navigation_list(
     nav.setSpacing(2)
 
 
+def card_frame() -> QFrame:
+    """带交替底色的分组卡片，用于把「一处设置/一条待裁决项」框在一起。
+
+    颜色取自 ``palette(alternate-base)``，所以亮暗主题都跟着走；不要在调用方
+    再写死颜色。内容布局由调用方自己加到这张卡片上。
+    """
+    frame = QFrame()
+    frame.setProperty("configFieldCard", True)
+    frame.setStyleSheet(
+        'QFrame[configFieldCard="true"] {'
+        ' background-color: palette(alternate-base);'
+        ' border-radius: 6px;'
+        '}'
+    )
+    return frame
+
+
 def config_field_card(
     label: str,
     editor: QWidget,
@@ -73,14 +92,7 @@ def config_field_card(
     setting its own alternate-surface region, so labels remain easy to scan
     even when the editor contains many similarly named fields.
     """
-    frame = QFrame()
-    frame.setProperty("configFieldCard", True)
-    frame.setStyleSheet(
-        'QFrame[configFieldCard="true"] {'
-        ' background-color: palette(alternate-base);'
-        ' border-radius: 6px;'
-        '}'
-    )
+    frame = card_frame()
     row = QHBoxLayout(frame)
     row.setContentsMargins(14, 9, 14, 9)
     row.setSpacing(18)
@@ -112,6 +124,18 @@ def set_status_tone(label: QLabel, text: str, tone: str = "muted") -> None:
     if style is not None:
         style.unpolish(label)
         style.polish(label)
+
+
+def dialog_hint(text: str, *, tone: str = "muted") -> QLabel:
+    """对话框顶部的说明文案：自动换行 + 语义色调（颜色由全局主题给）。
+
+    标题已经在窗口标题栏上，说明文案只解释「这里为什么会有这一步」；用
+    ``tone`` 区分普通说明与破坏性提醒，不要再写死内联字体颜色。
+    """
+    label = QLabel(text)
+    label.setWordWrap(True)
+    set_status_tone(label, text, tone)
+    return label
 
 
 def add_dialog_footer(

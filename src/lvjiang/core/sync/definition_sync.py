@@ -16,7 +16,9 @@ import base64
 import gzip
 import hashlib
 import json
-from dataclasses import dataclass, field
+from collections import OrderedDict
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +29,7 @@ from ..account.service import profile_sync_state, save_profile_sync_state
 from ..config import dump_yaml
 from ..fs_util import atomic_write_bytes
 from ..json_files import formatted_json
+from ..profile.definition_diff import DefinitionDiff, diff_texts
 from ..profile.definition_merge import DefinitionConflict, merge_definitions
 from .client import SyncConflict, SyncError, post
 from .round_state import cloud_state, invalidate
@@ -34,6 +37,16 @@ from .round_state import cloud_state, invalidate
 _ROUTE = "/api/sync/profile/definition"
 _LEGACY_BASELINE_NAME = "definition_base.yaml"
 _CONFLICTS_NAME = "definition_conflicts.json"
+
+# ─── 历史版本正文缓存 ──────────────────────────────────────────
+# 版本正文不可变（只追加表 + 内容寻址），所以按 sha 缓存永远不会陈旧；能变的
+# 只有版本列表，那个每次打开对话框重拉，不进缓存。
+#: 最多留几份 gzip 正文（约 4 KB/份）
+_PAYLOAD_LIMIT = 16
+#: 最多留几份解压后的文本（约 19 KB/份）；再往前的只保字节，用时重新解压
+_TEXT_LIMIT = 6
+#: 最多留几份算好的 diff
+_DIFF_LIMIT = 16
 
 
 @dataclass
@@ -84,6 +97,121 @@ class DefinitionVersion:
         if self.zipped:
             raw = gzip.decompress(raw)
         return raw
+
+
+@dataclass(frozen=True)
+class _CachedPayload:
+    """一份版本正文：gzip 原字节常留，解压文本按 LRU 淘汰。"""
+
+    sha256: str
+    gzip_bytes: bytes | None = None
+    text: str = ""
+
+
+_payloads: OrderedDict[str, _CachedPayload] = OrderedDict()
+_diffs: OrderedDict[tuple[str, str], DefinitionDiff] = OrderedDict()
+
+
+def reset_definition_cache() -> None:
+    """清空历史版本缓存。登出、换账号、清空云端版本表、测试隔离都要调。"""
+    _payloads.clear()
+    _diffs.clear()
+
+
+def cached_version_text(sha: str) -> str | None:
+    """命中则返回解压后的文本，并把这条标成最近使用。
+
+    文本被 LRU 淘汰掉但字节还在时，就地重新解压（本地几毫秒），不要再联网。
+    """
+    item = _payloads.get(sha)
+    if item is None:
+        return None
+    if not item.text:
+        if not item.gzip_bytes:
+            return None
+        try:
+            text = gzip.decompress(item.gzip_bytes).decode("utf-8")
+        except (OSError, UnicodeDecodeError):
+            return None
+        item = replace(item, text=text)
+        _payloads[sha] = item
+        _payloads.move_to_end(sha)
+        _trim_payloads()
+        return item.text
+    _payloads.move_to_end(sha)
+    return item.text
+
+
+def remember_version_payload(sha: str, raw: bytes) -> str:
+    """把一份 gzip 正文放进缓存，返回解压后的文本。内容不合法时抛 ValueError。"""
+    try:
+        text = gzip.decompress(raw).decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ValueError(f"版本正文无法解码：{exc}") from exc
+    _payloads[sha] = _CachedPayload(sha, raw, text)
+    _payloads.move_to_end(sha)
+    _trim_payloads()
+    return text
+
+
+def load_version_text(sha: str, fetch: Callable[[], DefinitionVersion | None]) -> str | None:
+    """取某版正文文本：命中缓存就不联网，未命中才调用 ``fetch()``。
+
+    ``fetch`` 只在真正需要下载时调用，因此同一内容点几次按钮都只发一次请求。
+    """
+    hit = cached_version_text(sha)
+    if hit is not None:
+        return hit
+    detail = fetch()
+    if detail is None:
+        return None
+    raw = detail.decode()
+    text = remember_version_payload(sha or detail.sha256, _gzip(raw))
+    return text
+
+
+def cached_definition_diff(old_sha: str | None, new_sha: str) -> DefinitionDiff | None:
+    key = (old_sha or "", new_sha)
+    diff = _diffs.get(key)
+    if diff is not None:
+        _diffs.move_to_end(key)
+    return diff
+
+
+def remember_definition_diff(
+    old_sha: str | None, new_sha: str, diff: DefinitionDiff,
+) -> DefinitionDiff:
+    key = (old_sha or "", new_sha)
+    _diffs[key] = diff
+    _diffs.move_to_end(key)
+    while len(_diffs) > _DIFF_LIMIT:
+        _diffs.popitem(last=False)
+    return diff
+
+
+def diff_version_texts(
+    old_sha: str | None, new_sha: str, old_text: str | None, new_text: str | None,
+) -> DefinitionDiff:
+    """带缓存的差异计算：同一对 sha 只算一次。"""
+    cached = cached_definition_diff(old_sha, new_sha)
+    if cached is not None:
+        return cached
+    return remember_definition_diff(old_sha, new_sha, diff_texts(old_text, new_text))
+
+
+def _gzip(raw: bytes) -> bytes:
+    return gzip.compress(raw)
+
+
+def _trim_payloads() -> None:
+    while len(_payloads) > _PAYLOAD_LIMIT:
+        _payloads.popitem(last=False)
+    for index, sha in enumerate(reversed(_payloads)):
+        if index < _TEXT_LIMIT:
+            continue
+        item = _payloads[sha]
+        if item.text:
+            _payloads[sha] = replace(item, text="")
 
 
 def _parse_version(item: object) -> DefinitionVersion | None:
@@ -188,10 +316,11 @@ def restore_definition_version(
 
 
 def clear_definition_sync_cache() -> None:
-    """删掉定义冲突记录和遗留基线文件。清除同步水位时调用。"""
+    """删掉定义冲突记录、遗留基线文件和历史版本正文缓存。清除同步水位时调用。"""
     directory = _sync_dir(_yaml_path(None))
     for name in (_LEGACY_BASELINE_NAME, _CONFLICTS_NAME):
         (directory / name).unlink(missing_ok=True)
+    reset_definition_cache()
 
 
 def definition_conflicts_pending(yaml_path: Path | None = None) -> bool:

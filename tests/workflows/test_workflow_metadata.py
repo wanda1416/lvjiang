@@ -52,6 +52,24 @@ def test_batch_check_must_be_a_subcall_name(value):
         parse_metadata(f"#% batch_check: {value!r}\n")
 
 
+def test_batch_unit_profile_keys_keeps_declared_order_and_dedupes():
+    """任务声明的选人键候选决定批量页下拉框的顺序，默认取第一个。
+
+    顺序被改掉，默认值就换成另一个键，选谁去跑也跟着变，所以这里锁住顺序。
+    """
+    m = parse_metadata(
+        "#% batch_unit_profile_keys: [zhige_of_week, huaruizhi_of_week, "
+        "zhige_of_week]\n")
+    assert m["batch_unit_profile_keys"] == ["zhige_of_week", "huaruizhi_of_week"]
+
+
+@pytest.mark.parametrize(
+    "value", ["zhige_of_week", "[zhige_of_week, '']", "[1]"])
+def test_batch_unit_profile_keys_must_be_a_non_empty_string_list(value):
+    with pytest.raises(WorkflowMetadataError, match="batch_unit_profile_keys"):
+        parse_metadata(f"#% batch_unit_profile_keys: {value}\n")
+
+
 def test_parse_options_value_label_pairs():
     m = parse_metadata(SAMPLE)
     p0 = m["parameters"][0]

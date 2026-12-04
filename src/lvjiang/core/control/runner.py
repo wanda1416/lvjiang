@@ -389,6 +389,9 @@ def _execute_batch(
             parameters=catalog[tid].get("parameters"),
             env=catalog[tid].get("env"),
             batch_check=str(catalog[tid].get("batch_check") or ""),
+            unit_profile_keys=tuple(
+                str(key) for key in (
+                    catalog[tid].get("batch_unit_profile_keys") or [])),
         )
         for tid in selected_task_ids
     ]

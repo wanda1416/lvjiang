@@ -32,7 +32,9 @@
 # 认定本流程会返回本单元实际使用的用户名。
 #
 # 参数：
-#   profile_key          — 参与比较的 Profile key，必须是数值型（stock / quota / regen）
+#   profile_key          — 参与比较的 Profile key，必须是数值型（stock / quota / regen）。
+#                          留空时用本次勾选任务声明的候选（$batch_unit_profile_keys）
+#                          里的第一个；批量页会把这些候选做成下拉框供选择
 #   max_roll_account     — 账号列表单轮滚动步数上限
 #   skip_online_role     — true=角色在线直接跳过，false=等到 online_role_max_wait
 #   online_role_max_wait — 等待角色下线的秒数上限
@@ -44,9 +46,16 @@
 
 import "subcall/login.wf"
 
+# 本次勾选任务通过 #% batch_unit_profile_keys 声明的选人键候选；直接运行本脚本
+# 时没有这个变量，按空列表处理。
+default $batch_unit_profile_keys = []
+
 # 选择依据必须是数值型 Profile：note 之类没有大小关系，无法参与比较。
+if not $profile_key and $batch_unit_profile_keys
+    eval $profile_key = $batch_unit_profile_keys[0]
+end
 if not $profile_key
-    return {"status": "failed", "message": "请配置选择角色所用的 Profile key", "state": $batch_state}
+    return {"status": "failed", "message": "请配置选择角色所用的 Profile key（或让任务在文件头声明 batch_unit_profile_keys）", "state": $batch_state}
 end
 eval $model = profile_model($profile_key)
 if not $model or $model == "note"

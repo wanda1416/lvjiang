@@ -26,6 +26,7 @@ _TOP_LEVEL_FIELDS = {
     "batchable",
     "batch_check",
     "batch_unit_prepare",
+    "batch_unit_profile_keys",
     "requires",
 }
 #: 脚本可声明的运行能力。声明的目的是**加载期就能判定**能不能跑，而不是跑到
@@ -235,6 +236,25 @@ def _validate_requires(value: Any) -> None:
             raise _error("requires", f"未知能力 {item!r}；可用：{known}")
 
 
+def _validate_profile_key_list(value: Any) -> list[str]:
+    """``batch_unit_profile_keys``：属性单元选人键的候选列表。
+
+    只校验形状（字符串列表、去空、去重），不在解析期核对 Profile 定义是否存在：
+    脚本可能先于定义写好，而且同一份脚本在不同账户下能用的键也可能不同。真正
+    生效的取值由条目准备工作流在运行期按本次勾选任务的声明给出候选，再由用户
+    在下拉框里选一个（默认第一个）。
+    """
+    _validate_string_list(value, "batch_unit_profile_keys")
+    keys: list[str] = []
+    for item in value:
+        key = item.strip()
+        if not key:
+            raise _error("batch_unit_profile_keys", "列表项必须是非空字符串")
+        if key not in keys:
+            keys.append(key)
+    return keys
+
+
 def _validate_metadata(data: Any) -> dict:
     if not isinstance(data, dict):
         raise _error("根节点", "必须是键值映射")
@@ -251,6 +271,9 @@ def _validate_metadata(data: Any) -> dict:
         _validate_env_list(normalized["env"], "env")
     if "requires" in normalized:
         _validate_requires(normalized["requires"])
+    if "batch_unit_profile_keys" in normalized:
+        normalized["batch_unit_profile_keys"] = _validate_profile_key_list(
+            normalized["batch_unit_profile_keys"])
     if "id" in normalized and (
             not isinstance(normalized["id"], str)
             or SCRIPT_ID_RE.fullmatch(normalized["id"]) is None):

@@ -116,6 +116,14 @@ class _BatchExecutionMixin:
             self._show_start_error(tr("暂无配置组，请先通过「工具 → 批量配置」添加"))
             return
 
+        # 属性单元到底用哪个 Profile 键挑角色，在这里（开始时）才定下来：
+        # 勾选与刷新阶段只合并候选、不写草稿、不报错——换任务时会短暂出现
+        # 两个任务都勾着的瞬间状态，那时不该拦人。
+        unit_key_error = self._ensure_unit_profile_key()
+        if unit_key_error:
+            self._show_start_error(unit_key_error)
+            return
+
         # 允许竖屏会先把客户端收回登录主页，只有条目准备能再把人送进游戏；
         # 缺它时整批会在登录页上逐条失败，所以在动客户端之前就拦住。
         if (

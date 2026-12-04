@@ -160,6 +160,8 @@ def _discover_wf_scripts(
             "runnable": True,
             "batchable": traits["batchable"],
             "batch_check": meta.get("batch_check") or "",
+            "batch_unit_profile_keys": list(
+                meta.get("batch_unit_profile_keys") or []),
             "scope": traits["scope"],
             "hidden": traits["hidden"],
             "source_layer": source_layer,
@@ -190,6 +192,7 @@ def _discover_class_scripts() -> dict[str, dict]:
             "runnable": True,
             "batchable": True,
             "batch_check": "",
+            "batch_unit_profile_keys": [],
             "scope": getattr(cls, "SCOPE", None) or "daily",
             "hidden": bool(getattr(cls, Policy.HIDDEN_CLASS_ATTR, False)),
             "device_visible": bool(getattr(cls, "DEVICE_VISIBLE", False)),

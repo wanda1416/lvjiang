@@ -169,6 +169,20 @@ class StageExecutionMixin:
         text = result.message or result.status
         return f"[批量] {label}: {text}"
 
+    def _unit_profile_key_candidates(self) -> list[str]:
+        """本次勾选任务声明的属性单元选人键候选：按任务顺序、去重保序。
+
+        这是**候选**而不是结论：条目准备工作流拿到它以后由用户选一个（默认
+        第一个），所以这里不做冲突判断——一个组同时勾了声明不同键的任务时，
+        两个键都出现在下拉框里。
+        """
+        keys: list[str] = []
+        for script in self._spec.scripts:
+            for key in script.unit_profile_keys:
+                if key and key not in keys:
+                    keys.append(key)
+        return keys
+
 
     def _run_stage(
         self,
@@ -222,6 +236,9 @@ class StageExecutionMixin:
             variables.update({
                 "batch_unit_key": self._spec.execution_unit_key,
                 "batch_unit_value": self._usernames[run_idx],
+                # 本次勾选任务自己声明的选人键候选（保序去重）。准备工作流据此
+                # 决定按哪个 Profile 键挑角色；不声明就是空列表，行为与以前一致。
+                "batch_unit_profile_keys": self._unit_profile_key_candidates(),
                 "batch_unit_members": [
                     {"username": name, "attributes": copy.deepcopy(
                         self._user_attributes.get(name, {}))}

@@ -219,7 +219,10 @@ def _plan(group_id: str):
     scripts = [BatchScript(id=i, name=script_display_name(catalog[i]), wf_file=catalog[i].get("wf_file", ""),
                            class_name=catalog[i].get("class", ""), scope=catalog[i].get("scope", "daily"),
                            parameters=catalog[i].get("parameters"), env=catalog[i].get("env"),
-                           batch_check=catalog[i].get("batch_check", "")) for i in selected]
+                           batch_check=catalog[i].get("batch_check", ""),
+                           unit_profile_keys=tuple(
+                               str(key) for key in (
+                                   catalog[i].get("batch_unit_profile_keys") or []))) for i in selected]
     candidates = entries if item.execution_unit_key == "user" else users
     for username in candidates:
         for i in selected:

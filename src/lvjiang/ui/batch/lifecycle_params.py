@@ -52,11 +52,19 @@ class LifecycleParamsPanel(QWidget):
         self,
         workflows: BatchWorkflows,
         values: dict[str, dict],
+        option_overrides: dict[tuple[str, str], list[str]] | None = None,
     ) -> None:
-        """按当前工作流重建面板；``values`` 是本次运行的已存参数。"""
+        """按当前工作流重建面板；``values`` 是本次运行的已存参数。
+
+        ``option_overrides`` 给「候选由外部决定」的参数换成下拉框：键是
+        ``(阶段, 参数名)``，值是按顺序排好的候选。属性单元的选人键就是这样——
+        候选来自本次勾选任务在文件头声明的 ``batch_unit_profile_keys``，
+        选哪个属于本次运行，所以放草稿不放配置组。
+        """
         self._clear()
         if not isinstance(values, dict):
             values = {}
+        overrides = option_overrides or {}
         phase_labels = {
             "batch_setup": tr("批次准备"),
             "prepare_item": tr("条目准备"),
@@ -84,8 +92,20 @@ class LifecycleParamsPanel(QWidget):
                 label = str(definition.get("label") or name)
                 value = saved.get(name, definition.get("default"))
                 param_type = definition.get("type", "select")
+                candidates = list(overrides.get((phase, name)) or [])
                 widget: QWidget
-                if param_type == "bool":
+                if candidates:
+                    # 候选由任务声明给出：有候选就一定是下拉框，即使文件头把
+                    # 参数声明成 text（这样命令行/手机端的自由文本输入不受影响）。
+                    combo = AutoWidthComboBox(width_mode=ComboWidthMode.FULL)
+                    for key in candidates:
+                        combo.addItem(str(key), str(key))
+                    selected = combo.findData(value)
+                    combo.setCurrentIndex(selected if selected >= 0 else 0)
+                    combo.currentIndexChanged.connect(self._on_changed)
+                    widget = combo
+                    param_type = "select"
+                elif param_type == "bool":
                     checkbox = QCheckBox()
                     checkbox.setChecked(to_bool(value))
                     checkbox.toggled.connect(self._on_changed)

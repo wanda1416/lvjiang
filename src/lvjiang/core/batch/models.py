@@ -68,6 +68,9 @@ class BatchScript:
     parameters: list[dict] | None = None  # 仅参数定义，不携带任何参数值
     env: list[str] | None = None  # 脚本级可运行环境，启动前二次校验
     batch_check: str = ""  # 批量执行前调用的 wf 内部子过程；空表示直接执行
+    #: 属性单元选人键的**候选**（任务自己声明的，可在批量页下拉框里选一个）。
+    #: 只影响本次勾选任务的条目准备，不写配置组定义。
+    unit_profile_keys: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

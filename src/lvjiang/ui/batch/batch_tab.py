@@ -737,10 +737,67 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         if item is None:
             self._lifecycle_scroll.setVisible(False)
         else:
+            # 候选只用于重建下拉框；这里**不写草稿**。勾选任务是瞬时的——
+            # 换任务时会出现两个都勾着的一瞬间，候选一会儿三选一会儿二选，
+            # 谁都不该在那里被写死。到底用哪个键在按下「开始」时才确定。
             self._lifecycle_panel.set_workflows(
-                item.workflows, self._draft.workflow_params)
+                item.workflows, self._draft.workflow_params,
+                option_overrides={
+                    ("prepare_item", "profile_key"):
+                        self._unit_profile_key_candidates(),
+                },
+            )
             self._lifecycle_scroll.setVisible(
                 self._lifecycle_panel.has_content())
+
+    def _unit_profile_key_candidates(self) -> list[str]:
+        """本次勾选任务声明的属性单元选人键候选（按任务顺序去重）。
+
+        勾选多个任务时把它们的声明合起来作为候选；一个组同时勾两个声明不同
+        键的任务是允许的（换选时会短暂出现），选哪个由下拉框决定。
+        只有属性单元模式用得上；用户模式返回空列表，条目准备照旧靠手填的
+        ``profile_key``。
+        """
+        if self._item is None or self._item.execution_unit_key == "user":
+            return []
+        keys: list[str] = []
+        for script in self._checked_scripts():
+            for key in script.unit_profile_keys:
+                if key and key not in keys:
+                    keys.append(key)
+        return keys
+
+    def _ensure_unit_profile_key(self) -> str:
+        """开始前把选人键定下来；返回错误文案，空串表示没问题。
+
+        规则：候选非空时一律以候选为准（存着的值不在候选里就换成第一个候选，
+        并写回草稿），候选为空才退回手填值。两者都没有才在**开始时**报错——
+        这是唯一会拦人的地方，勾选/刷新阶段从不报错。
+        """
+        if self._item is None or self._item.execution_unit_key == "user":
+            return ""
+        candidates = self._unit_profile_key_candidates()
+        params = self._draft.workflow_params
+        phase_params = params.get("prepare_item")
+        if not isinstance(phase_params, dict):
+            phase_params = {}
+            params["prepare_item"] = phase_params
+        current = str(phase_params.get("profile_key") or "")
+        if candidates:
+            if current not in candidates:
+                phase_params["profile_key"] = candidates[0]
+                self._save_draft()
+                append_log = getattr(self._host, "append_log", None)
+                if callable(append_log):
+                    append_log(
+                        f"[批量] 选人键 {current or '（未填）'} 不在本次勾选任务的"
+                        f"候选 {candidates} 里，改用 {candidates[0]}")
+            return ""
+        if current:
+            return ""
+        return tr(
+            "属性单元需要选人键：让任务文件头声明 batch_unit_profile_keys，"
+            "或在「条目准备」参数里填写 profile_key")
 
     def _on_lifecycle_params_changed(self) -> None:
         """参数属于本次执行：立即进草稿，落盘做短防抖。"""
@@ -1186,6 +1243,9 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         ]
         self._refresh_script_order_column()
         self._persist_script_order()
+        # 生命周期参数的候选（属性单元的选人键）来自本次勾选任务的声明，
+        # 勾选一变就得重建面板，否则下拉框还是上一次的候选。
+        self._refresh_params()
 
     def _on_script_rows_moved(self, *_args) -> None:
         if self._updating_script_list:
@@ -1351,6 +1411,8 @@ class BatchTab(_BatchExecutionMixin, QWidget):
                 parameters=list(cfg.get("parameters") or []),
                 env=list(cfg.get("env") or []),
                 batch_check=str(cfg.get("batch_check") or ""),
+                unit_profile_keys=tuple(
+                    str(key) for key in (cfg.get("batch_unit_profile_keys") or [])),
             ))
         return scripts
 

@@ -397,6 +397,54 @@ def test_restore_definition_version_writes_and_pushes_restored_from(monkeypatch,
     assert state["definition_version"] == 3
 
 
+def test_mirror_pull_to_local_purges_deleted_key_references(monkeypatch, tmp_path):
+    from lvjiang import constants
+    from lvjiang.core.config.interface import interface_path
+    from lvjiang.core.sync import definition_sync
+
+    local = "quota:\n- key: stay\n- key: gone\n"
+    remote = "quota:\n- key: stay\n"
+    path = tmp_path / "defs" / "profile.yaml"
+    path.parent.mkdir(parents=True)
+    path.write_text(local, encoding="utf-8")
+    _bind_state(monkeypatch, definition_sync)
+
+    interface = interface_path()
+    interface.parent.mkdir(parents=True, exist_ok=True)
+    interface.write_text(json.dumps({
+        "alert_history": {
+            "alice:gone:orange:1": {"at": 1},
+            "alice:stay:orange:1": {"at": 2},
+        },
+    }, ensure_ascii=False), encoding="utf-8")
+    constants.BATCH_CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    constants.BATCH_CONFIG_PATH.write_text(json.dumps({
+        "groups": {"g": {"profile_sort_key": "gone", "name": "组"}},
+    }, ensure_ascii=False), encoding="utf-8")
+
+    def post(route, data, token):
+        return {
+            "definition_sha256": "remote-sha",
+            "definition_version": 2,
+            "definition": {
+                "payload_base64": _payload(remote),
+                "zipped": True,
+                "sha256": "remote-sha",
+                "version": 2,
+            },
+        }
+
+    monkeypatch.setattr(definition_sync, "post", post)
+    report = definition_sync.sync_definition("t", path, allow_push=False)
+
+    assert report.errors == []
+    assert report.pulled == 1
+    alerts = json.loads(interface.read_text(encoding="utf-8"))["alert_history"]
+    assert list(alerts) == ["alice:stay:orange:1"]
+    batch = json.loads(constants.BATCH_CONFIG_PATH.read_text(encoding="utf-8"))
+    assert "profile_sort_key" not in batch["groups"]["g"]
+
+
 def test_clear_local_sync_state_removes_definition_cache():
     from lvjiang import constants
     from lvjiang.core.sync.initial import clear_local_sync_state

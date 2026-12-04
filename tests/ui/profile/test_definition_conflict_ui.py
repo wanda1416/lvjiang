@@ -74,11 +74,99 @@ def test_layout_upload_dialog_switches_between_update_and_create(qtbot):
     dialog.create_radio.setChecked(True)
     assert dialog.name_input.text() == ""
     dialog.name_input.setText("客厅大屏")
-    confirm = next(
-        button for button in dialog.findChildren(QPushButton) if button.text() == "上传")
+    confirm = dialog.confirm_button
+    assert confirm is not None
     confirm.click()
     assert dialog.chosen_mode == "create"
     assert dialog.chosen_name == "客厅大屏"
+
+
+def test_layout_upload_dialog_prefers_newest_local_version(qtbot, monkeypatch):
+    from lvjiang.ui.profile import layout_transfer
+
+    monkeypatch.setattr("lvjiang.core.sync.layout_sync.stable_instance_id", lambda: "pc-local")
+    versions = [
+        RemoteLayout(sha256="1" * 8, version=3, name="新版", origin_instance_id="pc-local"),
+        RemoteLayout(sha256="2" * 8, version=2, name="旧版", origin_instance_id="pc-local"),
+    ]
+    dialog = build_layout_upload_dialog(None, versions, "1 个分组 / 1 列")
+    qtbot.addWidget(dialog)
+    assert dialog.version_combo.currentIndex() == 0
+    assert dialog.version_combo.currentData() == 3
+
+    versions_other_first = [
+        RemoteLayout(sha256="0" * 8, version=4, name="他机", origin_instance_id="pc-other"),
+        RemoteLayout(sha256="1" * 8, version=3, name="新版", origin_instance_id="pc-local"),
+        RemoteLayout(sha256="2" * 8, version=2, name="旧版", origin_instance_id="pc-local"),
+    ]
+    dialog2 = build_layout_upload_dialog(None, versions_other_first, "1 个分组 / 1 列")
+    qtbot.addWidget(dialog2)
+    assert dialog2.version_combo.currentIndex() == 1
+    assert dialog2.version_combo.currentData() == 3
+    _ = layout_transfer
+
+
+def test_upload_overwrite_prompt_fetches_payload_for_summary(monkeypatch, tmp_path):
+    import base64
+    import gzip
+    import json
+
+    from PyQt6.QtWidgets import QDialog, QMessageBox
+
+    from lvjiang.core.profile import layout
+    from lvjiang.core.sync import layout_sync
+    from lvjiang.ui.profile import layout_transfer
+
+    local_path = tmp_path / "profile.json"
+    layout.save(layout.ProfileLayout(overview=layout.OverviewLayout(
+        group_order=["本机"],
+        groups={"本机": layout.GroupLayout(columns=["a"])},
+    )), path=local_path)
+    monkeypatch.setattr(layout, "layout_path", lambda: local_path)
+    monkeypatch.setattr(layout_transfer, "is_android", lambda: False)
+    monkeypatch.setattr(layout_transfer, "access_token", lambda: "tok")
+
+    remote_meta = RemoteLayout(
+        sha256="other-sha", version=2, name="他机版",
+        origin_instance_id="pc-other", origin_name="他机",
+    )
+    remote_payload = json.dumps({
+        "version": 1,
+        "overview": {"group_order": ["远端甲", "远端乙"], "groups": {
+            "远端甲": {"columns": ["x", "y"]},
+            "远端乙": {"columns": ["z"]},
+        }},
+    }, ensure_ascii=False).encode("utf-8")
+    detailed = RemoteLayout(
+        sha256="other-sha", version=2, name="他机版",
+        origin_instance_id="pc-other", origin_name="他机",
+        payload_base64=base64.b64encode(gzip.compress(remote_payload)).decode("ascii"),
+        zipped=True,
+    )
+
+    monkeypatch.setattr(layout_sync, "fetch_version_catalog", lambda tok: [remote_meta])
+    monkeypatch.setattr(layout_sync, "fetch_version", lambda tok, ver: detailed if ver == 2 else None)
+
+    class _FakeDialog:
+        chosen_mode = "update"
+        chosen_version = 2
+        chosen_name = "他机版"
+
+        def exec(self):
+            return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(layout_transfer, "build_layout_upload_dialog", lambda *a, **kw: _FakeDialog())
+    asked: list[str] = []
+
+    def fake_warning(parent, title, text, *args, **kwargs):
+        asked.append(text)
+        return QMessageBox.StandardButton.No
+
+    monkeypatch.setattr(QMessageBox, "warning", fake_warning)
+    assert layout_transfer.upload_page_structure(None) is False
+    assert len(asked) == 1
+    assert "2 个分组 / 3 列" in asked[0]
+    assert "无法解析" not in asked[0]
 
 
 def test_combined_report_counts_the_definition_channel():

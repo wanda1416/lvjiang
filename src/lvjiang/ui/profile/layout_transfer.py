@@ -116,12 +116,13 @@ def build_layout_upload_dialog(
 
     update_radio = QRadioButton(tr("更新已有版本"))
     combo = AutoWidthComboBox()
-    preferred_index = 0
-    for idx, item in enumerate(versions):
+    for item in versions:
         combo.addItem(item.describe(), item.version)
-        if item.is_from_this_instance() and preferred_index == 0 and idx > 0:
-            preferred_index = idx
     if versions:
+        preferred_index = next(
+            (idx for idx, item in enumerate(versions) if item.is_from_this_instance()),
+            0,
+        )
         combo.setCurrentIndex(preferred_index)
     create_radio = QRadioButton(tr("新建一个版本"))
 
@@ -253,6 +254,13 @@ def upload_page_structure(parent: QWidget) -> bool:
                     parent, tr("上传排版"),
                     tr("云端页面结构在你确认期间被其它设备改写，请先下载或稍后重试。"))
                 return False
+            if not remote.payload_base64 and remote.version is not None:
+                try:
+                    detailed = layout_sync.fetch_version(token, remote.version)
+                except SyncError:
+                    detailed = None
+                if detailed is not None:
+                    remote = detailed
             if not _ask_overwrite(parent, remote):
                 return False
             try:

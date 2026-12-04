@@ -680,7 +680,16 @@ def _pull_to_local(token: str, path: Path, report: DefinitionSyncReport,
     if report.errors or current is None:
         return
     raw, remote = current
+    removed: set[tuple[str, str]] = set()
+    if path.is_file():
+        local_doc = _safe_load_doc(path.read_bytes())
+        remote_doc = _safe_load_doc(raw)
+        if local_doc is not None and remote_doc is not None:
+            removed = _removed_keys(local_doc, remote_doc)
     _write_profile_locked(path, raw)
+    if removed:
+        from ..profile.key_rename import purge_deleted_key_references
+        purge_deleted_key_references(removed)
     sha = str(remote.get("sha256") or _sha(raw))
     _adopt(sha, _version(remote.get("version")))
     _clear_conflicts(path)

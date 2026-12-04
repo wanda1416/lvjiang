@@ -222,9 +222,13 @@ class _BatchExecutionMixin:
         """条目列只放条目名：轮次由底部导航表达，不混进条目文本。"""
         return state.entries[run_idx]
 
-    def _set_status_item(self, row: int, status: str, *, scroll: bool = False):
+    def _set_status_item(
+        self, row: int, status: str, *, reason: str = "",
+        scroll: bool = False,
+    ):
         item = QTableWidgetItem(status)
-        item.setToolTip(status)
+        # 原因放进提示里：格子本身只放状态，扫一眼仍然是一张干净的进度表。
+        item.setToolTip(f"{status}（{reason}）" if reason else status)
         color = _status_color(status)
         if color is not None:
             item.setBackground(color)
@@ -261,7 +265,10 @@ class _BatchExecutionMixin:
                         # 条目、调度器开始做条目准备时才会推进，无法从"没有状态"
                         # 反推出来。
                         status = ST_NOT_RUN
-                    self._set_status_item(row, status)
+                    self._set_status_item(
+                        row, status,
+                        reason=state.reasons.get(
+                            (round_number, run_idx, script_id), ""))
         finally:
             self._progress_table.setUpdatesEnabled(True)
 
@@ -512,12 +519,15 @@ class _BatchExecutionMixin:
     def update_run_progress(
         self, task_run_id: str, round_number: int, run_idx: int,
         entry_label: str, script_id: str, status: str,
+        reason: str = "",
     ) -> None:
         """执行侧唯一的进度入口：轮次是显式维度，历史轮不会被覆盖。"""
         state = self._run_progress.get(task_run_id)
         if state is None:
             return
         state.statuses[(round_number, run_idx, script_id)] = status
+        if reason:
+            state.reasons[(round_number, run_idx, script_id)] = reason
         entered_round = round_number > state.unit_rounds.get(run_idx, 0)
         if entered_round:
             state.unit_rounds[run_idx] = round_number
@@ -545,7 +555,17 @@ class _BatchExecutionMixin:
                 f"run_idx={run_idx} script_id={script_id} label={entry_label!r}"
             )
             return
-        self._set_status_item(row, status, scroll=not state.viewing_round)
+        self._set_status_item(
+            row, status, reason=reason, scroll=not state.viewing_round)
+
+    def update_run_progress_detail(
+        self, task_run_id: str, round_number: int, run_idx: int,
+        entry_label: str, script_id: str, status: str, reason: str,
+    ) -> None:
+        """带原因的进度事件：「跳过」仍是一种状态，原因只用于提示与报告。"""
+        self.update_run_progress(
+            task_run_id, round_number, run_idx, entry_label, script_id,
+            status, reason)
 
     def _refresh_status_colors(self, _theme: str) -> None:
         """实时切换主题后重绘现有进度行。"""

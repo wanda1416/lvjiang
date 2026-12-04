@@ -45,6 +45,9 @@ class _BatchProgressState:
     #: 属性单元各自推进轮次，没有全局轮屏障；用户模式下所有条目同轮。
     attr_mode: bool = False
     statuses: dict[tuple[int, int, str], str] = field(default_factory=dict)
+    #: 与 statuses 同键的原因说明（跳过/检查失败的具体来由，如「角色在线」）。
+    #: 状态只有一种，原因是给人看的补充信息；缺了就只显示状态。
+    reasons: dict[tuple[int, int, str], str] = field(default_factory=dict)
     #: 条目序号 → 该条目最近一次进入的轮次。
     unit_rounds: dict[int, int] = field(default_factory=dict)
     #: 0 = 看当前轮；>0 = 只读查看该历史轮。

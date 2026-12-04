@@ -165,7 +165,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
             f"（第 {attempt} 次尝试，用户={username or '-'}，启动后 {elapsed:.0f}s）：{detail}")
         logger.error(message)
         self.log.emit(message)
-        self.progress.emit(round_number, run_idx, label, script.id, ST_CHANNEL_FAULT)
+        self._emit_progress(round_number, run_idx, label, script.id, ST_CHANNEL_FAULT)
         report.record_channel_fault(detail)
         report.end_script(ST_CHANNEL_FAULT)
         if task_run is not None:
@@ -186,6 +186,20 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
     def _task_was_stopped(self) -> bool:
         """当前脚本被单独结束（弹窗「停止任务」），而整批没有要求停止。"""
         return self._task_stop_check() and not self._stop_check()
+
+    def _emit_progress(
+        self, round_number: int, run_idx: int, label: str,
+        script_id: str, status: str, reason: str = "",
+    ) -> None:
+        """进度格子的唯一出口：状态只有一种「跳过」，原因单独带出去。
+
+        引擎层不细分状态（跳过就是跳过）；哪些原因算跳过由这里给出，宿主
+        愿意展示就接 ``progress_detail``，不接也不影响任何既有语义。
+        """
+        self.progress.emit(round_number, run_idx, label, script_id, status)
+        detail = getattr(self, "progress_detail", None)
+        if detail is not None and reason:
+            detail.emit(round_number, run_idx, label, script_id, status, reason)
 
 
     def _is_skipped(self, username: str, script_id: str) -> bool:
@@ -427,7 +441,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                     report.record_prepare(ST_SKIPPED)
                     report.end_entry()
                     for script in self._scripts:
-                        self.progress.emit(
+                        self._emit_progress(
                             round_number, run_idx, label, script.id, ST_SKIPPED)
 
         for visit_index, (round_number, run_idx, username) in enumerate(visits):
@@ -444,7 +458,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                 self._log(f"[批量] 开始第 {round_number}/{rounds} 轮")
                 for pending_idx, pending_user in enumerate(self._usernames):
                     for pending_script in self._scripts:
-                        self.progress.emit(
+                        self._emit_progress(
                             round_number, pending_idx, pending_user,
                             pending_script.id, ST_NOT_RUN,
                         )
@@ -476,7 +490,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                     report.record_skip_reason(reason)
                     report.end_entry()
                     for script in self._scripts:
-                        self.progress.emit(
+                        self._emit_progress(
                             round_number, run_idx, label, script.id, ST_SKIPPED)
                     self._log(f"[批量] {label} 跳过: {reason}")
                     continue
@@ -522,11 +536,12 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                 for script, checked in check_results:
                     ui_status = self._result_to_ui_status(checked.status)
                     entry_result["scripts"][script.id] = ui_status
-                    self.progress.emit(
-                        round_number, run_idx, label, script.id, ui_status)
-                    report.start_script(script.id, script.name)
-                    report.end_script(ui_status)
                     reason = checked.message or checked.status
+                    self._emit_progress(
+                        round_number, run_idx, label, script.id, ui_status,
+                        reason)
+                    report.start_script(script.id, script.name)
+                    report.end_script(ui_status, reason=reason)
                     self._log(
                         f"[批量] {label} → {script.name} "
                         f"{'跳过' if checked.status == RESULT_SKIPPED else '检查失败'}: "
@@ -542,7 +557,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
             # 走到这里说明这一条确定要执行：把它的格子从「未执行」推进到
             # 「待执行」，表示调度器正在为它做条目准备。
             for script in self._scripts:
-                self.progress.emit(
+                self._emit_progress(
                     round_number, run_idx, label, script.id, ST_PENDING)
 
             prepared = BatchStageResult(state=batch_state)
@@ -561,8 +576,9 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                     report.end_entry()
                     for s in self._scripts:
                         entry_result["scripts"][s.id] = ST_SKIPPED
-                        self.progress.emit(
-                            round_number, run_idx, label, s.id, ST_SKIPPED)
+                        self._emit_progress(
+                            round_number, run_idx, label, s.id, ST_SKIPPED,
+                            prepared.message or ST_SKIPPED)
                     self._log(self._stage_message(label, prepared))
                     if prepared.status == RESULT_STOPPED:
                         self._stopped = True
@@ -591,10 +607,11 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                     # 用户声明不执行：进度表这一格照旧存在，只是直接记为跳过，
                     # 与用 batch_check 判成跳过时一致——不建任务历史。
                     entry_result["scripts"][script.id] = ST_SKIPPED
-                    self.progress.emit(
-                        round_number, run_idx, label, script.id, ST_SKIPPED)
+                    self._emit_progress(
+                        round_number, run_idx, label, script.id, ST_SKIPPED,
+                        _SKIP_REASON)
                     report.start_script(script.id, script.name)
-                    report.end_script(ST_SKIPPED)
+                    report.end_script(ST_SKIPPED, reason=_SKIP_REASON)
                     self._log(
                         f"[批量] {label} → {script.name} 跳过: {_SKIP_REASON}")
                     continue
@@ -607,18 +624,19 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                     if checked.status != RESULT_SUCCESS:
                         status = self._result_to_ui_status(checked.status)
                         entry_result["scripts"][script.id] = status
-                        self.progress.emit(
-                            round_number, run_idx, label, script.id, status)
-                        report.start_script(script.id, script.name)
-                        report.end_script(status)
                         reason = checked.message or checked.status
+                        self._emit_progress(
+                            round_number, run_idx, label, script.id, status,
+                            reason)
+                        report.start_script(script.id, script.name)
+                        report.end_script(status, reason=reason)
                         self._log(
                             f"[批量] {label} → {script.name} "
                             f"{'跳过' if status == ST_SKIPPED else '检查失败'}: "
                             f"{reason}")
                         continue
 
-                self.progress.emit(
+                self._emit_progress(
                     round_number, run_idx, label, script.id, ST_RUNNING)
                 self._log(f"[批量] {label} → {script.name} ...")
                 report.start_script(script.id, script.name)
@@ -663,7 +681,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                     script_ui_status = (
                         ST_STOPPED if (batch_stopped or task_stopped) else ST_SUCCESS)
                     entry_result["scripts"][script.id] = script_ui_status
-                    self.progress.emit(
+                    self._emit_progress(
                         round_number, run_idx, label, script.id, script_ui_status)
                     self._log(
                         f"[批量] {label} → {script.name} "
@@ -722,7 +740,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                             logger.warning(
                                 f"任务历史收尾失败，继续批量任务: {history_exc}")
                     entry_result["scripts"][script.id] = ST_FAILED
-                    self.progress.emit(
+                    self._emit_progress(
                         round_number, run_idx, label, script.id, ST_FAILED)
                     self._log(f"[批量] {label} → {script.name} 失败: {e}", "error")
                     report.end_script(ST_FAILED)
@@ -895,7 +913,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                     report.start_entry(label, "")
                     report.record_prepare(ST_SKIPPED)
                     for script in self._scripts:
-                        self.progress.emit(
+                        self._emit_progress(
                             round_number, run_idx, label, script.id, ST_SKIPPED)
                         report.start_script(script.id, script.name)
                         report.end_script(ST_SKIPPED)
@@ -928,7 +946,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
             # 其它单元仍保留它们自己那一轮的结果。复位成「未执行」，本轮这次
             # 还没轮到的格子才不会挂上一轮的成功。
             for pending_script in self._scripts:
-                self.progress.emit(
+                self._emit_progress(
                     round_number, run_idx, unit, pending_script.id, ST_NOT_RUN)
             report.start_entry(label, "")
             entry: dict = {"prepare": ST_SKIPPED, "finish": ST_SKIPPED,
@@ -978,17 +996,24 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                             status = (ST_FAILED if RESULT_FAILED in statuses
                                       else ST_SKIPPED)
                             entry["scripts"][script.id] = status
-                            self.progress.emit(
-                                round_number, run_idx, label, script.id, status)
+                            reasons = [checks[script.id].message
+                                       for checks in checks_by_member.values()
+                                       if checks[script.id].message]
+                            reason = (reasons[0] if reasons else
+                                      ("没有可执行角色" if not all_declared_skipped
+                                       else _SKIP_REASON))
+                            self._emit_progress(
+                                round_number, run_idx, label, script.id, status,
+                                reason)
                             report.start_script(script.id, script.name)
-                            report.end_script(status)
+                            report.end_script(status, reason=reason)
                         report.record_prepare(ST_SKIPPED)
                         continue
 
                     # 同用户模式：轮到这个单元、开始条目准备时，把它的格子从
                     # 「未执行」推进到「待执行」。
                     for script in self._scripts:
-                        self.progress.emit(
+                        self._emit_progress(
                             round_number, run_idx, label, script.id, ST_PENDING)
 
                     prepared = self._run_stage(
@@ -1003,8 +1028,10 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                         self._log(self._stage_message(label, prepared))
                         for script in self._scripts:
                             entry["scripts"][script.id] = ST_SKIPPED
-                            self.progress.emit(
-                            round_number, run_idx, label, script.id, ST_SKIPPED)
+                            self._emit_progress(
+                                round_number, run_idx, label, script.id,
+                                ST_SKIPPED,
+                                prepared.message or ST_SKIPPED)
                         if prepared.status == RESULT_STOPPED:
                             self._stopped = True
                             done.add(unit)
@@ -1039,10 +1066,11 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                             # 声明跳过：连可执行性检查都不做，直接记跳过；与用户
                             # 模式一致，不建任务历史。
                             entry["scripts"][script.id] = ST_SKIPPED
-                            self.progress.emit(
-                                round_number, run_idx, label, script.id, ST_SKIPPED)
+                            self._emit_progress(
+                                round_number, run_idx, label, script.id,
+                                ST_SKIPPED, _SKIP_REASON)
                             report.start_script(script.id, script.name)
-                            report.end_script(ST_SKIPPED)
+                            report.end_script(ST_SKIPPED, reason=_SKIP_REASON)
                             self._log(
                                 f"[批量] {label} → {script.name} "
                                 f"跳过: {_SKIP_REASON}")
@@ -1055,11 +1083,12 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                         if checked.status != RESULT_SUCCESS:
                             status = self._result_to_ui_status(checked.status)
                             entry["scripts"][script.id] = status
-                            self.progress.emit(
-                                round_number, run_idx, label, script.id, status)
-                            report.start_script(script.id, script.name)
-                            report.end_script(status)
                             reason = checked.message or checked.status
+                            self._emit_progress(
+                                round_number, run_idx, label, script.id, status,
+                                reason)
+                            report.start_script(script.id, script.name)
+                            report.end_script(status, reason=reason)
                             self._log(
                                 f"[批量] {label} → {script.name} "
                                 f"{'跳过' if status == ST_SKIPPED else '检查失败'}: "
@@ -1083,7 +1112,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                                     logger.warning(
                                         f"任务历史收尾失败，继续批量任务: {history_exc}")
                             continue
-                        self.progress.emit(
+                        self._emit_progress(
                     round_number, run_idx, label, script.id, ST_RUNNING)
                         report.start_script(script.id, script.name)
                         task_started_at = datetime.now().astimezone()
@@ -1116,7 +1145,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                                 ST_STOPPED if (batch_stopped or task_stopped) else ST_SUCCESS)
                             entry["scripts"][script.id] = script_ui_status
                             report.end_script(script_ui_status, result)
-                            self.progress.emit(
+                            self._emit_progress(
                         round_number, run_idx, label, script.id, script_ui_status)
                             self._log(
                                 f"[批量] {label} → {script.name} "
@@ -1170,7 +1199,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                                 logger.warning(f"批量失败结果保存失败: {output_exc}")
                             entry["scripts"][script.id] = ST_FAILED
                             report.end_script(ST_FAILED)
-                            self.progress.emit(
+                            self._emit_progress(
                                 round_number, run_idx, label, script.id, ST_FAILED)
                             self._log(f"[批量] {label} → {script.name} 失败: {exc}", "error")
                             if task_run is not None:
@@ -1224,7 +1253,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                     self._log(f"[批量] {unit} 连续 30 次无法取得用户锁，本次停止调度该单元", "warning")
                     for script in self._scripts:
                         entry["scripts"][script.id] = ST_SKIPPED
-                        self.progress.emit(
+                        self._emit_progress(
                             round_number, run_idx, label, script.id, ST_SKIPPED)
                         report.start_script(script.id, script.name)
                         report.end_script(ST_SKIPPED)

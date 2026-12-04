@@ -32,13 +32,21 @@ class _ScriptRecord:
     status: str = ""
     duration: float = 0.0
     collect_summary: str = ""
+    #: 跳过/检查失败的具体原因（角色在线、声明跳过、进度已满……）。
+    #: 状态只有一个「跳过」，原因才是用户真正要分辨的东西。
+    reason: str = ""
     _start: float = 0.0
 
     def start(self) -> None:
         self._start = time.perf_counter()
 
-    def finish(self, status: str, collect_result: dict | None = None) -> None:
+    def finish(
+        self, status: str, collect_result: dict | None = None,
+        reason: str = "",
+    ) -> None:
         self.status = status
+        if reason:
+            self.reason = str(reason)
         if self._start:
             self.duration = time.perf_counter() - self._start
         if collect_result:
@@ -163,9 +171,12 @@ class BatchReport:
             self._current_entry.scripts.append(rec)
         self._current_script = rec
 
-    def end_script(self, status: str, collect_result: dict | None = None) -> None:
+    def end_script(
+        self, status: str, collect_result: dict | None = None,
+        *, reason: str = "",
+    ) -> None:
         if self._current_script:
-            self._current_script.finish(status, collect_result)
+            self._current_script.finish(status, collect_result, reason)
             self._current_script = None
 
     def end_entry(self) -> None:
@@ -270,6 +281,10 @@ class BatchReport:
                     sr.status, "?")
                 line = f"- {sr.script_name}：{status_icon} {sr.status}"
                 line += f"（{_fmt_duration(sr.duration)}）"
+                # 同一个「跳过」有不同来由（声明跳过 / 角色在线 / 进度已满……），
+                # 报告里必须写出来，否则事后无法分辨这一格为什么没跑。
+                if sr.reason and sr.status != tr("成功"):
+                    line += f"  {tr('原因')}：{sr.reason}"
                 if sr.collect_summary:
                     line += f"  {sr.collect_summary}"
                 lines.append(line)
@@ -331,6 +346,17 @@ class BatchReport:
             lines.append(f"  - 失败：{fail_count}")
         if skip_count:
             lines.append(f"  - 跳过：{skip_count}")
+            # 按原因拆开，回答「这些跳过到底是什么」。
+            reason_counts: dict[str, int] = {}
+            for e in self._entries:
+                for s in e.scripts:
+                    if s.status == tr("跳过"):
+                        key = s.reason or tr("未记录原因")
+                        reason_counts[key] = reason_counts.get(key, 0) + 1
+            for reason, count in sorted(
+                reason_counts.items(), key=lambda item: (-item[1], item[0])
+            ):
+                lines.append(f"    - {reason}：{count}")
 
         return "\n".join(lines) + "\n"
 

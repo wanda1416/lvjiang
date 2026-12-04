@@ -29,6 +29,9 @@ from ...core.batch.scheduler import (  # noqa: F401
 class BatchWorker(BatchScheduler, QThread):
     #: (轮次, 条目序号, 条目标签, 脚本 ID, 状态)
     progress = pyqtSignal(int, int, str, str, str)
+    #: (轮次, 条目序号, 条目标签, 脚本 ID, 状态, 原因) —— 「跳过」的原因带外通道，
+    #: 状态本身仍只有一种；宿主不连这条信号也不影响任何既有语义。
+    progress_detail = pyqtSignal(int, int, str, str, str, str)
     selected_task_plan = pyqtSignal(int, object)
     log = pyqtSignal(str)
     finished_all = pyqtSignal(dict)

@@ -1495,6 +1495,13 @@ class MainWindow(
             self._batch_tab.update_run_progress(
                 run_id, round_number, run_idx, label, script_id, status),
             Qt.ConnectionType.QueuedConnection)
+        # 「跳过」只有一种状态，原因是另一条带外信息：宿主接了就显示在格子提示里。
+        worker.progress_detail.connect(  # type: ignore[call-arg]
+            lambda round_number, run_idx, label, script_id, status, reason,
+            run_id=run_context.task_run_id:
+            self._batch_tab.update_run_progress_detail(
+                run_id, round_number, run_idx, label, script_id, status, reason),
+            Qt.ConnectionType.QueuedConnection)
         worker.selected_task_plan.connect(  # type: ignore[call-arg]
             lambda run_idx, plan, run_id=run_context.task_run_id:
             self._batch_tab.apply_run_selected_unit_plan(run_id, run_idx, plan),

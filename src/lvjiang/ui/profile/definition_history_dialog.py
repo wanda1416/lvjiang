@@ -1,11 +1,18 @@
-"""用户数据模型定义的历史版本查看与切换对话框。"""
+"""用户数据模型定义的历史版本查看与切换对话框。
+
+右区展示的是「这一版比上一版改了什么」，不是整份 YAML：定义有一万六千多字符，
+两版之间通常只差一两个字段，摊开全文等于让人自己找不同。差异由
+:mod:`lvjiang.core.profile.definition_diff` 算，正文按 sha 缓存，点来点去不重复下载。
+"""
 
 from __future__ import annotations
 
-from typing import Callable
+import html
+import json
+from typing import Any, Callable
 
-import yaml
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -14,44 +21,217 @@ from PyQt6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMessageBox,
-    QPlainTextEdit,
+    QPushButton,
+    QTextBrowser,
     QVBoxLayout,
     QWidget,
 )
 
+from ...core.profile.definition_diff import DefinitionDiff
 from ...core.sync import definition_sync
 from ...core.sync.client import SyncError
 from ...i18n import tr
-from ..widgets.layout_helpers import add_dialog_footer, dialog_hint, set_status_tone
+from ..widgets.layout_helpers import (
+    DEFINITION_DIALOG_MIN,
+    DEFINITION_DIALOG_SIZE,
+    add_dialog_footer,
+    dialog_hint,
+    set_status_tone,
+)
+from ..widgets.theme import current_tokens
+
+#: 单个值在差异行里的最大展示长度，超了截断——这里要的是「改了什么」不是全文。
+_VALUE_LIMIT = 60
 
 
-def _summarize_yaml(raw: bytes) -> str:
-    """把定义 YAML 字节转成可读预览。"""
-    try:
-        text = raw.decode("utf-8")
-    except UnicodeDecodeError:
-        return tr("（无法按 UTF-8 解码）")
-    try:
-        doc = yaml.safe_load(text)
-    except yaml.YAMLError:
-        return text
-    if not isinstance(doc, dict):
-        return text
-    lines: list[str] = []
-    for section, items in doc.items():
-        if isinstance(items, list):
-            keys = [
-                str(item.get("key"))
-                for item in items
-                if isinstance(item, dict) and item.get("key")
-            ]
-            lines.append(f"[{section}] ({len(items)}): {', '.join(keys)}" if keys else f"[{section}] ({len(items)})")
+def _format_value(value: Any) -> str:
+    if value is None:
+        return tr("（未设置）")
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, str):
+        text = value
+    elif isinstance(value, list):
+        if all(isinstance(item, (str, int, float)) for item in value):
+            text = "、".join(str(item) for item in value)
         else:
-            lines.append(f"[{section}]")
-    if lines:
-        lines.append("")
-        lines.append(text.rstrip())
-    return "\n".join(lines) if lines else text
+            text = tr("{n} 条").format(n=len(value))
+    elif isinstance(value, dict):
+        text = json.dumps(value, ensure_ascii=False)
+    else:
+        text = str(value)
+    if len(text) > _VALUE_LIMIT:
+        return text[:_VALUE_LIMIT - 1] + "…"
+    return text
+
+
+def _counts_line(counts: dict[str, int]) -> str:
+    parts = [f"{section} {count}" for section, count in counts.items()]
+    return " · ".join(parts)
+
+
+def _tone_color(tone: str) -> str:
+    """语义色调 → 主题色值。``muted`` 在 tokens 里叫 ``text_muted``，别硬套名字。"""
+    tokens = current_tokens()
+    name = "text_muted" if tone == "muted" else tone
+    return getattr(tokens, name, tokens.text_muted)
+
+
+def _version_head(item: definition_sync.DefinitionVersion) -> str:
+    parts = [tr("版本 {v}").format(v=item.version)]
+    if item.updated_at:
+        parts.append(item.updated_at)
+    if item.origin_name:
+        parts.append(f"{item.origin_name} / {item.platform}" if item.platform else item.origin_name)
+    if item.restored_from is not None:
+        parts.append(tr("恢复自 v{src}").format(src=item.restored_from))
+    return " · ".join(parts)
+
+
+def render_diff_html(
+    diff: DefinitionDiff,
+    *,
+    current: definition_sync.DefinitionVersion,
+    previous: definition_sync.DefinitionVersion | None,
+) -> str:
+    """把差异渲染成右区 HTML。颜色取主题语义色，不写死色值。"""
+    tokens = current_tokens()
+    head: list[str] = [
+        f'<p style="margin:0 0 2px 0"><b>{html.escape(_version_head(current))}</b></p>'
+    ]
+    if previous is None:
+        head.append(
+            f'<p style="margin:0 0 10px 0;color:{tokens.text_muted}">'
+            f'{html.escape(tr("这是第一个版本，没有可对比的上一版"))}</p>')
+    else:
+        head.append(
+            f'<p style="margin:0 0 10px 0;color:{tokens.text_muted}">'
+            f'{html.escape(tr("对比 {head}").format(head=_version_head(previous)))}</p>')
+    return "".join(head) + _diff_body(diff, tokens)
+
+
+def render_same_content_html(
+    *,
+    current: definition_sync.DefinitionVersion,
+    previous: definition_sync.DefinitionVersion,
+) -> str:
+    """两版 sha 相同时的说明：连正文都不用下载就能断定「一模一样」。"""
+    tokens = current_tokens()
+    return (
+        f'<p style="margin:0 0 2px 0"><b>{html.escape(_version_head(current))}</b></p>'
+        f'<p style="margin:0 0 10px 0;color:{tokens.text_muted}">'
+        f'{html.escape(tr("对比 {head}").format(head=_version_head(previous)))}</p>'
+        f'<p style="color:{tokens.warning}">'
+        f'{html.escape(tr("这一版与上一版完全相同（内容 sha 一致）"))}</p>')
+
+
+def _diff_body(diff: DefinitionDiff, tokens) -> str:
+    if diff.parse_error:
+        return (f'<p style="color:{tokens.danger}">'
+                f'{html.escape(tr("这一版内容无法解析，未做比较。"))}</p>')
+    if diff.is_empty:
+        if diff.total:
+            same = [
+                f'<p style="color:{tokens.warning}">'
+                f'{html.escape(tr("这一版与上一版内容相同（只有排版差异）"))}</p>',
+                _unchanged_line(diff, tokens),
+            ]
+            return "".join(same)
+        return f'<p style="color:{tokens.text_muted}">{html.escape(tr("两版都没有定义"))}</p>'
+
+    body: list[str] = []
+    if diff.added:
+        body.append(f'<p style="margin:10px 0 2px 0;color:{tokens.success}">'
+                    f'<b>{html.escape(tr("新增 {n}").format(n=len(diff.added)))}</b></p>')
+        for section, key, label in diff.added:
+            body.append(_key_line(section, key, label, tokens.success, "+"))
+    if diff.removed:
+        body.append(f'<p style="margin:10px 0 2px 0;color:{tokens.danger}">'
+                    f'<b>{html.escape(tr("删除 {n}").format(n=len(diff.removed)))}</b></p>')
+        for section, key, label in diff.removed:
+            body.append(_key_line(section, key, label, tokens.danger, "-"))
+    if diff.changed:
+        body.append(f'<p style="margin:10px 0 2px 0;color:{tokens.warning}">'
+                    f'<b>{html.escape(tr("修改 {n}").format(n=len(diff.changed)))}</b></p>')
+        for change in diff.changed:
+            body.append(_key_line(change.section, change.key, change.label, tokens.warning, "~"))
+            for field in change.fields:
+                body.append(
+                    f'<p style="margin:0 0 0 20px">'
+                    f'{html.escape(field.name)}'
+                    f'&nbsp;&nbsp;<span style="color:{tokens.danger}">'
+                    f'{html.escape(_format_value(field.before))}</span>'
+                    f' → <span style="color:{tokens.success}">'
+                    f'{html.escape(_format_value(field.after))}</span></p>')
+                for item in field.removed_items:
+                    body.append(f'<p style="margin:0 0 0 36px;color:{tokens.danger}">'
+                                f'- {html.escape(item)}</p>')
+                for item in field.added_items:
+                    body.append(f'<p style="margin:0 0 0 36px;color:{tokens.success}">'
+                                f'+ {html.escape(item)}</p>')
+    body.append(_unchanged_line(diff, tokens))
+    return "".join(body)
+
+
+def _key_line(section: str, key: str, label: str, color: str, marker: str) -> str:
+    name = f"{section} · {label}" if label else f"{section} · {key}"
+    detail = f"（{key}）" if label else ""
+    return (
+        f'<p style="margin:6px 0 0 0"><span style="color:{color}">{marker}</span> '
+        f'<b>{html.escape(name)}</b>'
+        f'<span style="color:{color}">{html.escape(detail)}</span></p>')
+
+
+def _unchanged_line(diff: DefinitionDiff, tokens) -> str:
+    if not diff.unchanged:
+        return ""
+    detail = _counts_line(diff.section_counts)
+    suffix = f"（{detail}）" if detail else ""
+    return (f'<p style="margin:12px 0 0 0;color:{tokens.text_muted}">'
+            f'{html.escape(tr("未变化 {n} 条{suffix}").format(n=diff.unchanged, suffix=suffix))}</p>')
+
+
+def _row_label(
+    item: definition_sync.DefinitionVersion,
+    *,
+    is_latest: bool,
+    is_current: bool,
+    same_as: definition_sync.DefinitionVersion | None,
+    latest_day: str = "",
+) -> str:
+    """列表行只放「版本 + 时间 + 来源 + 标记」：完整元信息进 tooltip。
+
+    把 ``describe()`` 整串塞进行里会撑出横向滚动条——左列表只要够选版本用。同一天
+    的版本只写时间；跨天的那几版补上日期，否则「21:58:59」看不出是哪天。
+    """
+    parts = [tr("版本 {v}").format(v=item.version)]
+    stamp = _stamp(item.updated_at, latest_day)
+    if stamp:
+        parts.append(stamp)
+    if item.origin_name:
+        parts.append(item.origin_name)
+    tags: list[str] = []
+    if is_latest:
+        tags.append(tr("最新"))
+    if is_current:
+        tags.append(tr("当前"))
+    if same_as is not None:
+        tags.append(tr("与 v{v} 内容相同").format(v=same_as.version))
+    label = " · ".join(parts)
+    return f"{label}（{' / '.join(tags)}）" if tags else label
+
+
+def _stamp(updated_at: str, latest_day: str) -> str:
+    """行内时间只到分钟：秒对「选哪一版」没用，还会把行撑出横向滚动条。"""
+    day, _, clock = updated_at.partition(" ")
+    short = clock[:5] if clock else ""
+    if not short:
+        return day
+    if not latest_day or day == latest_day:
+        return short
+    return f"{day[5:]} {short}" if len(day) > 5 else f"{day} {short}"
 
 
 def build_definition_history_dialog(
@@ -65,10 +245,11 @@ def build_definition_history_dialog(
     dialog = QDialog(parent)
     dialog.setWindowTitle(tr("定义历史版本"))
     dialog.setModal(True)
-    dialog.setMinimumSize(720, 460)
+    dialog.setMinimumSize(*DEFINITION_DIALOG_MIN)
+    dialog.resize(*DEFINITION_DIALOG_SIZE)
     root = QVBoxLayout(dialog)
     root.setSpacing(10)
-    root.addWidget(dialog_hint(tr("左边选一个云端历史版本，右边看它的内容。")))
+    root.addWidget(dialog_hint(tr("左边选一个云端历史版本，右边看它比上一版改了什么。")))
     root.addWidget(dialog_hint(
         tr("点「切换到此版本」后，所选内容会作为新版本保存到云端，并覆盖本机定义。"),
         tone="warning"))
@@ -77,30 +258,45 @@ def build_definition_history_dialog(
     body.setSpacing(10)
     version_list = QListWidget()
     version_list.setSpacing(2)
-    version_list.setMinimumWidth(280)
-    preview_edit = QPlainTextEdit()
-    preview_edit.setReadOnly(True)
-    preview_edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
-    body.addWidget(version_list, stretch=2)
-    body.addWidget(preview_edit, stretch=3)
+    # 最小宽度只保「能认出是哪一版」，不要把左区撑大：布局按 0.382 : 0.618
+    # 的黄金分割分，右区（差异）才是要看的地方。
+    version_list.setMinimumWidth(360)
+    # 设备名或标记再长也不出横向滚动条：超出的部分省略号，全文在 tooltip 里。
+    version_list.setTextElideMode(Qt.TextElideMode.ElideRight)
+    version_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    preview = QTextBrowser()
+    preview.setOpenExternalLinks(False)
+    body.addWidget(version_list, stretch=382)
+    body.addWidget(preview, stretch=618)
     root.addLayout(body, stretch=1)
 
     latest_version = versions[0].version if versions else None
+    latest_day = versions[0].updated_at.split(" ")[0] if versions else ""
+    # 同一份内容可能出现在不相邻的版本上（恢复一次又推回旧内容就是这样）。只在
+    # 「更早有同一份内容」时打标：那正是「这版为什么看起来是回退」的答案。
+    sha_versions: dict[str, list[int]] = {}
     for item in versions:
-        tags: list[str] = []
-        if item.version == latest_version:
-            tags.append(tr("最新"))
-        if current_version is not None and item.version == current_version:
-            tags.append(tr("当前"))
-        label = item.describe()
-        if tags:
-            label = f"{label}（{' / '.join(tags)}）"
-        row = QListWidgetItem(label)
+        sha_versions.setdefault(item.sha256, []).append(item.version)
+    for item in versions:
+        older = [v for v in sha_versions.get(item.sha256, []) if v < item.version]
+        same_as = None
+        if older:
+            same_as = next(v for v in versions if v.version == min(older))
+        row = QListWidgetItem(_row_label(
+            item,
+            is_latest=item.version == latest_version,
+            is_current=current_version is not None and item.version == current_version,
+            same_as=same_as,
+            latest_day=latest_day,
+        ))
         row.setData(Qt.ItemDataRole.UserRole, item.version)
+        row.setToolTip(item.describe())
         version_list.addItem(row)
 
     status = QLabel()
     set_status_tone(status, tr("共 {n} 个版本").format(n=len(versions)))
+    copy_button = QPushButton(tr("复制本版 YAML"))
+    copy_button.setEnabled(False)
     box = QDialogButtonBox(
         QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
     confirm_btn = box.button(QDialogButtonBox.StandardButton.Ok)
@@ -110,54 +306,84 @@ def build_definition_history_dialog(
         confirm_btn.setEnabled(False)
     if cancel_btn is not None:
         cancel_btn.setText(tr("取消"))
-    add_dialog_footer(root, box, status_label=status)
+    add_dialog_footer(root, box, leading_widgets=[copy_button], status_label=status)
 
-    cache: dict[int, str] = {}
+    by_version = {item.version: item for item in versions}
+    selected_text: dict[str, str] = {}
+
+    def _show(message: str, tone: str = "muted") -> None:
+        preview.clear()
+        preview.setHtml(
+            f'<p style="color:{_tone_color(tone)}">{html.escape(message)}</p>')
 
     def _on_select(row_idx: int) -> None:
+        copy_button.setEnabled(False)
         if row_idx < 0:
             if confirm_btn is not None:
                 confirm_btn.setEnabled(False)
-            preview_edit.clear()
+            preview.clear()
             return
-        item_widget = version_list.item(row_idx)
-        ver = item_widget.data(Qt.ItemDataRole.UserRole) if item_widget is not None else None
-        if not isinstance(ver, int):
+        widget_item = version_list.item(row_idx)
+        ver = widget_item.data(Qt.ItemDataRole.UserRole) if widget_item is not None else None
+        current = by_version.get(ver) if isinstance(ver, int) else None
+        if current is None:
             if confirm_btn is not None:
                 confirm_btn.setEnabled(False)
             return
         if confirm_btn is not None:
             confirm_btn.setEnabled(True)
-        if ver in cache:
-            preview_edit.setPlainText(cache[ver])
-            return
+        previous = versions[row_idx + 1] if row_idx + 1 < len(versions) else None
+
         if fetch_detail is None:
-            preview_edit.setPlainText(tr("（无预览）"))
+            _show(tr("（无预览）"))
+            return
+        if previous is not None and previous.sha256 == current.sha256:
+            # 内容完全相同（例如恢复后又被推回旧内容）：连正文都不用取。
+            preview.setHtml(render_same_content_html(current=current, previous=previous))
             return
         try:
-            detail = fetch_detail(ver)
-            if detail is None:
-                text = tr("云端不存在该版本。")
-            else:
-                text = _summarize_yaml(detail.decode())
-        except Exception as exc:  # noqa: BLE001
-            text = tr("加载版本内容失败：{err}").format(err=exc)
-        cache[ver] = text
-        preview_edit.setPlainText(text)
+            text = definition_sync.load_version_text(
+                current.sha256, lambda: fetch_detail(current.version))
+            old_text = None
+            if previous is not None:
+                old_text = definition_sync.load_version_text(
+                    previous.sha256, lambda: fetch_detail(previous.version))
+        except (SyncError, ValueError, OSError) as error:
+            _show(tr("加载版本内容失败：{err}").format(err=error), "danger")
+            return
+        if text is None:
+            _show(tr("云端不存在该版本。"), "danger")
+            return
+        selected_text["text"] = text
+        copy_button.setEnabled(True)
+        diff = definition_sync.diff_version_texts(
+            previous.sha256 if previous is not None else None, current.sha256, old_text, text)
+        preview.setHtml(render_diff_html(diff, current=current, previous=previous))
 
     version_list.currentRowChanged.connect(_on_select)
     if versions:
         version_list.setCurrentRow(0)
 
+    def _copy_current() -> None:
+        text = selected_text.get("text")
+        if text is None:
+            return
+        clipboard = QGuiApplication.clipboard()
+        if clipboard is not None:
+            clipboard.setText(text)
+
+    copy_button.clicked.connect(_copy_current)
+
     dialog.version_list = version_list
-    dialog.preview_edit = preview_edit
+    dialog.preview_edit = preview
     dialog.confirm_button = confirm_btn
     dialog.cancel_button = cancel_btn
+    dialog.copy_button = copy_button
     dialog.chosen_version = None
 
     def accept() -> None:
-        item_widget = version_list.currentItem()
-        ver = item_widget.data(Qt.ItemDataRole.UserRole) if item_widget is not None else None
+        widget_item = version_list.currentItem()
+        ver = widget_item.data(Qt.ItemDataRole.UserRole) if widget_item is not None else None
         dialog.chosen_version = ver if isinstance(ver, int) else None
         if dialog.chosen_version is not None:
             dialog.accept()

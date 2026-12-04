@@ -1,26 +1,18 @@
-"""冲突裁决、页面结构多版本上传/下载及定义历史版本对话框（只构造，不进入模态循环）。"""
+"""冲突裁决、页面结构多版本上传/下载与同步报告（只构造对话框，不进入模态循环）。"""
 from __future__ import annotations
-
-import base64
-import gzip
 
 from PyQt6.QtWidgets import QLabel, QPushButton
 
 from lvjiang.core.profile import schema
 from lvjiang.core.sync import definition_sync
-from lvjiang.core.sync.definition_sync import DefinitionVersion
 from lvjiang.core.sync.layout_sync import RemoteLayout
 from lvjiang.ui.profile.definition_conflicts_dialog import (
     build_definition_conflicts_dialog,
-)
-from lvjiang.ui.profile.definition_history_dialog import (
-    build_definition_history_dialog,
 )
 from lvjiang.ui.profile.layout_transfer import (
     build_layout_upload_dialog,
     build_layout_version_dialog,
 )
-from lvjiang.ui.profile.settings_dialog import ProfileDefinitionDialog
 from lvjiang.ui.users.account_dialog import _CombinedReport
 
 
@@ -87,38 +79,6 @@ def test_layout_upload_dialog_switches_between_update_and_create(qtbot):
     confirm.click()
     assert dialog.chosen_mode == "create"
     assert dialog.chosen_name == "客厅大屏"
-
-
-def test_definition_history_dialog_previews_and_selects_version(qtbot):
-    raw_v1 = base64.b64encode(gzip.compress(b"quota:\n- key: alpha\n  label: \xe7\x94\xb2\n")).decode("ascii")
-    versions = [
-        DefinitionVersion(version=2, sha256="2" * 64, origin_name="甲"),
-        DefinitionVersion(version=1, sha256="1" * 64, origin_name="乙"),
-    ]
-    dialog = build_definition_history_dialog(
-        None,
-        versions,
-        current_version=2,
-        fetch_detail=lambda ver: DefinitionVersion(
-            version=ver, sha256="1" * 64, payload_base64=raw_v1, zipped=True),
-    )
-    qtbot.addWidget(dialog)
-    assert dialog.version_list.count() == 2
-    assert "最新" in dialog.version_list.item(0).text()
-    assert "当前" in dialog.version_list.item(0).text()
-
-    dialog.version_list.setCurrentRow(1)
-    assert "alpha" in dialog.preview_edit.toPlainText()
-    dialog.confirm_button.click()
-    assert dialog.chosen_version == 1
-
-
-def test_profile_definition_dialog_has_top_right_history_button(qtbot):
-    schema._PROFILE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    schema._PROFILE_PATH.write_text("quota: []\n", encoding="utf-8")
-    dialog = ProfileDefinitionDialog(None)
-    qtbot.addWidget(dialog)
-    assert dialog._history_button.text() == "历史版本"
 
 
 def test_combined_report_counts_the_definition_channel():

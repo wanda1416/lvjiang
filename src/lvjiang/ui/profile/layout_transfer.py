@@ -1,8 +1,7 @@
-"""用户总览「上传排版 / 下载排版 / 创建快照」的界面流程。
+"""用户总览「云端排版 / 创建快照」的界面流程。
 
-这两个动作**不进常规同步**：只有用户点按钮才联网。上传在「远端存在且不是本
-实例写的」时必须先问是否覆盖；下载只问一次——把来源、云端与本机结构摘要摊开
-让用户看清楚，确认即替换。
+页面结构**不进常规同步**：只有用户点按钮才联网。云端排版在一个对话框里
+完成下载、更新已有版本、新建并上传；更新他机写入的槽位前必须确认覆盖。
 
 界面文案集中在这里，方便与用户指南逐句对照。
 """
@@ -99,96 +98,143 @@ def _ask_overwrite(parent: QWidget, remote: layout_sync.RemoteLayout) -> bool:
     return answer == QMessageBox.StandardButton.Yes
 
 
-def build_layout_upload_dialog(
+def _preferred_version_index(versions: list[layout_sync.RemoteLayout]) -> int:
+    """列表按 updated_at DESC：优先第一个本机写入，否则 0。"""
+    return next(
+        (idx for idx, item in enumerate(versions) if item.is_from_this_instance()),
+        0,
+    )
+
+
+def _ensure_remote_payload(
+    token: str, remote: layout_sync.RemoteLayout,
+) -> layout_sync.RemoteLayout:
+    """列表项没有正文时按版本号再取一次，供覆盖确认摘要使用。"""
+    if remote.payload_base64 or remote.version is None:
+        return remote
+    try:
+        detailed = layout_sync.fetch_version(token, remote.version)
+    except SyncError:
+        return remote
+    return detailed if detailed is not None else remote
+
+
+def build_cloud_layout_dialog(
     parent: QWidget | None,
     versions: list[layout_sync.RemoteLayout],
     local_summary: str,
+    *,
+    allow_upload: bool = True,
 ) -> QDialog:
-    """上传页面结构对话框：选择更新已有版本或新建一个版本。测试不调用 ``exec``。"""
+    """云端排版对话框：版本列表 + 下载 / 更新 / 新建。测试不调用 ``exec``。"""
     dialog = QDialog(parent)
-    dialog.setWindowTitle(tr("上传页面结构"))
+    dialog.setWindowTitle(tr("云端排版"))
     dialog.setModal(True)
-    dialog.setMinimumWidth(480)
+    dialog.setMinimumWidth(520)
     root = QVBoxLayout(dialog)
     root.setSpacing(10)
-    root.addWidget(dialog_hint(tr("本机结构：{local_size}").format(local_size=local_summary)))
-    root.addWidget(dialog_hint(tr("上传只改云端，不动本机结构；其他设备按版本下载。")))
+    root.addWidget(dialog_hint(
+        tr("本机结构：{local_size}").format(local_size=local_summary)))
+    root.addWidget(dialog_hint(
+        tr("上传只改云端；下载会替换本机结构。其他设备按版本取用。")))
 
-    update_radio = QRadioButton(tr("更新已有版本"))
     combo = AutoWidthComboBox()
     for item in versions:
         combo.addItem(item.describe(), item.version)
     if versions:
-        preferred_index = next(
-            (idx for idx, item in enumerate(versions) if item.is_from_this_instance()),
-            0,
-        )
-        combo.setCurrentIndex(preferred_index)
-    create_radio = QRadioButton(tr("新建一个版本"))
+        combo.setCurrentIndex(_preferred_version_index(versions))
+    else:
+        combo.setEnabled(False)
 
     name_label = QLabel(tr("版本名称（可选）："))
     name_input = QLineEdit()
     name_input.setPlaceholderText(tr("例如：书房大屏 / 笔记本"))
 
-    if versions:
-        update_radio.setChecked(True)
-    else:
-        update_radio.setEnabled(False)
-        combo.setEnabled(False)
-        create_radio.setChecked(True)
+    download_radio = QRadioButton(tr("下载所选"))
+    update_radio = QRadioButton(tr("用本机更新所选"))
+    create_radio = QRadioButton(tr("新建并上传"))
 
-    mode_box = QGroupBox(tr("上传方式"))
-    mode_layout = QVBoxLayout(mode_box)
-    mode_layout.setContentsMargins(12, 8, 12, 12)
-    mode_layout.setSpacing(8)
-    mode_layout.addWidget(update_radio)
-    mode_layout.addWidget(combo)
-    mode_layout.addWidget(create_radio)
+    action_box = QGroupBox(tr("要做的事"))
+    action_layout = QVBoxLayout(action_box)
+    action_layout.setContentsMargins(12, 8, 12, 12)
+    action_layout.setSpacing(8)
+    action_layout.addWidget(QLabel(tr("云端版本：")))
+    action_layout.addWidget(combo)
+    action_layout.addWidget(download_radio)
+    action_layout.addWidget(update_radio)
+    action_layout.addWidget(create_radio)
     name_row = QHBoxLayout()
     name_row.setSpacing(8)
     name_row.addWidget(name_label)
     name_row.addWidget(name_input, stretch=1)
-    mode_layout.addLayout(name_row)
-    root.addWidget(mode_box)
+    action_layout.addLayout(name_row)
+    root.addWidget(action_box)
 
-    def _sync_mode() -> None:
-        updating = update_radio.isChecked() and bool(versions)
-        combo.setEnabled(updating)
-        if updating:
-            idx = combo.currentIndex()
-            if 0 <= idx < len(versions):
-                name_input.setText(versions[idx].name)
-        else:
+    has_versions = bool(versions)
+    download_radio.setEnabled(has_versions)
+    update_radio.setEnabled(has_versions and allow_upload)
+    create_radio.setEnabled(allow_upload)
+    if not allow_upload:
+        # 手机端只下载：没有可下载版本时仍保留提示路径。
+        if has_versions:
+            download_radio.setChecked(True)
+        create_radio.setEnabled(False)
+        update_radio.setEnabled(False)
+    elif has_versions:
+        update_radio.setChecked(True)
+    else:
+        create_radio.setChecked(True)
+
+    def _sync_action() -> None:
+        creating = create_radio.isChecked()
+        updating = update_radio.isChecked()
+        # 名称只在新建时用；更新沿用槽位已有名称，不在这里改。
+        name_input.setEnabled(creating)
+        combo.setEnabled(has_versions and not creating)
+        if creating:
+            name_input.clear()
+        elif updating:
             name_input.clear()
 
-    update_radio.toggled.connect(_sync_mode)
-    combo.currentIndexChanged.connect(lambda _idx: _sync_mode() if update_radio.isChecked() else None)
-    _sync_mode()
+    download_radio.toggled.connect(lambda _=False: _sync_action())
+    update_radio.toggled.connect(lambda _=False: _sync_action())
+    create_radio.toggled.connect(lambda _=False: _sync_action())
+    _sync_action()
 
     status = QLabel()
-    set_status_tone(status, tr("本机结构不会被上传流程修改"))
+    if not has_versions:
+        set_status_tone(
+            status, tr("云端还没有页面结构，可以新建并上传本机结构。"))
+    else:
+        set_status_tone(status, tr("共 {n} 个云端版本").format(n=len(versions)))
     box = QDialogButtonBox(
         QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
     confirm = box.button(QDialogButtonBox.StandardButton.Ok)
     cancel = box.button(QDialogButtonBox.StandardButton.Cancel)
     if confirm is not None:
-        confirm.setText(tr("上传"))
+        confirm.setText(tr("确定"))
     if cancel is not None:
         cancel.setText(tr("取消"))
     add_dialog_footer(root, box, status_label=status)
 
-    dialog.update_radio = update_radio
-    dialog.create_radio = create_radio
     dialog.version_combo = combo
     dialog.name_input = name_input
+    dialog.download_radio = download_radio
+    dialog.update_radio = update_radio
+    dialog.create_radio = create_radio
     dialog.confirm_button = confirm
     dialog.cancel_button = cancel
-    dialog.chosen_mode = ""
+    dialog.chosen_action = ""
     dialog.chosen_version = None
     dialog.chosen_name = ""
 
     def accept() -> None:
-        dialog.chosen_mode = "create" if create_radio.isChecked() else "update"
+        if create_radio.isChecked():
+            dialog.chosen_action = "create"
+        elif update_radio.isChecked():
+            dialog.chosen_action = "update"
+        else:
+            dialog.chosen_action = "download"
         data = combo.currentData()
         dialog.chosen_version = data if isinstance(data, int) else None
         dialog.chosen_name = name_input.text().strip()
@@ -199,68 +245,95 @@ def build_layout_upload_dialog(
     return dialog
 
 
-def upload_page_structure(parent: QWidget) -> bool:
-    """上传本机页面结构；返回是否需要刷新界面（上传不改本机，故恒为 False）。"""
-    if is_android():
-        QMessageBox.information(
-            parent, tr("上传排版"),
-            tr("页面结构以 PC 为准，手机端只支持下载。"))
-        return False
-    token = access_token()
-    if not token:
-        QMessageBox.information(
-            parent, tr("上传排版"), tr("请先在「账号」里登录后再上传页面结构。"))
-        return False
+def build_legacy_layout_dialog(
+    parent: QWidget | None,
+    local_summary: str,
+    *,
+    allow_upload: bool = True,
+) -> QDialog:
+    """老服务端（无版本列表）：上传本机 / 下载最新。测试不调用 ``exec``。"""
+    dialog = QDialog(parent)
+    dialog.setWindowTitle(tr("云端排版"))
+    dialog.setModal(True)
+    dialog.setMinimumWidth(480)
+    root = QVBoxLayout(dialog)
+    root.setSpacing(10)
+    root.addWidget(dialog_hint(
+        tr("本机结构：{local_size}").format(local_size=local_summary)))
+    root.addWidget(dialog_hint(
+        tr("当前云端尚未提供版本列表，只能上传本机或下载最新一份。")))
 
-    try:
-        catalog = layout_sync.fetch_version_catalog(token)
-    except SyncError as error:
-        QMessageBox.warning(parent, tr("上传排版"), str(error))
-        return False
+    upload_radio = QRadioButton(tr("上传本机"))
+    download_radio = QRadioButton(tr("下载最新"))
+    upload_radio.setEnabled(allow_upload)
+    if allow_upload:
+        upload_radio.setChecked(True)
+    else:
+        download_radio.setChecked(True)
 
-    target_version: int | None = None
-    target_remote: layout_sync.RemoteLayout | None = None
-    create_new = False
-    chosen_name: str | None = None
+    mode_box = QGroupBox(tr("要做的事"))
+    mode_layout = QVBoxLayout(mode_box)
+    mode_layout.setContentsMargins(12, 8, 12, 12)
+    mode_layout.setSpacing(8)
+    mode_layout.addWidget(upload_radio)
+    mode_layout.addWidget(download_radio)
+    root.addWidget(mode_box)
 
-    if catalog is not None:
-        try:
-            local_sum = _local_summary()
-        except Exception:  # noqa: BLE001
-            local_sum = tr("当前本机结构")
-        dialog = build_layout_upload_dialog(parent, catalog, local_sum)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return False
-        create_new = dialog.chosen_mode == "create"
-        chosen_name = dialog.chosen_name or None
-        if not create_new:
-            target_version = dialog.chosen_version
-            target_remote = next(
-                (item for item in catalog if item.version == target_version), None)
+    status = QLabel()
+    set_status_tone(status, tr("本机结构：{local}").format(local=local_summary))
+    box = QDialogButtonBox(
+        QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+    confirm = box.button(QDialogButtonBox.StandardButton.Ok)
+    cancel = box.button(QDialogButtonBox.StandardButton.Cancel)
+    if confirm is not None:
+        confirm.setText(tr("确定"))
+    if cancel is not None:
+        cancel.setText(tr("取消"))
+    add_dialog_footer(root, box, status_label=status)
 
+    dialog.upload_radio = upload_radio
+    dialog.download_radio = download_radio
+    dialog.confirm_button = confirm
+    dialog.cancel_button = cancel
+    dialog.chosen_action = ""
+
+    def accept() -> None:
+        dialog.chosen_action = (
+            "upload_legacy" if upload_radio.isChecked() else "download_legacy")
+        dialog.accept()
+
+    box.accepted.connect(accept)
+    box.rejected.connect(dialog.reject)
+    return dialog
+
+
+def _run_upload(
+    parent: QWidget,
+    token: str,
+    *,
+    target_version: int | None = None,
+    create_new: bool = False,
+    name: str | None = None,
+    target_remote: layout_sync.RemoteLayout | None = None,
+) -> bool:
+    """执行一次上传；成功返回 True（上传不改本机，调用方无需重建）。"""
     try:
         try:
             outcome = layout_sync.upload(
                 token,
                 target_version=target_version,
                 create_new=create_new,
-                name=chosen_name,
+                name=name,
                 target_remote=target_remote,
             )
         except layout_sync.LayoutConflict as conflict:
             remote = conflict.remote
             if remote is None:
                 QMessageBox.information(
-                    parent, tr("上传排版"),
+                    parent, tr("云端排版"),
                     tr("云端页面结构在你确认期间被其它设备改写，请先下载或稍后重试。"))
                 return False
-            if not remote.payload_base64 and remote.version is not None:
-                try:
-                    detailed = layout_sync.fetch_version(token, remote.version)
-                except SyncError:
-                    detailed = None
-                if detailed is not None:
-                    remote = detailed
+            remote = _ensure_remote_payload(token, remote)
             if not _ask_overwrite(parent, remote):
                 return False
             try:
@@ -269,123 +342,59 @@ def upload_page_structure(parent: QWidget) -> bool:
                     force=True,
                     target_version=target_version,
                     create_new=create_new,
-                    name=chosen_name,
+                    name=name,
                     target_remote=remote,
                 )
             except layout_sync.LayoutConflict:
                 QMessageBox.information(
-                    parent, tr("上传排版"),
+                    parent, tr("云端排版"),
                     tr("云端页面结构在你确认期间被其它设备改写，请先下载或稍后重试。"))
                 return False
     except SyncError as error:
-        QMessageBox.warning(parent, tr("上传排版"), str(error))
+        QMessageBox.warning(parent, tr("云端排版"), str(error))
         return False
     except OSError as error:
         QMessageBox.warning(
-            parent, tr("上传排版"), tr("读取本机页面结构失败：{error}").format(error=error))
+            parent, tr("云端排版"),
+            tr("读取本机页面结构失败：{error}").format(error=error))
         return False
 
     if outcome.status == "unchanged":
         QMessageBox.information(
-            parent, tr("上传排版"), tr("云端与本机一致，无需上传。"))
+            parent, tr("云端排版"), tr("云端与本机一致，无需上传。"))
     else:
         detail = outcome.remote.describe() if outcome.remote else ""
         QMessageBox.information(
-            parent, tr("上传排版"),
+            parent, tr("云端排版"),
             tr("已上传页面结构。\n{detail}").format(detail=detail))
     return False
 
 
-def build_layout_version_dialog(
-    parent: QWidget | None,
-    versions: list[layout_sync.RemoteLayout],
-    local_summary: str = "",
-) -> QDialog:
-    """下载页面结构版本选择框。测试只构造它，不调用 ``exec``。"""
-    dialog = QDialog(parent)
-    dialog.setWindowTitle(tr("下载页面结构"))
-    dialog.setModal(True)
-    dialog.setMinimumWidth(480)
-    root = QVBoxLayout(dialog)
-    root.setSpacing(10)
-    root.addWidget(dialog_hint(tr("选择要下载的云端页面结构版本：")))
-    combo = AutoWidthComboBox()
-    for item in versions:
-        combo.addItem(item.describe(), item.version)
-    root.addWidget(combo)
-    if local_summary:
-        root.addWidget(dialog_hint(tr("本机结构：{local}").format(local=local_summary)))
-    root.addWidget(dialog_hint(
-        tr("确认后本机页面结构将被所选版本替换。"), tone="warning"))
-
-    status = QLabel()
-    set_status_tone(status, tr("共 {n} 个可下载版本").format(n=len(versions)))
-    box = QDialogButtonBox(
-        QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-    confirm = box.button(QDialogButtonBox.StandardButton.Ok)
-    cancel = box.button(QDialogButtonBox.StandardButton.Cancel)
-    if confirm is not None:
-        confirm.setText(tr("下载所选版本"))
-    if cancel is not None:
-        cancel.setText(tr("取消"))
-    add_dialog_footer(root, box, status_label=status)
-
-    dialog.version_combo = combo
-    dialog.confirm_button = confirm
-    dialog.cancel_button = cancel
-    dialog.chosen_version = None
-
-    def accept() -> None:
-        dialog.chosen_version = combo.currentData()
-        dialog.accept()
-
-    box.accepted.connect(accept)
-    box.rejected.connect(dialog.reject)
-    return dialog
-
-
-def choose_layout_version(
+def _run_download(
     parent: QWidget,
-    versions: list[layout_sync.RemoteLayout],
-    local_summary: str = "",
-) -> int | None:
-    """让用户选一个版本号。取消时返回 ``None``。"""
-    dialog = build_layout_version_dialog(parent, versions, local_summary)
-    if dialog.exec() != QDialog.DialogCode.Accepted:
-        return None
-    version = dialog.chosen_version
-    return version if isinstance(version, int) else None
-
-
-def download_page_structure(parent: QWidget) -> bool:
-    """下载云端页面结构；返回 True 表示本机结构已变，调用方需要重建界面。"""
-    token = access_token()
-    if not token:
-        QMessageBox.information(
-            parent, tr("下载排版"), tr("请先在「账号」里登录后再下载页面结构。"))
-        return False
-
-    try:
-        catalog = layout_sync.fetch_version_catalog(token)
-    except SyncError as error:
-        QMessageBox.warning(parent, tr("下载排版"), str(error))
-        return False
-
-    if catalog is None:
-        # 兼容老服务端（没有版本列表路由）：单版本直接确认下载
+    token: str,
+    *,
+    remote: layout_sync.RemoteLayout | None = None,
+    confirm_latest: bool = False,
+) -> bool:
+    """下载一份结构到本机；成功返回 True，调用方需重建总览。"""
+    if remote is None:
         try:
             remote = layout_sync.fetch_remote(token)
         except SyncError as error:
-            QMessageBox.warning(parent, tr("下载排版"), str(error))
+            QMessageBox.warning(parent, tr("云端排版"), str(error))
             return False
         if remote is None:
             QMessageBox.information(
-                parent, tr("下载排版"),
+                parent, tr("云端排版"),
                 tr("云端还没有页面结构，先在编辑端点一次「上传排版」。"))
             return False
+        confirm_latest = True
+
+    if confirm_latest:
         answer = QMessageBox.question(
             parent,
-            tr("下载排版"),
+            tr("云端排版"),
             tr(
                 "将使用云端的页面结构：\n{remote}\n云端结构：{size}\n本机结构：{local}\n"
                 "确认后本机结构立即被替换。"
@@ -399,45 +408,103 @@ def download_page_structure(parent: QWidget) -> bool:
         )
         if answer != QMessageBox.StandardButton.Yes:
             return False
-    else:
-        if not catalog:
-            QMessageBox.information(
-                parent, tr("下载排版"),
-                tr("云端还没有页面结构，先在编辑端点一次「上传排版」。"))
-            return False
-        chosen = choose_layout_version(parent, catalog, _local_summary())
-        if chosen is None:
-            return False
-        try:
-            remote = layout_sync.fetch_version(token, chosen)
-        except SyncError as error:
-            QMessageBox.warning(parent, tr("下载排版"), str(error))
-            return False
-        if remote is None:
-            QMessageBox.information(
-                parent, tr("下载排版"), tr("所选云端页面结构版本不存在。"))
-            return False
 
     try:
         remote = layout_sync.download(token, remote=remote)
     except (ValueError, SyncError) as error:
         QMessageBox.warning(
-            parent, tr("下载排版"),
+            parent, tr("云端排版"),
             tr("下载失败，本机结构未改变：{error}").format(error=error))
         return False
     except OSError as error:
         logger.error("页面结构下载写盘失败: {}", error)
         QMessageBox.warning(
-            parent, tr("下载排版"),
+            parent, tr("云端排版"),
             tr("写入本机页面结构失败：{error}").format(error=error))
         return False
 
     QMessageBox.information(
         parent,
-        tr("下载排版"),
+        tr("云端排版"),
         tr("已下载页面结构。\n{detail}").format(detail=remote.describe()),
     )
     return True
+
+
+def manage_page_structure(parent: QWidget) -> bool:
+    """云端排版入口：下载 / 更新 / 新建。返回 True 表示本机结构已变，需重建界面。"""
+    allow_upload = not is_android()
+    token = access_token()
+    if not token:
+        QMessageBox.information(
+            parent, tr("云端排版"),
+            tr("请先在「账号」里登录后再管理云端排版。"))
+        return False
+
+    try:
+        catalog = layout_sync.fetch_version_catalog(token)
+    except SyncError as error:
+        QMessageBox.warning(parent, tr("云端排版"), str(error))
+        return False
+
+    try:
+        local_sum = _local_summary()
+    except Exception:  # noqa: BLE001
+        local_sum = tr("当前本机结构")
+
+    if catalog is None:
+        dialog = build_legacy_layout_dialog(
+            parent, local_sum, allow_upload=allow_upload)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return False
+        if dialog.chosen_action == "upload_legacy":
+            return _run_upload(parent, token, create_new=False)
+        return _run_download(parent, token, confirm_latest=True)
+
+    if not catalog and not allow_upload:
+        QMessageBox.information(
+            parent, tr("云端排版"),
+            tr("云端还没有页面结构，先在编辑端点一次「上传排版」。"))
+        return False
+
+    dialog = build_cloud_layout_dialog(
+        parent, catalog, local_sum, allow_upload=allow_upload)
+    if dialog.exec() != QDialog.DialogCode.Accepted:
+        return False
+
+    action = dialog.chosen_action
+    if action == "download":
+        if dialog.chosen_version is None:
+            return False
+        try:
+            remote = layout_sync.fetch_version(token, dialog.chosen_version)
+        except SyncError as error:
+            QMessageBox.warning(parent, tr("云端排版"), str(error))
+            return False
+        if remote is None:
+            QMessageBox.information(
+                parent, tr("云端排版"), tr("所选云端页面结构版本不存在。"))
+            return False
+        return _run_download(parent, token, remote=remote, confirm_latest=False)
+
+    if action == "create":
+        return _run_upload(
+            parent, token,
+            create_new=True,
+            name=dialog.chosen_name or None,
+        )
+
+    # update
+    target_version = dialog.chosen_version
+    target_remote = next(
+        (item for item in catalog if item.version == target_version), None)
+    return _run_upload(
+        parent, token,
+        target_version=target_version,
+        create_new=False,
+        target_remote=target_remote,
+    )
+
 
 # ─── 创建快照（原「账户管理 → 创建快照」，2026-11-11 挪到用户总览）───────
 

@@ -270,12 +270,12 @@ class ProfileTab(ProfileColumnMixin, ProfileCellEditingMixin, QWidget):
         btn_remove_group.clicked.connect(self._remove_group)
         toolbar.addWidget(btn_remove_group)
 
-        # 页面结构的上传/下载是独立动作（不跟常规同步走），跟在分组管理后面，
+        # 页面结构的云端排版是独立动作（不跟常规同步走），跟在分组管理后面，
         # 与「刷新 → 分组管理」同样的间距，避免看起来像分组操作的一部分。
         toolbar.addSpacing(24)
 
         # 「创建快照」原在账户管理页；总览结构变化后要补一份基线，放在这里更顺手，
-        # 与上传/下载排版同属"云端基线"这一组动作。
+        # 与云端排版同属"云端基线"这一组动作。
         btn_create_snapshot = QPushButton(tr("创建快照"))
         btn_create_snapshot.setStyleSheet(USER_ACTION_BTN_STYLE)
         btn_create_snapshot.setMinimumHeight(32)
@@ -285,20 +285,13 @@ class ProfileTab(ProfileColumnMixin, ProfileCellEditingMixin, QWidget):
         btn_create_snapshot.clicked.connect(self._create_snapshot)
         toolbar.addWidget(btn_create_snapshot)
 
-        btn_upload_layout = QPushButton(tr("上传排版"))
-        btn_upload_layout.setStyleSheet(USER_ACTION_BTN_STYLE)
-        btn_upload_layout.setMinimumHeight(32)
-        btn_upload_layout.setToolTip(
-            tr("把本机的分组、列与列宽上传到云端；远端已有其它设备写入的结构时会先询问是否覆盖"))
-        btn_upload_layout.clicked.connect(self._upload_page_structure)
-        toolbar.addWidget(btn_upload_layout)
-
-        btn_download_layout = QPushButton(tr("下载排版"))
-        btn_download_layout.setStyleSheet(USER_ACTION_BTN_STYLE)
-        btn_download_layout.setMinimumHeight(32)
-        btn_download_layout.setToolTip(tr("用云端的页面结构替换本机结构，确认后立即覆盖"))
-        btn_download_layout.clicked.connect(self._download_page_structure)
-        toolbar.addWidget(btn_download_layout)
+        btn_cloud_layout = QPushButton(tr("云端排版"))
+        btn_cloud_layout.setStyleSheet(USER_ACTION_BTN_STYLE)
+        btn_cloud_layout.setMinimumHeight(32)
+        btn_cloud_layout.setToolTip(tr(
+            "查看云端页面结构版本：可下载到本机，或把本机结构上传（更新已有 / 新建）"))
+        btn_cloud_layout.clicked.connect(self._manage_page_structure)
+        toolbar.addWidget(btn_cloud_layout)
 
         toolbar.addStretch()
 
@@ -668,17 +661,11 @@ class ProfileTab(ProfileColumnMixin, ProfileCellEditingMixin, QWidget):
 
         create_snapshot(self)
 
-    def _upload_page_structure(self) -> None:
-        """上传页面结构；远端来自别的设备时先问是否覆盖（默认不覆盖）。"""
-        from .layout_transfer import upload_page_structure
+    def _manage_page_structure(self) -> None:
+        """云端排版：下载 / 更新已有版本 / 新建并上传；下载成功后重建总览。"""
+        from .layout_transfer import manage_page_structure
 
-        upload_page_structure(self)
-
-    def _download_page_structure(self) -> None:
-        """下载页面结构：确认后替换本机结构，并按新结构重建总览。"""
-        from .layout_transfer import download_page_structure
-
-        if download_page_structure(self):
+        if manage_page_structure(self):
             self._build_groups()
 
     # ─── 分组管理 ──────────────────────────────────────────────

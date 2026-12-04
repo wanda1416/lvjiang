@@ -54,6 +54,34 @@ def release_notes_path(root: Path, tag: str) -> str:
     return found.relative_to(root).as_posix()
 
 
+def lockfile_version(root: Path) -> str:
+    """``uv.lock`` 里本项目（editable 自引用条目）的版本号。
+
+    锁文件是依赖的确定性清单，uv 只在 ``uv lock`` / ``uv sync`` 时才会把项目
+    自身版本写进去。发布准备只改 ``pyproject.toml`` 而不跑 uv，锁文件就会一直
+    停在旧版本：0.15.14 到 0.15.25 连漏十二个版本，直到有人本地跑 uv 才被发现。
+    宁可在这里拦住，也不要让锁文件长期和项目版本不一致。
+    """
+    path = root / "uv.lock"
+    try:
+        with path.open("rb") as handle:
+            data = tomllib.load(handle)
+    except FileNotFoundError as exc:
+        raise ValueError("缺少 uv.lock：依赖必须先锁定并提交后再发布") from exc
+    except tomllib.TOMLDecodeError as exc:
+        raise ValueError(f"uv.lock 不是合法 TOML：{exc}") from exc
+    packages = data.get("package")
+    if not isinstance(packages, list):
+        raise ValueError("uv.lock 缺少 [[package]] 段")
+    for item in packages:
+        if isinstance(item, dict) and item.get("name") == "lvjiang":
+            locked = item.get("version")
+            if isinstance(locked, str) and locked:
+                return locked
+            raise ValueError("uv.lock 的 lvjiang 条目缺少 version")
+    raise ValueError("uv.lock 里没有 lvjiang 条目（项目自身也必须被锁定）")
+
+
 def validate_release(root: Path, tag: str, *, test_only: bool = False) -> dict[str, str]:
     version = application_version(tag)
     if len(version.release) != 3:
@@ -70,6 +98,11 @@ def validate_release(root: Path, tag: str, *, test_only: bool = False) -> dict[s
     code = re.search(r"\bversionCode\s*=\s*(\d+)", gradle)
     if declared != tag or injected != tag or name is None or name.group(1) != tag:
         raise ValueError("标签、pyproject.toml、_version.py 与 Android versionName 必须完全一致")
+    locked = lockfile_version(root)
+    if locked != declared:
+        raise ValueError(
+            f"uv.lock 里 lvjiang 的版本是 {locked}，与 pyproject.toml 的 {declared} 不一致；"
+            "在仓库 .venv 里跑 `uv lock`，把锁文件与版本号一起提交")
     if code is None or int(code.group(1)) <= 0:
         raise ValueError("Android versionCode 必须为正整数")
     notes = release_notes_path(root, tag)

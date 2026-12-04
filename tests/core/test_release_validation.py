@@ -14,6 +14,10 @@ def source(root, version):
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
+    (root / "uv.lock").write_text(
+        'version = 1\n\n[[package]]\nname = "lvjiang"\n'
+        f'version = "{version}"\nsource = {{ editable = "." }}\n',
+        encoding="utf-8")
 
 
 def test_release_notes_path_resolution(tmp_path):
@@ -67,6 +71,27 @@ def test_test_entry_and_final_master_gate(tmp_path, monkeypatch):
         check_release.validate_release(tmp_path, "0.15.0", test_only=True)
     with pytest.raises(subprocess.CalledProcessError):
         check_release.validate_release(tmp_path, "0.15.0")
+
+
+def test_lockfile_version_must_match_pyproject(tmp_path, monkeypatch):
+    """发布准备只改 pyproject 却没跑 uv lock 时，锁文件会一直停在旧版本。
+
+    0.15.14→0.15.25 连漏十二个版本就是这么来的：没有任何门禁看 uv.lock。
+    """
+    monkeypatch.setattr(check_release, "git", lambda root, *args: "frozen-commit")
+    source(tmp_path, "0.15.25")
+    (tmp_path / "uv.lock").write_text(
+        'version = 1\n\n[[package]]\nname = "lvjiang"\nversion = "0.15.13"\n',
+        encoding="utf-8")
+    with pytest.raises(ValueError, match="uv.lock"):
+        check_release.validate_release(tmp_path, "0.15.25")
+
+    (tmp_path / "uv.lock").unlink()
+    with pytest.raises(ValueError, match="缺少 uv.lock"):
+        check_release.validate_release(tmp_path, "0.15.25")
+
+    source(tmp_path, "0.15.25")
+    assert check_release.validate_release(tmp_path, "0.15.25")["version"] == "0.15.25"
 
 
 def test_android_code_must_exceed_test_tags_and_version_fields_match(tmp_path, monkeypatch):

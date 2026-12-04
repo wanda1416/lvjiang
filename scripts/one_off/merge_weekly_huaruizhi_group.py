@@ -14,10 +14,14 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from lvjiang.core.batch.config import (  # noqa: E402
-    BatchConfigItem, BatchWorkflows, mutate_batch_config,
+    BatchConfigItem,
+    BatchWorkflows,
+    mutate_batch_config,
 )
 from lvjiang.core.batch.run import (  # noqa: E402
-    BatchSelection, load_draft, save_draft,
+    BatchSelection,
+    load_draft,
+    save_draft,
 )
 from lvjiang.core.users.document import set_user_skipped_task  # noqa: E402
 

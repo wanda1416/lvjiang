@@ -278,15 +278,10 @@ loadout:
   删除方案: Supprimer le plan
 layout_transfer:
   覆盖远端页面结构？: Écraser la structure de page distante ?
-  下载排版: Télécharger la mise en page
   '{} 个分组 / {} 列': '{} groupes / {} colonnes'
   无法解析: Impossible à analyser
   "远端已有页面结构，且不是本机写入的：\n{remote}\n远端结构：{remote_size}\n本机结构：{local_size}\n覆盖后，其它设备下载将得到本机结构。": "Le cloud contient déjà une structure de page qui n'a pas été écrite par cette machine :\n{remote}\nStructure distante : {remote_size}\nStructure locale : {local_size}\nAprès écrasement, les autres appareils téléchargeront la structure de cette machine."
-  上传排版: Envoyer la mise en page
-  页面结构以 PC 为准，手机端只支持下载。: La structure de page est gérée sur PC ; l'application mobile ne permet que le téléchargement.
-  请先在「账号」里登录后再上传页面结构。: Connectez-vous d'abord dans « Compte » avant d'envoyer la structure de page.
   云端与本机一致，无需上传。: Le cloud et cette machine sont identiques ; rien à envoyer.
-  请先在「账号」里登录后再下载页面结构。: Connectez-vous d'abord dans « Compte » avant de télécharger la structure de page.
   云端还没有页面结构，先在编辑端点一次「上传排版」。: Le cloud ne contient pas encore de structure de page ; cliquez d'abord sur « Envoyer la mise en page » sur la machine d'édition.
   "将使用云端的页面结构：\n{remote}\n云端结构：{size}\n本机结构：{local}\n确认后本机结构立即被替换。": "La structure de page du cloud va être utilisée :\n{remote}\nStructure cloud : {size}\nCette machine : {local}\nLa structure de cette machine est remplacée dès la confirmation."
   "已下载页面结构。\n{detail}": "Structure de page téléchargée.\n{detail}"
@@ -295,30 +290,16 @@ layout_transfer:
   读取本机页面结构失败：{error}: 'Échec de lecture de la structure de page locale : {error}'
   下载失败，本机结构未改变：{error}: 'Échec du téléchargement, la structure locale reste inchangée : {error}'
   写入本机页面结构失败：{error}: 'Échec d''écriture de la structure de page locale : {error}'
-  把本机的分组、列与列宽上传到云端；远端已有其它设备写入的结构时会先询问是否覆盖: Envoie les groupes, colonnes et largeurs de cette machine vers le cloud ; demande confirmation si une structure écrite par un autre appareil existe déjà
-  "用云端的页面结构替换本机结构，确认后立即覆盖": "Remplacer la structure de cette machine par celle du cloud ; elle est écrasée dès la confirmation"
   快照只支持在 PC 端创建。: Les instantanés ne peuvent être créés que sur PC.
   请先在「账号」里登录后再创建快照。: Connectez-vous d'abord dans « Compte » avant de créer un instantané.
   创建快照失败：{error}: 'Échec de création de l''instantané : {error}'
   "已创建快照。\n{detail}": "Instantané créé.\n{detail}"
-  "上传": "Envoyer"
-  "上传只改云端，不动本机结构；其他设备按版本下载。": "L’envoi ne modifie que le cloud, pas la structure de cet ordinateur ; les autres appareils téléchargent selon la version."
-  "上传方式": "Méthode d’envoi"
-  "上传页面结构": "Envoyer la structure de page"
-  "下载所选版本": "Télécharger la version sélectionnée"
-  "下载页面结构": "Télécharger la structure de page"
   "例如：书房大屏 / 笔记本": "Par exemple : grand écran du bureau / ordinateur portable"
-  "共 {n} 个可下载版本": "{n} version(s) téléchargeable(s)"
   "当前本机结构": "Structure actuelle de cet ordinateur"
   "所选云端页面结构版本不存在。": "La version de structure de page cloud sélectionnée n’existe pas."
-  "新建一个版本": "Créer une nouvelle version"
-  "更新已有版本": "Mettre à jour une version existante"
-  "本机结构不会被上传流程修改": "La structure de cet ordinateur n’est pas modifiée par la procédure d’envoi"
   "本机结构：{local_size}": "Cet ordinateur : {local_size}"
   "本机结构：{local}": "Cet ordinateur : {local}"
   "版本名称（可选）：": "Nom de version (facultatif) :"
-  "确认后本机页面结构将被所选版本替换。": "Après confirmation, la structure de page de cet ordinateur sera remplacée par la version sélectionnée."
-  "选择要下载的云端页面结构版本：": "Sélectionnez la version de structure de page cloud à télécharger :"
   "云端排版": "Mise en page cloud"
   "查看云端页面结构版本：可下载到本机，或把本机结构上传（更新已有 / 新建）": "Versions de structure de page cloud : télécharger sur cet appareil, ou envoyer la structure locale (mettre à jour / créer)"
   "上传只改云端；下载会替换本机结构。其他设备按版本取用。": "L’envoi ne modifie que le cloud ; le téléchargement remplace la structure locale. Les autres appareils utilisent les versions."
@@ -334,7 +315,6 @@ layout_transfer:
   "上传本机": "Envoyer cet appareil"
   "下载最新": "Télécharger la dernière"
   "确定": "OK"
-
   "取消": "Annuler"
 definition_conflicts_dialog:
   "{n} 处待裁决": "{n} décision(s) en attente"
@@ -356,12 +336,30 @@ definition_history_dialog:
   "加载版本内容失败：{err}": "Échec du chargement du contenu de la version : {err}"
   "历史版本": "Historique des versions"
   "定义历史版本": "Historique des versions de définition"
-  "左边选一个云端历史版本，右边看它的内容。": "Sélectionnez à gauche une version historique du cloud pour en voir le contenu à droite."
   "已切换到版本 {old}（已作为新版本 {new} 保存到云端）。": "Basculé vers la version {old} (enregistrée dans le cloud comme nouvelle version {new})."
   "当前": "Actuel"
   "放弃未保存修改？": "Abandonner les modifications non enregistrées ?"
   "最新": "Plus récente"
   "点「切换到此版本」后，所选内容会作为新版本保存到云端，并覆盖本机定义。": "Après avoir cliqué sur « Basculer vers cette version », le contenu sélectionné est enregistré dans le cloud comme nouvelle version et écrase les définitions de cet ordinateur."
   "请先在「账号」里登录后再查看历史版本。": "Connectez-vous d’abord dans « Compte » avant de consulter l’historique des versions."
-  "（无法按 UTF-8 解码）": "(Impossible de décoder en UTF-8)"
   "（无预览）": "(Aucun aperçu)"
+  "{n} 条": "{n} élément(s)"
+  "与 v{v} 内容相同": "Même contenu que v{v}"
+  "两版都没有定义": "Aucune des deux versions n’a de définitions"
+  "修改 {n}": "Modifié {n}"
+  "删除 {n}": "Supprimé {n}"
+  "复制本版 YAML": "Copier le YAML de cette version"
+  "对比 {head}": "Comparer {head}"
+  "左边选一个云端历史版本，右边看它比上一版改了什么。": "Sélectionnez à gauche une version d’historique cloud pour voir à droite ce qui a\
+  \ changé par rapport à la précédente."
+  "恢复自 v{src}": "Restauré depuis v{src}"
+  "新增 {n}": "Ajouté {n}"
+  "未变化 {n} 条{suffix}": "{n} inchangé(s){suffix}"
+  "查看云端保存过的定义版本，并把某个版本恢复为新版本": "Parcourir les versions de définition enregistrées dans le cloud et en restaurer une\
+  \ comme nouvelle version"
+  "版本 {v}": "Version {v}"
+  "这一版与上一版内容相同（只有排版差异）": "Cette version correspond à la précédente (différences de mise en page seulement)."
+  "这一版与上一版完全相同（内容 sha 一致）": "Cette version est identique à la précédente (même sha de contenu)."
+  "这一版内容无法解析，未做比较。": "Le contenu de cette version n’a pas pu être analysé ; aucune comparaison."
+  "这是第一个版本，没有可对比的上一版": "C’est la première version ; il n’y a pas de version précédente à comparer."
+  "（未设置）": "(Non défini)"

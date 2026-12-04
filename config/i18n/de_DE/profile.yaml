@@ -278,15 +278,10 @@ loadout:
   删除方案: Plan löschen
 layout_transfer:
   覆盖远端页面结构？: Entfernte Seitenstruktur überschreiben?
-  下载排版: Layout herunterladen
   '{} 个分组 / {} 列': '{} Gruppen / {} Spalten'
   无法解析: Nicht parsbar
   "远端已有页面结构，且不是本机写入的：\n{remote}\n远端结构：{remote_size}\n本机结构：{local_size}\n覆盖后，其它设备下载将得到本机结构。": "In der Cloud existiert bereits eine Seitenstruktur, die nicht von diesem Gerät geschrieben wurde:\n{remote}\nCloud-Struktur: {remote_size}\nLokale Struktur: {local_size}\nNach dem Überschreiben erhalten andere Geräte beim Herunterladen die Struktur dieses Geräts."
-  上传排版: Layout hochladen
-  页面结构以 PC 为准，手机端只支持下载。: Die Seitenstruktur wird am PC verwaltet; die Mobil-App unterstützt nur das Herunterladen.
-  请先在「账号」里登录后再上传页面结构。: Bitte melden Sie sich zuerst unter „Konto“ an, bevor Sie die Seitenstruktur hochladen.
   云端与本机一致，无需上传。: Cloud und lokales Gerät stimmen überein; kein Hochladen erforderlich.
-  请先在「账号」里登录后再下载页面结构。: Bitte melden Sie sich zuerst unter „Konto“ an, bevor Sie die Seitenstruktur herunterladen.
   云端还没有页面结构，先在编辑端点一次「上传排版」。: In der Cloud existiert noch keine Seitenstruktur; klicken Sie am Bearbeitungsgerät zuerst einmal auf „Layout hochladen“.
   "将使用云端的页面结构：\n{remote}\n云端结构：{size}\n本机结构：{local}\n确认后本机结构立即被替换。": "Die Seitenstruktur aus der Cloud wird verwendet:\n{remote}\nCloud-Struktur: {size}\nDieses Gerät: {local}\nNach der Bestätigung wird die Struktur dieses Geräts sofort ersetzt."
   "已下载页面结构。\n{detail}": "Seitenstruktur heruntergeladen.\n{detail}"
@@ -295,30 +290,16 @@ layout_transfer:
   读取本机页面结构失败：{error}: 'Lokale Seitenstruktur konnte nicht gelesen werden: {error}'
   下载失败，本机结构未改变：{error}: 'Download fehlgeschlagen; lokale Struktur blieb unverändert: {error}'
   写入本机页面结构失败：{error}: 'Lokale Seitenstruktur konnte nicht geschrieben werden: {error}'
-  把本机的分组、列与列宽上传到云端；远端已有其它设备写入的结构时会先询问是否覆盖: Lädt Gruppen, Spalten und Spaltenbreiten dieses Geräts in die Cloud hoch; falls dort bereits eine Struktur von einem anderen Gerät liegt, wird vor dem Überschreiben nachgefragt
-  "用云端的页面结构替换本机结构，确认后立即覆盖": "Die Struktur dieses Geräts durch die Cloud-Seitenstruktur ersetzen; nach der Bestätigung wird sie sofort überschrieben"
   快照只支持在 PC 端创建。: Snapshots können nur am PC erstellt werden.
   请先在「账号」里登录后再创建快照。: Bitte melden Sie sich zuerst unter „Konto“ an, bevor Sie einen Snapshot erstellen.
   创建快照失败：{error}: 'Snapshot konnte nicht erstellt werden: {error}'
   "已创建快照。\n{detail}": "Snapshot erstellt.\n{detail}"
-  "上传": "Hochladen"
-  "上传只改云端，不动本机结构；其他设备按版本下载。": "Das Hochladen ändert nur die Cloud, nicht die Struktur dieses PCs; andere Geräte laden nach Version herunter."
-  "上传方式": "Upload-Methode"
-  "上传页面结构": "Seitenstruktur hochladen"
-  "下载所选版本": "Ausgewählte Version herunterladen"
-  "下载页面结构": "Seitenstruktur herunterladen"
   "例如：书房大屏 / 笔记本": "Zum Beispiel: Arbeitszimmer-Großbildschirm / Notebook"
-  "共 {n} 个可下载版本": "{n} Version(en) zum Herunterladen"
   "当前本机结构": "Aktuelle Struktur dieses PCs"
   "所选云端页面结构版本不存在。": "Die ausgewählte Cloud-Seitenstrukturversion existiert nicht."
-  "新建一个版本": "Eine neue Version erstellen"
-  "更新已有版本": "Eine vorhandene Version aktualisieren"
-  "本机结构不会被上传流程修改": "Die Struktur dieses PCs wird durch den Upload-Vorgang nicht geändert"
   "本机结构：{local_size}": "Dieser PC: {local_size}"
   "本机结构：{local}": "Dieser PC: {local}"
   "版本名称（可选）：": "Versionsname (optional):"
-  "确认后本机页面结构将被所选版本替换。": "Nach der Bestätigung wird die Seitenstruktur dieses PCs durch die ausgewählte Version ersetzt."
-  "选择要下载的云端页面结构版本：": "Wählen Sie die herunterzuladende Cloud-Seitenstrukturversion:"
   "云端排版": "Cloud-Layout"
   "查看云端页面结构版本：可下载到本机，或把本机结构上传（更新已有 / 新建）": "Cloud-Seitenstruktur-Versionen: auf diesen Rechner herunterladen oder die lokale Struktur hochladen (aktualisieren/neu)"
   "上传只改云端；下载会替换本机结构。其他设备按版本取用。": "Hochladen ändert nur die Cloud; Herunterladen ersetzt die lokale Struktur. Andere Geräte nutzen Versionen."
@@ -334,7 +315,6 @@ layout_transfer:
   "上传本机": "Diesen Rechner hochladen"
   "下载最新": "Neueste herunterladen"
   "确定": "OK"
-
   "取消": "Abbrechen"
 definition_conflicts_dialog:
   "{n} 处待裁决": "{n} ausstehende Entscheidung(en)"
@@ -356,12 +336,30 @@ definition_history_dialog:
   "加载版本内容失败：{err}": "Laden des Versionsinhalts fehlgeschlagen: {err}"
   "历史版本": "Versionsverlauf"
   "定义历史版本": "Definitions-Versionsverlauf"
-  "左边选一个云端历史版本，右边看它的内容。": "Wählen Sie links eine historische Cloud-Version, um rechts deren Inhalt zu sehen."
   "已切换到版本 {old}（已作为新版本 {new} 保存到云端）。": "Zu Version {old} gewechselt (als neue Version {new} in der Cloud gespeichert)."
   "当前": "Aktuell"
   "放弃未保存修改？": "Ungespeicherte Änderungen verwerfen?"
   "最新": "Neueste"
   "点「切换到此版本」后，所选内容会作为新版本保存到云端，并覆盖本机定义。": "Nach dem Klick auf „Zu dieser Version wechseln“ wird der ausgewählte Inhalt als neue Version in der Cloud gespeichert und überschreibt die Definitionen dieses PCs."
   "请先在「账号」里登录后再查看历史版本。": "Bitte melden Sie sich zuerst unter „Konto“ an, bevor Sie den Versionsverlauf ansehen."
-  "（无法按 UTF-8 解码）": "(Kann nicht als UTF-8 dekodiert werden)"
   "（无预览）": "(Keine Vorschau)"
+  "{n} 条": "{n} Einträge"
+  "与 v{v} 内容相同": "Gleicher Inhalt wie v{v}"
+  "两版都没有定义": "Keine der beiden Versionen enthält Definitionen"
+  "修改 {n}": "Geändert {n}"
+  "删除 {n}": "Gelöscht {n}"
+  "复制本版 YAML": "YAML dieser Version kopieren"
+  "对比 {head}": "{head} vergleichen"
+  "左边选一个云端历史版本，右边看它比上一版改了什么。": "Wählen Sie links eine historische Cloud-Version, um rechts die Änderungen zur vorherigen\
+  \ Version zu sehen."
+  "恢复自 v{src}": "Wiederhergestellt aus v{src}"
+  "新增 {n}": "Hinzugefügt {n}"
+  "未变化 {n} 条{suffix}": "{n} unverändert{suffix}"
+  "查看云端保存过的定义版本，并把某个版本恢复为新版本": "In der Cloud gespeicherte Definitionsversionen ansehen und eine als neue Version\
+  \ wiederherstellen"
+  "版本 {v}": "Version {v}"
+  "这一版与上一版内容相同（只有排版差异）": "Diese Version entspricht der vorherigen (nur Layout-Unterschiede)."
+  "这一版与上一版完全相同（内容 sha 一致）": "Diese Version ist mit der vorherigen identisch (gleicher Inhalts-SHA)."
+  "这一版内容无法解析，未做比较。": "Der Inhalt dieser Version konnte nicht geparst werden; kein Vergleich."
+  "这是第一个版本，没有可对比的上一版": "Dies ist die erste Version; es gibt keine vorherige Version zum Vergleich."
+  "（未设置）": "(Nicht gesetzt)"

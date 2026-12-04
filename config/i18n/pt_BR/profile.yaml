@@ -278,15 +278,10 @@ loadout:
   删除方案: Excluir plano
 layout_transfer:
   覆盖远端页面结构？: Sobrescrever a estrutura de página remota?
-  下载排版: Baixar layout
   '{} 个分组 / {} 列': '{} grupos / {} colunas'
   无法解析: Não analisável
   "远端已有页面结构，且不是本机写入的：\n{remote}\n远端结构：{remote_size}\n本机结构：{local_size}\n覆盖后，其它设备下载将得到本机结构。": "A nuvem já possui uma estrutura de página que não foi gravada por esta máquina:\n{remote}\nEstrutura remota: {remote_size}\nEstrutura local: {local_size}\nApós sobrescrever, outros dispositivos baixarão a estrutura desta máquina."
-  上传排版: Enviar layout
-  页面结构以 PC 为准，手机端只支持下载。: A estrutura de página é gerenciada no PC; o celular suporta apenas download.
-  请先在「账号」里登录后再上传页面结构。: Faça login em "Conta" antes de enviar a estrutura de página.
   云端与本机一致，无需上传。: A nuvem já corresponde a esta máquina; não é necessário enviar.
-  请先在「账号」里登录后再下载页面结构。: Faça login em "Conta" antes de baixar a estrutura de página.
   云端还没有页面结构，先在编辑端点一次「上传排版」。: A nuvem ainda não possui estrutura de página; clique em "Enviar layout" uma vez na máquina de edição.
   "将使用云端的页面结构：\n{remote}\n云端结构：{size}\n本机结构：{local}\n确认后本机结构立即被替换。": "A estrutura de página da nuvem será usada:\n{remote}\nEstrutura na nuvem: {size}\nEste computador: {local}\nA estrutura deste computador é substituída assim que você confirmar."
   "已下载页面结构。\n{detail}": "Estrutura de página baixada.\n{detail}"
@@ -295,30 +290,16 @@ layout_transfer:
   读取本机页面结构失败：{error}: 'Falha ao ler a estrutura de página local: {error}'
   下载失败，本机结构未改变：{error}: 'Falha no download; a estrutura local não foi alterada: {error}'
   写入本机页面结构失败：{error}: 'Falha ao gravar a estrutura de página local: {error}'
-  把本机的分组、列与列宽上传到云端；远端已有其它设备写入的结构时会先询问是否覆盖: Envia os grupos, colunas e larguras de coluna desta máquina para a nuvem; se já houver uma estrutura gravada por outro dispositivo, pergunta antes de sobrescrever
-  "用云端的页面结构替换本机结构，确认后立即覆盖": "Substituir a estrutura deste computador pela estrutura da nuvem; ela é sobrescrita assim que você confirmar"
   快照只支持在 PC 端创建。: Instantâneos só podem ser criados no PC.
   请先在「账号」里登录后再创建快照。: Faça login em "Conta" antes de criar um instantâneo.
   创建快照失败：{error}: 'Falha ao criar instantâneo: {error}'
   "已创建快照。\n{detail}": "Instantâneo criado.\n{detail}"
-  "上传": "Enviar"
-  "上传只改云端，不动本机结构；其他设备按版本下载。": "O envio altera apenas a nuvem, não a estrutura deste computador; outros dispositivos baixam por versão."
-  "上传方式": "Método de envio"
-  "上传页面结构": "Enviar estrutura de página"
-  "下载所选版本": "Baixar a versão selecionada"
-  "下载页面结构": "Baixar estrutura de página"
   "例如：书房大屏 / 笔记本": "Por exemplo: tela grande do escritório / notebook"
-  "共 {n} 个可下载版本": "{n} versão(ões) disponível(is) para baixar"
   "当前本机结构": "Estrutura atual deste computador"
   "所选云端页面结构版本不存在。": "A versão da estrutura de página da nuvem selecionada não existe."
-  "新建一个版本": "Criar uma nova versão"
-  "更新已有版本": "Atualizar uma versão existente"
-  "本机结构不会被上传流程修改": "A estrutura deste computador não é alterada pelo processo de envio"
   "本机结构：{local_size}": "Este computador: {local_size}"
   "本机结构：{local}": "Este computador: {local}"
   "版本名称（可选）：": "Nome da versão (opcional):"
-  "确认后本机页面结构将被所选版本替换。": "Após confirmar, a estrutura de página deste computador será substituída pela versão selecionada."
-  "选择要下载的云端页面结构版本：": "Selecione a versão da estrutura de página da nuvem para baixar:"
   "云端排版": "Layout na nuvem"
   "查看云端页面结构版本：可下载到本机，或把本机结构上传（更新已有 / 新建）": "Versões da estrutura de página na nuvem: baixar para este computador, ou enviar a estrutura local (atualizar / criar)"
   "上传只改云端；下载会替换本机结构。其他设备按版本取用。": "O envio altera só a nuvem; o download substitui a estrutura local. Outros dispositivos usam versões."
@@ -334,7 +315,6 @@ layout_transfer:
   "上传本机": "Enviar este computador"
   "下载最新": "Baixar a mais recente"
   "确定": "OK"
-
   "取消": "Cancelar"
 definition_conflicts_dialog:
   "{n} 处待裁决": "{n} decisão(ões) pendente(s)"
@@ -356,12 +336,29 @@ definition_history_dialog:
   "加载版本内容失败：{err}": "Falha ao carregar o conteúdo da versão: {err}"
   "历史版本": "Histórico de versões"
   "定义历史版本": "Histórico de versões de definição"
-  "左边选一个云端历史版本，右边看它的内容。": "Selecione à esquerda uma versão histórica da nuvem para ver o conteúdo à direita."
   "已切换到版本 {old}（已作为新版本 {new} 保存到云端）。": "Alterado para a versão {old} (salva na nuvem como nova versão {new})."
   "当前": "Atual"
   "放弃未保存修改？": "Descartar as alterações não salvas?"
   "最新": "Mais recente"
   "点「切换到此版本」后，所选内容会作为新版本保存到云端，并覆盖本机定义。": "Depois de clicar em “Mudar para esta versão”, o conteúdo selecionado é salvo na nuvem como uma nova versão e substitui as definições deste computador."
   "请先在「账号」里登录后再查看历史版本。": "Faça login em \"Conta\" antes de ver o histórico de versões."
-  "（无法按 UTF-8 解码）": "(Não é possível decodificar como UTF-8)"
   "（无预览）": "(Sem prévia)"
+  "{n} 条": "{n} item(ns)"
+  "与 v{v} 内容相同": "Mesmo conteúdo que v{v}"
+  "两版都没有定义": "Nenhuma das duas versões tem definições"
+  "修改 {n}": "Alterado {n}"
+  "删除 {n}": "Excluído {n}"
+  "复制本版 YAML": "Copiar o YAML desta versão"
+  "对比 {head}": "Comparar {head}"
+  "左边选一个云端历史版本，右边看它比上一版改了什么。": "Selecione à esquerda uma versão do histórico na nuvem para ver à direita o que mudou\
+  \ em relação à anterior."
+  "恢复自 v{src}": "Restaurado de v{src}"
+  "新增 {n}": "Adicionado {n}"
+  "未变化 {n} 条{suffix}": "{n} inalterado(s){suffix}"
+  "查看云端保存过的定义版本，并把某个版本恢复为新版本": "Ver versões de definição salvas na nuvem e restaurar uma como nova versão"
+  "版本 {v}": "Versão {v}"
+  "这一版与上一版内容相同（只有排版差异）": "Esta versão corresponde à anterior (apenas diferenças de layout)."
+  "这一版与上一版完全相同（内容 sha 一致）": "Esta versão é idêntica à anterior (mesmo sha de conteúdo)."
+  "这一版内容无法解析，未做比较。": "Não foi possível analisar o conteúdo desta versão; sem comparação."
+  "这是第一个版本，没有可对比的上一版": "Esta é a primeira versão; não há versão anterior para comparar."
+  "（未设置）": "(Não definido)"

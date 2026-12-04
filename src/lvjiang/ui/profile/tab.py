@@ -309,13 +309,25 @@ class ProfileTab(ProfileColumnMixin, ProfileCellEditingMixin, QWidget):
         self._profile_script_status.setVisible(False)
         toolbar.addWidget(self._profile_script_status)
 
-        # 行尾固定组合：历史记录 · 数据模型（两者间留半个按钮宽，不紧贴）
+        # 行尾：历史记录 · 历史版本 是同一组「查看」入口，默认间距挨着；数据模型
+        # 是「改定义」，仍用半个按钮宽隔开，免得被当成同一组操作。
         btn_history = QPushButton(tr("历史记录"))
         btn_history.setStyleSheet(USER_ACTION_BTN_STYLE)
         btn_history.setMinimumHeight(32)
         btn_history.setToolTip(tr("查看全部用户、全部 key 的变更记录"))
         btn_history.clicked.connect(self._open_history_dialog)
         toolbar.addWidget(btn_history)
+        self._history_button = btn_history
+
+        # 定义的历史版本入口放在这里，而不是定义编辑器里：否则「总览 → 数据模型 →
+        # 历史版本」会叠三层对话框，用户还得先关两层才能回到总览。
+        btn_versions = QPushButton(tr("历史版本"))
+        btn_versions.setStyleSheet(USER_ACTION_BTN_STYLE)
+        btn_versions.setMinimumHeight(32)
+        btn_versions.setToolTip(tr("查看云端保存过的定义版本，并把某个版本恢复为新版本"))
+        btn_versions.clicked.connect(self._open_definition_history)
+        toolbar.addWidget(btn_versions)
+        self._history_versions_button = btn_versions
 
         btn_settings = QPushButton(tr("数据模型"))
         # 与同页工具栏的新建/重命名/删除分组同一套样式，别再是系统默认灰按钮
@@ -324,8 +336,9 @@ class ProfileTab(ProfileColumnMixin, ProfileCellEditingMixin, QWidget):
         btn_settings.setToolTip(tr("定义数据模型 key"))
         btn_settings.clicked.connect(self._open_metadata_dialog)
         toolbar.addWidget(btn_settings)
-        # 半个按钮宽的分隔：两个按钮是一个固定组合，但不挤在一起
-        toolbar.insertSpacing(toolbar.count() - 1, btn_settings.sizeHint().width() // 2)
+        self._metadata_button = btn_settings
+        # 只在「改定义」前面留半个按钮宽：两枚「查看」入口保持默认间距
+        toolbar.insertSpacing(toolbar.count() - 1, btn_versions.sizeHint().width() // 2)
 
         layout.addLayout(toolbar)
 
@@ -631,6 +644,23 @@ class ProfileTab(ProfileColumnMixin, ProfileCellEditingMixin, QWidget):
         """全量变更记录：入口不带范围，用户/键/类型等条件都在对话框里筛。"""
         from .dialogs import HistoryDialog, HistoryScope
         HistoryDialog(HistoryScope(), self).exec()
+
+    def _open_definition_history(self) -> None:
+        """云端定义历史版本：恢复等于写一个新版本并替换本机定义，所以先确认再动。"""
+        from ...core.profile import reload_profile_config
+        from .definition_history_dialog import prompt_definition_history
+        from .layout_transfer import access_token
+
+        token = access_token()
+        if not token:
+            QMessageBox.information(
+                self, tr("定义历史版本"), tr("请先在「账号」里登录后再查看历史版本。"))
+            return
+        if prompt_definition_history(self, token) is None:
+            return
+        # 恢复会改写 profile.yaml 并清掉指向被删 key 的引用，总览要跟着重建。
+        reload_profile_config()
+        self._build_groups()
 
     def _create_snapshot(self) -> None:
         """把本机当前全部角色数据上传为云端总览基线（原账户管理页的动作）。"""

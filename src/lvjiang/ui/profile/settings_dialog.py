@@ -1004,11 +1004,7 @@ class ProfileDefinitionDialog(QDialog):
         header = QHBoxLayout()
         info = QLabel(tr("定义数据模型的 key。双击非分组列可编辑，右键可批量更改分组。"))
         info.setStyleSheet("color: palette(mid);")
-        self._history_button = QPushButton(tr("历史版本"))
-        apply_button_style(self._history_button, variant="neutral")
-        self._history_button.clicked.connect(self._open_history_versions)
         header.addWidget(info, stretch=1)
-        header.addWidget(self._history_button)
         header.setContentsMargins(0, 0, 0, 10)
         layout.addLayout(header)
 
@@ -1896,21 +1892,6 @@ class ProfileDefinitionDialog(QDialog):
         return None
 
     # ─── 保存 ────────────────────────────────────────────────
-
-    def _open_history_versions(self) -> None:
-        from .definition_history_dialog import prompt_definition_history
-        from .layout_transfer import access_token
-
-        token = access_token()
-        if not token:
-            QMessageBox.information(
-                self, tr("历史版本"), tr("请先在「账号」里登录后再查看历史版本。"))
-            return
-        restored = prompt_definition_history(
-            self, token, has_unsaved_drafts=(self._drafts != self._baseline))
-        if restored is not None:
-            self._load_data()
-            self.has_saved_changes = True
 
     def _on_save(self):
         """只合并外层尚未保存的增删、分组和排序，不覆盖已保存的定义。"""

@@ -84,10 +84,13 @@ batch:
   "用户：{name}": "Người dùng: {name}"
   勾选的脚本没有可配置的任务参数: Các kịch bản đã chọn không có tham số tác vụ nào để cấu hình
   改动立即生效，与日常任务共用同一份参数: Thay đổi có hiệu lực ngay lập tức và dùng chung bộ tham số với tác vụ hằng ngày
+  "属性单元需要选人键：让任务文件头声明 batch_unit_profile_keys，或在「条目准备」参数里填写 profile_key": "Đơn vị thuộc tính cần khóa chọn nhân vật: hãy khai báo batch_unit_profile_keys trong phần đầu tệp tác vụ, hoặc điền profile_key trong tham số 「Chuẩn bị mục」"
 batch_report:
   （执行通道中断，整批中止）: " (kênh thực thi bị gián đoạn, toàn bộ lô đã hủy)"
   （用户中断）: (Người dùng ngắt)
   "## 汇总": "## Tổng hợp"
+  "原因": "Lý do"
+  "未记录原因": "Chưa ghi lý do"
 batch_scheduler:
   待执行: Chờ thực thi
   执行被停止: Thực thi đã bị dừng

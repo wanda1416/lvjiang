@@ -72,5 +72,8 @@ account_dialog:
   "无法连接账号服务（{error}）；本地登录态已保留，将自动重试": "Kontodienst nicht erreichbar ({error}); lokaler Anmeldestatus bleibt erhalten und wird automatisch erneut versucht"
   "当前暂未连上账号服务，网络恢复后将自动重连": "Keine Verbindung zum Kontodienst; automatische Wiederverbindung bei Netzwerkverfügbarkeit"
   "已登录（待连网恢复）": "Angemeldet (Wiederherstellung ausstehend)"
+  "定义有冲突待裁决，请点「裁决定义冲突」。": "Definitionskonflikte müssen entschieden werden. Klicken Sie auf „Definitionskonflikte entscheiden“."
+  "当前没有需要裁决的定义冲突": "Es gibt keine Definitionskonflikte zu entscheiden"
+  "查看本机与云端不一致的定义，选择保留哪一边。下一轮同步生效。": "Prüfen Sie Definitionen, die zwischen diesem PC und der Cloud abweichen, und wählen Sie, welche Seite behalten wird. Die Änderung gilt bei der nächsten Synchronisierung."
 common:
   用户: Benutzer

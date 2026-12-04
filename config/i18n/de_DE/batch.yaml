@@ -84,10 +84,13 @@ batch:
   用户：{name}: 'Benutzer: {name}'
   勾选的脚本没有可配置的任务参数: Die ausgewählten Skripte haben keine konfigurierbaren Aufgabenparameter
   "改动立即生效，与日常任务共用同一份参数": "Änderungen gelten sofort und teilen dieselben Parameter mit den täglichen Aufgaben"
+  "属性单元需要选人键：让任务文件头声明 batch_unit_profile_keys，或在「条目准备」参数里填写 profile_key": "Attribut-Einheiten benötigen einen Auswahlschlüssel: deklarieren Sie batch_unit_profile_keys im Aufgaben-Dateikopf oder tragen Sie profile_key in den Parametern von „Eintragsvorbereitung“ ein"
 batch_report:
   （执行通道中断，整批中止）: ' (Ausführungskanal unterbrochen, Stapel abgebrochen)'
   （用户中断）: (Vom Benutzer unterbrochen)
   '## 汇总': '## Zusammenfassung'
+  "原因": "Grund"
+  "未记录原因": "Kein Grund erfasst"
 batch_scheduler:
   待执行: Ausstehend
   执行被停止: Ausführung wurde gestoppt

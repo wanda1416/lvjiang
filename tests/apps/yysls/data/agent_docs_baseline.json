@@ -315,7 +315,7 @@
       "path": "30-design/01-architecture/03-models/04-profile.md",
       "title": "Profile 共享模块",
       "category": "30-architecture",
-      "sha256": "eeb144997c871247184ff3899a4a9599a8d9768bc7a5700ff8d0ff164e561899"
+      "sha256": "0c0f8d03e40bd87c3cefe24e20d7653cab476313c2ea7e84085b38373cddfb45"
     },
     {
       "id": "30-design:01-architecture:03-models:05-martial-arts-and-playstyles",
@@ -630,7 +630,7 @@
       "path": "30-design/02-decisions/01-batch/02-batch-execution-units.md",
       "title": "批量执行单元",
       "category": "30-architecture",
-      "sha256": "7299306979ecb84cd879e4c69e5013b166b058c39f53a51a003d7f1592af342c"
+      "sha256": "0dd7667e98b55857a34cb7d704f2a1caabff8efef2c8d8c247694b0d6ddca51c"
     },
     {
       "id": "30-design:02-decisions:01-batch:03-unattended-batch",
@@ -952,7 +952,7 @@
       "path": "30-design/02-decisions/04-platform/33-feedback-diagnostics-channel.md",
       "title": "反馈通道与任务诊断包：提交、上传与后方排查",
       "category": "30-architecture",
-      "sha256": "99ddc502dd7ee192f091d4c3fdd64b7916b8e0a5228564cf6a109695a16502c6"
+      "sha256": "906a571d2bdfbbf436edc2b40fa782f235de7d396d84d20cd9f051e56b82e88e"
     },
     {
       "id": "30-design:02-decisions:05-profile:01-graduation-rate",
@@ -980,7 +980,7 @@
       "path": "30-design/02-decisions/05-profile/06-overview-layout-sync.md",
       "title": "用户总览页面结构与上传下载",
       "category": "30-architecture",
-      "sha256": "1b58ebe92510f51b4fa440f9b2f0421d38e3140b85e15b44ef96486d363a4e8f"
+      "sha256": "feb8659d3233b797ff400fcc397496b20da24d3ff1558ce12273150a7117a644"
     },
     {
       "id": "30-design:02-decisions:05-profile:07-set-only-v1.1",
@@ -995,6 +995,13 @@
       "title": "Profile 同步 v1.4：类型三分类、覆盖语义、水位门与 meta 锁传播",
       "category": "30-architecture",
       "sha256": "e03c6c5452d464ea4bd57f24d890d381870bdc91f84de0b31af95f92e5633d1a"
+    },
+    {
+      "id": "30-design:02-decisions:05-profile:09-definition-versions",
+      "path": "30-design/02-decisions/05-profile/09-definition-versions.md",
+      "title": "定义版本与冲突裁决",
+      "category": "30-architecture",
+      "sha256": "37512ece2af1fbccc026a49c1b134aa1631f46b8a3d7206f7a11af587553c0d3"
     },
     {
       "id": "30-design:02-decisions:06-tuning:01-auto-tuning",
@@ -1043,7 +1050,7 @@
       "path": "30-design/02-decisions/README.md",
       "title": "决策与规格记录（已实现需求）",
       "category": "30-architecture",
-      "sha256": "cc687cd15bf27a0d940828c79384a472f6fef761e6d2e61adf40a742120e1d5e"
+      "sha256": "7f8ab73ca830dee562ebc5437fe1c403c6eaf94a5994954f09e1e72f90603ee8"
     },
     {
       "id": "40-reference:01-config:01-contract",
@@ -1253,7 +1260,7 @@
       "path": "40-reference/02-dsl/07.1-metadata.md",
       "title": "`.wf` 文件头元数据",
       "category": "30-architecture",
-      "sha256": "24635848b38ca9a8d0ea2e79e06288c849367f15372170b67853130a6f22b5b2"
+      "sha256": "4d44ade80bb94c570a8af84e71dd8fb7f8a76084c0dfd55882106ec8fc9e51bc"
     },
     {
       "id": "40-reference:02-dsl:08-examples",

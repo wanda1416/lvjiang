@@ -85,10 +85,13 @@ batch:
   "用户：{name}": "User: {name}"
   "勾选的脚本没有可配置的任务参数": "Selected scripts have no configurable task parameters"
   "改动立即生效，与日常任务共用同一份参数": "Changes take effect immediately and share the same parameters as daily tasks"
+  "属性单元需要选人键：让任务文件头声明 batch_unit_profile_keys，或在「条目准备」参数里填写 profile_key": "Attribute units need a profile key: declare batch_unit_profile_keys in the task file header, or fill in profile_key in the “Item prepare” parameters"
 batch_report:
   "（执行通道中断，整批中止）": " (execution channel lost, batch aborted)"
   "（用户中断）": "(User Interrupted)"
   '## 汇总': "## Summary"
+  "原因": "Reason"
+  "未记录原因": "No reason recorded"
 batch_scheduler:
   "待执行": "Pending"
   "执行被停止": "Execution was stopped"

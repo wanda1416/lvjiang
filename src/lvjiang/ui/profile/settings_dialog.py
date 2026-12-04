@@ -67,6 +67,7 @@ from ...core.profile.models import (
 from ...core.profile.periods import get_profile_period, list_profile_periods
 from ...i18n import tr, tr_label
 from ..widgets.button_styles import apply_button_style, fit_button_width
+from ..widgets.layout_helpers import DEFINITION_DIALOG_MIN, DEFINITION_DIALOG_SIZE
 from ..widgets.tag_input import TagInputWidget
 
 # 模型 TAB 顺序
@@ -989,7 +990,8 @@ class ProfileDefinitionDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle(tr("用户数据模型定义"))
-        self.setMinimumSize(800, 550)
+        self.setMinimumSize(*DEFINITION_DIALOG_MIN)
+        self.resize(*DEFINITION_DIALOG_SIZE)
         self._drafts: dict[str, list[KeyDef]] = {}
         self._baseline: dict[str, list[KeyDef]] = {}
         self.has_saved_changes = False

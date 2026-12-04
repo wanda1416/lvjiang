@@ -23,7 +23,14 @@ from .combo_box import (
     fit_combo_to_contents,
 )
 
+#: 定义类对话框共用的默认尺寸与最小尺寸：数据模型定义与历史版本必须一样大，
+#: 免得同一个功能两个窗口一大一小、来回切还跳。
+DEFINITION_DIALOG_SIZE = (1180, 800)
+DEFINITION_DIALOG_MIN = (980, 640)
+
 __all__ = [
+    "DEFINITION_DIALOG_MIN",
+    "DEFINITION_DIALOG_SIZE",
     "add_dialog_footer",
     "card_frame",
     "dialog_hint",

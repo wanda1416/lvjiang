@@ -10,7 +10,11 @@ import yaml
 
 from lvjiang.core.config.conflicts import ConfigWriteConflict
 from lvjiang.core.config.merge import compute_diff, merge_doc
-from lvjiang.core.config.resolver import ConfigResolver, SystemContentProtected
+from lvjiang.core.config.resolver import (
+    ConfigResolver,
+    OverlayConfigResolver,
+    SystemContentProtected,
+)
 from tests.case_matrix import case_matrix
 
 
@@ -821,3 +825,52 @@ class TestEditBaselines:
         (dirs[0] / "app.yaml").write_text("a: 1\n", encoding="utf-8")
         _user(dirs).save_merged("app.yaml", {"a": 1})
         assert not (local / "app.yaml").exists()
+
+
+class TestOverlayConfigResolver:
+    def _make_overlay(self, tmp_path):
+        base_sys = tmp_path / "base_sys"
+        base_loc = tmp_path / "base_loc"
+        pkg_sys = tmp_path / "pkg_sys"
+        pkg_loc = tmp_path / "pkg_loc"
+        for d in (base_sys, base_loc, pkg_sys, pkg_loc):
+            d.mkdir()
+        base = ConfigResolver(system_dir=base_sys, local_dir=base_loc, dev_mode=False)
+        pkg = ConfigResolver(system_dir=pkg_sys, local_dir=pkg_loc, dev_mode=False)
+        return OverlayConfigResolver(base, pkg), base_sys, pkg_sys
+
+    def test_templates_resolved_from_package_first(self, tmp_path):
+        overlay, _, pkg_sys = self._make_overlay(tmp_path)
+        tpl = pkg_sys / "templates" / "a.png"
+        tpl.parent.mkdir(parents=True)
+        tpl.write_bytes(b"png")
+
+        assert overlay.exists("templates/a.png") is True
+        assert overlay.resolve_read("templates/a.png") == tpl
+
+    def test_templates_fall_back_to_base(self, tmp_path):
+        overlay, base_sys, _ = self._make_overlay(tmp_path)
+        tpl = base_sys / "templates" / "b.png"
+        tpl.parent.mkdir(parents=True)
+        tpl.write_bytes(b"png")
+
+        assert overlay.exists("templates/b.png") is True
+        assert overlay.resolve_read("templates/b.png") == tpl
+
+    def test_non_templates_ignore_package(self, tmp_path):
+        overlay, base_sys, pkg_sys = self._make_overlay(tmp_path)
+        pkg_scene = pkg_sys / "scenes" / "only_pkg.yaml"
+        pkg_scene.parent.mkdir(parents=True)
+        pkg_scene.write_text("k: 1\n", encoding="utf-8")
+
+        base_scene = base_sys / "scenes" / "in_base.yaml"
+        base_scene.parent.mkdir(parents=True)
+        base_scene.write_text("k: 2\n", encoding="utf-8")
+
+        assert overlay.exists("scenes/only_pkg.yaml") is False
+        assert overlay.exists("scenes/in_base.yaml") is True
+
+    def test_missing_path_returns_false(self, tmp_path):
+        overlay, _, _ = self._make_overlay(tmp_path)
+        assert overlay.exists("templates/missing.png") is False
+        assert overlay.exists("scenes/missing.yaml") is False

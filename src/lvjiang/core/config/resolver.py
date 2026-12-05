@@ -730,9 +730,7 @@ class OverlayConfigResolver:
         return self._base.resolve_read(rel_path)
 
     def exists(self, rel_path: str) -> bool:
-        if rel_path.startswith("templates/") and self._package.exists(rel_path):
-            return True
-        return self._base.exists(rel_path)
+        return self.resolve_read(rel_path) is not None
 
     def clear_read_cache(self) -> None:
         self._package.clear_read_cache()

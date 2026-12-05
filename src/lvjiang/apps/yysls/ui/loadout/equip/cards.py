@@ -11,7 +11,7 @@ from math import ceil
 from typing import Literal
 
 from PyQt6.QtCore import QRectF, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QPainter, QPaintEvent, QPen
+from PyQt6.QtGui import QColor, QPainter, QPaintEvent, QPalette, QPen
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -104,7 +104,7 @@ class _ElidedLabel(QLabel):
             painter.setPen(color)
         else:
             painter.setPen(self.palette().color(
-                self.palette().Disabled, self.foregroundRole()))
+                QPalette.ColorGroup.Disabled, self.foregroundRole()))
         # 垂直对齐：QLabel 默认居中；水平由 alignment 决定
         flags = int(self.alignment())
         rect = self.rect().adjusted(self.margin(), 0, -self.margin(), 0)
@@ -1440,7 +1440,7 @@ class _SlotCard(_AffixRowsMixin, QFrame):
         parent = self.parent()
         while parent and not isinstance(parent, EquipStatusTab):
             parent = parent.parent()
-        if parent:
+        if isinstance(parent, EquipStatusTab):
             parent._on_dingyin_requested(
                 self._equip_data, kind, slot_key=self.slot_key)
 

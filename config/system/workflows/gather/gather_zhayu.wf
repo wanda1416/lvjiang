@@ -2,9 +2,11 @@
 #% name: 太极炸鱼
 #% group: 材料
 #% runnable: true
+#% batchable: true
 #% env: [android, desktop]
 #% note: |-
 #%   PC 端必须关闭后台模式后运行；技能按键无法通过后台模式发送。
+#%   批量运行请确保人物在目标点且奇术配置完好。
 #% parameters:
 #%   - name: max_loops
 #%     label: 最大循环次数
@@ -16,6 +18,11 @@
 #%     type: select
 #%     default: "1"
 #%     options: ["1", "2", "3", "4"]
+#%   - name: read_count
+#%     label: 收尾读取数量
+#%     type: bool
+#%     default: false
+#%     note: 结束时进 包裹 → 道具 → 普通道具，读走鱼（material_zouyu）的持有数量
 
 # 太极炸鱼：在炸鱼点循环放技能，跑满 $max_loops 轮后结束。
 #
@@ -23,11 +30,18 @@
 #   1. 参数校验：技能按键只允许 1-4；PC 后台模式直接拒绝执行
 #   2. 循环：安卓点击轻击 → 奇术；PC 按配置的技能键，启动一次炸鱼
 #   3. 每轮等待约 1 秒共 20 次，直到跑满 $max_loops 轮
+#   4. 勾选「收尾读取数量」时，再进背包读一次走鱼数量写回 Profile（见 read_zouyu_count）
 #
 # PC 技能键必须由前台 SendInput 发送，PostMessage 后台模式不生效。
+#
+# 批量运行：脚本不做页面判定，也不校验位置与奇术配置，跑满 $max_loops 轮即结束、
+# 停在原地不回收现场。每个账号开跑前都要先站到炸鱼点并把奇术配置配好。
+
+import "subcall/navigation.wf"
 
 default $max_loops = 500
 default $skill_key = "1"
+default $read_count = false
 
 # ─── 参数校验 ─────────────────────────────────────────────────
 # 前置：可能带 UI 注入的参数，也可能是直接运行时的默认值。
@@ -62,3 +76,72 @@ loop $max_loops
    eval $loop_count = $loop_count + 1
 end
 log "太极炸鱼已完成 " + $loop_count + " 轮"
+
+# ─── 收尾：可选读取走鱼数量 ─────────────────────────────────────────
+# 勾选「收尾读取数量」时进背包读一次，失败只记 warn，不影响本次炸鱼结果。
+if $read_count
+   call $zouyu = read_zouyu_count()
+   if $zouyu < 0
+      log warn "太极炸鱼：收尾读取数量未成功（原因见上一条日志）。"
+   end
+end
+
+# ─── read_zouyu_count ─────────────────────────────────────────────
+# 读背包里「鯫鱼」(Profile key material_zouyu) 的持有数量并写回 Profile。
+#
+# 路径：主页 → 菜单 → 包裹 → 道具 → 普通道具，把第 1~3 行逐格点开看名称。
+# 为什么是 1~3 行：炸鱼结束后新材料必然排在最前，但玩家可能收藏了材料，收藏最多
+# 占两行，所以扫到第 3 行就够，不必滚动翻页。
+# 为什么不用参考图匹配：走鱼和背包里的河鱼/鲫鱼图标几乎一样，实测同一格 0.5~0.6 分、
+# 相邻格 0.47~0.50 分，阈值分不开；名称才是稳定判据。
+# 为什么名称要认两种写法：走鱼名字里的「鯫」是生僻字，OCR 稳定只读出「鱼」。
+#
+# 前置：角色在游戏主页（炸鱼跑完后就在主页）。
+# 后置：已退回游戏主页。
+# 返回：>=0 读到的数量（已写库）；-1 导航失败 / 没找到 / 读不到数量
+def read_zouyu_count()
+   call $nav = nav_main_to_item()
+   if $nav < 0
+      log warn "收尾读取数量：无法进入 包裹 → 道具 → 普通道具。"
+      return -1
+   end
+   wait @page_refresh
+   wait stable 3 least 0.5
+
+   eval $hit = 0
+   eval $count = -1
+   eval $r = 1
+   loop 3
+      eval $c = 1
+      loop 6
+         # 逐格只等 0.4 秒：详情面板切换很快，`wait stable N` 要等 N 秒无变化，
+         # 每格会白白多花 3 秒，18 格就是一分多钟
+         click [bag_item_detail].[bag_grid][$r][$c] after wait 0.4
+         scan [bag_item_detail].[item_name] as $name_scan
+         eval $name = trim($name_scan.item_name)
+         if $name == "鯫鱼" or $name == "鱼"
+            scan [bag_item_detail].[item_count] as $count_scan
+            eval $count = extract_int($count_scan.item_count)
+            log "收尾读取数量：格子(" + $r + "," + $c + ") 名称=" + $name + " 数量原文=" + $count_scan.item_count
+            eval $hit = 1
+            break
+         end
+         eval $c = $c + 1
+      end
+      if $hit -> break
+      eval $r = $r + 1
+   end
+
+   call nav_back_to_main()
+   if $hit == 0
+      log warn "收尾读取数量：背包前 3 行没有找到「鯫鱼」。"
+      return -1
+   end
+   if $count < 0
+      log warn "收尾读取数量：找到「鯫鱼」但没读到持有数量。"
+      return -1
+   end
+   eval $stored = profile_set("material_zouyu", $count, "太极炸鱼")
+   log "收尾读取数量：鯫鱼 " + $count + "，Profile material_zouyu=" + $stored
+   return $count
+end

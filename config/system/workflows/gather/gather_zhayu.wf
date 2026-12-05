@@ -29,7 +29,7 @@
 # 流程结构：
 #   1. 参数校验：技能按键只允许 1-4；PC 后台模式直接拒绝执行
 #   2. 循环：安卓点击轻击 → 奇术；PC 按配置的技能键，启动一次炸鱼
-#   3. 每轮等待约 1 秒共 20 次，直到跑满 $max_loops 轮
+#   3. 非最后一轮等待约 1 秒共 20 次等技能冷却；最后一轮放完即跳出循环，循环外额外等 @page_refresh
 #   4. 勾选「收尾读取数量」时，再进背包读一次走鱼数量写回 Profile（见 read_zouyu_count）
 #
 # PC 技能键必须由前台 SendInput 发送，PostMessage 后台模式不生效。
@@ -70,11 +70,14 @@ loop $max_loops
       press $skill_key after wait @step_interval
    end
 
-   loop 20
-      wait (1.10,1.15)
-   end
    eval $loop_count = $loop_count + 1
+   if $loop_count < $max_loops
+      loop 20
+         wait (1.10,1.15)
+      end
+   end
 end
+wait @page_refresh
 log "太极炸鱼已完成 " + $loop_count + " 轮"
 
 # ─── 收尾：可选读取走鱼数量 ─────────────────────────────────────────
@@ -89,12 +92,12 @@ end
 # ─── read_zouyu_count ─────────────────────────────────────────────
 # 读背包里「鯫鱼」(Profile key material_zouyu) 的持有数量并写回 Profile。
 #
-# 路径：主页 → 菜单 → 包裹 → 道具 → 普通道具，把第 1~3 行逐格点开看名称。
-# 为什么是 1~3 行：炸鱼结束后新材料必然排在最前，但玩家可能收藏了材料，收藏最多
-# 占两行，所以扫到第 3 行就够，不必滚动翻页。
-# 为什么不用参考图匹配：走鱼和背包里的河鱼/鲫鱼图标几乎一样，实测同一格 0.5~0.6 分、
-# 相邻格 0.47~0.50 分，阈值分不开；名称才是稳定判据。
-# 为什么名称要认两种写法：走鱼名字里的「鯫」是生僻字，OCR 稳定只读出「鱼」。
+# 路径：主页 → 菜单 → 包裹 → 道具 → 普通道具。
+# 为什么只扫前 3 行：新获得的物资必然置顶，且游戏最多允许两行收藏，所以走鱼必在前 3 行。
+# 为什么先 recognize 再点开验名：整格图带右下角动态数量，走鱼与河鱼/鲫鱼得分接近，
+# 但用 0.4 阈值一次截屏即可过滤掉绝大多数非鱼道具；再按 3→1 行、6→1 列倒序访问候选格
+# （避开前两行收藏区），点开后同时校验 item_name 含「鱼」（不依赖 OCR 认出复杂字「鯫」）
+# 与 item_type 包含「不见山特产」，彻底与河鱼区分。
 #
 # 前置：角色在游戏主页（炸鱼跑完后就在主页）。
 # 后置：已退回游戏主页。
@@ -108,28 +111,27 @@ def read_zouyu_count()
    wait @page_refresh
    wait stable 3 least 0.5
 
+   recognize [bag_item_detail].[bag_grid][1...3][1...6] as $grid on group "普通道具" where confidence >= 0.4
+
    eval $hit = 0
    eval $count = -1
-   eval $r = 1
-   loop 3
-      eval $c = 1
-      loop 6
-         # 逐格只等 0.4 秒：详情面板切换很快，`wait stable N` 要等 N 秒无变化，
-         # 每格会白白多花 3 秒，18 格就是一分多钟
+   for r in [3, 2, 1]
+      for c in [6, 5, 4, 3, 2, 1]
+         if $grid.$r.$c != "鯫鱼" -> continue
+         # 详情面板切换很快，点开只等 0.4 秒；避免 `wait stable N` 多等几秒
          click [bag_item_detail].[bag_grid][$r][$c] after wait 0.4
-         scan [bag_item_detail].[item_name] as $name_scan
-         eval $name = trim($name_scan.item_name)
-         if $name == "鯫鱼" or $name == "鱼"
-            scan [bag_item_detail].[item_count] as $count_scan
+         scan [bag_item_detail].[item_name, item_type] as $detail
+         eval $name = trim($detail.item_name)
+         eval $itype = trim($detail.item_type)
+         if $name contains "鱼" and $itype contains "不见山特产"
+            scan [bag_item_detail].[item_count] as $count_scan from last
             eval $count = extract_int($count_scan.item_count)
-            log "收尾读取数量：格子(" + $r + "," + $c + ") 名称=" + $name + " 数量原文=" + $count_scan.item_count
+            log "收尾读取数量：格子(" + $r + "," + $c + ") 名称=" + $name + " 类型=" + $itype + " 数量原文=" + $count_scan.item_count
             eval $hit = 1
             break
          end
-         eval $c = $c + 1
       end
       if $hit -> break
-      eval $r = $r + 1
    end
 
    call nav_back_to_main()

@@ -1,6 +1,7 @@
 # Profile 读写操作
 
-> 强制点以 `core/profile/` 现行实现为准。
+> 适用对象：在 `.wf` 脚本或本机 Python 中读写用户档案的协作 Agent（MCP 无 Profile 工具）。
+> 所需能力：`.wf` DSL 或本机 Python（强制点以 `core/profile/` 现行实现为准）。
 
 Profile 是主引擎的用户数据模块，四类模型（配额 / 再生 / 库存 / 备注）共用**一条读入口和一条写入口**。
 本文只讲 Agent 怎么操作它：选哪个调用、写一次会发生什么、哪些约束是强制哪些只能靠自觉。
@@ -13,7 +14,7 @@ Profile 是主引擎的用户数据模块，四类模型（配额 / 再生 / 库
 |---|---|
 | 在工作流里（DSL） | `profile_get` / `profile_set` / `profile_inc` / `profile_observe` / `profile_all` / `profile_model` / `profile_locked` / `profile_declare` / `profile_history_aggregate` / `profile_reject`，签名见 [DSL 函数表](../../40-reference/02-dsl/06-functions.md) |
 | 能跑本机 Python | `lvjiang.core.profile.service` 的 `profile_read` / `profile_read_all` / `profile_action` / `profile_observe` / `profile_is_locked` |
-| 只有 MCP | **没有 Profile 工具**（工具目录只有读装备、方案、调律、任务那批）。不要用 SQL 或脚本绕开，如实说明需要本机权限或让用户在界面录入 |
+| 只有 MCP | **没有 Profile 工具**。不要用 SQL 或脚本绕开，如实说明需要本机权限或让用户在界面录入 |
 
 DSL 的 `profile_set` / `profile_inc` 都是 `profile_action` 的薄包装，行为与界面写入完全一致。
 不要自己开 SQLite 连接写 `profile_entries` / `profile_history`：那样既不留账本，也不触发
@@ -50,7 +51,7 @@ DSL 的 `profile_set` / `profile_inc` 都是 `profile_action` 的薄包装，行
 |---|---|---|
 | 记一次增减（花费、产出、+1） | `profile_action(user, key, delta=d)` / `profile_inc(key, d)` | 管线在同一事务里读当前值再加减，最不易丢更新 |
 | 对齐到已知绝对值 | `profile_action(user, key, set_value=v)` / `profile_set(key, v)` | 内部换算成 `delta = v − 当前值`，后续管线完全一致 |
-| OCR / OCR 类外部观测配额进度 | `profile_observe(key, v)` / `profile_observe(...)` | 仅配额；同周期内小于当前值会被拒绝，返回 `accepted=false` + 原因 |
+| OCR / 外部观测配额进度 | `profile_observe(key, v)` / `profile_observe(...)` | 仅配额；同周期内小于当前值会被拒绝，返回 `accepted=false` + 原因 |
 | 备注文本 | `profile_set(key, "文本")` | 数字文本会取整并按硬上限截断；`0` / `false` / `null` 清空 |
 
 备注模型**没有增量语义**：`profile_inc` 对备注只记一条警告并返回 0，要改文本必须用 `set`。

@@ -395,6 +395,20 @@
       "sha256": "16ae7806d6fab8dc1b5d2aba4918537d39f7265a8e28519e7e29d46817e9990e"
     },
     {
+      "id": "30-design:01-architecture:05-platform:05-ai-connection",
+      "path": "30-design/01-architecture/05-platform/05-ai-connection.md",
+      "title": "AI 连接与请求边界",
+      "category": "30-architecture",
+      "sha256": "4032a84d4c80c90f957fffd82b8ad028302a07696e0fdb8ec3777cbdbd08531b"
+    },
+    {
+      "id": "30-design:01-architecture:05-platform:07-agent-mcp",
+      "path": "30-design/01-architecture/05-platform/07-agent-mcp.md",
+      "title": "外部 Agent 本机 MCP 与智能调律",
+      "category": "30-architecture",
+      "sha256": "1a9c1a462233be1696fcc786843f114cb016f1bd1e40b06ddbd38f734b7b9709"
+    },
+    {
       "id": "30-design:01-architecture:05-platform:08-i18n",
       "path": "30-design/01-architecture/05-platform/08-i18n.md",
       "title": "国际化模块与翻译查找契约",
@@ -1389,11 +1403,11 @@
       "sha256": "f1464f4734420c82be0f61b65b3546e9ffcce3b6a43a6c7a51be481ea421d583"
     },
     {
-      "id": "60-guide:03-automation:04.07-agent-tuning",
+      "id": "workbuddy",
       "path": "60-guide/03-automation/04.07-agent-tuning.md",
       "title": "4.7 使用外部 Agent 智能调律",
       "category": "60-userguide",
-      "sha256": "23f84333f1c0c4e9db6925ab93a89e02c0d77af86559931136af23c782a18750"
+      "sha256": "5c68624e7f61458fbb4736af8a33ea8ad6071b437ee79ff0f41e013b665ef1d5"
     },
     {
       "id": "60-guide:03-automation:05.01-equipment-data-overview",
@@ -1557,67 +1571,46 @@
       "sha256": "ac869c1f443e62f06fde13620767d591a056484e225f8b909f766d484ccb4ab9"
     },
     {
-      "id": "70-agent:05-ai-connection",
-      "path": "70-agent/05-ai-connection.md",
-      "title": "AI 连接与请求边界",
-      "category": "70-agent",
-      "sha256": "4032a84d4c80c90f957fffd82b8ad028302a07696e0fdb8ec3777cbdbd08531b"
-    },
-    {
-      "id": "70-agent:07-agent-mcp",
-      "path": "70-agent/07-agent-mcp.md",
-      "title": "外部 Agent 本机 MCP 与智能调律",
-      "category": "70-agent",
-      "sha256": "7eaa16d9ff73e4e41b1f31a8a5355fa85d3a821121b372d7067d2271e7b071d1"
-    },
-    {
-      "id": "70-agent:10-contracts:00-script-task-brief",
-      "path": "70-agent/10-contracts/00-script-task-brief.md",
-      "title": "脚本开发任务书（交给 AI Agent）",
-      "category": "70-agent",
-      "sha256": "fddafa54929cd81e3668602b46276f2c4a7ec60ed8b4994acda2710f0772a1cc"
-    },
-    {
       "id": "permissions",
-      "path": "70-agent/10-contracts/01-context-and-permissions.md",
-      "title": "Agent 对象、状态与执行契约",
+      "path": "70-agent/10-mcp-tuning/01-context-and-rules.md",
+      "title": "MCP 上下文、权限与执行契约",
       "category": "70-agent",
-      "sha256": "b13eb2a496e5edd77824e1618a6bab35d4a16ec1df03ee69c8755cbf137cc040"
+      "sha256": "7f99a479acb063d794e880120d963ac393f8e478f74f299366166bb5f7d85cf0"
     },
     {
       "id": "analysis",
-      "path": "70-agent/20-operations/01-analysis.md",
+      "path": "70-agent/10-mcp-tuning/02-analysis.md",
       "title": "方案与装备培养分析",
       "category": "70-agent",
-      "sha256": "cff4c0df259f4586dca021019dbfe1973d86d7564a30516d815d9c3cce9d3669"
+      "sha256": "6048011a58f3275d8042cd6ed1fdd5e6dc6b46c5db092928a03170174199b28f"
     },
     {
       "id": "generation",
-      "path": "70-agent/20-operations/02-generation.md",
+      "path": "70-agent/10-mcp-tuning/03-generation.md",
       "title": "生成独立调律配置与启动",
       "category": "70-agent",
-      "sha256": "03d1dbb613e1f82a5dea0a26730d6b6c6f6a5297c766431f7afb52a4a73898f9"
+      "sha256": "0f4c18806d331f85971974b2fb13c0dee804f4db2485d803451fb40bc72eabbc"
     },
     {
-      "id": "70-agent:20-operations:03-script-authoring",
-      "path": "70-agent/20-operations/03-script-authoring.md",
-      "title": "写一个可运行的 `.wf` 脚本",
+      "id": "70-agent:20-local-authoring:01-script-authoring",
+      "path": "70-agent/20-local-authoring/01-script-authoring.md",
+      "title": "编写与校验 `.wf` 脚本",
       "category": "70-agent",
-      "sha256": "6ddbad2b8d4084b673156d12a5eca47b795bb33cc19303cb9bdbd6bbb22a305f"
+      "sha256": "99edc323c783517bfa3468caab544c03800531a8c1bba6bb5178d3952cd14f9f"
     },
     {
-      "id": "70-agent:20-operations:04-profile-operations",
-      "path": "70-agent/20-operations/04-profile-operations.md",
+      "id": "70-agent:20-local-authoring:02-activity-playbook",
+      "path": "70-agent/20-local-authoring/02-activity-playbook.md",
+      "title": "活动任务：从实机勘查到可批量",
+      "category": "70-agent",
+      "sha256": "ad2c297595c157f883b55dd0899b29a275946ac7ca88a40e1c314e15014d221c"
+    },
+    {
+      "id": "70-agent:20-local-authoring:03-profile-operations",
+      "path": "70-agent/20-local-authoring/03-profile-operations.md",
       "title": "Profile 读写操作",
       "category": "70-agent",
-      "sha256": "a9a88bd97a11653858d912d2a36e8cdf56e4554d3b56088302354f190131b39c"
-    },
-    {
-      "id": "workbuddy",
-      "path": "70-agent/30-examples/01-workbuddy.md",
-      "title": "WorkBuddy 本机接入与对话示例",
-      "category": "70-agent",
-      "sha256": "f8b2f776d3e5ca47ee1c7682e6ee62600636689db056b1e3f57f0706c9e06792"
+      "sha256": "87a262f3891d10923f117eeaae65b0cf479d91d88adefa4a2c89a64a0131844d"
     },
     {
       "id": "tool-schema",
@@ -1629,9 +1622,9 @@
     {
       "id": "entry",
       "path": "70-agent/README.md",
-      "title": "律匠外部 Agent 使用入口",
+      "title": "律匠 Agent 使用入口",
       "category": "70-agent",
-      "sha256": "9f99248c08dc1f70c58ae6e16b2c51b08e8bf5c0309a19256c5e76d1a0aef17a"
+      "sha256": "e95d9d485f790d1d9d9f9475825b24da9bc608d2cbc71a67ca8fa4ba8d680fd1"
     }
   ]
 }

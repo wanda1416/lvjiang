@@ -72,8 +72,7 @@
 12. **Agent MCP 验收与脚本读写工具面**：部分实现——调律 MCP 与文档访问主链路已实现，
     待 Windows 安装及 WorkBuddy / 真实游戏实机验收（见 [09-agent-mcp.md](09-agent-mcp.md)、
     [10-agent-docs-access.md](10-agent-docs-access.md)）；**脚本读写 MCP 工具面**尚未实现
-    （待实现契约散见 [00-script-task-brief.md](../70-agent/10-contracts/00-script-task-brief.md) §8 与
-    [03-script-authoring.md](../70-agent/20-operations/03-script-authoring.md) §9–10）。
+    （见下方 [P2-11](#p2-agent-script-mcp)，当前本机脚本编写契约见 [01-script-authoring.md](../70-agent/20-local-authoring/01-script-authoring.md)）。
 
 13. **场景 Panel `regions` 型语法**：规划中——将多个已定义 Region 合并到同一 Panel 并按 `[name]` 寻址，
     详见 [场景布局定义](../30-design/01-architecture/07-scene/01-scene-layout-definition.md) 与
@@ -362,10 +361,12 @@ MVP 已可用（总览 / 调律分析 / 数据同步）。明确不在第一阶�
 
 ### 11. Agent 脚本读写 MCP 工具面 {#p2-agent-script-mcp}
 
-**位置**: `docs/70-agent/10-contracts/00-script-task-brief.md`§8、`docs/70-agent/20-operations/03-script-authoring.md`§9–10
+**现行本机契约**: [docs/70-agent/20-local-authoring/01-script-authoring.md](../70-agent/20-local-authoring/01-script-authoring.md)
 
-当前 MCP 仅开放调律分析与配置生成链路，脚本读写仍由外部 Agent 直接操作本地文件；
-契约中预留的脚本读写 MCP 工具面尚未实现。
+当前 MCP 仅开放调律分析与配置生成链路，脚本读写仍由本机 Agent 直接操作本地文件与 CLI；
+未来开放脚本读写 MCP 工具面时按以下草案推进：
+- 命名草案：`list_scripts`、`get_script`、`validate_script`、`list_scenes`、`get_layout`、`list_reference_groups`、`list_templates`、`get_dsl_catalog`、`write_script`
+- 写入只落 `config/local/workflows/`（覆盖同名预置前必须告知不再收系统更新），写盘后必须跑 `validate_only` 校验并在失败时撤回，不代跑脚本、不改识别资产。
 
 **待办**:
 - [ ] 在 MCP 服务中按既有安全边界开放 `.wf` 校验与 `config/local/workflows/` 受限写入

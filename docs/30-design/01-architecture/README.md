@@ -22,7 +22,7 @@
 | [workflows/](09-workflows/README.md) | 跨场景业务流程编排、系统脚本库分层 |
 | [graduation/](02-graduation/README.md) | 毕业率计算引擎 |
 | [vision/](08-vision/README.md) | 视觉感知子系统：四通道选型、图色与模板匹配、坐标一致性、调优与失败模式 |
-| [platform/](05-platform/README.md) | 平台与接入：设备端代理协议、实例执行锁、IO 后端矩阵、匿名统计（其中 [05-ai-connection.md](../../70-agent/05-ai-connection.md) 与 [07-agent-mcp.md](../../70-agent/07-agent-mcp.md) 迁至 agent 层） |
+| [platform/](05-platform/README.md) | 平台与接入：设备端代理协议、实例执行锁、IO 后端矩阵、匿名统计、AI 连接与本机 MCP 架构 |
 | [runtime/](06-runtime/README.md) | 运行期能力：调律历史、地图管理与朝向解析、多目标并发执行、出装计算 |
 
 各子区 README 维护完整章节清单，本页只维护子区导航，避免重复清单失步。

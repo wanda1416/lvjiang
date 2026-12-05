@@ -20,7 +20,7 @@
 - 保存和恢复任意 DSL 指令快照，或任务退出后盲目重跑整项任务。
 
 已有无人值守规则见[无人值守批量](../30-design/02-decisions/01-batch/03-unattended-batch.md)，
-已有 AI 请求边界见[AI 连接与请求边界](../70-agent/05-ai-connection.md)。
+已有 AI 请求边界见[AI 连接与请求边界](../30-design/01-architecture/05-platform/05-ai-connection.md)。
 本文只定义待实施的增量，不改变这些功能的现行契约。
 
 ## 2. 现有能力与待补能力

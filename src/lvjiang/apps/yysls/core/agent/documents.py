@@ -11,10 +11,10 @@ DOCUMENT_DIRECTORIES = ("10-domain", "30-design", "40-reference", "60-guide", "7
 # Keep convenient stable IDs for the Agent's entry and most-used business documents.
 AGENT_DOCUMENTS = {
     "entry": "70-agent/README.md",
-    "permissions": "70-agent/10-contracts/01-context-and-permissions.md",
-    "analysis": "70-agent/20-operations/01-analysis.md",
-    "generation": "70-agent/20-operations/02-generation.md",
-    "workbuddy": "70-agent/30-examples/01-workbuddy.md",
+    "permissions": "70-agent/10-mcp-tuning/01-context-and-rules.md",
+    "analysis": "70-agent/10-mcp-tuning/02-analysis.md",
+    "generation": "70-agent/10-mcp-tuning/03-generation.md",
+    "workbuddy": "60-guide/03-automation/04.07-agent-tuning.md",
     "equipment": "10-domain/01-yysls/01-equipment-system.md",
     "schools": "10-domain/01-yysls/02-school-system.md",
     "damage": "10-domain/01-yysls/03-damage-mechanics.md",

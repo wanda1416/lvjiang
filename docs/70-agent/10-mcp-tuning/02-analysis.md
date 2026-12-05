@@ -1,22 +1,25 @@
 # 方案与装备培养分析
 
-先查询 list_plans、get_plan_context 和 get_game_config 的玩法/流派配置，与用户
+> 适用对象：通过本机 MCP 接入的外部调律 Agent。
+> 所需能力：仅 MCP 工具（读取已有方案分析不要求设备空闲，也无需先生成调律配置）。
+
+先查询 `list_plans`、`get_plan_context` 和 `get_game_config` 的玩法/流派配置，与用户
 明确实际想玩的两门武学、玩法、目标方案和养成目标。主副武学按无序组合匹配；
 装备主副槽仍按实际武器类型分别定位。采集创建的默认玩法不等于用户意图。
 
-list_plans 每个方案的 plan_id 是详情与分析接口使用的稳定 ID，按用户给出的名称找到方案后传递该 ID，不能用方案名替代 ID。get_plan_context 的 plan 同样返回 plan_id。读取已有数据分析毕业率不要求设备空闲，也不需要生成调律配置的结果 ID；只有需要重新扫描装备或启动调律时才进入设备执行检查。不要因设备忙或尚无调律配置而阻断已有方案的分析。
+`list_plans` 每个方案的 `plan_id` 是详情与分析接口使用的稳定 ID，按用户给出的名称找到方案后传递该 ID，不能用方案名替代 ID。`get_plan_context` 的 `plan` 同样返回 `plan_id`。读取已有数据分析毕业率不要求设备空闲，也不需要生成调律配置的结果 ID；只有需要重新扫描装备或启动调律时才进入设备执行检查。不要因设备忙或尚无调律配置而阻断已有方案的分析。
 
-analyze_cultivation 接受 user、plan_id，以及可选 overrides：playstyle、
-graduation_scheme、base_attribute。覆盖只在本次分析副本上生效，不改原方案。
-可用毕业率模型见 list_graduation_schemes；八件装备、基础属性和毕业率方案缺失
+`analyze_cultivation` 接受 `user`、`plan_id`，以及可选 `overrides`：`playstyle`、
+`graduation_scheme`、`base_attribute`。覆盖只在本次分析副本上生效，不改原方案。
+可用毕业率模型见 `list_graduation_schemes`；八件装备、基础属性和毕业率方案缺失
 时先说明缺失，不擅自使用另一个流派或填造数值。
 
-接口返回 job_id，使用 get_analysis_job 查询或 cancel=true 取消。结果包含当前
+接口返回 `job_id`，使用 `get_analysis_job` 查询或 `cancel=true` 取消。结果包含当前
 毕业率、满等级/满承音/满定音假设下潜力、词条敏感度、联合转律建议及数据修订。
 转律比较合法替换和同名词条培养的对照，建议不代表游戏动作已经执行。
 潜力不等于成功概率，也不等于现在换上就获得的收益；承音和培养资格沿用引擎。
 
-search_best_combo 搜索装备库真实候选，排除模拟装备，不应用结果。先说明八个
+`search_best_combo` 搜索装备库真实候选，排除模拟装备，不应用结果。先说明八个
 部位的候选是否足够，结果仅对本次候选和计算口径成立。组合搜索的候选数量限制
 及剪枝可能影响全库最优性，不能把有限搜索的最好结果说成无条件全局最优。
 
@@ -26,12 +29,12 @@ search_best_combo 搜索装备库真实候选，排除模拟装备，不应用�
 
 ## 数据完整性与搜索范围
 
-get_plan_context 返回 completeness（缺失部位和原因）、模型等级/版本、仓储
+`get_plan_context` 返回 `completeness`（缺失部位和原因）、模型等级/版本、仓储
 修订及数据来源。仓储快照不代表游戏当前穿戴；需要确认最新装备时先扫描。
-list_base_attributes(user, plan_id) 列出该方案流派的共享基础属性候选，不要求
+`list_base_attributes(user, plan_id)` 列出该方案流派的共享基础属性候选，不要求
 该用户已经引用过；选择前与用户确认这套基础属性是否适用，覆盖仍不写回原方案。
 
 组合搜索返回各槽候选数、缺失槽位、已评估组合数、搜索空间和停止原因。每槽
-上限 30 件是在支配剪枝之后应用，限时 10 秒；search_complete 只表示本次
+上限 30 件是在支配剪枝之后应用，限时 10 秒；`search_complete` 只表示本次
 受限范围内完成。存在缺失部位、候选限制或超时时，不能宣称获得完整装备库的
 全局最优解。模型等级、版本和数据修订用于说明结论基于哪份输入。

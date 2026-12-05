@@ -1,15 +1,15 @@
-content_version: 1
+content_version: 3
 key: bag_equip_detail
 name: 装备
 views:
 - key: base
-  name: 基底
+  name: 装备
   kind: tab
   owner: bag_detail/base
 - key: kuaijie
   name: 快捷道具
 - key: bag
-  name: 背包
+  name: 背包基底
 regions:
 - key: main_weapon
   name: 主武器

@@ -5,8 +5,8 @@
 > 已落地：应用内「我的反馈」查阅与启动未读检查、官方回复对象、原工单补传与有限补充说明、Agent decision API、防注入出站校验与默认规则循环（缺关键证据时 request_evidence；无对照表时不自动确认缺陷或「立刻定位」）。应用内是查看回复的主路径，不新增加自动回复邮件。Agent 不得把状态改为 fixed 或 declined，也不得清除主人待阅；桌面/网页主徽章与控制台「待我确认」队列按未关闭且尚未确认计数。
 >
 > 基线（撰写时已核对，不以过期 SHA 为准）：客户端仓 `dev` `99a8bcdfa42b`，服务端独立仓 `master` `1f4927ffaed7`。
-> 在已落地的[设计 29：反馈通道](../30-design/02-decisions/04-platform/29-feedback-channel.md)与[设计 33：反馈诊断包与 Agent 排查通道](../30-design/02-decisions/04-platform/33-feedback-diagnostics-channel.md)上延伸，不另起平行系统。不改写[计划 13](13-debug-frame-history.md)，不纳入[计划 12](12-ai-exception-recovery.md) 的运行中接管。
-> 用户手册见[9.10 反馈渠道](../60-guide/04-desktop/09-faq-and-feedback.md)与[主界面 · 任务诊断](../60-guide/04-desktop/02-main-interface.md)；联网行为的权威仍是根目录 [PRIVACY.md](../../PRIVACY.md)，本文只引用，实现发布时再改。
+> 在已落地的[设计 29：反馈通道](29-feedback-channel.md)与[设计 33：反馈诊断包与 Agent 排查通道](33-feedback-diagnostics-channel.md)上延伸，不另起平行系统。不改写[计划 13](../../../20-plans/13-debug-frame-history.md)（仅源码检出），不纳入[计划 12](../../../20-plans/12-ai-exception-recovery.md)（仅源码检出）的运行中接管。
+> 用户手册见[9.10 反馈渠道](../../../60-guide/04-desktop/09-faq-and-feedback.md)与[主界面 · 任务诊断](../../../60-guide/04-desktop/02-main-interface.md)；联网行为的权威仍是根目录 [PRIVACY.md](../../../../PRIVACY.md)（仅源码检出），本文只引用，实现发布时再改。
 
 ## 1. 问题
 

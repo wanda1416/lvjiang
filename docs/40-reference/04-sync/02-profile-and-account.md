@@ -86,7 +86,8 @@ Android 镜像端同序（`src/lvjiang/core/ondevice/account_api.py` `_sync_roun
   （`server/src/sync_version.mjs` `syncVersionUsers`）。Profile 通道**从不写**版本行。
 - 其余状态全部按表查：`history_head` = `MAX(remote_id)`（索引反向 seek，账本编号
   无空洞故 head 即条数）、快照摘要 = `profile_snapshot` 最新一行、定义/布局摘要 =
-  两张专表的 `sha256` 点查、`documents/snapshot_count/users` 三个「有没有」只答 0/1
+  `profile_definition_versions` / `profile_layout_versions` 版本表最新行的 `sha256`、版本号与来源、
+  `documents/snapshot_count/users` 三个「有没有」只答 0/1
   （`server/src/profile_state.mjs` `syncState`）。没有任何缓存副本与真实数据漂移。
 - **读取时机**：客户端每轮同步开头经 `/api/sync/state` 取一次版本行，轮内共享缓存
   （`src/lvjiang/core/sync/round_state.py`）；本轮任何写请求成功后 `invalidate()`

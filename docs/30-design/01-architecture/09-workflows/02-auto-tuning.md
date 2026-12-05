@@ -162,6 +162,6 @@ panels:
 
 | 文档 | 内容 |
 |------|------|
-| [20-requirements/10-tuning/01-auto-tuning.md](../../02-decisions/06-tuning/01-auto-tuning.md) | 自动调律的需求与行为规格 |
+| [06-tuning/01-auto-tuning.md](../../02-decisions/06-tuning/01-auto-tuning.md) | 自动调律的需求与行为规格 |
 | [01-current-equip-analysis.md](01-current-equip-analysis.md) | 用户当前装备分析流程 |
 | [34-scene/01-scene-layout-definition.md](../07-scene/01-scene-layout-definition.md) | Scene / Area / Panel / Layout 的通用语义 |

@@ -54,7 +54,6 @@
 
 | 文档 | 内容 |
 |------|------|
-| [07-i18n.md](../../20-plans/07-i18n.md)（仅源码检出） | 国际化支持框架：tr() 函数、翻译文件、UI 改造 |
 | [08-in-match-navigation.md](../../20-plans/08-in-match-navigation.md)（仅源码检出） | 局内地图目标闭环导航与撤离：渡尘墟、觉障林等玩法通用 |
 | [03-input-timeline.md](04-platform/03-input-timeline.md) | 输入时间线：描述严格并发的操作序列，多路手势与跨端落地 |
 | [04-execution-targets.md](04-platform/04-execution-targets.md) | 单窗口、多设备连接与显式执行目标 |
@@ -85,6 +84,8 @@
 | [31-ui-theme-system.md](04-platform/31-ui-theme-system.md) | 桌面端三主题系统（纯白/宣纸/玄墨）、两层单一来源收口与原生标题栏同步 |
 | [32-android-channel-multitarget-recovery.md](04-platform/32-android-channel-multitarget-recovery.md) | Android 多目标通道切换、重连换绑与状态恢复：修复原则、边界与分批方案 |
 | [33-feedback-diagnostics-channel.md](04-platform/33-feedback-diagnostics-channel.md) | 反馈与任务诊断合流：两个开关 + 开始落盘、`meta.jsonl` 诊断包（R2）与后方 Agent 排查 |
+| [34-feedback-inbox-and-agent-loop.md](04-platform/34-feedback-inbox-and-agent-loop.md) | 用户侧反馈查阅与启动未读检查、原工单补传与防注入 Agent 自动循环 |
+| [35-i18n.md](04-platform/35-i18n.md) | 国际化支持框架：`tr()` 词表、随包 12 语种与配置显示名多语言载体 |
 
 ## editor（编辑器域：WF 编辑器插件、任务历史、运行态与保存边界）
 

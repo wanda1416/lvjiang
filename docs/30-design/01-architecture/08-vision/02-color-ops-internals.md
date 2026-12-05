@@ -2,7 +2,7 @@
 
 > Layer: L3 · 代码入口：`src/lvjiang/core/recognizers/color_ops.py`（388 行）
 > DSL 层封装：`src/lvjiang/workflows/builtins/vision.py`（386 行）
-> 上层合同：[32-grammar/06.4-vision-functions.md](../../../40-reference/02-dsl/06.4-vision-functions.md)
+> 上层合同：[02-dsl/06.4-vision-functions.md](../../../40-reference/02-dsl/06.4-vision-functions.md)
 
 ## 通用约定
 

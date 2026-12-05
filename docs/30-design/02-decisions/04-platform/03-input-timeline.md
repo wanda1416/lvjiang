@@ -1,10 +1,10 @@
 # 输入时间线 — 描述严格并发的操作序列
 
 > 状态：已实现。待真机验证并发手势；安卓端 `press` 不支持。
-> **语法与语义规范**见 [32-grammar/03.7-timeline.md](../../../40-reference/02-dsl/03.7-timeline.md)，
+> **语法与语义规范**见 [02-dsl/03.7-timeline.md](../../../40-reference/02-dsl/03.7-timeline.md)，
 > **协议落点**见
-> [38-platform/01-device-agent-protocol.md](../../01-architecture/05-platform/01-device-agent-protocol.md)，
-> 能力声明的元数据写法见 [32-grammar/07.1-metadata.md](../../../40-reference/02-dsl/07.1-metadata.md)。
+> [05-platform/01-device-agent-protocol.md](../../01-architecture/05-platform/01-device-agent-protocol.md)，
+> 能力声明的元数据写法见 [02-dsl/07.1-metadata.md](../../../40-reference/02-dsl/07.1-metadata.md)。
 
 ---
 
@@ -54,7 +54,7 @@ press "S" up after wait 0.5
 「脚本点了没反应」，比直接拒绝更难排查。
 
 系统手势的时长与路数上限、取消语义、推杆为什么要带真实位移，见
-[32-grammar/03.7-timeline.md](../../../40-reference/02-dsl/03.7-timeline.md)。
+[02-dsl/03.7-timeline.md](../../../40-reference/02-dsl/03.7-timeline.md)。
 
 ---
 

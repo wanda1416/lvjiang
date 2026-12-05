@@ -16,5 +16,5 @@
 ## 关联文档
 
 - **场景实现**：[31-models/02-scene-implementations.md](../03-models/02-scene-implementations.md) — 各场景具体字段定义
-- **DSL 交互指令**：[32-grammar/02-concepts.md](../../../40-reference/02-dsl/02-concepts.md)（概念）/ [03.3-mouse.md](../../../40-reference/02-dsl/03.3-mouse.md)（指令） — click/drag/wait 等指令的场景寻址
+- **DSL 交互指令**：[02-dsl/02-concepts.md](../../../40-reference/02-dsl/02-concepts.md)（概念）/ [03.3-mouse.md](../../../40-reference/02-dsl/03.3-mouse.md)（指令） — click/drag/wait 等指令的场景寻址
 - **架构总览**：[30-design/01-architecture/README.md](../README.md)（仅源码检出）

@@ -19,7 +19,7 @@
 
 DSL 写法、AST 节点与运行行为保持原契约。非法语法抛出 Lark `UnexpectedInput` 子类，具体字符／token 异常类型可能随解析器改变；消费者使用行列定位，不绑定单一子类。
 
-验收边界见 [解析性能需求](../../30-design/02-decisions/02-editor/07-dsl-parser-performance.md)。历史对照工具及限制见 [等价验证](../../../scripts/one_off/lalr_parser/README.md)（仅源码检出）（仅源码检出）。
+验收边界见 [解析性能需求](../../30-design/02-decisions/02-editor/07-dsl-parser-performance.md)。历史对照工具及限制见 [等价验证](../../../scripts/one_off/lalr_parser/README.md)（仅源码检出）。
 
 ---
 
@@ -587,4 +587,4 @@ call proc() as $output                # 接收子过程 output
 命名延迟 `@name` 是否存在、press 键名是否在 VK 映射表内。
 
 静态引用（场景 / 区域 / 坐标点 / 方向 / 面板 / 模板）由工作流预检一次性比对当前布局，
-详见 [33-engine/02-static-check.md](../../30-design/01-architecture/01-engine/02-static-check.md)。
+详见 [01-engine/02-static-check.md](../../30-design/01-architecture/01-engine/02-static-check.md)。

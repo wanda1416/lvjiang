@@ -3,9 +3,9 @@
 > Layer: L3 · 目标：给定一个问题，能一眼决定该走哪条通道，不走错。
 >
 > 通道选定之后，`scan` / `recognize` 底层的截屏与裁剪数据流见
-> [33-engine/01-screenshot-and-crop.md](../01-engine/01-screenshot-and-crop.md)；
+> [01-engine/01-screenshot-and-crop.md](../01-engine/01-screenshot-and-crop.md)；
 > 各后端实际支持哪些截图与输入方式见
-> [38-platform/03-io-backends.md](../05-platform/03-io-backends.md)。
+> [05-platform/03-io-backends.md](../05-platform/03-io-backends.md)。
 
 游戏 UI 不在无障碍树里。律匠的感知层是**四条独立通道**，各自解决不同性质的问题：
 

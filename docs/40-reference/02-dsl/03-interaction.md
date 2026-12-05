@@ -111,7 +111,7 @@ press "CTRL" up          # 释放 CTRL
 - Panel 索引越界（脚本遍历网格的终止条件）
 - Panel 对齐失败（页面未加载完）
 
-配置错误在**执行前**就会被静态检查拦下（解析 `.wf` 时比对布局），不等执行到那一行。详见 [33-engine/02-static-check.md](../../30-design/01-architecture/01-engine/02-static-check.md)。
+配置错误在**执行前**就会被静态检查拦下（解析 `.wf` 时比对布局），不等执行到那一行。详见 [01-engine/02-static-check.md](../../30-design/01-architecture/01-engine/02-static-check.md)。
 
 ## 详细文档
 

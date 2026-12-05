@@ -1,22 +1,22 @@
-# 37 · 视觉感知子系统（Vision）
+# 08 · 视觉感知子系统（Vision）
 
 > 本层描述如与代码或配置不符，以代码与配置为准。
 
 > Layer: L3（架构解释）· Stability: evolving
 > 目标读者：需要**选通道 / 调阈值 / 排查不命中 / 扩算法**的贡献者
-> 上层文法契约见 [32-grammar/04.4-image-template.md](../../../40-reference/02-dsl/04.4-image-template.md) 与 [06.4-vision-functions.md](../../../40-reference/02-dsl/06.4-vision-functions.md)
+> 上层文法契约见 [02-dsl/04.4-image-template.md](../../../40-reference/02-dsl/04.4-image-template.md) 与 [06.4-vision-functions.md](../../../40-reference/02-dsl/06.4-vision-functions.md)
 
 ## 为什么单开这一档
 
-`32-grammar` 下的 `04.4` 和 `06.4` 是 **L7 · stable** 的合同文档：签名、语义、合法用法。
+`40-reference/02-dsl/` 下的 `04.4` 和 `06.4` 是 **L7 · stable** 的合同文档：签名、语义、合法用法。
 它们不该关心 OpenCV 用哪个 flag、单尺度还是金字塔、Region 归一化怎么算——
 这些属于**实现**，改起来比合同频繁得多。
 
 本文档目录保存算法、坐标、失败语义与编辑器/运行期的一致性契约，与文法层解耦：
 
-- 合同变化 → 改 `32-grammar/`
+- 合同变化 → 改 `40-reference/02-dsl/`
 - 实现变化 → 改本目录
-- 用法变化 → 改 `60-userguide/`
+- 用法变化 → 改 `60-guide/`
 
 ## 文件索引
 
@@ -32,18 +32,18 @@
 ## 与相关文档的关系
 
 ```
-        32-grammar/04.4-image-template.md          32-grammar/06.4-vision-functions.md
+        02-dsl/04.4-image-template.md              02-dsl/06.4-vision-functions.md
         （by image 指令合同）                       （图色 7 函数合同）
                      │                                        │
                      ▼                                        ▼
-        37-vision/03-template-matching.md            37-vision/02-color-ops-internals.md
-        37-vision/04-coordinate-system.md            37-vision/04-coordinate-system.md
+        08-vision/03-template-matching.md            08-vision/02-color-ops-internals.md
+        08-vision/04-coordinate-system.md            08-vision/04-coordinate-system.md
                      │                                        │
                      └─────────────┬──────────────────────────┘
                                    ▼
-                    37-vision/01-perception-channels.md（选型）
-                    37-vision/05-tuning-and-failures.md（失败契约）
-                    37-vision/06-tooling-and-regression.md（一致性契约）
+                    08-vision/01-perception-channels.md（选型）
+                    08-vision/05-tuning-and-failures.md（失败契约）
+                    08-vision/06-tooling-and-regression.md（一致性契约）
 ```
 
 代码入口：

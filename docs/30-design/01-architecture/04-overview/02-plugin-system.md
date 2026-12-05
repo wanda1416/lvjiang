@@ -102,7 +102,7 @@ builder 约定：
 |---|---|---|---|
 | `recognizer_classes` | `[]` | 识别器协议实现类 | `core.recognizers.register_recognizer`；单个失败只记日志 |
 | `workflow_implementations` | `{}` | `{名称: "dotted.path.ClassName"}` | `workflows.implementations.register_workflow`；专属 Tab 通过 `host.run_workflow_implementation` 启动 |
-| `builtin_modules` | `[]` | `@builtin_func` 模块路径列表 | 导入触发注册；**与内置函数或别的插件重名会在加载期报错**，见 [32-grammar/07-subworkflows.md](../../../40-reference/02-dsl/07-subworkflows.md) |
+| `builtin_modules` | `[]` | `@builtin_func` 模块路径列表 | 导入触发注册；**与内置函数或别的插件重名会在加载期报错**，见 [02-dsl/07-subworkflows.md](../../../40-reference/02-dsl/07-subworkflows.md) |
 | `profile_period_modules` | `[]` | 注册 Profile 自定义周期（赛季/半赛季等） | `core.profile.register_profile_period`；**这里的导入失败会向上抛**（周期语义错会让账本算错，不能静默） |
 | `telemetry_modules` | `[]` | 统计事件 schema 模块 | `core.telemetry`；导入失败只记日志 |
 | `telemetry_disclosures` | `[]` | 数据用途声明（`TelemetryDisclosure`） | 通用同意框统一呈现；新增采集项必须在此声明 |

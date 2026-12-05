@@ -2,7 +2,7 @@
 
 > Layer: L3 · 代码入口：`src/lvjiang/core/recognizers/template_locator.py`（341 行）
 > 引擎调用：`src/lvjiang/workflows/base/recognition.py`
-> 上层合同：[32-grammar/04.4-image-template.md](../../../40-reference/02-dsl/04.4-image-template.md)
+> 上层合同：[02-dsl/04.4-image-template.md](../../../40-reference/02-dsl/04.4-image-template.md)
 
 ## 一句话总结
 

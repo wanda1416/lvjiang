@@ -108,7 +108,7 @@ capture/input；业务配置在任务起点按磁盘内容解析，不另建副�
   与 Shizuku 都走 `input`，单指且无法交错两个 pointer，**不做静默降级**：脚本用
   `#% requires: [device_gesture]` 声明，加载期就拒绝。两侧支持的步骤类型还不一样：
   PC 只接按键（端游的移动是 WASD，不为鼠标拖拽发明并发），a11y 只接触点（安卓的
-  `keyevent` 保持不住）。见 [32-grammar/03.7-timeline.md](../../../40-reference/02-dsl/03.7-timeline.md)。
+  `keyevent` 保持不住）。见 [02-dsl/03.7-timeline.md](../../../40-reference/02-dsl/03.7-timeline.md)。
 
 ## 三、截图能力矩阵
 
@@ -191,7 +191,7 @@ capture/input；业务配置在任务起点按磁盘内容解析，不另建副�
 ## 六、维护约定
 
 - 新增或删除输入/截图后端、改变某条指令在某后端的行为时，先改本表再改代码注释。
-- 各指令文档（`32-grammar/03.3-mouse.md` 等）只保留该指令特有的说明，跨后端
+- 各指令文档（`40-reference/02-dsl/03.3-mouse.md` 等）只保留该指令特有的说明，跨后端
   差异以本表为准并链接过来。
 - 后端类的 `kind`（`InputBackendKind`）是引擎判定运行模式的唯一依据，不允许在
   通用层按具体类名分派。

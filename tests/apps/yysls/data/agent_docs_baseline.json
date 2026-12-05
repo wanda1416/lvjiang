@@ -969,6 +969,20 @@
       "sha256": "906a571d2bdfbbf436edc2b40fa782f235de7d396d84d20cd9f051e56b82e88e"
     },
     {
+      "id": "30-design:02-decisions:04-platform:34-feedback-inbox-and-agent-loop",
+      "path": "30-design/02-decisions/04-platform/34-feedback-inbox-and-agent-loop.md",
+      "title": "用户侧反馈查看、通知与 Agent 自动循环",
+      "category": "30-architecture",
+      "sha256": "00508c37b24d77756ccc21e7dc1b5e16958c700a268ddcef85434f3edbfde578"
+    },
+    {
+      "id": "30-design:02-decisions:04-platform:35-i18n",
+      "path": "30-design/02-decisions/04-platform/35-i18n.md",
+      "title": "国际化需求与验收",
+      "category": "30-architecture",
+      "sha256": "f85b15d7f1fb70b9a8024e5edf467abe7f8ae89a43b0522959b6e2ecc6acf617"
+    },
+    {
       "id": "30-design:02-decisions:05-profile:01-graduation-rate",
       "path": "30-design/02-decisions/05-profile/01-graduation-rate.md",
       "title": "毕业率分析需求与现行边界",

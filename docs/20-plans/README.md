@@ -18,7 +18,6 @@
 | [04-currency-tracking.md](04-currency-tracking.md) | 档案 | 货币追踪：钱袋 OCR → Profile stock 模型 |
 | [05-stamina-management.md](05-stamina-management.md) | 档案 | 心力体力管理：资源监控 → 恢复预测 → 超标预警 |
 | [06-linger-checklist.md](06-linger-checklist.md) | 档案 | 袅袅之音清单：条目记录、周期读取与可选入账 |
-| [07-i18n.md](07-i18n.md) | 平台 | 国际化支持框架：tr() 函数、翻译文件、UI 改造 |
 | [08-in-match-navigation.md](08-in-match-navigation.md) | 平台 | 局内地图目标闭环导航与撤离：渡尘墟、觉障林等玩法通用 |
 | [09-agent-mcp.md](09-agent-mcp.md) | 平台 | 外部 Agent MCP 接入：发行版能力包、调律配置启动、授权与验收 |
 | [10-agent-docs-access.md](10-agent-docs-access.md) | 平台 | Agent 文档逐篇收录、目录拆分与配置文件访问清单 |
@@ -29,5 +28,3 @@
 | [15-desktop-ui-polish.md](15-desktop-ui-polish.md) | 平台 | 桌面端高密度 UI 收口：真机巡检、文字减压、高 DPI 弹性与横幅/弹窗收敛 |
 | [16-macos-support.md](16-macos-support.md) | 平台 | macOS 平台支持计划与进度：Phase 1 真机验证、Phase 2 窗口模式、Phase 3 打包分发 |
 | [17-local-control-plane-and-thin-cli.md](17-local-control-plane-and-thin-cli.md) | 平台 | 本地控制面与纯 Python 薄壳 lvjiang-cli：三端 127.0.0.1 控制面、单槽位 409、无头自动拉起与独立瘦身打包 |
-| [18-feedback-diagnostics-channel.md](18-feedback-diagnostics-channel.md) | 平台 | 反馈通道与任务诊断包：提交、上传与后方排查 |
-| [19-feedback-inbox-and-agent-loop.md](19-feedback-inbox-and-agent-loop.md) | 平台 | 用户侧反馈查看与通知、原工单补传，以及防注入前提下的 Agent 自动循环 |

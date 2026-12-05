@@ -11,9 +11,9 @@
 不属于本目录，见第三节；其余各节都只讲 `config/session/` 里面的东西。
 
 本文只回答「这个目录里有什么、谁写、谁读、丢了会怎样」。节点语义、领域模型和锁协议分别
-在 [02-config-layering.md](02-config-layering.md)、[31-models/04-profile.md](../../30-design/01-architecture/03-models/04-profile.md)、
-[31-models/03-session-and-context.md](../../30-design/01-architecture/03-models/03-session-and-context.md) 与
-[38-platform/02-instance-access.md](../../30-design/01-architecture/05-platform/02-instance-access.md) 里写全，这里只做归属与
+在 [02-config-layering.md](02-config-layering.md)、[03-models/04-profile.md](../../30-design/01-architecture/03-models/04-profile.md)、
+[03-models/03-session-and-context.md](../../30-design/01-architecture/03-models/03-session-and-context.md) 与
+[05-platform/02-instance-access.md](../../30-design/01-architecture/05-platform/02-instance-access.md) 里写全，这里只做归属与
 存续判断，不重复它们的结论。
 
 ## 一、五个分区
@@ -41,6 +41,7 @@
 | `avatars/avatar_<16hex>.png` | 内容寻址的头像 PNG 库 | `core/users/avatars.py` | 资料里只存 basename，可直接删（改回默认头像） |
 | `profile.db` | 四模型数值（`profile_entries`）、变更账本（`profile_history`） | `core/profile/repository.py`（`ProfileDB`，读写分布在 `entries.py` / `ledger.py` / `sync_log.py`） | schema v13，`entries.locked` 是「用户 × key」的失效标记；迁移定义在 `core/profile/migrations.py` |
 | `profile.yaml` | 按模型归档的 key 定义 | `core/profile/schema.py` | **是用户数据，不是系统配置**：保存时必须保留未识别定义，不得因升级覆盖 |
+| `profile.json` | 总览页面可见结构（分组、列序、列宽与度量环境） | `core/profile/layout.py` | 与 `profile.yaml` 同目录同生命周期，手动上传/下载与版本切换 |
 
 用户域全部不可重建。用户目录自身不落任何锁文件，跨进程由执行租约负责，见第六节。
 
@@ -51,7 +52,7 @@
 | 路径 | 内容 | 咽喉模块 | 备注 |
 |------|------|----------|------|
 | `daily_history.db` | `batch_runs` / `task_runs` | `core/history/daily.py`（`TaskHistoryRepository`） | schema v2；同时被 `core/history/transfer.py` 作为回传通道登记 |
-| `tuning_history.db` | `tuning_runs` / `tuning_equipment` / `telemetry_deliveries` | `apps/yysls/core/tuning_history/repository.py` | schema v3；投递状态供遥测使用，见 [39-runtime/01-tuning-history.md](../../30-design/01-architecture/06-runtime/01-tuning-history.md) |
+| `tuning_history.db` | `tuning_runs` / `tuning_equipment` / `telemetry_deliveries` | `apps/yysls/core/tuning_history/repository.py` | schema v3；投递状态供遥测使用，见 [06-runtime/01-tuning-history.md](../../30-design/01-architecture/06-runtime/01-tuning-history.md) |
 
 手机历史回传的收发包不落在 session：手机端写项目根下的 `.history-stage-*`（`history_end` 即删），
 PC 端写系统临时目录（写完立刻由 `import_history` 读掉）。按设备记住的回传范围属于界面状态，
@@ -74,7 +75,7 @@ PC 端写系统临时目录（写完立刻由 `import_history` 读掉）。按�
 | 路径 | 内容 | 咽喉模块 | 备注 |
 |------|------|----------|------|
 | `session.json` | `users`（用户名册与顺序）、`settings`、`daily.scripts`（脚本顺序/启停/显示名）、`plans`（不分发的机器级方案） | `SessionStore`（`core/config/session.py`） | 节点语义见 04-config-layering；写入口是 `get_node`/`set_node`/`update_node`/`mutate_node`，禁止外部直接读写文件 |
-| `interface.json` | `actives`（当前用户/布局/空间/环境/方案）、`daily`（当前脚本与分组）、`ui_state`（窗口、分栏、页签、列宽、手机页回传勾选）、`batch`（活动组 ID 与草稿）、`profile`（总览分组与顺序）、`alert_info`、`alert_history`、`server_config`（公告、遥测、在线配置状态） | `InterfaceStore`（`core/config/interface.py`） | 页面级状态唯一写入口是 `update_ui_page_state`，不得整节点替换 |
+| `interface.json` | `actives`（当前用户/布局/空间/环境/方案）、`daily`（当前脚本与分组）、`ui_state`（窗口、分栏、页签、活跃分组、手机页回传勾选）、`batch`（活动组 ID 与草稿）、`alert_info`、`alert_history`、`server_config`（公告、遥测、在线配置状态） | `InterfaceStore`（`core/config/interface.py`） | 页面级状态唯一写入口是 `update_ui_page_state`，不得整节点替换 |
 | `workflow.json` | 全局任务参数：`workflow_params`（按 wf_id，日常/批量/调律共享） | `core/config/wf_configs.py` | 账户级同步文档（kind=workflow），冲突按云端最新覆盖、不留副本；旧 session.json 的 wf_configs 节点已一次性迁出 |
 | `batch.json` | 批量活动组的**定义**（groups） | `core/batch/run.py` | 账户级同步文档（kind=batch），冲突同样不留副本；与 interface.json.batch 分工：定义在 batch.json，当前选中与草稿在 interface.json |
 | `content.json` | 内容修订索引：按实体记 revision | `core/config/content.py` | 可重建；任务读取不依赖它，缺失或损坏只影响这份记录本身 |
@@ -91,6 +92,7 @@ PC 端写系统临时目录（写完立刻由 `import_history` 读掉）。按�
 | `offline.json` | 手机离线同步的来源与时间 | `core/ondevice/offline.py` | 只读状态，无同步记录表示从未同步 |
 | `mcp.json` | 外部 Agent 接入：端口、启用开关、`token`、`agent_key`、导出路径 | `core/ai/agent_connection.py` | **含凭据**，见第七节 |
 | `agent/results.json`、`agent/tasks.json` | 外部 Agent 的生成结果与任务表 | `apps/yysls/core/agent/service.py` | 经 `DocumentDirectoryStore`（`_meta.json` + 可恢复事务） |
+| `_sync/definition_base.yaml`、`_sync/definition_conflicts.json` | 定义三方合并基线缓存与待裁决冲突列表 | `core/sync/definition_sync.py` | 派生缓存，进 `.gitignore`，不跨机拷贝 |
 | `screenshots/{布局}/{场景}(__{视图}).(png|webp)` | 布局参考截图 | `core/layout/screenshots.py` | 目录体积第一大项，删掉重截即可 |
 | `feedback-qrcode.jpg` | 交流群二维码缓存 | `core/qrcode/group.py` | 可重建，缺失时从站点拉取 |
 | `yysls/{play_styles,graduations,attr_loadout,attr_derivations}.json` + `_meta.json` | 燕云插件的会话文档 | `apps/yysls/config/session_node.py` | `DocumentDirectoryStore`，storage v1；跨文档更新走可恢复事务 |
@@ -186,5 +188,5 @@ PC 端写系统临时目录（写完立刻由 `import_history` 读掉）。按�
 | [03-content-cache.md](03-content-cache.md) | 修订缓存、运行快照与基底状态 |
 | [31-models/03-session-and-context.md](../../30-design/01-architecture/03-models/03-session-and-context.md) | DSL `session`/`context` 与用户目录文件职责 |
 | [31-models/04-profile.md](../../30-design/01-architecture/03-models/04-profile.md) | Profile 四模型与数值语义 |
-| [38-platform/02-instance-access.md](../../30-design/01-architecture/05-platform/02-instance-access.md) | 主实例/只读实例边界与用户执行锁 |
+| [05-platform/02-instance-access.md](../../30-design/01-architecture/05-platform/02-instance-access.md) | 主实例/只读实例边界与用户执行锁 |
 | [39-runtime/01-tuning-history.md](../../30-design/01-architecture/06-runtime/01-tuning-history.md) | 调律历史模型与投递状态 |

@@ -19,4 +19,4 @@
 
 - **语义模型**：[34-scene/01-scene-layout-definition.md](../07-scene/01-scene-layout-definition.md) — Scene / Area / Layout 三层数据结构
 - **游戏规则**：[10-game/01-equipment-system.md](../../../10-domain/01-yysls/01-equipment-system.md) — 装备系统玩法机制
-- **DSL 语法**：[32-grammar/README.md](../../../40-reference/02-dsl/README.md) — 工作流 DSL 如何引用这些模型
+- **DSL 语法**：[02-dsl/README.md](../../../40-reference/02-dsl/README.md) — 工作流 DSL 如何引用这些模型

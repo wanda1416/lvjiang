@@ -79,7 +79,7 @@ numpy 切片是**视图**,不复制像素数据,所以裁剪本身几乎零成�
 这两条分支就是感知通道里最常用的两条（OCR 与参考图匹配），"什么时候该走哪条"见
 [37-vision/01-perception-channels.md](../08-vision/01-perception-channels.md)。本节
 第二节的 `capture.py` 只覆盖桌面截图；全部后端的截图与输入能力矩阵见
-[38-platform/03-io-backends.md](../05-platform/03-io-backends.md)。
+[05-platform/03-io-backends.md](../05-platform/03-io-backends.md)。
 
 裁剪出的小图进入不同的识别器:
 

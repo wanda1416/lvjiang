@@ -142,7 +142,7 @@ config/session/
 │   ├── attr_derivations.json
 │   └── _meta.json                     ← 一次性旧数据迁移版本
 ├── profile.db                          ← SQLite：quota/regen/stock/note 四模型的
-│                                          玩家数据（见 20-requirements/40-profile/README.md）
+│                                          玩家数据（见 30-design/01-architecture/03-models/04-profile.md）
 └── users/
     ├── 测试用户A.json                 ← 用户资料
     ├── 测试用户A.session.json         ← SessionManager：DSL `session` 关键字的落点

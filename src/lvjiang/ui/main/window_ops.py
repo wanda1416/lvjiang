@@ -22,9 +22,6 @@ from .adb_device_ops import (
     _DeviceWorker as _DeviceWorker,
 )
 from .adb_device_ops import (
-    _pending_uncertain as _pending_uncertain,
-)
-from .adb_device_ops import (
     _WirelessScanDialog as _WirelessScanDialog,
 )
 

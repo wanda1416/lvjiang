@@ -476,6 +476,12 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             )
             self._emit_concurrency_changed()
         if context is not None:
+            clear_recovery = getattr(self, "_clear_target_recovery_state", None)
+            if callable(clear_recovery):
+                clear_recovery(context.target_id)
+            dismiss = getattr(self, "_dismiss_connection_recovery_question", None)
+            if callable(dismiss):
+                dismiss(context.target_id)
             hide_banner = getattr(self, "_hide_channel_banner", None)
             if callable(hide_banner):
                 hide_banner(context.target_id)
@@ -678,6 +684,12 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         if resume_event is not None:
             resume_event.set()
         if run_context is not None:
+            clear_recovery = getattr(self, "_clear_target_recovery_state", None)
+            if callable(clear_recovery):
+                clear_recovery(run_context.target_id)
+            dismiss = getattr(self, "_dismiss_connection_recovery_question", None)
+            if callable(dismiss):
+                dismiss(run_context.target_id)
             hide_banner = getattr(self, "_hide_channel_banner", None)
             if callable(hide_banner):
                 hide_banner(run_context.target_id)

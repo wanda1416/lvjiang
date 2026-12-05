@@ -139,6 +139,19 @@ class AndroidRecovery:
             while True:
                 for attempt in range(1, attempts + 1):
                     self.check_stop()
+                    resolve = getattr(stream, "resolve_active_capture", None)
+                    active = resolve() if callable(resolve) else stream
+                    if active is not stream:
+                        # 宿主重连/切换已把目标换到新截图后端：绝不再重启已废弃的旧流。
+                        if getattr(active, "is_healthy", True):
+                            logger.info("[流式] 检测到已切换至健康截图通道，结束旧流恢复")
+                            self.succeeded()
+                            return
+                        stream = active
+                    elif getattr(stream, "is_healthy", False):
+                        logger.info("[流式] 视频流已恢复")
+                        self.succeeded()
+                        return
                     logger.info("[流式] 重建视频流 {}/{}", attempt, attempts)
                     restart = getattr(stream, "restart", None)
                     restarted = False

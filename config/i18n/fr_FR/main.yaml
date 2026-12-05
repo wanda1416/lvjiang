@@ -232,6 +232,15 @@ run_control:
   "请选择一个脚本；列表为空时可刷新脚本或调整展示分组": "Sélectionnez un script ; si la liste est vide, actualisez les scripts ou ajustez les groupes d'affichage"
   "连接方案「{name}」要求管理员权限，但律匠当前未以管理员身份运行。Windows 会阻止低权限进程向高权限游戏窗口发送点击和键盘输入。请关闭律匠，右键选择「以管理员身份运行」，然后重新执行。": "Le profil de connexion « {name} » exige les droits administrateur, mais LvJiang ne s'exécute pas en tant qu'administrateur. Windows bloque l'envoi de clics et de saisies clavier d'un processus standard vers une fenêtre de jeu élevée. Fermez LvJiang, choisissez « Exécuter en tant qu'administrateur » et réessayez."
   需激活 Lv1: Activation Lv1 requise
+  "[提示] 设备已重连，任务仍等待人工确认；请确认游戏画面无误后点击「是」或顶部「重新检查」继续": "[Info] Appareil reconnecté ; la tâche attend toujours confirmation. Vérifiez l’écran du jeu puis cliquez sur « Oui » ou « Revérifier » en haut pour continuer"
+  "{name} 已重新连接成功。\n\n原中断原因：{error}\n\n为避免重连期间手机画面已切换导致误操作，请先确认手机已回到正确游戏界面，再选择是继续运行；选择否停止该目标任务。关掉本提示不会停止任务，顶部横幅会一直保留。": "{name} s'est reconnecté avec succès.\n\nCause de l'interruption : {error}\n\nPour éviter toute action involontaire si l'écran du téléphone a changé pendant la reconnexion, vérifiez que le jeu est bien revenu sur le bon écran, puis choisissez Oui pour continuer ou Non pour arrêter la tâche de cette cible. Fermer cette fenêtre n'arrête pas la tâche ; la bannière supérieure reste affichée."
+  "⏳ 正在重新检查执行通道并恢复运行，按 F10 可停止任务...": "⏳ Nouvelle vérification du canal d'exécution et reprise en cours (F10 pour arrêter)..."
+  "⚠ 设备已重连，执行通道等待确认：确认游戏画面无误后点击「重新检查」继续；无法恢复时请按 F10 停止任务": "⚠ Appareil reconnecté, canal d'exécution en attente de confirmation : vérifiez l'écran du jeu puis cliquez sur « Revérifier » pour continuer ; appuyez sur F10 pour arrêter si irrécupérable"
+  "执行通道已恢复，任务处于暂停状态": "Canal d'exécution rétabli ; la tâche reste en pause"
+  "执行通道已恢复，任务继续运行": "Canal d'exécution rétabli ; reprise de la tâche"
+  "执行通道曾中断": "Le canal d'exécution a été interrompu"
+  "设备已重连，等待确认继续": "Appareil reconnecté — confirmer pour continuer"
+  "设备已重连，请确认游戏画面无误后选择继续或点击顶部「重新检查」": "Appareil reconnecté ; vérifiez l'écran du jeu puis choisissez de continuer ou cliquez sur « Revérifier » en haut"
 scripts:
   启动失败: Échec du démarrage
 tray_ops:

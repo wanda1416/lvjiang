@@ -231,6 +231,15 @@ run_control:
   "请选择一个脚本；列表为空时可刷新脚本或调整展示分组": "Select a script; if the list is empty, refresh scripts or adjust display groups"
   "连接方案「{name}」要求管理员权限，但律匠当前未以管理员身份运行。Windows 会阻止低权限进程向高权限游戏窗口发送点击和键盘输入。请关闭律匠，右键选择「以管理员身份运行」，然后重新执行。": "Connection plan \"{name}\" requires administrator privileges, but LvJiang is not running as administrator. Windows blocks lower-privileged processes from sending clicks and keyboard input to elevated game windows. Close LvJiang, choose \"Run as administrator\", and try again."
   需激活 Lv1: Lv1 activation required
+  "[提示] 设备已重连，任务仍等待人工确认；请确认游戏画面无误后点击「是」或顶部「重新检查」继续": "[Hint] Device reconnected; the task still awaits confirmation. Verify the game screen, then click \"Yes\" or \"Re-check\" above to continue"
+  "{name} 已重新连接成功。\n\n原中断原因：{error}\n\n为避免重连期间手机画面已切换导致误操作，请先确认手机已回到正确游戏界面，再选择是继续运行；选择否停止该目标任务。关掉本提示不会停止任务，顶部横幅会一直保留。": "{name} has reconnected successfully.\n\nPrevious interruption: {error}\n\nTo prevent unintended actions if the phone screen changed during reconnection, confirm the game is back on the expected screen, then choose Yes to continue or No to stop this target's task. Closing this prompt does not stop the task; the top banner stays."
+  "⏳ 正在重新检查执行通道并恢复运行，按 F10 可停止任务...": "⏳ Re-checking the execution channel and resuming (press F10 to stop)..."
+  "⚠ 设备已重连，执行通道等待确认：确认游戏画面无误后点击「重新检查」继续；无法恢复时请按 F10 停止任务": "⚠ Device reconnected, execution channel awaits confirmation: verify the game screen and click \"Re-check\" to continue; press F10 to stop if unrecoverable"
+  "执行通道已恢复，任务处于暂停状态": "Execution channel recovered; task remains paused"
+  "执行通道已恢复，任务继续运行": "Execution channel recovered; task resumed"
+  "执行通道曾中断": "Execution channel was interrupted"
+  "设备已重连，等待确认继续": "Device Reconnected — Confirm to Continue"
+  "设备已重连，请确认游戏画面无误后选择继续或点击顶部「重新检查」": "Device reconnected; verify the game screen, then confirm to continue or click \"Re-check\" above"
 scripts:
   启动失败: Startup Failed
 tray_ops:

@@ -370,3 +370,48 @@ def test_app_controller_is_running_timeout_retries_without_uncertain_confirmatio
     assert controller.is_running('game') is True
     assert run.call_count == 2
     lost.assert_not_called()
+
+
+def test_agent_hot_swap_delegation_notifies_old_device_restored(monkeypatch):
+    """重连热替换后旧 AgentInput 委派新后端成功，必须通知旧协调器收口恢复态。
+
+    回归：新设备的 recovering=False，委派成功后直接 return 会让 on_connection_restored
+    永久丢失，导致任务已继续运行但左侧一直卡在「等待重连」、顶部红条永远不消。
+    """
+    from lvjiang.ui.main.execution_targets import ExecutionTarget, TargetHandle
+
+    old_dev, old_client, old_input, _ = setup_input(monkeypatch)
+    new_dev, new_client, new_input, _ = setup_input(monkeypatch)
+    monkeypatch.setattr(old_dev, '_reconnect_once', lambda: True)
+
+    target = ExecutionTarget(
+        id='adb:hot-swap', kind='adb', display_name='dev',
+        capture=object(), input_ctrl=old_input, device=old_dev,
+    )
+    handle = TargetHandle(target)
+
+    old_restored = Mock()
+    old_dev.on_connection_restored = old_restored
+    new_call = Mock(return_value=({'ok': True}, b''))
+    monkeypatch.setattr(new_client, 'call', new_call)
+
+    def on_lost(_message):
+        # 模拟用户在人工确认期间点击「重新连接」：热替换 TargetHandle 后再点「是」继续
+        rebound = ExecutionTarget(
+            id='adb:hot-swap', kind='adb', display_name='dev',
+            capture=object(), input_ctrl=new_input, device=new_dev,
+        )
+        handle.rebind(rebound)
+        old_dev.resume_event.set()
+
+    old_dev.on_connection_lost = on_lost
+    monkeypatch.setattr(
+        old_client, 'call',
+        Mock(side_effect=AgentTransportError('tap: 连接被设备端关闭', request_sent=True)),
+    )
+
+    old_input._call('tap', '点击', x=10, y=20)
+
+    new_call.assert_called_once()
+    old_restored.assert_called_once()
+    assert not old_dev.recovery_coordinator.recovering

@@ -28,7 +28,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from loguru import logger
@@ -222,6 +222,7 @@ class AndroidStreamCapture(CaptureBackend):
         self._user_stop = False
         self._on_stream_lost = None
         self._stream_recovery = None
+        self._target_handle: Any = None
         self._recover_lock = threading.Lock()
         self._lifecycle_lock = threading.RLock()
         self._stop_epoch = 0
@@ -347,6 +348,23 @@ class AndroidStreamCapture(CaptureBackend):
         """
         self._stream_recovery = hook
 
+    def bind_target_handle(self, handle: Any) -> None:
+        """绑定所属 TargetHandle，热替换后在恢复循环与取帧边界解析最新截图后端。"""
+        self._target_handle = handle
+
+    def resolve_active_capture(self) -> Any:
+        """若所属 TargetHandle 已切到新截图后端，返回最新一代；否则返回 self。"""
+        handle = getattr(self, "_target_handle", None)
+        if handle is None:
+            return self
+        try:
+            current = handle.binding().capture
+        except Exception:  # noqa: BLE001
+            return self
+        if current is None or current is self:
+            return self
+        return current
+
     def clear_fault(self) -> None:
         """恢复成功后清掉故障标记（由恢复钩子在 restart 成功时调用）。"""
         self._fault = ""
@@ -374,14 +392,31 @@ class AndroidStreamCapture(CaptureBackend):
         except Exception as exc:  # noqa: BLE001 - 通知失败不能影响解码线程
             logger.debug(f"[AndroidStream] 故障通知异常: {exc}")
 
-    def ensure_channel_healthy(self) -> None:
-        """动作前的通道闸门：不健康就阻塞等待恢复；恢复无望时抛 ChannelFaultError。"""
+    def _ensure_channel_healthy_resolved(self) -> Any:
+        """确认通道可用并返回当前活跃的截图后端（避免调用方重复解析句柄）。"""
+        active = self.resolve_active_capture()
+        if active is not self:
+            ensure = getattr(active, "ensure_channel_healthy", None)
+            if callable(ensure):
+                ensure()
+            return active
         if self.is_healthy:
-            return
+            return self
         self._recover_channel()
+        active = self.resolve_active_capture()
+        if active is not self:
+            ensure = getattr(active, "ensure_channel_healthy", None)
+            if callable(ensure):
+                ensure()
+            return active
         if not self.is_healthy:
             raise ChannelFaultError(
                 self._fault_detail or tr("画面流不可用"))
+        return self
+
+    def ensure_channel_healthy(self) -> None:
+        """动作前的通道闸门：不健康就阻塞等待恢复；恢复无望时抛 ChannelFaultError。"""
+        self._ensure_channel_healthy_resolved()
 
     def capture_blocking(self, timeout: float = 5.0) -> np.ndarray | None:
         """运行期取帧：通道故障时先阻塞等待恢复，再返回最新帧。
@@ -391,7 +426,12 @@ class AndroidStreamCapture(CaptureBackend):
         注意：它目前只防通道故障，不防解码积压造成的滞后；滞后值见
         ``lag_seconds`` / ``lag_excess_seconds``（目前只记录，不改变取帧）。
         """
-        self.ensure_channel_healthy()
+        active = self._ensure_channel_healthy_resolved()
+        if active is not self:
+            blocking = getattr(active, "capture_blocking", None)
+            if callable(blocking):
+                return blocking(timeout=timeout)
+            return active.capture(timeout=timeout)
         # 观测：后续门控必须看「最新已解码帧」的 lag（lag_seconds），不能看
         # _last_frame_at——不发布期间它不前进，会把滞后误判成编码器停摆。
         if self._metrics_enabled:
@@ -702,6 +742,9 @@ class AndroidStreamCapture(CaptureBackend):
 
     def capture(self, timeout: float = 5.0) -> np.ndarray | None:
         """零延迟取帧 — 返回后台线程已解码的最新帧副本"""
+        active = self.resolve_active_capture()
+        if active is not self:
+            return active.capture(timeout=timeout)
         with self._frame_lock:
             if self._latest_frame is None:
                 return None

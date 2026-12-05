@@ -232,6 +232,15 @@ run_control:
   "请选择一个脚本；列表为空时可刷新脚本或调整展示分组": "Selecciona un script; si la lista está vacía, actualiza los scripts o ajusta el grupo de visualización"
   "连接方案「{name}」要求管理员权限，但律匠当前未以管理员身份运行。Windows 会阻止低权限进程向高权限游戏窗口发送点击和键盘输入。请关闭律匠，右键选择「以管理员身份运行」，然后重新执行。": "El perfil de conexión «{name}» requiere permisos de administrador, pero LvJiang no se está ejecutando como administrador. Windows impide que procesos con menos privilegios envíen clics o pulsaciones a ventanas de juegos con permisos elevados. Cierra LvJiang, haz clic derecho y elige «Ejecutar como administrador», y vuelve a intentarlo."
   需激活 Lv1: Requiere activar Lv1
+  "[提示] 设备已重连，任务仍等待人工确认；请确认游戏画面无误后点击「是」或顶部「重新检查」继续": "[Aviso] Dispositivo reconectado; la tarea sigue esperando confirmación. Verifica la pantalla del juego y haz clic en \"Sí\" o en \"Volver a comprobar\" arriba para continuar"
+  "{name} 已重新连接成功。\n\n原中断原因：{error}\n\n为避免重连期间手机画面已切换导致误操作，请先确认手机已回到正确游戏界面，再选择是继续运行；选择否停止该目标任务。关掉本提示不会停止任务，顶部横幅会一直保留。": "{name} se ha reconectado correctamente.\n\nMotivo de la interrupción: {error}\n\nPara evitar acciones no deseadas si la pantalla del teléfono cambió durante la reconexión, confirma que el juego esté en la pantalla correcta y elige Sí para continuar o No para detener la tarea de este objetivo. Cerrar este aviso no detiene la tarea; el banner superior permanecerá visible."
+  "⏳ 正在重新检查执行通道并恢复运行，按 F10 可停止任务...": "⏳ Volviendo a comprobar el canal de ejecución y reanudando (pulsa F10 para detener)..."
+  "⚠ 设备已重连，执行通道等待确认：确认游戏画面无误后点击「重新检查」继续；无法恢复时请按 F10 停止任务": "⚠ Dispositivo reconectado, canal de ejecución esperando confirmación: verifica la pantalla del juego y haz clic en \"Volver a comprobar\" para continuar; pulsa F10 para detener si no se recupera"
+  "执行通道已恢复，任务处于暂停状态": "Canal de ejecución recuperado; la tarea sigue en pausa"
+  "执行通道已恢复，任务继续运行": "Canal de ejecución recuperado; la tarea continúa"
+  "执行通道曾中断": "El canal de ejecución se interrumpió"
+  "设备已重连，等待确认继续": "Dispositivo reconectado: confirmar para continuar"
+  "设备已重连，请确认游戏画面无误后选择继续或点击顶部「重新检查」": "Dispositivo reconectado; verifica la pantalla del juego y elige continuar o haz clic en \"Volver a comprobar\" arriba"
 scripts:
   启动失败: Error al iniciar
 tray_ops:

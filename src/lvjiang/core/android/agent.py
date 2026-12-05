@@ -873,8 +873,12 @@ class AgentInput(InputBackend):
             if active is not self:
                 if isinstance(active, AgentInput):
                     active._call(op, what, gesture_ms=gesture_ms, **params)
-                    return
-                self._delegate_to_adb_backend(active, op, **params)
+                else:
+                    self._delegate_to_adb_backend(active, op, **params)
+                # 若本次调用此前在旧设备上进入了恢复等待，重连热替换到新后端并
+                # 执行成功后必须收口旧设备的恢复协调器；新设备的 recovering 仍为
+                # False，不在这里通知会导致宿主状态栏和顶部横幅永远卡在等待态。
+                self._client.device.recovery_coordinator.succeeded()
                 return
             if self._using_adb:
                 self._call_adb(op, **params)

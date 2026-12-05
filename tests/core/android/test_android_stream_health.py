@@ -171,6 +171,59 @@ def test_recover_stream_without_manual_channel_raises_channel_fault():
         coordinator.recover_stream(_Stream())
 
 
+def test_recover_stream_adopts_rebound_healthy_capture_instead_of_restarting_old():
+    """重连换上健康新流后再确认继续，不得重启已废弃的旧流，且取帧切到新流并通知已恢复。"""
+    from lvjiang.ui.main.execution_targets import ExecutionTarget, TargetHandle
+
+    device = MagicMock()
+    device.recovery = AndroidRecoveryConfig(retry_interval=0, stream_attempts=1)
+    device.resume_event = threading.Event()
+    device.stop_check = None
+    device.can_wait_for_recovery = lambda: True
+    restored = MagicMock()
+    device.on_connection_restored = restored
+    coordinator = AndroidRecovery(device)
+
+    old_cap = _stream(alive=False)
+    old_cap._fault = FAULT_SOCKET_EOF
+    old_cap._fault_detail = "连接断开"
+    old_restarts = 0
+
+    def _old_restart():
+        nonlocal old_restarts
+        old_restarts += 1
+        return False
+
+    old_cap.restart = _old_restart
+    old_cap.set_stream_recovery(coordinator.recover_stream)
+
+    new_frame = np.full((2, 2, 3), 7, dtype=np.uint8)
+    new_cap = _stream(alive=True)
+    new_cap._latest_frame = new_frame
+
+    handle = TargetHandle(ExecutionTarget(
+        id="adb:stream-swap", kind="adb", display_name="dev",
+        capture=old_cap, input_ctrl=object(), device=device,
+    ))
+
+    def on_lost(_message):
+        handle.rebind(ExecutionTarget(
+            id="adb:stream-swap", kind="adb", display_name="dev",
+            capture=new_cap, input_ctrl=object(), device=MagicMock(),
+        ))
+        device.resume_event.set()
+
+    device.on_connection_lost = on_lost
+
+    frame = old_cap.capture_blocking(timeout=0.1)
+    direct_frame = old_cap.capture(timeout=0.1)
+
+    assert frame is not None and int(frame[0, 0, 0]) == 7
+    assert direct_frame is not None and int(direct_frame[0, 0, 0]) == 7
+    assert old_restarts == 1, "重连替换后不得再重启已废弃的旧流"
+    restored.assert_called_once()
+
+
 # ─── 帧时延观测 / 包边界 ──────────────────────────────────
 
 def test_first_slice_nal_type_skips_sei_to_idr():

@@ -1,6 +1,8 @@
 """主窗口运行控制的 Android 执行通道恢复逻辑。"""
 
 import threading
+from dataclasses import dataclass
+from enum import StrEnum
 from typing import Any, cast
 
 from PyQt6.QtCore import Qt
@@ -28,31 +30,160 @@ STATE_STOPPING = "stopping"
 STATE_WAITING_TARGET = "waiting_target"
 
 
+class RecoveryPhase(StrEnum):
+    """单个运行目标的通道恢复阶段（弹窗、横幅与左侧状态的唯一真源）。"""
+
+    NORMAL = "normal"
+    AUTO_RECOVERING = "auto_recovering"
+    AWAITING_CONFIRM = "awaiting_confirm"
+    RESUMING = "resuming"
+
+
+@dataclass
+class _TargetRecoveryState:
+    """按 target_id 维护的恢复态；重连换代后仍由目标级持有，不随旧设备丢失。"""
+
+    phase: RecoveryPhase = RecoveryPhase.NORMAL
+    kind: str = "connection"
+    detail: str = ""
+    channel_reconnected: bool = False
+
+
 class _AndroidRecoveryMixin:
     _adb_banner_target_id: str | None
     _stream_recheck_bridge: _StreamRecheckBridge | None
 
-    # ─── Android 执行通道恢复 ────────────────────────────
+    # ─── Android 执行通道恢复状态机 ────────────────────────
+
+    def _target_recovery_states(self) -> dict[str, _TargetRecoveryState]:
+        states = getattr(self, "_target_recovery_state_by_target", None)
+        if states is None:
+            states = {}
+            self._target_recovery_state_by_target = states
+        return states
+
+    def _get_target_recovery_state(self, target_id: str) -> _TargetRecoveryState:
+        return self._target_recovery_states().get(target_id, _TargetRecoveryState())
+
+    def _clear_target_recovery_state(self, target_id: str) -> None:
+        self._target_recovery_states().pop(target_id, None)
+
+    @staticmethod
+    def _recovery_banner_text(state: _TargetRecoveryState) -> str:
+        """统一生成运行态恢复横幅文案（弹窗与顶部红条语义保持一致）。"""
+        if state.phase == RecoveryPhase.RESUMING:
+            return tr("⏳ 正在重新检查执行通道并恢复运行，按 F10 可停止任务...")
+        if state.channel_reconnected:
+            return tr(
+                "⚠ 设备已重连，执行通道等待确认：确认游戏画面无误后点击「重新检查」继续；"
+                "无法恢复时请按 F10 停止任务"
+            )
+        if state.kind == "stream":
+            return tr("⚠ 画面流中断：处理后点「重新检查」继续；无法恢复请按 F10 停止任务")
+        return tr(
+            "⚠ 执行通道等待确认：处理问题后点击「重新检查」；"
+            "无法恢复时请按 F10 停止任务"
+        )
+
+    @staticmethod
+    def _recovery_dialog_content(
+        target, state: _TargetRecoveryState,
+    ) -> tuple[str, str]:
+        """按当前恢复阶段生成阻断确认弹窗的标题与正文。"""
+        if state.channel_reconnected:
+            title = tr("设备已重连，等待确认继续")
+            text = tr(
+                "{name} 已重新连接成功。\n\n"
+                "原中断原因：{error}\n\n"
+                "为避免重连期间手机画面已切换导致误操作，请先确认手机已回到正确游戏界面，"
+                "再选择是继续运行；选择否停止该目标任务。"
+                "关掉本提示不会停止任务，顶部横幅会一直保留。"
+            ).format(name=target.display_name, error=state.detail or tr("执行通道曾中断"))
+            return title, text
+        if state.kind == "stream":
+            title = tr("等待画面恢复")
+            text = tr(
+                "{name} 的画面流中断，自动恢复没有成功。\n{error}\n\n"
+                "请检查手机（是否息屏、游戏是否被切走、USB／无线是否正常）后"
+                "选择是重新检查；选择否停止该目标任务。"
+                "关掉本提示不会停止任务，顶部横幅会一直保留。"
+            ).format(name=target.display_name, error=state.detail)
+            return title, text
+        title = tr("等待设备恢复")
+        text = tr(
+            "{name} 的连接恢复未完成。\n{error}\n\n"
+            "请恢复 ADB／手机代理连接后选择是重新检查；选择否停止该目标任务。"
+        ).format(name=target.display_name, error=state.detail)
+        return title, text
+
+    def _on_target_reconnected_during_recovery(self, target_id: str) -> None:
+        """运行中处于人工确认等待时重连成功：只修通道并刷新提示，不自动放行任务。"""
+        target = self._execution_targets.get(target_id)
+        if target is None:
+            return
+        states = self._target_recovery_states()
+        state = states.get(target_id)
+        if state is None or state.phase == RecoveryPhase.NORMAL:
+            state = _TargetRecoveryState(
+                phase=RecoveryPhase.AWAITING_CONFIRM,
+                kind="connection",
+                detail="",
+                channel_reconnected=True,
+            )
+        else:
+            state.phase = RecoveryPhase.AWAITING_CONFIRM
+            state.channel_reconnected = True
+        states[target_id] = state
+
+        dialogs = getattr(self, "_connection_recovery_dialogs", None)
+        if dialogs and target_id in dialogs:
+            title, text = self._recovery_dialog_content(target, state)
+            box = dialogs[target_id]
+            try:
+                box.setWindowTitle(title)
+                box.setText(text)
+            except RuntimeError:
+                dialogs.pop(target_id, None)
+
+        self._show_channel_banner(target_id, self._recovery_banner_text(state))
+        if target_id == self._execution_targets.active_target_id:
+            status_bar = getattr(self, "statusBar", None)
+            if callable(status_bar):
+                status_bar().showMessage(tr(
+                    "设备已重连，请确认游戏画面无误后选择继续或点击顶部「重新检查」"))
 
     def _on_adb_connection_lost(self, target_id: str, error_msg: str, device=None):
         """某台 ADB 设备断连；仅运行目标可以打断当前任务。
 
-        `device` 是发起通知的那条连接。重连替换目标后旧设备仍被在飞的执行链
-        持有，它再断线说明的是那条链还没好，而不是目标不可用；目标就绪态只由
-        当前连接自己改，否则 `ready` 会被误清掉，开始／批量启动都会被挡在
-        「请先连接设备」，而目标行本身还有运行状态（等待重连）可看。
+        `device` 是发起通知的那条连接。重连替换目标后旧设备仍可能被在飞执行链
+        持有：若旧设备已结束等待（`waiting=False`），其晚到的队列信号必须丢弃，
+        不得把已恢复的运行任务重新打回 `WAITING_TARGET`；若旧设备仍确实阻塞在
+        `wait_for_user`，则不改动新目标的 `connected` 就绪态，仅同步确认等待 UI。
         """
         target = self._execution_targets.get(target_id)
         if target is None:
             return
+        run_context = self._run_manager.run_for_target(target_id)
+        source_device = device if device is not None else getattr(target, "device", None)
+        coordinator = getattr(source_device, "recovery_coordinator", None)
+        waiting_kind = str(getattr(coordinator, "waiting_kind", "") or "connection")
+
+        # 已被替换的旧设备若不再处于等待中，说明这是跨线程晚到的过期断连信号，
+        # 绝不能把正在新通道上正常跑的任务重新打回等待态。
+        if (
+            device is not None
+            and device is not target.device
+            and run_context is not None
+            and not getattr(coordinator, "waiting", False)
+        ):
+            return
+
         if device is None or device is target.device:
-            coordinator = getattr(getattr(target, "device", None), "recovery_coordinator", None)
-            # 「等待画面流恢复」时设备本身是好的，不能标成离线——
+            # 「等待画面流恢复」或「不确定动作确认」时设备本身是好的，不能标成离线——
             # 否则开始/批量启动会被"请先连接设备"挡住。
-            target.status = "connected" if getattr(coordinator, "waiting_kind", "") in {
+            target.status = "connected" if waiting_kind in {
                 "uncertain_action", "stream"} else "offline"
         self._refresh_execution_targets_ui()
-        run_context = self._run_manager.run_for_target(target_id)
         if run_context is None:
             if target_id == self._execution_targets.active_target_id:
                 self._sync_active_target_compat()
@@ -60,6 +191,20 @@ class _AndroidRecoveryMixin:
             self.append_log(
                 f"[警告] 非运行目标 {target.display_name} 已离线: {error_msg}")
             return
+        if run_context.stop_event.is_set():
+            return
+
+        channel_reconnected = bool(
+            device is not None and device is not target.device and target.ready
+        )
+        state = _TargetRecoveryState(
+            phase=RecoveryPhase.AWAITING_CONFIRM,
+            kind=waiting_kind,
+            detail=error_msg,
+            channel_reconnected=channel_reconnected,
+        )
+        self._target_recovery_states()[target_id] = state
+
         from .execution_runs import RunState
         self._run_manager.set_state(
             run_context.task_run_id, RunState.WAITING_TARGET)
@@ -68,26 +213,28 @@ class _AndroidRecoveryMixin:
         sync_state = getattr(self, "_sync_projected_run_state", None)
         if callable(sync_state):
             sync_state(run_context, RunState.WAITING_TARGET.value)
+        self._refresh_execution_targets_ui()
         message = tr(
             "[警告] 执行通道等待确认，请处理 {name} 的问题后点击重新检查；"
             "若无法恢复，请按 F10 停止任务后重新连接: {error}").format(
                 name=target.display_name, error=error_msg)
         self.append_log(message)
-        self._show_connection_recovery_question(target, run_context, error_msg)
-        self._show_channel_banner(
-            target_id,
-            tr("⚠ 执行通道等待确认：处理问题后点击「重新检查」；"
-               "无法恢复时请按 F10 停止任务"))
+        self._show_connection_recovery_question(
+            target, run_context, error_msg, state=state,
+        )
+        self._show_channel_banner(target_id, self._recovery_banner_text(state))
         if target_id != self._execution_targets.active_target_id:
             return
         self.statusBar().showMessage(tr(
             "设备执行通道等待确认，请处理问题后重新检查；无法恢复时请停止任务"))
 
     def _on_stream_lost(self, target_id: str, kind: str, detail: str, device=None):
-        """画面流故障（ADB 通道还在）：运行中的任务停下等恢复，空闲时只提示。
+        """画面流故障（来自解码线程）：空闲时挂横幅，运行中先交自动恢复阶梯。
 
-        这条路径和 ADB 断连分开：断连要重连 transport，流故障只需要重建 scrcpy
-        会话。设备本身是好的，所以目标状态不能标成离线。
+        运行中解码线程刚收到 EOF 时自动重试尚未开始；只有 `recover_stream` 耗尽
+        自动重试并真正阻塞在 `wait_for_user(kind="stream")` 时，才由统一入口
+        `_on_adb_connection_lost` 置 `WAITING_TARGET`、弹确认框并挂红条，避免还没
+        重试就弹窗报错或与自动恢复互相打架。
         """
         target = self._execution_targets.get(target_id)
         if target is None:
@@ -105,20 +252,34 @@ class _AndroidRecoveryMixin:
             self._show_channel_banner(
                 target_id,
                 tr("⚠ 画面流已中断：点「重新检查」重试，或断开重连设备"))
+            self._refresh_execution_targets_ui()
             return
-        from .execution_runs import RunState
-        self._run_manager.set_state(
-            run_context.task_run_id, RunState.WAITING_TARGET)
-        self._emit_run_instance_state(
-            run_context, RunState.WAITING_TARGET.value)
-        sync_state = getattr(self, "_sync_projected_run_state", None)
-        if callable(sync_state):
-            sync_state(run_context, RunState.WAITING_TARGET.value)
-        self._show_connection_recovery_question(
-            target, run_context, detail, kind="stream")
-        self._show_channel_banner(
-            target_id,
-            tr("⚠ 画面流中断：处理后点「重新检查」继续；无法恢复请按 F10 停止任务"))
+        if run_context.stop_event.is_set():
+            return
+
+        states = self._target_recovery_states()
+        current_state = states.get(target_id)
+        if current_state is not None and current_state.phase == RecoveryPhase.AWAITING_CONFIRM:
+            # 原本已在人工确认态（例如重连后的新流又断了）：取消「已重连」标记并同步提示。
+            current_state.channel_reconnected = False
+            current_state.detail = detail
+            self._show_channel_banner(target_id, self._recovery_banner_text(current_state))
+            dialogs = getattr(self, "_connection_recovery_dialogs", None)
+            if dialogs and target_id in dialogs:
+                title, text = self._recovery_dialog_content(target, current_state)
+                try:
+                    dialogs[target_id].setWindowTitle(title)
+                    dialogs[target_id].setText(text)
+                except RuntimeError:
+                    dialogs.pop(target_id, None)
+        else:
+            states[target_id] = _TargetRecoveryState(
+                phase=RecoveryPhase.AUTO_RECOVERING,
+                kind="stream",
+                detail=detail,
+                channel_reconnected=False,
+            )
+        self._refresh_execution_targets_ui()
         if target_id != self._execution_targets.active_target_id:
             return
         self.statusBar().showMessage(tr("画面流中断，任务正在等待恢复"))
@@ -188,8 +349,11 @@ class _AndroidRecoveryMixin:
             return
         self._show_channel_banner(target_id, text)
 
-    def _show_connection_recovery_question(self, target, run_context, error_msg,
-                                           *, kind: str = "connection"):
+    def _show_connection_recovery_question(
+        self, target, run_context, error_msg,
+        *, kind: str = "connection", channel_reconnected: bool = False,
+        state: _TargetRecoveryState | None = None,
+    ):
         """设备恢复属于安全交互，不走无人值守工作流弹窗自动处理。"""
         from PyQt6.QtCore import QTimer
 
@@ -198,21 +362,15 @@ class _AndroidRecoveryMixin:
         dialogs: dict[str, Any] = existing if existing is not None else {}
         if existing is None:
             self._connection_recovery_dialogs = dialogs
-        if kind == "stream":
-            text = tr(
-                "{name} 的画面流中断，自动恢复没有成功。\n{error}\n\n"
-                "请检查手机（是否息屏、游戏是否被切走、USB／无线是否正常）后"
-                "选择是重新检查；选择否停止该目标任务。"
-                "关掉本提示不会停止任务，顶部横幅会一直保留。"
-            ).format(name=target.display_name, error=error_msg)
-            title = tr("等待画面恢复")
-        else:
-            text = tr(
-                "{name} 的连接恢复未完成。\n{error}\n\n"
-                "请恢复 ADB／手机代理连接后选择是重新检查；选择否停止该目标任务。"
-            ).format(name=target.display_name, error=error_msg)
-            title = tr("等待设备恢复")
+        effective_state = state or _TargetRecoveryState(
+            phase=RecoveryPhase.AWAITING_CONFIRM,
+            kind=kind,
+            detail=error_msg,
+            channel_reconnected=channel_reconnected,
+        )
+        title, text = self._recovery_dialog_content(target, effective_state)
         if target.id in dialogs:
+            dialogs[target.id].setWindowTitle(title)
             dialogs[target.id].setText(text)
             return
         box = QMessageBox(QMessageBox.Icon.Warning, title, text,
@@ -254,6 +412,12 @@ class _AndroidRecoveryMixin:
             if current() and not run_context.stop_event.is_set():
                 from .execution_runs import RunState
                 if answer == QMessageBox.StandardButton.Yes:
+                    cur_state = self._target_recovery_states().get(target.id)
+                    if cur_state is not None:
+                        cur_state.phase = RecoveryPhase.RESUMING
+                        if target.id in self._channel_banner_texts():
+                            self._show_channel_banner(
+                                target.id, self._recovery_banner_text(cur_state))
                     if target.resume_event is not None:
                         target.resume_event.set()
                     self.append_log(tr("[操作] 重新检查执行通道"))
@@ -263,8 +427,16 @@ class _AndroidRecoveryMixin:
                         run_context.pause_event.set()
                     if target.resume_event is not None:
                         target.resume_event.set()
+                    self._clear_target_recovery_state(target.id)
                     self._run_manager.set_state(run_context.task_run_id, RunState.STOPPING)
                     self._emit_run_instance_state(run_context, RunState.STOPPING.value)
+                    sync_state = getattr(self, "_sync_projected_run_state", None)
+                    if callable(sync_state):
+                        sync_state(run_context, RunState.STOPPING.value)
+                    self._hide_channel_banner(target.id)
+                    refresh_targets = getattr(self, "_refresh_execution_targets_ui", None)
+                    if callable(refresh_targets):
+                        refresh_targets()
                     self.append_log(tr("[操作] 停止等待恢复的任务"))
                 else:
                     # 关窗（X / Esc）只是收起提示：恢复等待没有超时，
@@ -276,7 +448,7 @@ class _AndroidRecoveryMixin:
 
         def poll():
             if not current() or run_context.stop_event.is_set():
-                box.done(QMessageBox.StandardButton.No)
+                dismiss_silently()
 
         box._dismiss_silently = dismiss_silently  # type: ignore[attr-defined]
         box.finished.connect(finish)
@@ -310,19 +482,36 @@ class _AndroidRecoveryMixin:
             return
         target.status = "connected"
         target.input_kind = str(getattr(target.input_ctrl, "kind", "") or "")
+        self._clear_target_recovery_state(target_id)
         run_context = self._run_manager.run_for_target(target_id)
+        restored_state: RunState | None = None
         if run_context is not None and run_context.state == RunState.WAITING_TARGET:
             if not run_context.stop_event.is_set():
-                state = (RunState.PAUSED if run_context.pause_event is not None
-                         and not run_context.pause_event.is_set() else RunState.RUNNING)
-                self._run_manager.set_state(run_context.task_run_id, state)
-                self._emit_run_instance_state(run_context, state.value)
+                restored_state = (
+                    RunState.PAUSED
+                    if run_context.pause_event is not None
+                    and not run_context.pause_event.is_set()
+                    else RunState.RUNNING
+                )
+                self._run_manager.set_state(run_context.task_run_id, restored_state)
+                self._emit_run_instance_state(run_context, restored_state.value)
                 sync_state = getattr(self, "_sync_projected_run_state", None)
                 if callable(sync_state):
-                    sync_state(run_context, state.value)
+                    sync_state(run_context, restored_state.value)
         self._dismiss_connection_recovery_question(target_id)
         self._refresh_execution_targets_ui()
         self._hide_channel_banner(target_id)
+        if (
+            restored_state is not None
+            and target_id == self._execution_targets.active_target_id
+        ):
+            status_bar = getattr(self, "statusBar", None)
+            if callable(status_bar):
+                status_bar().showMessage(
+                    tr("执行通道已恢复，任务处于暂停状态")
+                    if restored_state == RunState.PAUSED
+                    else tr("执行通道已恢复，任务继续运行")
+                )
 
     def _has_run_waiter(self) -> bool:
         """是否真有一条命令阻塞在恢复等待里。
@@ -371,9 +560,30 @@ class _AndroidRecoveryMixin:
                 return
         resume_event = self._run_resume_event(run_context)
         if resume_event is not None and self._has_run_waiter():
+            if run_context is not None:
+                cur_state = self._target_recovery_states().get(run_context.target_id)
+                if cur_state is not None:
+                    cur_state.phase = RecoveryPhase.RESUMING
+                    if run_context.target_id in self._channel_banner_texts():
+                        self._show_channel_banner(
+                            run_context.target_id, self._recovery_banner_text(cur_state))
             resume_event.set()
             self.statusBar().showMessage(tr("正在重新检查设备执行通道..."))
             self.append_log(tr("[操作] 重新检查设备执行通道"))
+            return
+        run_manager = getattr(self, "_run_manager", None)
+        run_is_active = (
+            run_context is not None
+            and (
+                run_manager is None
+                or run_manager.run_for_target(run_context.target_id) is run_context
+            )
+        )
+        if run_is_active:
+            # 运行实例仍存活但当前不在阻塞等待（例如已进入 RESUMING 正在重试），
+            # 绝不能跌落到空闲画面流重建与工作线程并发争抢 capture.restart()。
+            if self._get_target_recovery_state(run_context.target_id).phase == RecoveryPhase.RESUMING:
+                self.statusBar().showMessage(tr("正在重新检查设备执行通道..."))
             return
         self._recheck_active_stream()
 

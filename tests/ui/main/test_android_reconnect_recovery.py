@@ -29,7 +29,6 @@ from lvjiang.ui.main.run_control import RunControlMixin
 from lvjiang.ui.main.window_ops import (
     WindowOpsMixin,
     _AdbConnSignalBridge,
-    _pending_uncertain,
 )
 
 STABLE_ID = 'stable-device-id'
@@ -175,19 +174,6 @@ def reconnect_case(qtbot, monkeypatch):
     return _Case(monkeypatch)
 
 
-def test_pending_uncertain_requires_an_active_wait() -> None:
-    """只有「此刻有人等在不确定确认上」才算，recovering 单独为真不算。"""
-    coordinator = SimpleNamespace(
-        waiting=False, recovering=True, waiting_kind='uncertain_action')
-    device = SimpleNamespace(recovery_coordinator=coordinator)
-    # recovering 只说明传输在重建（透明重连也置位），不代表有人在等确认
-    assert not _pending_uncertain(device)
-    coordinator.waiting = True
-    assert _pending_uncertain(device)
-    coordinator.waiting_kind = 'connection'
-    assert not _pending_uncertain(device)
-
-
 def test_reconnect_repoints_old_device_recovery_callbacks(reconnect_case) -> None:
     """重连后旧设备的恢复回调必须指向新 bridge，旧 bridge 可以安全释放。"""
     case = reconnect_case
@@ -242,18 +228,97 @@ def test_reconnect_keeps_uncertain_action_waiting_for_user(reconnect_case) -> No
     assert case.run_context.state == RunState.WAITING_TARGET
 
 
-def test_reconnect_releases_connection_wait(reconnect_case) -> None:
-    """等的是通道本身时，重连成功后照旧唤醒该执行链并复位状态。"""
+def test_reconnect_keeps_connection_wait_for_user_confirmation(qtbot, reconnect_case) -> None:
+    """运行中处于断连等待时，左侧重连只修通底层通道，绝不自动关窗或放行任务。"""
+    from PyQt6.QtWidgets import QMessageBox
+
     case = reconnect_case
+    banner = _attach_banner(case.host)
     case.mark_waiting('connection')
+    box = QMessageBox(QMessageBox.Icon.Warning, "等待设备恢复", "原中断原因")
+    qtbot.addWidget(box)
+    case.host._connection_recovery_dialogs = {TARGET_ID: box}
 
     case.connect()
 
-    assert case.resume_event.is_set()
+    assert not case.resume_event.is_set(), '重连不得自动放行阻塞中的任务'
+    case.run_manager.set_state.assert_not_called()
+    assert case.run_context.state == RunState.WAITING_TARGET
+    assert TARGET_ID in case.host._connection_recovery_dialogs, '阻断确认弹窗不得被静默关闭'
+    assert '已重新连接成功' in box.text()
+    assert banner.visible
+    assert '等待确认' in banner.text
+
+
+def test_stale_replaced_device_lost_signal_does_not_revert_running_task(reconnect_case) -> None:
+    """已结束等待的旧设备晚到的 adb_lost 信号不得把正在运行的任务重新打回等待重连。"""
+    case = reconnect_case
+    banner = _attach_banner(case.host)
+    case.host._hide_channel_banner(TARGET_ID)
+    case.run_context.state = RunState.RUNNING
+    case.old_device.recovery_coordinator.waiting = False
+    case.connect()
+    case.run_manager.set_state.reset_mock()
+
+    case.old_device.on_connection_lost('过期断连信号')
+
+    case.run_manager.set_state.assert_not_called()
+    assert case.run_context.state == RunState.RUNNING
+    assert not banner.visible
+    assert TARGET_ID not in getattr(case.host, '_connection_recovery_dialogs', {})
+
+
+def test_stream_lost_during_run_waits_for_recovery_exhaustion_before_dialog(reconnect_case) -> None:
+    """运行中解码线程刚上报画面流中断时应先交自动恢复，不得抢跑置 WAITING_TARGET 或弹确认框。"""
+    case = reconnect_case
+    banner = _attach_banner(case.host)
+    case.host._hide_channel_banner(TARGET_ID)
+    case.run_context.state = RunState.RUNNING
+    case.host._abort_recording_for_target = Mock()
+
+    case.host._on_stream_lost(TARGET_ID, 'socket_eof', '视频流连接已关闭')
+
+    case.run_manager.set_state.assert_not_called()
+    assert case.run_context.state == RunState.RUNNING
+    assert not banner.visible
+    assert TARGET_ID not in getattr(case.host, '_connection_recovery_dialogs', {})
+    assert case.host._get_target_recovery_state(TARGET_ID).phase.value == 'auto_recovering'
+
+
+def test_reconnect_during_resuming_does_not_revert_and_orphan_waiting_recovers(
+    reconnect_case,
+) -> None:
+    """RESUMING 在飞重试期间重连不倒退回等待确认；无等待者且无在飞恢复的孤立 WAITING_TARGET 直接复位。"""
+    from lvjiang.ui.main.run_android_recovery import RecoveryPhase, _TargetRecoveryState
+
+    # 1. RESUMING 在飞重试中（waiting=False, recovering=True）：不倒退回 AWAITING_CONFIRM，不提前切 RUNNING
+    case = reconnect_case
+    banner = _attach_banner(case.host)
+    case.old_device.recovery_coordinator.waiting = False
+    case.old_device.recovery_coordinator.recovering = True
+    case.host._target_recovery_states()[TARGET_ID] = _TargetRecoveryState(
+        phase=RecoveryPhase.RESUMING, kind='connection', detail='断开',
+    )
+
+    case.connect()
+
+    assert case.host._get_target_recovery_state(TARGET_ID).phase == RecoveryPhase.RESUMING
+    case.run_manager.set_state.assert_not_called()
+    assert banner.visible
+
+    # 2. 孤立残留 RESUMING/WAITING_TARGET（waiting=False, recovering=False）：重连后直接复位为 RUNNING 并收横幅
+    case.old_device.recovery_coordinator.recovering = False
+    case.new_device.recovery_coordinator.recovering = False
+    case.host._target_recovery_states()[TARGET_ID] = _TargetRecoveryState(
+        phase=RecoveryPhase.RESUMING, kind='connection', detail='残留',
+    )
+
+    case.connect()
+
     case.run_manager.set_state.assert_called_once_with(
         case.run_context.task_run_id, RunState.RUNNING)
-    case.host._emit_run_instance_state.assert_called_once_with(
-        case.run_context, RunState.RUNNING.value)
+    assert not banner.visible
+    assert case.host._get_target_recovery_state(TARGET_ID).phase == RecoveryPhase.NORMAL
 
 
 class _Banner:

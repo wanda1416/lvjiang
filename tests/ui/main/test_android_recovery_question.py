@@ -34,10 +34,20 @@ def test_recovery_question_waits_for_yes_or_no_without_affecting_other_target(qt
     host._show_connection_recovery_question(target, context, '仍未恢复')
     box = host._connection_recovery_dialogs[target.id]
     states = []
+    projected = []
+    banner = _Banner()
+    host._adb_banner = banner
+    host._adb_banner_label = SimpleNamespace(setText=lambda t: setattr(banner, 'text', t))
+    host._adb_banner_btn = Mock()
+    host._execution_targets = SimpleNamespace(active_target_id=target.id)
+    host._show_channel_banner(target.id, '⚠ 执行通道等待确认')
+    host._sync_projected_run_state = lambda rc, st: projected.append((rc, st))
     host._run_manager.set_state = lambda run, state: states.append(state)
     box.done(QMessageBox.StandardButton.No)
     assert context.stop_event.is_set() and target.resume_event.is_set()
     assert states == [RunState.STOPPING]
+    assert projected == [(context, RunState.STOPPING.value)]
+    assert not banner.visible
     assert not other.stop_event.is_set()
     qtbot.waitUntil(lambda: not host._connection_recovery_dialogs)
 
@@ -68,6 +78,46 @@ def test_recheck_does_not_resume_task_and_verified_recovery_preserves_user_pause
     host._on_adb_connection_restored(target.id)
     host._run_manager.set_state.assert_called_once_with(context.task_run_id, RunState.PAUSED)
     assert not pause.is_set()
+
+
+def test_resume_adb_during_resuming_does_not_trigger_idle_stream_recheck(qtbot):
+    """运行中处于 RESUMING（waiting=False）时再点顶部「重新检查」，绝不跌落到空闲画面流重建。"""
+    from lvjiang.ui.main.run_android_recovery import RecoveryPhase, _TargetRecoveryState
+
+    class Host(RunControlMixin, QWidget):
+        def append_log(self, text: str) -> None:
+            self.logs.append(text)
+
+    host = Host()
+    qtbot.addWidget(host)
+    host.logs = []
+    status_msgs: list[str] = []
+    host.statusBar = lambda: SimpleNamespace(showMessage=status_msgs.append)
+    recheck = Mock()
+    host._recheck_active_stream = recheck
+
+    coord = SimpleNamespace(waiting=False, recovering=True)
+    target = SimpleNamespace(
+        id='run-target', resume_event=threading.Event(),
+        device=SimpleNamespace(recovery_coordinator=coord),
+    )
+    context = SimpleNamespace(
+        target_id=target.id, target_snapshot=target,
+        state=RunState.WAITING_TARGET, pause_event=None,
+        stop_event=threading.Event(), task_run_id='run-resuming',
+    )
+    host._current_run_context = context
+    host._run_manager = SimpleNamespace(run_for_target=lambda tid: context if tid == target.id else None)
+    host._execution_targets = SimpleNamespace(get=lambda _id: target, active_target_id=target.id)
+    host._target_recovery_states()[target.id] = _TargetRecoveryState(
+        phase=RecoveryPhase.RESUMING, kind='connection', detail='断开',
+    )
+
+    host._resume_adb()
+
+    recheck.assert_not_called()
+    assert not target.resume_event.is_set()
+    assert any("正在重新检查" in m for m in status_msgs)
 
 
 class _Banner:

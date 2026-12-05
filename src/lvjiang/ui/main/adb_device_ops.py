@@ -14,20 +14,6 @@ from ..mobile.device_scan import DeviceScanPanel
 _SCAN_TASKS = frozenset({"scan", "wireless_scan", "local_scan"})
 
 
-def _pending_uncertain(device) -> bool:
-    """该设备上此刻是否有人阻塞在「已发出、结果不确定」的确认上。
-
-    只有这种等待必须由用户亲自点「继续」；重连只是把通道修好，不能代替
-    这次确认，否则一次可能已经执行的点击会被再放一次。判定以设备自己记的
-    「正在等待」为准（`AndroidRecovery.waiting`），不看 `recovering`——后者
-    只说明传输在重建，透明重连也会置位。
-    """
-    coordinator = getattr(device, "recovery_coordinator", None)
-    if not getattr(coordinator, "waiting", False):
-        return False
-    return getattr(coordinator, "waiting_kind", "") == "uncertain_action"
-
-
 class _AdbConnSignalBridge(QObject):
     """工作流线程 → 主线程的 ADB 断连 / 画面流故障信号桥"""
     adb_lost = pyqtSignal(str, str, object)
@@ -857,11 +843,16 @@ class _AdbDeviceOpsMixin:
                 "device_identity_stable": identity.stable,
             },
         )
-        # 「已发出、结果不确定」的动作必须由用户点「继续」确认后才重放：重连
-        # 只修好通道，不能替这次确认，也不提前为它宣告已恢复（该等待的展示由
-        # _on_adb_connection_restored 在一次请求真正成功后才更新）。等通道本身
-        # 的等待不受影响，仍在重连后立即唤醒并复位运行状态。
-        # 确认权以存在运行实例为前提：没有运行实例就没有等待者，放行无副作用。
+        # 运行中只要任务确实阻塞在人工确认等待（无论是 ADB/代理断连、画面流中断还是
+        # 结果不确定的动作），左侧「重新连接」都只负责重建通道，绝不自动放行
+        # resume_event、绝不静默关闭确认弹窗、也不提前把运行状态切回 RUNNING：
+        # 重连期间用户可能已切离游戏界面，必须等用户亲手点「是」或顶部「重新检查」
+        # 并在新通道成功执行一次后由 _on_adb_connection_restored 统一收尾。
+        # 若用户已点过继续正处于 RESUMING 在飞重试中，则保持 RESUMING 不倒退；
+        # 若既无等待者也无在飞恢复（孤立残留 WAITING_TARGET），重连成功后直接复位。
+        from .execution_runs import RunState
+        from .run_android_recovery import RecoveryPhase
+
         active_run = self._run_manager.run_for_target(target_id)
         if active_run is not None:
             frozen_recovery = (
@@ -873,9 +864,46 @@ class _AdbDeviceOpsMixin:
                 if callable(configure):
                     configure(frozen_recovery)
             input_ctrl.stop_check = active_run.stop_event.is_set
-        holds_confirmation = (
-            any(_pending_uncertain(dev) for dev in tracked_devices)
-            and active_run is not None)
+        get_recovery = getattr(self, "_get_target_recovery_state", None)
+        recovery_phase = (
+            get_recovery(target_id).phase
+            if callable(get_recovery)
+            else RecoveryPhase.NORMAL
+        )
+        coordinators = [
+            coord
+            for dev in tracked_devices
+            if (coord := getattr(dev, "recovery_coordinator", None)) is not None
+        ]
+        has_waiter = any(bool(getattr(coord, "waiting", False)) for coord in coordinators)
+        has_recovering = any(bool(getattr(coord, "recovering", False)) for coord in coordinators)
+        run_not_stopping = active_run is not None and not active_run.stop_event.is_set()
+        holds_confirmation = bool(
+            run_not_stopping
+            and (
+                has_waiter
+                if coordinators
+                else (
+                    active_run.state == RunState.WAITING_TARGET
+                    or recovery_phase == RecoveryPhase.AWAITING_CONFIRM
+                )
+            )
+        )
+        in_flight_resuming = bool(
+            run_not_stopping
+            and not holds_confirmation
+            and (
+                (
+                    has_recovering
+                    and (
+                        recovery_phase == RecoveryPhase.RESUMING
+                        or active_run.state == RunState.WAITING_TARGET
+                    )
+                )
+                if coordinators
+                else recovery_phase == RecoveryPhase.RESUMING
+            )
+        )
         old = self._execution_targets.put(target)
         old_agent = getattr(old, "agent", None) if old is not None else None
         handoff_lease = bool(
@@ -925,35 +953,40 @@ class _AdbDeviceOpsMixin:
             threading.Thread(
                 target=_handoff_agent_lease, name="agent-lease-handoff", daemon=True,
             ).start()
-        if not holds_confirmation:
-            # 注册表和 TargetHandle 已切到新资源后才唤醒失败命令。
-            resume_event.set()
-            run_context = self._run_manager.run_for_target(target_id)
-            if run_context is not None and run_context.state.value == "waiting_target":
-                from .execution_runs import RunState
+        self._activate_connected_target(target, old)
+        if holds_confirmation:
+            on_reconnected = getattr(
+                self, "_on_target_reconnected_during_recovery", None)
+            if callable(on_reconnected):
+                on_reconnected(target_id)
+            else:
+                self._show_channel_banner(target_id, tr(
+                    "⚠ 设备已重连，执行通道等待确认：确认游戏画面无误后点击「重新检查」继续；"
+                    "无法恢复时请按 F10 停止任务"))
+        elif not in_flight_resuming:
+            if (
+                run_not_stopping
+                and active_run is not None
+                and active_run.state == RunState.WAITING_TARGET
+            ):
+                # 既无阻塞等待者也无在飞重试（孤立残留 WAITING_TARGET）：通道已就绪，直接复位。
                 next_state = (
                     RunState.PAUSED
-                    if run_context.pause_event is not None
-                    and not run_context.pause_event.is_set()
-                    else RunState.RUNNING)
-                self._run_manager.set_state(run_context.task_run_id, next_state)
-                self._emit_run_instance_state(run_context, next_state.value)
+                    if active_run.pause_event is not None
+                    and not active_run.pause_event.is_set()
+                    else RunState.RUNNING
+                )
+                self._run_manager.set_state(active_run.task_run_id, next_state)
+                self._emit_run_instance_state(active_run, next_state.value)
                 sync_state = getattr(self, "_sync_projected_run_state", None)
                 if callable(sync_state):
-                    sync_state(run_context, next_state.value)
+                    sync_state(active_run, next_state.value)
             dismiss = getattr(self, "_dismiss_connection_recovery_question", None)
             if callable(dismiss):
                 dismiss(target_id)
-        self._activate_connected_target(target, old)
-        # 连接成功就该收起上一个会话留下的通道横幅。原先只有「运行实例正处于
-        # waiting_target」才收，空闲重连时横幅会一直挂着「画面流已中断」——用户
-        # 明明已经连上了，却只能重启应用把它消掉。通道好了不等于用户确认了那个
-        # 「已发出、结果不确定」的动作，那种情况下横幅保留、只换说法。
-        if holds_confirmation:
-            self._show_channel_banner(target_id, tr(
-                "⚠ 执行通道等待确认：处理问题后点击「重新检查」；"
-                "无法恢复时请按 F10 停止任务"))
-        else:
+            clear_recovery = getattr(self, "_clear_target_recovery_state", None)
+            if callable(clear_recovery):
+                clear_recovery(target_id)
             self._hide_channel_banner(target_id)
 
         method_label = tr("流式截图") if capture_method == "scrcpy" \
@@ -962,6 +995,9 @@ class _AdbDeviceOpsMixin:
             (tr("端侧执行") if agent is not None else tr("指令执行"))
             + "  |  " + method_label)
         self.append_log(f"[连接成功] {combo_data['serial']} ({w}x{h}) [{method_label}]")
+        if holds_confirmation:
+            self.append_log(tr(
+                "[提示] 设备已重连，任务仍等待人工确认；请确认游戏画面无误后点击「是」或顶部「重新检查」继续"))
         if not identity.stable:
             logger.warning(
                 f"[连接] {combo_data['serial']} 读不到稳定设备标识，"
@@ -969,10 +1005,16 @@ class _AdbDeviceOpsMixin:
             self.append_log(tr(
                 "[警告] 该设备未提供稳定标识，USB 与无线连接会被当成两个目标"))
         if is_current_worker:
-            hk = self._user_config.hotkeys
-            self.statusBar().showMessage(self._hotkey_status(
-                f"已连接设备 {combo_data['serial']}",
-                (hk.start, tr("开始")), (hk.stop, tr("停止"))))
+            if holds_confirmation and self._execution_targets.active_target_id == target_id:
+                self.statusBar().showMessage(tr(
+                    "设备已重连，请确认游戏画面无误后选择继续或点击顶部「重新检查」"))
+            elif in_flight_resuming and self._execution_targets.active_target_id == target_id:
+                self.statusBar().showMessage(tr("正在重新检查设备执行通道..."))
+            else:
+                hk = self._user_config.hotkeys
+                self.statusBar().showMessage(self._hotkey_status(
+                    f"已连接设备 {combo_data['serial']}",
+                    (hk.start, tr("开始")), (hk.stop, tr("停止"))))
         self._restore_candidate_connect_ui(worker, update_candidate_ui)
         self._refresh_execution_targets_ui()
         self._refresh_active_target_ui()

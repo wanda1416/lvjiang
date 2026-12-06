@@ -31,6 +31,7 @@ from ...core.profile.definition_diff import DefinitionDiff
 from ...core.sync import definition_sync
 from ...core.sync.client import SyncError
 from ...i18n import tr
+from ..widgets.button_styles import apply_button_style
 from ..widgets.layout_helpers import (
     DEFINITION_DIALOG_MIN,
     DEFINITION_DIALOG_SIZE,
@@ -307,6 +308,9 @@ def build_definition_history_dialog(
     status = QLabel()
     set_status_tone(status, tr("共 {n} 个版本").format(n=len(versions)))
     copy_button = QPushButton(tr("复制本版 YAML"))
+    # 它不是 QDialogButtonBox 的成员，add_dialog_footer 只会样式化标准按钮；
+    # 不在这里显式套共享样式，就会退回主题里最泛的 QPushButton 规则，看着像系统默认按钮。
+    apply_button_style(copy_button, variant="neutral")
     copy_button.setEnabled(False)
     box = QDialogButtonBox(
         QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)

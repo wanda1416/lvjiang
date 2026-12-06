@@ -116,3 +116,18 @@ def test_without_loader_shows_placeholder(qtbot):
     qtbot.addWidget(dialog)
 
     assert "无预览" in dialog.preview_edit.toPlainText()
+
+
+def test_footer_copy_button_uses_shared_style(qtbot):
+    """底部栏的「复制本版 YAML」不在 QDialogButtonBox 里，必须自己套共享按钮样式。
+
+    漏掉 apply_button_style 时它只落到主题最泛的 QPushButton 规则上，和旁边两个
+    标准按钮肉眼可见地不是一套（无字重、无内边距、边框更浅）。
+    """
+    versions = [DefinitionVersion(version=1, sha256="1" * 64)]
+    dialog = build_definition_history_dialog(None, versions, current_version=1)
+    qtbot.addWidget(dialog)
+
+    assert dialog.copy_button.property("btnVariant") == "neutral"
+    assert dialog.confirm_button.property("btnVariant") == "action"
+    assert dialog.cancel_button.property("btnVariant") == "neutral"

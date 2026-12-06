@@ -26,6 +26,7 @@ class OCRCleaner:
     """OCR 文本通用清洗器（单例）"""
 
     _instance: OCRCleaner | None = None
+    _initialized: bool = False
 
     def __new__(cls):
         if cls._instance is None:

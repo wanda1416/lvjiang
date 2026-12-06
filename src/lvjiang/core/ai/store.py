@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import asdict
 from pathlib import Path
+from typing import Any
 
 import keyring
 
@@ -42,7 +43,7 @@ class AIStore:
 
     @staticmethod
     def _credentials():
-        backend = keyring.get_keyring()
+        backend: Any = keyring.get_keyring()
         # 不接受用户环境中另装的明文文件后端或空后端。
         allowed = {
             "keyring.backends.Windows", "keyring.backends.macOS",

@@ -103,6 +103,80 @@ ignore_missing_imports = true
 # 自带的 .pyi 要求 >=3.12，钉 3.10 会卡在 numpy 存根上检查不下去。
 # 3.12 已能挡住 3.13-only API；3.10/3.11 差异仍需靠 APK 构建与实机覆盖。
 python_version = "3.12"
-# annotation-unchecked：14% 函数尚未补全签名，待阶段 4 按包开启 check_untyped_defs 后移除。
-# attr-defined / has-type 已全仓 100% 启用，存量豁免已清零。见 docs/20-plans/18-coupling-and-static-typing.md。
-disable_error_code = ["annotation-unchecked"]
+# attr-defined / has-type / annotation-unchecked 已全仓 100% 启用；
+# check_untyped_defs = true 已在 core / workflows / i18n / apps.yysls 非 UI 层
+# 全量启用（723 / 790 模块），仅对存量 67 个旧版 UI 模块保留只减不增的棘轮豁免。
+# 见 docs/20-plans/18-coupling-and-static-typing.md。
+check_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = [
+    "lvjiang.apps.yysls.ui.game_settings.affix_caps_panel",
+    "lvjiang.apps.yysls.ui.game_settings.base_attr_panel",
+    "lvjiang.apps.yysls.ui.game_settings.character_profile_panel",
+    "lvjiang.apps.yysls.ui.game_settings.config_dialog",
+    "lvjiang.apps.yysls.ui.game_settings.level_config_panel",
+    "lvjiang.apps.yysls.ui.game_settings.school_panel",
+    "lvjiang.apps.yysls.ui.game_settings.season_config_panel",
+    "lvjiang.apps.yysls.ui.linger.dialog",
+    "lvjiang.apps.yysls.ui.loadout.build_calculator",
+    "lvjiang.apps.yysls.ui.loadout.combat.attrs_tab",
+    "lvjiang.apps.yysls.ui.loadout.combat.play_style_dialog",
+    "lvjiang.apps.yysls.ui.loadout.equip.cards",
+    "lvjiang.apps.yysls.ui.loadout.equip.judge_dialog",
+    "lvjiang.apps.yysls.ui.loadout.equip.mock_dialog",
+    "lvjiang.apps.yysls.ui.loadout.equip.status_filters",
+    "lvjiang.apps.yysls.ui.loadout.equip.status_tab",
+    "lvjiang.apps.yysls.ui.tune_settings.base_rule_page",
+    "lvjiang.apps.yysls.ui.tune_settings.behavior_pages",
+    "lvjiang.apps.yysls.ui.tune_settings.material_config_page",
+    "lvjiang.apps.yysls.ui.tune_settings.playstyle_config_page",
+    "lvjiang.apps.yysls.ui.tune_settings.rule_settings_page",
+    "lvjiang.apps.yysls.ui.tune_settings.rules_dialog",
+    "lvjiang.apps.yysls.ui.tuning.agent_page",
+    "lvjiang.apps.yysls.ui.tuning.progress_widget",
+    "lvjiang.apps.yysls.ui.tuning.tuning_tab",
+    "lvjiang.ui.batch.batch_execution",
+    "lvjiang.ui.main.adb_device_ops",
+    "lvjiang.ui.main.capture_ops",
+    "lvjiang.ui.main.menu_ops",
+    "lvjiang.ui.main.run_android_recovery",
+    "lvjiang.ui.main.run_control",
+    "lvjiang.ui.main.run_selectors",
+    "lvjiang.ui.main.startup_ops",
+    "lvjiang.ui.main.tray_ops",
+    "lvjiang.ui.main.ui_state",
+    "lvjiang.ui.main.window",
+    "lvjiang.ui.map_manager.poi_canvas",
+    "lvjiang.ui.notices.my_feedback_dialog",
+    "lvjiang.ui.ocr.dialog",
+    "lvjiang.ui.profile.settings_dialog",
+    "lvjiang.ui.profile.tab",
+    "lvjiang.ui.profile.user_info",
+    "lvjiang.ui.reference.browser_panel",
+    "lvjiang.ui.reference.dialog",
+    "lvjiang.ui.reference.meta_schema_panel",
+    "lvjiang.ui.scene_editor.canvas_interaction",
+    "lvjiang.ui.scene_editor.dialog",
+    "lvjiang.ui.scene_editor.layout_ops",
+    "lvjiang.ui.scene_editor.recognition_ops",
+    "lvjiang.ui.scene_editor.scene_ops",
+    "lvjiang.ui.scene_editor.scene_panel_editor",
+    "lvjiang.ui.scene_editor.scene_poi_panel",
+    "lvjiang.ui.scene_editor.scene_reference_editor",
+    "lvjiang.ui.scene_editor.scene_region_panel",
+    "lvjiang.ui.scene_editor.scene_tab",
+    "lvjiang.ui.scene_editor.scene_view_dialog",
+    "lvjiang.ui.scene_editor.screenshot_dialog",
+    "lvjiang.ui.scene_editor.script_ops",
+    "lvjiang.ui.scripts.action_palette",
+    "lvjiang.ui.scripts.config_dialog",
+    "lvjiang.ui.scripts.editor_dialog",
+    "lvjiang.ui.scripts.record_dialog",
+    "lvjiang.ui.scripts.wf_code_edit",
+    "lvjiang.ui.scripts.workbench",
+    "lvjiang.ui.settings.dialog",
+    "lvjiang.ui.users.account_dialog",
+    "lvjiang.ui.users.user_manager_dialog",
+]
+check_untyped_defs = false

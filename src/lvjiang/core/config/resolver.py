@@ -82,13 +82,13 @@ def _configuration_write(function):
 
         def write():
             result = function(self, *args, **kwargs)
-            if rel_path in self._read_baselines:
+            if isinstance(rel_path, str) and rel_path in self._read_baselines:
                 self._read_baselines[rel_path] = file_baseline(self, rel_path)
             return result
 
         # 冲突确认可能弹窗问用户，不能持锁等待输入：checked_write 先把
         # 弹窗做完，再进「进程内 configuration_lock → 跨进程文件锁」。
-        if self.track_content and rel_path in self._read_baselines:
+        if self.track_content and isinstance(rel_path, str) and rel_path in self._read_baselines:
             return checked_write(self, {rel_path: self._read_baselines[rel_path]}, write)
         # 锁顺序在全仓库统一为「线程锁 → 文件锁」。反过来会和 batch_changes、
         # checked_write、出装搭配等既有调用方互相等待而永久死锁。

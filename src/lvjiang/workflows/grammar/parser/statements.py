@@ -1,6 +1,6 @@
 """_StmtMixin：程序入口与语句/目标回调（click/drag/press/wait/scan/recognize/align/panel）"""
 
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any
 
 from lark import Token
 
@@ -44,10 +44,7 @@ _CLICK_BUTTON_ALIASES = {"back": "x1", "forward": "x2"}
 
 
 if TYPE_CHECKING:
-    class _LineHost(Protocol):
-        def _line(self, item: Any) -> int: ...
-
-    _StmtMixinBase = _LineHost
+    from ._host import _ParserHost as _StmtMixinBase
 else:
     _StmtMixinBase = object
 
@@ -128,7 +125,7 @@ class _StmtMixin(_StmtMixinBase):
         if not wait_pairs:
             return action_node
 
-        expanded = []
+        expanded: list[tuple[str, Any]] = []
         for timing, wait_node in wait_pairs:
             if timing == "around":
                 expanded.append(("before", wait_node))
@@ -145,7 +142,7 @@ class _StmtMixin(_StmtMixinBase):
         """把 wait_clause 包在一组不可拆分的语法糖动作之外。"""
         if not wait_pairs:
             return action_nodes
-        expanded = []
+        expanded: list[tuple[str, Any]] = []
         for timing, wait_node in wait_pairs:
             if timing == "around":
                 expanded.extend((("before", wait_node), ("after", wait_node)))
@@ -400,9 +397,9 @@ class _StmtMixin(_StmtMixinBase):
         """
         wait_pairs, core_items = self._extract_wait_pairs(items)
 
-        direction = None
+        direction: str = ""
         target = None
-        amount = 1
+        amount: int | VarRef = 1
         interval = None
 
         for item in core_items:
@@ -557,7 +554,7 @@ class _StmtMixin(_StmtMixinBase):
         一套既有写法的含义，所以这里显式回绝并给出可读的原因。
         """
         dir_token = str(items[0]).lower()
-        distance = 1.0
+        distance: float | VarRef = 1.0
         if len(items) > 1:
             raw = items[1]
             if isinstance(raw, VarRef):
@@ -599,11 +596,12 @@ class _StmtMixin(_StmtMixinBase):
     def drag_duration(self, items):
         """duration <number|[min, max]|$var>，保留表达式供运行时解析。"""
         item = items[0]
+        value: VarRef | list[Literal] | Literal
         if isinstance(item, VarRef):
             value = item
         elif isinstance(item, list):
             # bracket_list 的元素是原始 token 字面量，这里统一收成数值
-            value = [Literal(value=float(getattr(x, "value", x))) for x in item[:2]]
+            value = [Literal(value=float(x.value if hasattr(x, "value") else x)) for x in item[:2]]
         else:
             value = Literal(value=float(item))
         return ("drag_duration", value)

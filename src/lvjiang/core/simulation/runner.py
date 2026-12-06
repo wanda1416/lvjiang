@@ -292,10 +292,13 @@ def _worker(fixture: Path, directory: Path, *, record: bool = False) -> int:
             engine._delay_params = environment.get("delay_params", {})
             engine.session = environment.get("session", {})
 
+            assert device is not None
+            sim_device = device
+
             class DeclaredFields(dict):
                 def get(self, key, default=None):
                     if key not in self:
-                        device.fail(
+                        sim_device.fail(
                             "unsupported_environment",
                             "attribute field not declared; use explicit null for known absence",
                         )
@@ -304,7 +307,7 @@ def _worker(fixture: Path, directory: Path, *, record: bool = False) -> int:
             class DeclaredAttributes(dict):
                 def __contains__(self, key):
                     if not super().__contains__(key):
-                        device.fail(
+                        sim_device.fail(
                             "unsupported_environment", "attribute user not declared"
                         )
                     return True

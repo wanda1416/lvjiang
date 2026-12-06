@@ -696,7 +696,7 @@ class RecordingInput:
             action_id = self._action_seq
             # Named target labels are not physical coordinates. No arbitrary
             # repr, object state, typed text or clipboard content is captured.
-            safe_args = [a if isinstance(a, (int, float, bool)) else None for a in args]
+            safe_args: list[Any] = [a if isinstance(a, (int, float, bool)) else None for a in args]
             if name in {"key_down", "key_up", "mouse_button"} and args:
                 safe_args[0] = str(args[0])[
                     :32

@@ -8,9 +8,29 @@ from __future__ import annotations
 import hashlib
 import threading
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
 
 from ...i18n import tr
+
+if TYPE_CHECKING:
+    import numpy as np
+
+    from ...core.android.agent import AgentClient
+    from ...core.android.device import AdbDevice
+    from ...core.input.base import InputBackend
+    from ...core.input.capture_base import CaptureBackend
+
+
+class ConnectionBridge(Protocol):
+    """主窗口 ADB/画面流重连信号桥的最小契约。"""
+
+    def notify_lost(self, error_msg: str, device: Any = None) -> None: ...
+
+    def notify_restored(self) -> None: ...
+
+    def notify_stream_lost(self, kind: str, detail: str) -> None: ...
+
+    def deleteLater(self) -> None: ...
 
 TargetKind = Literal["windows", "adb"]
 WINDOW_TARGET_ID = "window"
@@ -91,11 +111,11 @@ class LaunchDraft:
 @dataclass(frozen=True)
 class ResourceBinding:
     generation: int
-    capture: Any
-    input_ctrl: Any
-    device: Any
+    capture: CaptureBackend | None
+    input_ctrl: InputBackend | None
+    device: AdbDevice | None
     window: dict[str, Any] | None
-    resume_event: Any
+    resume_event: threading.Event | None
 
 
 class TargetHandle:
@@ -177,12 +197,12 @@ class ExecutionTargetSnapshot:
     id: str
     kind: TargetKind
     display_name: str
-    capture: Any
-    input_ctrl: Any
+    capture: CaptureBackend
+    input_ctrl: InputBackend
     input_kind: str
     window: dict[str, Any] | None
-    device: Any
-    resume_event: Any
+    device: AdbDevice | None
+    resume_event: threading.Event | None
     handle: TargetHandle
 
 
@@ -194,20 +214,20 @@ class ExecutionTarget:
     kind: TargetKind
     display_name: str
     status: str = "connected"
-    capture: Any = None
-    input_ctrl: Any = None
+    capture: CaptureBackend | None = None
+    input_ctrl: InputBackend | None = None
     input_kind: str = ""
     window: dict[str, Any] | None = None
-    device: Any = None
-    agent: Any = None
+    device: AdbDevice | None = None
+    agent: AgentClient | None = None
     serial: str = ""
     width: int = 0
     height: int = 0
     capture_method: str = ""
     streaming: bool = False
-    resume_event: Any = None
-    connection_bridge: Any = None
-    last_capture: Any = None
+    resume_event: threading.Event | None = None
+    connection_bridge: ConnectionBridge | None = None
+    last_capture: np.ndarray | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
     launch_draft: LaunchDraft | None = None
     handle: TargetHandle | None = None
@@ -225,11 +245,11 @@ class ExecutionTarget:
             id=self.id,
             kind=self.kind,
             display_name=self.display_name,
-            capture=_ResourceProxy(handle, "capture"),
-            input_ctrl=_ResourceProxy(handle, "input_ctrl"),
+            capture=cast("CaptureBackend", _ResourceProxy(handle, "capture")),
+            input_ctrl=cast("InputBackend", _ResourceProxy(handle, "input_ctrl")),
             input_kind=self.input_kind,
             window=dict(self.window) if self.window is not None else None,
-            device=_ResourceProxy(handle, "device") if binding.device is not None else None,
+            device=cast("AdbDevice", _ResourceProxy(handle, "device")) if binding.device is not None else None,
             resume_event=binding.resume_event,
             handle=handle,
         )

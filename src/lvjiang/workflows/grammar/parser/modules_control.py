@@ -1,6 +1,13 @@
 """_ModuleControlMixin：import/def/call proc 与控制流 if/for/for-range/loop/label/goto"""
 
+from typing import TYPE_CHECKING, Any
+
 from lark import Token
+
+if TYPE_CHECKING:
+    from ._host import _ParserHost as _ModuleControlMixinBase
+else:
+    _ModuleControlMixinBase = object
 
 from ...errors import WorkflowUserError
 from ..ast_nodes import (
@@ -28,7 +35,7 @@ from ..ast_nodes import (
 )
 
 
-class _ModuleControlMixin:
+class _ModuleControlMixin(_ModuleControlMixinBase):
     """模块化（import/def/call proc）与控制流（if/for/loop/label/goto）回调"""
 
     # ─── 模块化：import / def / call proc ─────────────────
@@ -244,6 +251,7 @@ class _ModuleControlMixin:
 
     def loop_count_stmt(self, items):
         count_val = items[0]
+        count: Any
         if isinstance(count_val, (int, float)):
             count = int(count_val)  # number 规则产出 float，loop 需要 int
         elif isinstance(count_val, VarRef):
@@ -353,8 +361,8 @@ class _ModuleControlMixin:
         items 结构: [body_stmts...], [catch_clause_tuple]
         catch_clause_tuple 形如 ("catch", err_var|None, catch_body_list)
         """
-        body = []
-        catch_body = []
+        body: list[Any] = []
+        catch_body: list[Any] = []
         err_var = None
         for item in items:
             if item is None or isinstance(item, Token):

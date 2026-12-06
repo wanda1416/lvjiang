@@ -1,7 +1,14 @@
 """_ExprMixin：by 子句/match、内联 eval、算术、字典字面量、条件表达式、
 keyword_ref 字段访问与通用原子回调"""
 
+from typing import TYPE_CHECKING
+
 from lark import Token
+
+if TYPE_CHECKING:
+    from ._host import _ParserHost as _ExprMixinBase
+else:
+    _ExprMixinBase = object
 
 from ..ast_nodes import (
     And,
@@ -35,7 +42,7 @@ from ..ast_nodes import (
 )
 
 
-class _ExprMixin:
+class _ExprMixin(_ExprMixinBase):
     """by 子句、collect/log、eval 赋值全组、算术、字典、条件表达式、
     field_access/keyword_ref 链与通用原子回调"""
 
@@ -53,6 +60,7 @@ class _ExprMixin:
         match_mode = items[0]   # str: equals / contains / equals_any / contains_any
         target_node = items[1]  # VarRef | Token(STRING)
         # STRING token 须显式去引号包装为 Literal；VarRef 直接透传
+        target: VarRef | Literal
         if isinstance(target_node, VarRef):
             target = target_node
         else:
@@ -101,6 +109,7 @@ class _ExprMixin:
         threshold 支持数字字面量和变量引用。
         """
         threshold = items[0]  # float（number 规则返回）| VarRef
+        min_conf: VarRef | Literal
         if isinstance(threshold, VarRef):
             min_conf = threshold
         else:

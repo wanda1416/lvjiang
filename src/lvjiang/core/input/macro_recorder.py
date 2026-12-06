@@ -19,6 +19,7 @@ import re
 import sys
 import threading
 import time
+from typing import Any
 
 from loguru import logger
 
@@ -280,9 +281,9 @@ class MacroRecorder:
         # 当前生效的系统热键（跟随「配置管理→热键设置」，未传时用默认 F9-F12）
         self._reserved_keys = reserved_keys if reserved_keys is not None else _RESERVED_KEYS
 
-        self._listener = None
-        self._kb_listener = None
-        self._raw_listener = None
+        self._listener: Any = None
+        self._kb_listener: Any = None
+        self._raw_listener: Any = None
         self._lock = threading.Lock()
         self._lines: list[str] = []          # 已生成的 DSL 行
         # 已按下的鼠标键；只用于过滤孤立/重复 up，不参与 down/up 合并。
@@ -291,7 +292,7 @@ class MacroRecorder:
         # 低精度模式把同一连续段合并为一个 move by；高精度模式不使用它。
         self._raw_pending: tuple[float, float, int, int] | None = None
         self._raw_canvas_size = (0.0, 0.0)
-        self._foreground_user32 = None
+        self._foreground_user32: Any = None
         self._trace_origin_ns: int | None = None
         self._trace_events: list[InputTraceEvent] = []
         self._final_text = ""

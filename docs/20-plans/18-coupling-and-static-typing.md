@@ -78,14 +78,14 @@
 
 - **验收标准**：顶层 import 循环降至 0；27 模块核心巨环与 21 模块 `core.profile` ↔ `workflows` 巨环彻底打散；`core` 底层子包（`config`/`scene`/`layout`/`input`/`ocr`/`profile`）对 `workflows`、`ui`、`PyQt6` 导入均为 0；全仓 `core` 对 `PyQt6`/`ui`/`app`/`apps` 为 0，`ui` 对 `lvjiang.app` 为 0（已达成）。
 
-### 阶段 4：收紧全量类型门禁与架构防退化
+### 阶段 4：收紧全量类型门禁与架构防退化（已落地）
 
-1. 移除 `pyproject.toml` 顶层 `annotation-unchecked` 豁免，按 `core` → `apps` → `ui` → `workflows` 顺序逐步开启 `check_untyped_defs = true`，消化剩余 538 条未检函数体错误。
-2. 收窄 `ExecutionTarget`、`ExecutionTargetSnapshot` 等核心运行结构的 `Any` 标注。
-3. 新增轻量 AST 架构门禁测试（沿用 `tests/test_app_dependency_gate.py` 的棘轮风格）：
-   - 校验底层 `core` 包不得依赖 `workflows`、`ui`、`PyQt6`；
-   - 校验源码无新增顶层 import 循环；
-   - 校验已完成治理的目录禁止新增三参数 `getattr(self, "常量", ...)`；
-   - 校验 `pyproject.toml` 豁免清单不再新增模块。
+1. **全仓开启 `check_untyped_defs` 并建立棘轮（已落地）**：移除 `pyproject.toml` 顶层 `annotation-unchecked` 禁用并全局开启 `check_untyped_defs = true`；消化 `core/`（10 个文件 31 条错误）与 `workflows/grammar/parser/`（3 个文件 96 条错误，新增 `_host.py` 宿主协议）全部未检函数体错误，使 `core` / `workflows` / `i18n` / `apps.yysls` 非 UI 共 **723 / 790（91.5%）** 模块全量受检，仅对存量 **67 个**旧版 UI 模块保留只减不增的 `check_untyped_defs = false` 棘轮。
+2. **收窄核心运行结构 `Any` 标注（已落地）**：在 `src/lvjiang/ui/main/execution_targets.py` 中为 `ExecutionTarget`、`ExecutionTargetSnapshot` 与 `ResourceBinding` 的 `capture` / `input_ctrl` / `device` / `agent` / `resume_event` / `connection_bridge` / `last_capture` 补全静态类型与 `ConnectionBridge` 协议。
+3. **新增 AST 架构防退化门禁（已落地）**：新增 `tests/test_architecture_gate.py`，以只读 AST 扫描与棘轮锁死四项约束：
+   - 底层 `core` 子包不得静态/动态依赖 `workflows`、`ui`、`PyQt6`、`lvjiang.app`，全 `core` 零 `PyQt6`/`ui`/`app`，`core.scene` 零 `core.layout`，`ui` 零 `lvjiang.app`；
+   - 全仓顶层 import（排除 `TYPE_CHECKING` 与函数/类体内延迟导入）零 SCC 循环；
+   - 三参数 `getattr(self, "常量", ...)` 按目录建立只减不增棘轮；
+   - `pyproject.toml` 禁止回退 `attr-defined`/`has-type`/`annotation-unchecked` 禁用，禁止新增 `check_untyped_defs` 豁免模块。
 
-- **验收标准**：`mypy src`（含 `check_untyped_defs`）与架构门禁测试全部在 CI 稳定通过。
+- **验收标准**：`mypy --no-incremental` 零报错、CI 静态检查与 `tests/test_architecture_gate.py` 全部通过（已达成）。

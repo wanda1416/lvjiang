@@ -170,8 +170,10 @@ def _checked_layout_save(function):
                   | set(layout.panels) | set(layout.subscene_refs))
         if changed_scenes is not None:
             scenes &= changed_scenes
-        names = scene_layout_rels(layout.key, scenes).values()
-        names = set(names) | {"layouts/_meta.json", f"layouts/{layout.key}.yaml"}
+        names = (
+            set(scene_layout_rels(layout.key, scenes).values())
+            | {"layouts/_meta.json", f"layouts/{layout.key}.yaml"}
+        )
         baselines = {name: layout._file_baselines.get(name, file_baseline(resolver, name))
                      for name in names}
         def save_batch():

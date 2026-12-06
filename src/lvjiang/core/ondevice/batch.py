@@ -355,9 +355,9 @@ def _recover_interrupted():
             continue
         repo.finish_batch_run(record.batch_run_id, status="failed", finished_at=datetime.now().isoformat(),
                               duration_ms=record.duration_ms, error_message="上次批量未正常结束，结果待核对")
-    for record in repo.list_task_runs(source="ondevice", status="running"):
-        repo.finish_task_run(record.task_run_id, status="failed", finished_at=datetime.now().isoformat(),
-                             duration_ms=record.duration_ms, error_message="上次批量任务中断，结果待核对")
+    for task_record in repo.list_task_runs(source="ondevice", status="running"):
+        repo.finish_task_run(task_record.task_run_id, status="failed", finished_at=datetime.now().isoformat(),
+                             duration_ms=task_record.duration_ms, error_message="上次批量任务中断，结果待核对")
 
 
 def history(run_id: str = "") -> str:

@@ -23,7 +23,7 @@ local 独有条目；meta_schema 用户层存在即整列表替换。写入按�
 import uuid
 from dataclasses import asdict
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from loguru import logger
 
@@ -79,7 +79,7 @@ class ReferenceDatabase:
         self._local_spaces_dir_override = (
             Path(local_spaces_dir) if local_spaces_dir else None)
         self._session_path_override = Path(session_path) if session_path else None
-        self._interface_store_cache = None  # 仅 session_path override 时使用的独立 store
+        self._interface_store_cache: Any = None  # 仅 session_path override 时使用的独立 store
         # 空间状态：列表、系统空间集合与激活空间都由 ReferenceSpaces 持有
         self.spaces = ReferenceSpaces(
             system_root=lambda: self.system_spaces_dir,

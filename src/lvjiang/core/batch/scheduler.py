@@ -396,11 +396,11 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
         for run_idx, username in enumerate(self._usernames):
             for script in self._scripts:
                 planned = self._task_plan[(run_idx, script.id)]
-                params = json.dumps(planned.params, ensure_ascii=False, sort_keys=True)
+                params_text = json.dumps(planned.params, ensure_ascii=False, sort_keys=True)
                 source = "用户独立" if planned.parameter_source == "user" else "全局任务"
                 self._log(
                     f"[批量计划] 用户={username} 任务={script.name} "
-                    f"参数来源={source} 输入参数={params}"
+                    f"参数来源={source} 输入参数={params_text}"
                 )
 
         # 初始化报告
@@ -476,7 +476,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                         username, self._session_manager._users_dir)
                 except AccessDeniedError as exc:
                     reason = self._describe_user_conflict(username, exc)
-                    entry_result = {
+                    entry_result: dict[str, Any] = {
                         "prepare": ST_SKIPPED,
                         "finish": ST_SKIPPED,
                         "skip_reason": reason,
@@ -496,7 +496,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                     continue
                 self._user_scope.enter_context(self._execution_lease.authorized())
             self._log(f"[批量] ── [{visit_index + 1}/{total}] {label} ──")
-            entry_result: dict = {
+            entry_result = {
                 "prepare": ST_SKIPPED,
                 "finish": ST_SKIPPED,
                 "scripts": {},

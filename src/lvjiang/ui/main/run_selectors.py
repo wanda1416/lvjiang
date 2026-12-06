@@ -9,26 +9,14 @@ from PyQt6.QtCore import Qt
 
 from ...core.config.resolver import get_root_resolver
 from ...i18n import tr
-
-# 顶部上下文选择器的锁定原因。定义在这里而不是 window.py：window 已经
-# import 本模块，反向 import 会成环。
-LOCK_REASON_BATCH = "batch"
-LOCK_REASON_PLAN = "plan"
-LOCK_REASON_RUNNING = "running"
-
-# 方案下拉的「不使用方案」项，userData 为空串。
-PLAN_CUSTOM_LABEL = "-" + tr('自定义') + " -"
-
-# automation_state_changed 的非常规状态。订阅方必须显式处理——
-# 它们的 else 分支都会把未知状态当成「就绪」。
-STATE_PLAN_UNSUPPORTED = "plan_unsupported"
-#: 目标空闲但并发门禁不允许再起一个任务（当前仅 Lv1 未激活会命中）
-STATE_START_DENIED = "start_denied"
-STATE_PAUSING = "pausing"
-STATE_STOPPING = "stopping"
+from ._host import _MainWindowMixinBase
+from .run_constants import (
+    LOCK_REASON_PLAN,
+    PLAN_CUSTOM_LABEL,
+)
 
 
-class _RunSelectorsMixin:
+class _RunSelectorsMixin(_MainWindowMixinBase):
     _custom_context: tuple[str, Any, str] | None
 
     # ─── 工作流配置加载 ──────────────────────────────────

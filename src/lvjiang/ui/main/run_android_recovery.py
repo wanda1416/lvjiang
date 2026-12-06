@@ -9,25 +9,8 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QMessageBox, QWidget
 
 from ...i18n import tr
+from ._host import _MainWindowMixinBase
 from .run_worker import _StreamRecheckBridge
-
-# 顶部上下文选择器的锁定原因。定义在这里而不是 window.py：window 已经
-# import 本模块，反向 import 会成环。
-LOCK_REASON_BATCH = "batch"
-LOCK_REASON_PLAN = "plan"
-LOCK_REASON_RUNNING = "running"
-
-# 方案下拉的「不使用方案」项，userData 为空串。
-PLAN_CUSTOM_LABEL = "-" + tr('自定义') + " -"
-
-# automation_state_changed 的非常规状态。订阅方必须显式处理——
-# 它们的 else 分支都会把未知状态当成「就绪」。
-STATE_PLAN_UNSUPPORTED = "plan_unsupported"
-#: 目标空闲但并发门禁不允许再起一个任务（当前仅 Lv1 未激活会命中）
-STATE_START_DENIED = "start_denied"
-STATE_PAUSING = "pausing"
-STATE_STOPPING = "stopping"
-STATE_WAITING_TARGET = "waiting_target"
 
 
 class RecoveryPhase(StrEnum):
@@ -49,7 +32,7 @@ class _TargetRecoveryState:
     channel_reconnected: bool = False
 
 
-class _AndroidRecoveryMixin:
+class _AndroidRecoveryMixin(_MainWindowMixinBase):
     _adb_banner_target_id: str | None
     _stream_recheck_bridge: _StreamRecheckBridge | None
 
@@ -344,7 +327,7 @@ class _AndroidRecoveryMixin:
         """
         target_id = self._execution_targets.active_target_id
         text = self._channel_banner_texts().get(target_id) if target_id else None
-        if text is None:
+        if target_id is None or text is None:
             self._drop_channel_banner()
             return
         self._show_channel_banner(target_id, text)
@@ -487,10 +470,11 @@ class _AndroidRecoveryMixin:
         restored_state: RunState | None = None
         if run_context is not None and run_context.state == RunState.WAITING_TARGET:
             if not run_context.stop_event.is_set():
+                pause_ev: Any = run_context.pause_event
                 restored_state = (
                     RunState.PAUSED
-                    if run_context.pause_event is not None
-                    and not run_context.pause_event.is_set()
+                    if pause_ev is not None
+                    and not pause_ev.is_set()
                     else RunState.RUNNING
                 )
                 self._run_manager.set_state(run_context.task_run_id, restored_state)
@@ -601,7 +585,7 @@ class _AndroidRecoveryMixin:
 
         target_id = self._execution_targets.active_target_id
         target = self._execution_targets.get(target_id) if target_id else None
-        if target is None or target.handle is None:
+        if target_id is None or target is None or target.handle is None:
             return False
         capture = target.handle.binding().capture
         if not isinstance(capture, AndroidStreamCapture):

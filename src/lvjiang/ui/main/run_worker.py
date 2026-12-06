@@ -123,11 +123,20 @@ def _to_history_snapshot(obj):
 class WorkflowWorker(QThread):
     """工作流异步执行线程"""
 
-    def __init__(self, flow_id: str, fn, parent=None, *, task_run=None):
+    def __init__(
+        self,
+        flow_id: str,
+        fn,
+        parent=None,
+        *,
+        task_run=None,
+        flow_name: str = "",
+    ):
         super().__init__(parent)
         self.flow_id = flow_id
         self._fn = fn
         self.task_run = task_run
+        self._flow_name = flow_name
         self.result_or_exception: Any = None
 
     def run(self):

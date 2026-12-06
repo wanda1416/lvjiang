@@ -1153,3 +1153,220 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
         if manager is None:
             return bool(getattr(self, "_running", False))
         return manager.run_for_target(target_id) is not None
+
+    def _refresh_bg_mode_lock(self):
+        """任务运行状态变化后刷新连接草稿的可编辑状态。"""
+        self._refresh_connection_draft_ui(self._candidate_backend)
+
+    def _apply_bg_capture_default(self):
+        """后台模式启用时，把配置默认值写入连接草稿。"""
+        if self._user_config.desktop_background_capture:
+            self._window_connection_draft.background_capture = True
+        self._refresh_connection_draft_ui("windows")
+
+    def _disconnect_execution_target(self, target_id: str) -> None:
+        """按稳定 ID 断开一个目标，不影响其他连接。"""
+        target = self._execution_targets.get(target_id)
+        if target is None:
+            return
+        if self._target_has_active_run(target.id):
+            self.append_log(tr("[提示] 该目标正在执行任务，不能断开"))
+            return
+        was_active = target.id == self._execution_targets.active_target_id
+        # 主动断开一个空闲目标后，它的通道横幅必须跟着消失：目标都没了，
+        # 「画面流已中断，点重新检查或断开重连设备」就成了一条永远点不掉的提示。
+        # 有运行实例的目标在上面已经被拦住，能走到这里的一定是空闲目标。
+        hide_banner = getattr(self, "_hide_channel_banner", None)
+        if callable(hide_banner):
+            hide_banner(target.id)
+        self._abort_recording_for_target(target.id, tr("断开执行目标"))
+        removed = self._execution_targets.remove(target.id)
+        if removed is not None:
+            self._dispose_execution_target(removed)
+        if target.kind == "windows":
+            self._red_box_flash_timer.stop()
+            self._overlay.hide_border()
+        from ...core.app_controller import remove_connected_target
+        remove_connected_target(target.id)
+        self._refresh_execution_targets_ui()
+        if was_active:
+            # remove 已更新 active_target_id；列表刷新屏蔽信号，不能等点击恢复。
+            self._restore_active_target_view()
+        else:
+            # 删除未选中目标不重载当前目标的草稿和进度。
+            self._sync_active_target_compat()
+            self._refresh_active_target_ui()
+            self._refresh_run_button()
+        self.statusBar().showMessage(
+            tr("已断开目标：{name}").format(name=target.display_name))
+        self.append_log(f"[断连] {target.display_name}")
+
+    def _refresh_or_reconnect_execution_target(self, target_id: str) -> None:
+        """刷新窗口坐标，或重新建立指定 Android 目标。"""
+        target = self._execution_targets.get(target_id)
+        if target is None:
+            return
+        if target.kind == "adb":
+            self._reconnect_android_target(target_id)
+            return
+
+        window = target.window
+        if window is None:
+            return
+        old_rect = tuple(window.get(key) for key in (
+            "left", "top", "width", "height"))
+        if not self._refresh_window_rect(window):
+            target.status = "offline"
+            self._red_box_flash_timer.stop()
+            self._overlay.hide_border()
+            from ...core.app_controller import remove_connected_target
+            remove_connected_target(target.id)
+            self._refresh_execution_targets_ui()
+            if self._execution_targets.active_target_id == target.id:
+                self._sync_active_target_compat()
+                self._refresh_run_button()
+            message = tr("窗口已消失或句柄失效，请重新定位")
+            self.statusBar().showMessage(message)
+            self.append_log(
+                tr("[定位失效] {name}：{message}").format(
+                    name=target.display_name, message=message))
+            return
+        target.status = "connected"
+        target.width = int(window.get("width") or 0)
+        target.height = int(window.get("height") or 0)
+        if target.capture is not None:
+            target.capture.set_capture_region(
+                int(window.get("left") or 0),
+                int(window.get("top") or 0),
+                target.width,
+                target.height,
+            )
+        marker_ok = True
+        if self.chk_red_box.isChecked():
+            marker_ok = self._overlay.show_border(
+                int(window.get("left") or 0),
+                int(window.get("top") or 0),
+                target.width,
+                target.height,
+            )
+        if target.handle is not None:
+            target.handle.update_window(window)
+        from ...core.app_controller import record_connected_window
+        record_connected_window(window)
+        if self._execution_targets.active_target_id == target.id:
+            self._sync_active_target_compat()
+            if getattr(self, "_preview_enabled", False):
+                self._capture_preview()
+        run_context = self._run_manager.run_for_target(target.id)
+        if run_context is not None and run_context.engine is not None:
+            rebind = getattr(run_context.engine, "rebind_target_window", None)
+            if callable(rebind):
+                rebind(window)
+        self._refresh_execution_targets_ui()
+        new_rect = tuple(window.get(key) for key in (
+            "left", "top", "width", "height"))
+        self.statusBar().showMessage(
+            tr("已刷新窗口位置") if marker_ok
+            else tr("窗口位置已刷新，但红框移动失败"))
+        self.append_log(
+            tr("[定位刷新] {name} · {old} → {new} · {details}").format(
+                name=target.display_name, old=old_rect, new=new_rect,
+                details=self._target_details(target)))
+
+    def _set_window_target_background_input(
+            self, target_id: str, enabled: bool) -> None:
+        """只修改指定窗口目标的实际输入后端。"""
+        target = self._execution_targets.get(target_id)
+        if target is None or target.kind != "windows" or target.window is None:
+            return
+        if self._target_has_active_run(target.id):
+            self.append_log(tr("[提示] 该目标正在执行任务，不能切换输入方式"))
+            return
+        if not enabled:
+            from ...core.desktop import WgcCapture
+            if isinstance(target.capture, WgcCapture):
+                self._set_window_target_background_capture(target_id, False)
+        if enabled:
+            from ...core.desktop import PostMessageInput
+            target.input_ctrl = PostMessageInput(
+                input_sim=self._user_config.input_sim,
+                hwnd=target.window["hwnd"],
+            )
+        else:
+            from ...core.desktop import SendInputInput
+            target.input_ctrl = SendInputInput(
+                input_sim=self._user_config.input_sim,
+                target_hwnd=target.window["hwnd"],
+            )
+        target.input_kind = str(
+            getattr(target.input_ctrl, "kind", "") or "")
+        self._rebind_target_resources(target)
+        if self._execution_targets.active_target_id == target_id:
+            self._sync_active_target_compat()
+        self._refresh_execution_targets_ui()
+        self.append_log(
+            tr("[模式] {name} 已切换到{mode}").format(
+                name=target.display_name,
+                mode=tr("后台输入") if enabled else tr("前台输入")))
+
+    def _set_window_target_marker(
+            self, target_id: str, enabled: bool) -> None:
+        """控制唯一窗口目标的持续红框，不改变执行目标。"""
+        target = self._execution_targets.get(target_id)
+        if target is None or target.kind != "windows" or target.window is None:
+            return
+        self.chk_red_box.blockSignals(True)
+        self.chk_red_box.setChecked(enabled)
+        self.chk_red_box.blockSignals(False)
+        self._red_box_flash_timer.stop()
+        if enabled:
+            window = target.window
+            self._overlay.show_border(
+                window["left"], window["top"],
+                window["width"], window["height"])
+            self._overlay.set_color("red")
+        else:
+            self._overlay.hide_border()
+
+    def _set_window_target_background_capture(
+            self, target_id: str, enabled: bool) -> None:
+        """只修改指定窗口目标的实际截图后端。"""
+        target = self._execution_targets.get(target_id)
+        if target is None or target.kind != "windows" or target.window is None:
+            return
+        if self._target_has_active_run(target.id):
+            self.append_log(tr("[提示] 该目标正在执行任务，不能切换截图方式"))
+            return
+        if enabled and not bool(
+                getattr(target.input_ctrl, "background_mode", False)):
+            self._set_window_target_background_input(target_id, True)
+        from ...core.desktop import DesktopCapture, WgcCapture, wgc_available
+        if enabled:
+            available, reason = wgc_available()
+            if not available:
+                self.append_log(tr("[截图] 后台截图不可用：") + reason)
+                return
+        capture = WgcCapture() if enabled else DesktopCapture()
+        window = target.window
+        capture.set_capture_region(
+            window["left"], window["top"], window["width"], window["height"])
+        if isinstance(capture, WgcCapture) \
+                and not capture.attach_hwnd(window["hwnd"]):
+            capture.stop()
+            self.append_log(tr("[截图] 后台截图启动失败，保留原截图方式"))
+            return
+        old_capture = target.capture
+        target.capture = capture
+        target.capture_method = "wgc" if enabled else "mss"
+        target.last_capture = None
+        self._rebind_target_resources(target)
+        if old_capture is not None:
+            try:
+                old_capture.stop()
+            except Exception as exc:
+                logger.debug(f"停止旧截图后端时报错（忽略）: {exc}")
+        if self._execution_targets.active_target_id == target_id:
+            self._sync_active_target_compat()
+            if getattr(self, "_preview_enabled", False):
+                self._capture_preview()
+        self._refresh_execution_targets_ui()

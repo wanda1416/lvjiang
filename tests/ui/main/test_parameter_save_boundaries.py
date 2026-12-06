@@ -3,6 +3,7 @@ from copy import deepcopy
 from types import SimpleNamespace
 
 import pytest
+from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QGroupBox, QLabel, QLineEdit, QSpinBox, QWidget
 
 from lvjiang.core.config.wf_configs import (
@@ -98,6 +99,19 @@ def test_continuous_text_saves_once_and_preserves_external_fields(host, monkeypa
     assert get_wf_config("broken_script") == {"valuable": "保留"}
     host._save_displayed_params()
     assert len(calls) == 1
+
+
+def test_preseeded_none_timer_still_debounces_text_edits(host):
+    """主窗口把防抖计时器收成 None 后，文本编辑仍要创建计时器并合并保存。"""
+    host._param_save_timer = None
+    text_field(host).setText("草稿")
+    timer = host._param_save_timer
+    assert isinstance(timer, QTimer)
+    assert timer.isActive()
+    assert get_wf_config("a") == {}
+    timer.timeout.emit()
+    assert get_wf_config("a") == {"text": "草稿"}
+    assert not timer.isActive()
 
 
 def test_script_and_user_switch_flush_old_context(host):

@@ -14,7 +14,7 @@
 
 import sys
 from collections.abc import Callable
-from typing import cast
+from typing import TypeVar, cast
 
 from loguru import logger
 from PyQt6 import sip
@@ -36,16 +36,19 @@ from ...core.config import load_user_config
 from ...i18n import tr
 from ..widgets.button_styles import exec_styled_message_box
 from ..widgets.theme import THEME_SPECS, get_theme_manager, get_theme_spec
+from ._host import _MainWindowMixinBase
+
+_DialogT = TypeVar("_DialogT", bound=QDialog)
 
 
-class MenuOpsMixin:
+class MenuOpsMixin(_MainWindowMixinBase):
     """菜单栏与对话框入口混入类"""
 
     def _show_modeless_tool(
         self,
         key: str,
-        factory: Callable[[], QDialog],
-        on_finished: Callable[[QDialog], None] | None = None,
+        factory: Callable[[], _DialogT],
+        on_finished: Callable[[_DialogT], None] | None = None,
     ) -> QDialog | None:
         """原子地打开单实例非模态工具窗口；重复触发只前置现有窗口。
 
@@ -485,7 +488,7 @@ class MenuOpsMixin:
     def _open_reference_manager(self):
         from ..reference import ReferenceManagerDialog
 
-        def finished(dialog: QDialog) -> None:
+        def finished(dialog: ReferenceManagerDialog) -> None:
             # 管理器内仍保留空间选择；关闭后同步可能新增/删除/激活的空间。
             self._refresh_reference_space_combo()
             if dialog.data_changed:

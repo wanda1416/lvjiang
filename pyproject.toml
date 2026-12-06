@@ -107,18 +107,11 @@ python_version = "3.12"
 # attr-defined / has-type 已全仓启用，仅在下方的 [[tool.mypy.overrides]] 中对存量模块按棘轮逐批清理（只减不增）。
 disable_error_code = ["annotation-unchecked"]
 
-# 阶段 2A 迁移棘轮：已清零 core/、workflows/、ui/profile/、apps/yysls/、ui/batch/ 等 28 个模块，剩余 18 个存量模块暂豁免 attr-defined / has-type，
-# 其余 753/771 (97.7%) 模块已受全量属性检查保护（core、workflows、apps/yysls、ui/batch 已 100% 清零）。见 docs/20-plans/18-coupling-and-static-typing.md。
+# 阶段 2B 迁移棘轮：已清零 ui/main/ 7 个模块，剩余 11 个存量模块（ui/scene_editor/）暂豁免 attr-defined / has-type，
+# 其余 760/771 (98.6%) 模块已受全量属性检查保护。见 docs/20-plans/18-coupling-and-static-typing.md。
 # 原则：只删不增。
 [[tool.mypy.overrides]]
 module = [
-    "lvjiang.ui.main.adb_device_ops",
-    "lvjiang.ui.main.menu_ops",
-    "lvjiang.ui.main.run_android_recovery",
-    "lvjiang.ui.main.run_control",
-    "lvjiang.ui.main.run_selectors",
-    "lvjiang.ui.main.ui_state",
-    "lvjiang.ui.main.window_ops",
     "lvjiang.ui.scene_editor.canvas_group",
     "lvjiang.ui.scene_editor.canvas_interaction",
     "lvjiang.ui.scene_editor.canvas_poi",

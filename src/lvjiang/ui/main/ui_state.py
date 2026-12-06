@@ -27,13 +27,19 @@ from PyQt6.QtWidgets import (
 from ...core.config.wf_configs import TRANSIENT_ID_PREFIX
 from ...i18n import tr
 from ..widgets.task_param_form import TaskParamForm
+from ._host import _MainWindowMixinBase
 
 #: 参数保存防抖：连续输入只有在停顿后才落盘。
 _PARAM_SAVE_DELAY_MS = 250
 
 
-class UiStateMixin:
+class UiStateMixin(_MainWindowMixinBase):
     """UI 状态与日常页配置持久化混入类"""
+
+    #: 参数面板文本输入的防抖计时器。宿主初始化会把槽位收成 None，这里再给混入
+    #: 自己的默认值：判空创建对"已预置 None"和"属性还不存在"两种情况都成立，
+    #: 不必用三参 getattr 兜底（那条口径在 tests/test_architecture_gate.py 只减不增）。
+    _param_save_timer: QTimer | None = None
 
     def _restore_ui_state(self):
         """启动时恢复窗口几何、左右分栏比例和当前 Tab 页签。
@@ -334,11 +340,13 @@ class UiStateMixin:
 
     def _on_param_text_edited(self, *_args):
         """文本输入合并保存，避免每敲一个字都写文件。"""
-        if not hasattr(self, "_param_save_timer"):
-            self._param_save_timer = QTimer(self)
-            self._param_save_timer.setSingleShot(True)
-            self._param_save_timer.setInterval(_PARAM_SAVE_DELAY_MS)
-            self._param_save_timer.timeout.connect(self._save_pending_params)
+        # 宿主初始化会把槽位收成 None，hasattr 因此恒为真，不能用来懒创建。
+        if self._param_save_timer is None:
+            timer = QTimer(self)
+            timer.setSingleShot(True)
+            timer.setInterval(_PARAM_SAVE_DELAY_MS)
+            timer.timeout.connect(self._save_pending_params)
+            self._param_save_timer = timer
         self._param_save_timer.start()
         self._refresh_reset_params_state()
 

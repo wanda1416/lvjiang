@@ -42,23 +42,33 @@ from .run_worker import (
 if TYPE_CHECKING:
     from ..batch import BatchTab
 
-# 顶部上下文选择器的锁定原因。定义在这里而不是 window.py：window 已经
-# import 本模块，反向 import 会成环。
-LOCK_REASON_BATCH = "batch"
-LOCK_REASON_PLAN = "plan"
-LOCK_REASON_RUNNING = "running"
-
-# 方案下拉的「不使用方案」项，userData 为空串。
-PLAN_CUSTOM_LABEL = "-" + tr('自定义') + " -"
-
-# automation_state_changed 的非常规状态。订阅方必须显式处理——
-# 它们的 else 分支都会把未知状态当成「就绪」。
-STATE_PLAN_UNSUPPORTED = "plan_unsupported"
-#: 目标空闲但并发门禁不允许再起一个任务（当前仅 Lv1 未激活会命中）
-STATE_START_DENIED = "start_denied"
-STATE_PAUSING = "pausing"
-STATE_STOPPING = "stopping"
-STATE_WAITING_TARGET = "waiting_target"
+from .run_constants import (
+    LOCK_REASON_BATCH as LOCK_REASON_BATCH,
+)
+from .run_constants import (
+    LOCK_REASON_PLAN as LOCK_REASON_PLAN,
+)
+from .run_constants import (
+    LOCK_REASON_RUNNING as LOCK_REASON_RUNNING,
+)
+from .run_constants import (
+    PLAN_CUSTOM_LABEL as PLAN_CUSTOM_LABEL,
+)
+from .run_constants import (
+    STATE_PAUSING as STATE_PAUSING,
+)
+from .run_constants import (
+    STATE_PLAN_UNSUPPORTED as STATE_PLAN_UNSUPPORTED,
+)
+from .run_constants import (
+    STATE_START_DENIED as STATE_START_DENIED,
+)
+from .run_constants import (
+    STATE_STOPPING as STATE_STOPPING,
+)
+from .run_constants import (
+    STATE_WAITING_TARGET as STATE_WAITING_TARGET,
+)
 
 
 class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
@@ -119,7 +129,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         self._current_engine = run_context.engine
         self._execution_lease = run_context.lease
         self._ui_helper = run_context.ui_helper
-        self._pause_event = run_context.pause_event
+        self._pause_event = cast(Any, run_context.pause_event)
         self._stop_requested = run_context.stop_event.is_set()
         self._run_state = run_context.state.value
         self._running_target_id = run_context.target_id
@@ -676,7 +686,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         self.append_log(tr("[操作] 收到停止请求"))
         logger.info("收到停止请求")
         # 若工作流正阻塞在交互对话框上，主动关闭以便停止生效
-        helper = (
+        helper: Any = (
             run_context.ui_helper if run_context is not None
             else self._ui_helper
         )
@@ -1188,7 +1198,12 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
                     previous=engine.execution_scope)
             elif not request.standby:
                 logger.warning("任务诊断已开启，但当前没有可用的执行引擎；本次不记录最近帧")
-        worker = WorkflowWorker(flow_id, execute_authorized, task_run=task_run)
+        worker = WorkflowWorker(
+            flow_id,
+            execute_authorized,
+            task_run=task_run,
+            flow_name=flow_name,
+        )
         run_context.worker = worker
         run_context.engine = getattr(self, "_current_engine", None)
         worker.finished.connect(
@@ -1196,8 +1211,6 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             self._on_workflow_finished(run_id)
         )
         self._current_worker = worker  # type: ignore[assignment]  # 保持引用防止被垃圾回收
-        # 在 worker 上附加 flow_name 以便日志显示
-        worker._flow_name = flow_name
         try:
             worker.start()
         except Exception as exc:
@@ -1210,7 +1223,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         """线程退出后的工作流完成回调（在主线程执行）。"""
         run_context = self._run_manager.run(task_run_id)
         worker = run_context.worker if run_context is not None else None
-        if not isinstance(worker, WorkflowWorker):
+        if not isinstance(worker, WorkflowWorker) or run_context is None:
             logger.error(f"工作流完成时找不到运行实例: {task_run_id}")
             return
         flow_id = worker.flow_id
@@ -1313,7 +1326,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             serializable = _to_serializable(result)
             from ...constants import OUTPUT_DIR
             # 输出目录归属启动时绑定的用户名，不受运行期间 UI 切换影响
-            engine = (
+            engine: Any = (
                 run_context.engine if run_context is not None
                 else self._current_engine
             )
@@ -1502,10 +1515,6 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             refresh_targets = getattr(self, "_refresh_execution_targets_ui", None)
             if callable(refresh_targets):
                 refresh_targets()
-        disconnect = getattr(self, "btn_disconnect_target", None)
-        if disconnect is not None:
-            disconnect.setEnabled(
-                not self._running and self._current_execution_target() is not None)
         # 运行中只许扫描、不许定位/连接：定位会替换窗口目标并 stop 掉旧目标的
         # capture，而那正是运行中引擎持有的同一个对象
         if hasattr(self, "_apply_locate_lock"):
@@ -1658,12 +1667,12 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         configure(wf_instance, engine)
 
         if history_params is None:
-            run_context = getattr(wf_instance, "run_ctx", {})
+            wf_run_ctx = getattr(wf_instance, "run_ctx", {})
             try:
-                history_params = _to_history_snapshot(run_context)
+                history_params = _to_history_snapshot(wf_run_ctx)
             except Exception as exc:  # noqa: BLE001
                 logger.warning(f"任务输入参数快照失败，使用文本快照: {exc}")
-                history_params = {"run_context": str(run_context)}
+                history_params = {"run_context": str(wf_run_ctx)}
 
         self._start_workflow(
             impl_name, flow_name, lambda: engine.execute(wf_instance),

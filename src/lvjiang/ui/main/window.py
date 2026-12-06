@@ -16,6 +16,7 @@ import threading
 import time
 from collections.abc import Callable
 from copy import deepcopy
+from typing import Any
 
 from loguru import logger
 from PyQt6.QtCore import QEvent, QObject, QSize, Qt, QTimer, pyqtSignal
@@ -331,6 +332,29 @@ class MainWindow(
         self._capture = None
         self._last_capture = None
         self._close_cleanup_started = False
+        self._shutting_down = False
+        self._modeless_tool_windows = {}
+        self._modeless_tool_opening = set()
+        self._task_diagnostics = None
+        self._update_checker = None
+        self._workflow_configs = []
+        self._workflow_env = ""
+        self._displayed_script_id = ""
+        self._custom_context = None
+        self._effective_param_form: Any = None
+        self._global_param_form: Any = None
+        self._param_save_timer = None
+        self._target_columns_resizing = False
+        self._device_worker = None
+        self._device_thread = None
+        self._device_connect_seq = 0
+        self._latest_connect_seq_by_target: dict[str, int] = {}
+        self._candidate_connect_worker = None
+        self._adb_target_device_refs: dict[str, Any] = {}
+        self._connection_recovery_dialogs: dict[str, Any] = {}
+        self._target_recovery_state_by_target: dict[str, Any] = {}
+        self._channel_banner_text_by_target: dict[str, str] = {}
+        self._stream_recheck_bridges_by_target: dict[str, Any] = {}
 
         # ── 管理器 ──
         self._user_manager = UserConfigManager()
@@ -403,7 +427,7 @@ class MainWindow(
         # （keyPressEvent 使用当前配置）。_global_hotkeys_active 记录"全局通道
         # 是否真的在工作"，窗口内兜底绝不能与它同时响应同一次按键。
         self._global_hotkeys_active = False
-        self._hotkey_listener = None
+        self._hotkey_listener: Any = None
         self._hotkey_worker: threading.Thread | None = None
         self._hotkey_notify_pending = False
         self._hotkeys_off = False

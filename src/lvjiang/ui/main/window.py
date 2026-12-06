@@ -1285,13 +1285,8 @@ class MainWindow(
 
     @property
     def is_any_running(self) -> bool:
-        """进程内是否仍有任意执行目标或本地控制面作业在运行。"""
-        if self._run_manager.is_any_running():
-            return True
-        from ...core.control import get_active_control_server
-
-        srv = get_active_control_server()
-        return srv is not None and srv.has_active_job()
+        """进程内是否仍有任意执行目标在运行。"""
+        return self._run_manager.is_any_running()
 
     def run_for_target(self, target_id: str):
         """返回执行目标当前占用的运行实例。"""
@@ -1637,17 +1632,13 @@ class MainWindow(
         if self._close_cleanup_started:
             super().closeEvent(event)
             return
-        from ...core.control import get_active_control_server, stop_control_server
 
         active_runs = self._run_manager.all_runs()
-        control_srv = get_active_control_server()
-        control_busy = bool(control_srv is not None and control_srv.has_active_job())
-        if active_runs or control_busy:
-            total_busy = len(active_runs) + (1 if control_busy else 0)
+        if active_runs:
             reply = QMessageBox.question(
                 self, tr("工作流运行中"),
                 tr("当前有 {count} 个工作流正在运行，关闭程序将先停止并等待收尾。\n"
-                   "确定要退出吗？").format(count=total_busy),
+                   "确定要退出吗？").format(count=len(active_runs)),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
             )
@@ -1659,8 +1650,6 @@ class MainWindow(
         if not self._close_modeless_tools():
             event.ignore()
             return
-        if control_busy:
-            stop_control_server()
         if active_runs:
             runs = self._run_manager.request_stop_all()
             for run in runs:

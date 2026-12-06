@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from lvjiang.core.android.agent import (
     LEASE_BUSY_ERROR_CODE,
     AgentClient,
     AgentInput,
+    AgentOpError,
     AgentTransportError,
 )
 from lvjiang.core.android.recovery import RecoveryAction
@@ -253,16 +256,22 @@ def test_probe_execution_busy_sends_client_id_for_same_pc_takeover():
     assert SimpleNamespace(active=sock_counter["active"]).active == 1
 
 
-def test_default_client_id_reuses_stable_instance_id(monkeypatch):
-    """未显式指定 client_id 时复用 config/session/instance.id（stable_instance_id）。"""
+def test_default_client_id_is_per_connection_unique_and_adoptable(monkeypatch):
+    """不同 AgentClient 实例生成彼此隔离的 UUID client_id（绝不复用 stable_instance_id），热重连可显式继承。"""
     monkeypatch.setattr(
         "lvjiang.core.account.identity.stable_instance_id",
         lambda: "inst-from-session-file",
     )
     coord = _FakeRecoveryCoordinator()
     device = _FakeDevice(coord)
-    client = AgentClient(device)  # type: ignore[arg-type]
-    assert client._client_id == "inst-from-session-file"
+    c1 = AgentClient(device)  # type: ignore[arg-type]
+    c2 = AgentClient(device)  # type: ignore[arg-type]
+    assert c1.client_id != "inst-from-session-file"
+    assert c2.client_id != "inst-from-session-file"
+    assert c1.client_id != c2.client_id
+
+    c2.adopt_client_id(c1.client_id)
+    assert c2.client_id == c1.client_id
 
 
 def test_transport_reconnect_reacquires_lease_and_releases_it_again():
@@ -323,4 +332,66 @@ def test_lease_busy_takes_over_lease_before_resending_the_op(monkeypatch):
     assert [op for _who, op, _params in calls] == ["tap", "control_begin", "tap"]
     assert calls[1][2].get("client_id") == "pc-instance-1"
     assert client._owns_execution is True
+    assert ctrl._using_adb is False
+
+
+def test_control_begin_lease_busy_raises_without_adb_fallback():
+    """启动期 control_begin 遇 lease_busy 直接报错，绝不降级成 ADB 强插。"""
+    sock_counter = {"active": 0, "max_active": 0}
+    recovery_called = False
+
+    def _on_failure(_err, _what, _uncertain, _fallback):
+        nonlocal recovery_called
+        recovery_called = True
+        return RecoveryAction.FALLBACK
+
+    def _busy_roundtrip(_op: str, _params: dict):
+        return {
+            "ok": False,
+            "error": "设备已被另一条 PC 执行连接占用",
+            "retryable": True,
+            "error_code": LEASE_BUSY_ERROR_CODE,
+        }, b""
+
+    client, ctrl, _calls = _make_agent_pair(
+        "busy", sock_counter, on_failure=_on_failure, roundtrip_fn=_busy_roundtrip,
+    )
+    client.recovery = SimpleNamespace(agent_attempts=1, allow_adb_fallback=True)  # type: ignore[assignment]
+
+    with pytest.raises(AgentOpError) as exc_info:
+        ctrl.begin_execution()
+
+    assert exc_info.value.error_code == LEASE_BUSY_ERROR_CODE
+    assert recovery_called is False
+    assert ctrl._using_adb is False
+
+
+def test_midflight_lease_busy_never_falls_back_to_adb(monkeypatch):
+    """运行中手势遇 lease_busy 重试耗尽后，recovery 不允许 fallback_supported=True。"""
+    monkeypatch.setattr("lvjiang.core.android.agent.time.sleep", lambda _s: None)
+    sock_counter = {"active": 0, "max_active": 0}
+    seen_fallback_flags: list[bool] = []
+    attempts = {"n": 0}
+
+    def _on_failure(_err, _what, _uncertain, fallback_supported: bool):
+        seen_fallback_flags.append(fallback_supported)
+        raise AgentTransportError("stopped")
+
+    def _roundtrip(op: str, _params: dict):
+        attempts["n"] += 1
+        return {
+            "ok": False,
+            "error": "设备已被另一条 PC 执行连接占用",
+            "retryable": True,
+            "error_code": LEASE_BUSY_ERROR_CODE,
+        }, b""
+
+    client, ctrl, _calls = _make_agent_pair(
+        "mid", sock_counter, on_failure=_on_failure, roundtrip_fn=_roundtrip,
+    )
+
+    with pytest.raises(AgentTransportError):
+        ctrl._call("tap", "点击", x=10, y=20)
+
+    assert seen_fallback_flags == [False]
     assert ctrl._using_adb is False

@@ -1,9 +1,12 @@
-"""跨平台本机 HTTP/SSE 控制面服务（单活跃槽位，无队列）。
+"""跨平台本机 HTTP/SSE 控制面服务（按目标分车道 FIFO 排队）。
 
 设计原则：
 - 仅绑定 127.0.0.1:0（内核分配空闲端口），不引入任何额外重依赖（纯标准库 ThreadingHTTPServer）；
 - 所有请求强制校验 Authorization: Bearer <token>；
-- 仅维护一个当前活跃自动化槽位：空闲则接单（202），繁忙直接返回 409 Conflict（不建队）；
+- 按目标（lane_key）维护独立执行车道与 FIFO 队列：
+  - 默认 ``on_busy="wait"``：同目标繁忙时入队（202 + ``status="queued"``）并按先进先出顺序执行；
+  - ``on_busy="fail"``：同目标繁忙时直接返回 409 Conflict；
+  - 不同目标之间天然互不阻塞；
 - 捕获执行线程产生的 loguru 日志并经 SSE 推送给薄壳 CLI；
 - 支持 headless 模式的空闲自动退出（idle_exit >= 0；0 表示首单跑完即退，负数表示常驻）。
 """
@@ -15,6 +18,7 @@ import os
 import secrets
 import threading
 import time
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from http import HTTPStatus
@@ -25,7 +29,7 @@ from urllib.parse import parse_qs, urlparse
 
 from loguru import logger
 
-from ..task_cli import EXIT_OK, EXIT_RUNTIME, CliError
+from ..task_cli import EXIT_INTERRUPTED, EXIT_OK, EXIT_RUNTIME, EXIT_TIMEOUT, CliError
 from .discovery import (
     ControlEndpoint,
     control_file_path,
@@ -57,9 +61,13 @@ class _JobRecord:
     label: str
     payload: dict[str, Any]
     started_at: str
-    status: str = "running"  # running | succeeded | failed | interrupted
+    lane_key: str = "default"
+    wait_timeout: float = 0.0
+    queued_mono: float = field(default_factory=time.monotonic)
+    status: str = "running"  # queued | running | succeeded | failed | interrupted
     finished_at: str = ""
     outcome: dict[str, Any] | None = None
+    wait_timer: threading.Timer | None = field(default=None, repr=False, compare=False)
     stop_event: threading.Event = field(default_factory=threading.Event)
     done_event: threading.Event = field(default_factory=threading.Event)
     events: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
@@ -75,6 +83,7 @@ class _JobRecord:
             "job_id": self.job_id,
             "kind": self.kind,
             "label": self.label,
+            "lane": self.lane_key,
             "status": self.status,
             "started_at": self.started_at,
             "finished_at": self.finished_at,
@@ -82,8 +91,21 @@ class _JobRecord:
         }
 
 
+@dataclass
+class _Lane:
+    active: _JobRecord | None = None
+    queue: deque[_JobRecord] = field(default_factory=deque)
+    worker_running: bool = False
+
+
+def _default_lane_key(payload: dict[str, Any]) -> str:
+    if bool(payload.get("dry_run", False)):
+        return "dry-run"
+    return str(payload.get("target") or "default").strip() or "default"
+
+
 class ControlServer:
-    """本机单活跃任务控制面服务。"""
+    """本机按目标分车道 FIFO 排队控制面服务。"""
 
     def __init__(
         self,
@@ -95,6 +117,7 @@ class ControlServer:
         external_busy_check: Callable[[], bool] | None = None,
         job_runner: JobRunner | None = None,
         catalog_provider: Callable[..., dict[str, Any]] | None = None,
+        lane_key_resolver: Callable[[dict[str, Any]], str] | None = None,
     ) -> None:
         self._mode = mode
         self._control_path = control_path or control_file_path()
@@ -104,10 +127,11 @@ class ControlServer:
         self._external_busy_check = external_busy_check
         self._job_runner: JobRunner = job_runner or _default_job_runner
         self._catalog_provider = catalog_provider or list_catalog
+        self._lane_key_resolver = lane_key_resolver or _default_lane_key
 
         self._token = generate_token()
         self._lock = threading.Lock()
-        self._active_job: _JobRecord | None = None
+        self._lanes: dict[str, _Lane] = {}
         self._jobs: dict[str, _JobRecord] = {}
         self._finished_job_order: list[str] = []
         self._has_run_any_job = False
@@ -137,9 +161,14 @@ class ControlServer:
         return self._shutdown_event
 
     def has_active_job(self) -> bool:
-        """仅检查控制面自身是否有活跃作业（不回查外部宿主，避免循环调用）。"""
+        """仅检查控制面自身是否有活跃或排队中的作业（不回查外部宿主，避免循环调用）。"""
         with self._lock:
-            return self._active_job is not None and not self._active_job.done_event.is_set()
+            for lane in self._lanes.values():
+                if lane.active is not None and not lane.active.done_event.is_set():
+                    return True
+                if lane.queue:
+                    return True
+            return False
 
     def is_busy(self) -> bool:
         if self.has_active_job():
@@ -220,12 +249,16 @@ class ControlServer:
                 return
 
     def stop(self) -> None:
-        """停止活跃任务、关闭 HTTP 服务并安全清理 control.json。"""
+        """停止全部活跃与排队任务、关闭 HTTP 服务并安全清理 control.json。"""
         self._shutdown_event.set()
         with self._lock:
-            active = self._active_job
-        if active is not None:
-            active.stop_event.set()
+            for lane in self._lanes.values():
+                if lane.active is not None:
+                    lane.active.stop_event.set()
+                while lane.queue:
+                    queued = lane.queue.popleft()
+                    queued.stop_event.set()
+                    self._finish_queued_cancelled(queued, error="控制面已停止")
         httpd = self._httpd
         self._httpd = None
         if httpd is not None:
@@ -242,30 +275,98 @@ class ControlServer:
         provided = header[7:].strip()
         return hmac.compare_digest(provided, self._token)
 
+    def _finish_queued_cancelled(self, record: _JobRecord, *, error: str) -> None:
+        if record.wait_timer is not None:
+            record.wait_timer.cancel()
+            record.wait_timer = None
+        record.status = "interrupted"
+        record.finished_at = now_iso()
+        record.outcome = {"ok": False, "code": EXIT_INTERRUPTED, "error": error}
+        record.push_event(
+            "done",
+            {"status": "interrupted", "code": EXIT_INTERRUPTED, "outcome": record.outcome},
+        )
+        record.done_event.set()
+        self._record_finished_unlocked(record)
+
+    def _finish_queued_timeout(self, record: _JobRecord) -> None:
+        if record.wait_timer is not None:
+            record.wait_timer.cancel()
+            record.wait_timer = None
+        record.status = "failed"
+        record.finished_at = now_iso()
+        record.outcome = {"ok": False, "code": EXIT_TIMEOUT, "error": "等待执行超时"}
+        record.push_event(
+            "done",
+            {"status": "failed", "code": EXIT_TIMEOUT, "outcome": record.outcome},
+        )
+        record.done_event.set()
+        self._record_finished_unlocked(record)
+
+    def _expire_queued_job(self, job_id: str) -> None:
+        with self._lock:
+            record = self._jobs.get(job_id)
+            if record is None or record.status != "queued" or record.done_event.is_set():
+                return
+            lane = self._lanes.get(record.lane_key)
+            if lane is not None:
+                lane.queue = deque(item for item in lane.queue if item is not record)
+            self._finish_queued_timeout(record)
+
+    def _record_finished_unlocked(self, record: _JobRecord) -> None:
+        self._last_job = record
+        self._has_run_any_job = True
+        self._finished_job_order.append(record.job_id)
+        active_ids = {
+            lane.active.job_id
+            for lane in self._lanes.values()
+            if lane.active is not None
+        }
+        while len(self._finished_job_order) > 20:
+            old_id = self._finished_job_order.pop(0)
+            if old_id not in active_ids:
+                self._jobs.pop(old_id, None)
+        self._last_active_mono = time.monotonic()
+
+    def _external_is_busy(self) -> bool:
+        if self._external_busy_check is None:
+            return False
+        try:
+            return bool(self._external_busy_check())
+        except Exception:  # noqa: BLE001
+            return False
+
     def _submit_job(self, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         self._touch()
         if not isinstance(payload, dict):
             return HTTPStatus.BAD_REQUEST, {"ok": False, "error": "请求体必须是 JSON 对象"}
 
+        on_busy = str(payload.get("on_busy") or "wait").strip().lower()
+        if on_busy not in {"wait", "fail"}:
+            on_busy = "wait"
+        try:
+            wait_timeout = max(0.0, float(payload.get("wait_timeout") or 0.0))
+        except (TypeError, ValueError):
+            return HTTPStatus.BAD_REQUEST, {"ok": False, "error": "无效的 wait_timeout"}
+
+        lane_key = self._lane_key_resolver(payload)
+        ext_busy = self._external_is_busy()
+
         with self._lock:
-            if self._active_job is not None and not self._active_job.done_event.is_set():
+            lane = self._lanes.setdefault(lane_key, _Lane())
+            lane_busy = (
+                (lane.active is not None and not lane.active.done_event.is_set())
+                or bool(lane.queue)
+                or ext_busy
+            )
+            if lane_busy and on_busy == "fail":
+                current_summary = lane.active.summary() if lane.active is not None else None
                 return HTTPStatus.CONFLICT, {
                     "ok": False,
                     "code": "busy",
-                    "error": "主实例正在执行其他自动化任务",
-                    "current_job": self._active_job.summary(),
+                    "error": "目标正在执行其他自动化任务" if lane.active is not None else "宿主正在执行自动化任务",
+                    "current_job": current_summary,
                 }
-            if self._external_busy_check is not None:
-                try:
-                    if self._external_busy_check():
-                        return HTTPStatus.CONFLICT, {
-                            "ok": False,
-                            "code": "busy",
-                            "error": "主实例界面正在执行自动化任务",
-                            "current_job": None,
-                        }
-                except Exception:  # noqa: BLE001
-                    pass
 
             job_id = secrets.token_hex(8)
             kind = str(payload.get("kind") or "run").strip().lower()
@@ -282,26 +383,103 @@ class ControlServer:
                 kind=kind,
                 label=label,
                 payload=dict(payload),
-                started_at=now_iso(),
+                started_at="" if lane_busy else now_iso(),
+                lane_key=lane_key,
+                wait_timeout=wait_timeout,
+                status="queued" if lane_busy else "running",
             )
-            self._active_job = record
             self._jobs[job_id] = record
+            position = 0
+            if lane_busy:
+                lane.queue.append(record)
+                position = len(lane.queue)
+                if wait_timeout > 0:
+                    wt = threading.Timer(wait_timeout, self._expire_queued_job, args=(job_id,))
+                    wt.daemon = True
+                    wt.start()
+                    record.wait_timer = wt
+                record.push_event("queued", {"position": position, "lane": lane_key})
+            else:
+                lane.active = record
 
-        worker = threading.Thread(
-            target=self._run_job_thread,
-            args=(record,),
-            name=f"lvjiang-job-{job_id[:6]}",
-            daemon=True,
-        )
-        worker.start()
+            need_spawn = not lane.worker_running
+            if need_spawn:
+                lane.worker_running = True
+
+        if need_spawn:
+            worker = threading.Thread(
+                target=self._run_lane_loop,
+                args=(lane_key, lane),
+                name=f"lvjiang-lane-{job_id[:6]}",
+                daemon=True,
+            )
+            worker.start()
+
         return HTTPStatus.ACCEPTED, {
             "ok": True,
             "job_id": job_id,
+            "lane": lane_key,
             "status": record.status,
+            "position": position,
             "label": record.label,
         }
 
-    def _run_job_thread(self, record: _JobRecord) -> None:
+    def _run_lane_loop(self, lane_key: str, lane: _Lane) -> None:
+        while True:
+            current: _JobRecord | None = None
+            wait_for_external = False
+            with self._lock:
+                if lane.active is not None:
+                    current = lane.active
+                elif lane.queue:
+                    head = lane.queue[0]
+                    if self._shutdown_event.is_set() or head.stop_event.is_set():
+                        lane.queue.popleft()
+                        self._finish_queued_cancelled(head, error="排队期间已取消")
+                        continue
+                    if head.wait_timeout > 0 and (time.monotonic() - head.queued_mono) >= head.wait_timeout:
+                        lane.queue.popleft()
+                        self._finish_queued_timeout(head)
+                        continue
+                    wait_for_external = True
+                else:
+                    lane.worker_running = False
+                    if self._lanes.get(lane_key) is lane:
+                        self._lanes.pop(lane_key, None)
+                    return
+
+            if wait_for_external:
+                if self._external_is_busy():
+                    self._touch()
+                    time.sleep(0.2)
+                    continue
+                with self._lock:
+                    if lane.active is None and lane.queue:
+                        head = lane.queue[0]
+                        if self._shutdown_event.is_set() or head.stop_event.is_set():
+                            lane.queue.popleft()
+                            self._finish_queued_cancelled(head, error="排队期间已取消")
+                            continue
+                        if head.wait_timeout > 0 and (time.monotonic() - head.queued_mono) >= head.wait_timeout:
+                            lane.queue.popleft()
+                            self._finish_queued_timeout(head)
+                            continue
+                        lane.queue.popleft()
+                        if head.wait_timer is not None:
+                            head.wait_timer.cancel()
+                            head.wait_timer = None
+                        head.status = "running"
+                        head.started_at = now_iso()
+                        lane.active = head
+                        head.push_event("started", {"job_id": head.job_id, "lane": lane_key})
+                        current = head
+                if current is None:
+                    continue
+
+            assert current is not None
+            self._run_job_thread(current, lane)
+
+    def _run_job_thread(self, record: _JobRecord, lane: _Lane) -> None:
         worker_tid = threading.get_ident()
         sink_id: int | None = None
 
@@ -370,31 +548,56 @@ class ControlServer:
         record.done_event.set()
 
         with self._lock:
-            self._last_job = record
-            self._has_run_any_job = True
-            if self._active_job is record:
-                self._active_job = None
-            self._finished_job_order.append(record.job_id)
-            while len(self._finished_job_order) > 20:
-                old_id = self._finished_job_order.pop(0)
-                if self._active_job is None or self._active_job.job_id != old_id:
-                    self._jobs.pop(old_id, None)
-            self._last_active_mono = time.monotonic()
+            if lane.active is record:
+                lane.active = None
+            self._record_finished_unlocked(record)
 
     def _cancel_job(self, job_id: str = "") -> tuple[int, dict[str, Any]]:
         self._touch()
         with self._lock:
-            target = self._jobs.get(job_id) if job_id else self._active_job
-        if target is None or target.done_event.is_set():
-            return HTTPStatus.OK, {"ok": True, "cancelled": False, "message": "当前没有运行中的任务"}
-        target.stop_event.set()
-        target.push_event("log", {"level": "WARNING", "message": "已收到停止请求，正在中止任务…"})
-        return HTTPStatus.OK, {"ok": True, "cancelled": True, "job_id": target.job_id}
+            if job_id:
+                target = self._jobs.get(job_id)
+                if target is None or target.done_event.is_set():
+                    return HTTPStatus.OK, {"ok": True, "cancelled": False, "message": "当前没有运行中的任务"}
+                if target.status == "queued":
+                    lane = self._lanes.get(target.lane_key)
+                    if lane is not None:
+                        lane.queue = deque(item for item in lane.queue if item is not target)
+                    target.stop_event.set()
+                    self._finish_queued_cancelled(target, error="排队任务已取消")
+                    return HTTPStatus.OK, {"ok": True, "cancelled": True, "job_id": target.job_id}
+                target.stop_event.set()
+                target.push_event("log", {"level": "WARNING", "message": "已收到停止请求，正在中止任务…"})
+                return HTTPStatus.OK, {"ok": True, "cancelled": True, "job_id": target.job_id}
+
+            cancelled_any = False
+            first_job_id = ""
+            for lane in self._lanes.values():
+                if lane.active is not None and not lane.active.done_event.is_set():
+                    lane.active.stop_event.set()
+                    lane.active.push_event("log", {"level": "WARNING", "message": "已收到停止请求，正在中止任务…"})
+                    first_job_id = first_job_id or lane.active.job_id
+                    cancelled_any = True
+                while lane.queue:
+                    queued = lane.queue.popleft()
+                    queued.stop_event.set()
+                    self._finish_queued_cancelled(queued, error="排队任务已取消")
+                    first_job_id = first_job_id or queued.job_id
+                    cancelled_any = True
+            if not cancelled_any:
+                return HTTPStatus.OK, {"ok": True, "cancelled": False, "message": "当前没有运行中的任务"}
+            return HTTPStatus.OK, {"ok": True, "cancelled": True, "job_id": first_job_id}
 
     def _status_payload(self) -> dict[str, Any]:
         self._touch()
         with self._lock:
-            active = self._active_job.summary() if self._active_job is not None else None
+            active_list = [
+                lane.active.summary()
+                for lane in self._lanes.values()
+                if lane.active is not None and not lane.active.done_event.is_set()
+            ]
+            queued_count = sum(len(lane.queue) for lane in self._lanes.values())
+            active = active_list[0] if active_list else None
             last = self._last_job.summary() if self._last_job is not None else None
         return {
             "ok": True,
@@ -403,6 +606,8 @@ class ControlServer:
             "mode": self._mode,
             "busy": self.is_busy(),
             "current_job": active,
+            "active_jobs": active_list,
+            "queued_count": queued_count,
             "last_job": last,
         }
 

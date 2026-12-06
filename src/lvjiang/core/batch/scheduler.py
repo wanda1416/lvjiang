@@ -339,6 +339,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
         from ..history.daily import try_create_batch_run
         batch_run = try_create_batch_run(
             config_name=self._spec.name,
+            record_history=self._ctx.record_history,
             **self._history_target_kwargs(),
             input_snapshot={
                 "usernames": list(self._usernames),
@@ -649,6 +650,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                     task_name=script.name, task_scope=script.scope,
                     params=params, source=self._ctx.history_source, batch_run_id=batch_run_id,
                     started_at=task_started_at,
+                    record_history=self._ctx.record_history,
                     repository=(batch_run.repository
                                 if batch_run is not None else None),
                     **self._task_history_target_kwargs(),
@@ -857,6 +859,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
         unit_key = self._spec.execution_unit_key
         batch_run = try_create_batch_run(
             config_name=self._spec.name,
+            record_history=self._ctx.record_history,
             **self._history_target_kwargs(),
             input_snapshot={
                 "execution_unit_key": unit_key,
@@ -1100,6 +1103,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                                 task_name=script.name, task_scope=script.scope,
                                 params=copy.deepcopy(planned.params), source=self._ctx.history_source,
                                 batch_run_id=batch_run_id,
+                                record_history=self._ctx.record_history,
                                 repository=(batch_run.repository
                                             if batch_run is not None else None),
                                 **self._task_history_target_kwargs(),
@@ -1123,6 +1127,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                             task_name=script.name, task_scope=script.scope,
                             params=copy.deepcopy(planned.params), source=self._ctx.history_source,
                             batch_run_id=batch_run_id, started_at=task_started_at,
+                            record_history=self._ctx.record_history,
                             repository=(batch_run.repository
                                         if batch_run is not None else None),
                             **self._task_history_target_kwargs(),

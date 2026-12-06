@@ -20,6 +20,7 @@ scrcpy 4.1 协议要点（已通过源码 + 实测验证）：
   media packet 为 12 字节帧头（flags + PTS + size）+ H.264 payload
 """
 
+import hashlib
 import os
 import random
 import socket
@@ -839,12 +840,29 @@ class AndroidStreamCapture(CaptureBackend):
     # ─── 内部：jar 推送 ──────────────────────────────────
 
     def _push_jar(self) -> bool:
-        """推送 scrcpy-server.jar 到设备"""
+        """推送 scrcpy-server.jar 到设备（哈希一致跳过，不一致则先推临时文件再原子替换）"""
         if not self._jar_local.exists():
             self._fail(tr("找不到 scrcpy-server.jar：{path}").format(path=self._jar_local))
             return False
+        try:
+            local_sha = hashlib.sha256(self._jar_local.read_bytes()).hexdigest()
+            probe = subprocess.run(
+                [*self._device._base(), "shell", "sha256sum", _REMOTE_JAR_PATH],
+                capture_output=True, timeout=5,
+                **SUBPROCESS_TEXT, **SUBPROCESS_NO_WINDOW,
+                **adb_subprocess_env_kwargs(),
+            )
+            if probe.returncode == 0:
+                remote_sha = (probe.stdout or "").strip().split(None, 1)[0].lower()
+                if remote_sha == local_sha.lower():
+                    logger.debug(f"[AndroidStream] 设备端 jar 哈希一致，跳过推送: {_REMOTE_JAR_PATH}")
+                    return True
+        except Exception:  # noqa: BLE001 - sha256sum 不可用或超时直接走正常推送
+            pass
+
+        tmp_remote = f"{_REMOTE_JAR_PATH}.{self._scid:08x}.tmp"
         r = subprocess.run(
-            [*self._device._base(), "push", str(self._jar_local), _REMOTE_JAR_PATH],
+            [*self._device._base(), "push", str(self._jar_local), tmp_remote],
             capture_output=True, timeout=30,
             **SUBPROCESS_TEXT, **SUBPROCESS_NO_WINDOW,
             **adb_subprocess_env_kwargs(),
@@ -852,6 +870,24 @@ class AndroidStreamCapture(CaptureBackend):
         if r.returncode != 0:
             self._fail(tr("推送 scrcpy-server.jar 失败：{detail}").format(
                 detail=(r.stderr or "").strip()[:200]))
+            return False
+        mv = subprocess.run(
+            [*self._device._base(), "shell", "mv", "-f", tmp_remote, _REMOTE_JAR_PATH],
+            capture_output=True, timeout=10,
+            **SUBPROCESS_TEXT, **SUBPROCESS_NO_WINDOW,
+            **adb_subprocess_env_kwargs(),
+        )
+        if mv.returncode != 0:
+            try:
+                subprocess.run(
+                    [*self._device._base(), "shell", "rm", "-f", tmp_remote],
+                    capture_output=True, timeout=5,
+                    **SUBPROCESS_NO_WINDOW, **adb_subprocess_env_kwargs(),
+                )
+            except Exception:  # noqa: BLE001
+                pass
+            self._fail(tr("推送 scrcpy-server.jar 失败：{detail}").format(
+                detail=(mv.stderr or "").strip()[:200]))
             return False
         logger.debug(f"[AndroidStream] jar 已推送到 {_REMOTE_JAR_PATH}")
         return True

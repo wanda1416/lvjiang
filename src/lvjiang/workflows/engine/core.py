@@ -453,24 +453,50 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
         if callable(bind):
             bind(self._delay_params, pause_check=self._wait_if_paused)
 
+    def _acquire_auxiliary_target_lease(self):
+        """为独立辅助运行（如场景编辑器脚本测试）获取跨进程目标锁；同进程已持有时放行借用。"""
+        device = self._android_device if hasattr(self, "_android_device") else None
+        if device is None:
+            return None
+        identity = getattr(device, "_identity", None)
+        identity_val = getattr(identity, "value", "") if identity is not None else ""
+        if not identity_val:
+            return None
+        from ...core.access import acquire_target, is_target_held_in_process
+        from ...core.android.target_id import android_target_id
+
+        serial = str(getattr(device, "serial", "") or "")
+        target_id = android_target_id(str(identity_val), serial)
+        if is_target_held_in_process(target_id):
+            return None
+        return acquire_target(target_id, label=serial or target_id)
+
     def _execute_scoped(self, source, *, initial_variables: dict | None = None,
                         _reset_context: bool = True) -> dict:
         """使用用户执行锁运行设备工作流。"""
+        target_lease = self._acquire_auxiliary_target_lease() if _reset_context else None
         begin = getattr(self._input, "begin_execution", None) if _reset_context else None
         self._bind_input_runtime()
-        if begin is not None:
-            begin()
         try:
-            return self._execute_unlocked(
-                source,
-                initial_variables=initial_variables,
-                _reset_context=_reset_context,
-            )
+            if begin is not None:
+                begin()
+            try:
+                return self._execute_unlocked(
+                    source,
+                    initial_variables=initial_variables,
+                    _reset_context=_reset_context,
+                )
+            finally:
+                if _reset_context:
+                    end = getattr(self._input, "end_execution", None)
+                    if end is not None:
+                        end()
         finally:
-            if _reset_context:
-                end = getattr(self._input, "end_execution", None)
-                if end is not None:
-                    end()
+            if target_lease is not None:
+                try:
+                    target_lease.release()
+                except Exception:  # noqa: BLE001
+                    pass
 
     def _execute_unlocked(self, source, *, initial_variables: dict | None = None,
                           _reset_context: bool = True) -> dict:

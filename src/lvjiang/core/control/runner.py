@@ -27,7 +27,6 @@ from ..task_cli import (
     HeadlessCallbacks,
     HeadlessPause,
     RunRequest,
-    _acquire,
     _bind_user,
     _build_params,
     _finish_history,
@@ -36,11 +35,24 @@ from ..task_cli import (
     _save_result,
     _start_history,
     _workflow_config,
-    open_adb_target,
+    open_adb_target_with_leases,
+    resolve_adb_target_identity,
 )
 from ..task_cli import (
     execute as execute_wf_request,
 )
+
+
+def resolve_target_lane_key(payload: dict[str, Any]) -> str:
+    """将控制面作业请求映射为按逻辑设备隔离的队列车道键。"""
+    if bool(payload.get("dry_run", False)):
+        return "dry-run"
+    target_spec = str(payload.get("target") or "auto").strip() or "auto"
+    try:
+        _serial, _device, target_id = resolve_adb_target_identity(target_spec)
+        return target_id
+    except Exception:  # noqa: BLE001 - 设备离线或 spec 无效时交由作业线程报常规错误
+        return f"spec:{target_spec}"
 
 
 def _discover_all_scripts() -> list[dict[str, Any]]:
@@ -157,7 +169,11 @@ def _execute_class_workflow(
     raw_params: dict[str, Any],
     assume_yes: bool,
     dry_run: bool,
+    no_history: bool,
+    on_busy: str,
+    wait_timeout: float,
     stop_event: threading.Event,
+    emit: Callable[[str, dict[str, Any]], None],
 ) -> dict[str, Any]:
     """执行插件注册的 Python class 工作流（如自动调律/采集等）。"""
     from ...workflows.engine.builders import DeviceWorkflowEngineBuilder
@@ -197,7 +213,15 @@ def _execute_class_workflow(
 
     from ..ocr.engine import OCREngine
 
-    target = open_adb_target(target_spec, user_config)
+    target, t_lease, u_lease = open_adb_target_with_leases(
+        target_spec,
+        user_config,
+        username=username,
+        on_busy=on_busy,
+        wait_timeout=wait_timeout,
+        stop_event=stop_event,
+        on_wait=lambda msg: emit("log", {"level": "INFO", "message": msg}),
+    )
     pause_event = threading.Event()
     pause_event.set()
     try:
@@ -236,24 +260,23 @@ def _execute_class_workflow(
             pause_event=pause_event,
         )
 
-        lease = _acquire(username)
+        assert u_lease is not None
         task_run = _start_history(
             username=username, config=config, params=params,
             target=target, layout=eff_layout, started=started,
+            record_history=not no_history,
         )
         try:
             capture_ctx = task_run.capture_logs() if task_run is not None else None
             if capture_ctx is not None:
-                with capture_ctx, lease.authorized():
+                with capture_ctx, u_lease.authorized():
                     result = engine.execute(wf_instance, initial_variables=params)
             else:
-                with lease.authorized():
+                with u_lease.authorized():
                     result = engine.execute(wf_instance, initial_variables=params)
         except BaseException:
             _finish_history(task_run, "failed", result_path=None)
             raise
-        finally:
-            lease.release()
 
         interrupted = stop_event.is_set()
         result_path = _save_result(
@@ -281,6 +304,10 @@ def _execute_class_workflow(
         raise CliError(f"工作流要求人工介入: {error}", EXIT_RUNTIME) from error
     finally:
         target.close()
+        if u_lease is not None and u_lease.acquired:
+            u_lease.release()
+        if t_lease.acquired:
+            t_lease.release()
 
 
 def _execute_batch(
@@ -428,8 +455,19 @@ def _execute_batch(
     if layout is None:
         raise CliError(f"布局不存在: {eff_layout}", EXIT_ENVIRONMENT)
 
+    no_history = bool(payload.get("no_history", False))
+    on_busy = str(payload.get("on_busy") or "wait").strip().lower() or "wait"
+    wait_timeout = float(payload.get("wait_timeout") or 0.0)
     target_spec = str(payload.get("target") or "auto").strip() or "auto"
-    target = open_adb_target(target_spec, user_config)
+    target, t_lease, _ = open_adb_target_with_leases(
+        target_spec,
+        user_config,
+        username="",
+        on_busy=on_busy,
+        wait_timeout=wait_timeout,
+        stop_event=stop_event,
+        on_wait=lambda msg: emit("log", {"level": "INFO", "message": msg}),
+    )
     pause_event = threading.Event()
     pause_event.set()
     assume_yes = bool(payload.get("assume_yes", False))
@@ -447,12 +485,13 @@ def _execute_batch(
             run_env="android",
             input_kind=target.input_kind,
             layout_name=eff_layout,
-            target_id=target.serial,
+            target_id=target.target_id or target.serial,
             target_kind="adb",
             target_label=target.serial,
             pause_event=pause_event,
             ui_callback=HeadlessCallbacks(assume_yes=assume_yes),
             history_source="cli",
+            record_history=not no_history,
         )
         worker = BatchScheduler(
             spec,
@@ -477,6 +516,8 @@ def _execute_batch(
         worker.run()
     finally:
         target.close()
+        if t_lease.acquired:
+            t_lease.release()
 
     interrupted = stop_event.is_set()
     failed_count = int(summary_holder.get("failed", 0) or 0)
@@ -517,6 +558,9 @@ def run_job(
     target = str(payload.get("target") or "auto").strip() or "auto"
     assume_yes = bool(payload.get("assume_yes", False))
     dry_run = bool(payload.get("dry_run", False))
+    no_history = bool(payload.get("no_history", False))
+    on_busy = str(payload.get("on_busy") or "wait").strip().lower() or "wait"
+    wait_timeout = float(payload.get("wait_timeout") or 0.0)
     timeout = float(payload.get("timeout") or 0.0)
 
     # 临时 .wf 文件直接走 task_cli.execute
@@ -530,6 +574,9 @@ def run_job(
             timeout=timeout,
             assume_yes=assume_yes,
             dry_run=dry_run,
+            no_history=no_history,
+            on_busy=on_busy,
+            wait_timeout=wait_timeout,
             stop_event=stop_event,
         )
         return execute_wf_request(req)
@@ -544,7 +591,11 @@ def run_job(
             raw_params=raw_params,
             assume_yes=assume_yes,
             dry_run=dry_run,
+            no_history=no_history,
+            on_busy=on_busy,
+            wait_timeout=wait_timeout,
             stop_event=stop_event,
+            emit=emit,
         )
 
     req = RunRequest(
@@ -556,6 +607,9 @@ def run_job(
         timeout=timeout,
         assume_yes=assume_yes,
         dry_run=dry_run,
+        no_history=no_history,
+        on_busy=on_busy,
+        wait_timeout=wait_timeout,
         stop_event=stop_event,
     )
     return execute_wf_request(req)

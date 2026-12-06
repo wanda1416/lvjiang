@@ -13,18 +13,20 @@ status: active
 
 ## 核心设计决策
 
-1. **主实例保持单活跃槽位，零内置队列**：
-   - `lvjiang` 本地控制面（`src/lvjiang/core/control/server.py`）仅维护单个当前活跃任务槽位；空闲返回 `202 Accepted`，繁忙直接返回 `409 Conflict (code="busy")`。
-   - `--on-busy wait` 的等待与重试循环完全位于薄壳 `lvjiang-cli` 侧，不向主实例引入队列状态与排队 UI。
-2. **跨平台（Windows / Linux / macOS）统一传输与安全隔离**：
+1. **三方各司其职（GUI 主实例 / GUI 只读实例 / CLI 独立无头服务）**：
+   - `instance.lock` 只归 GUI 主实例抢占，用于托管全局热键、MCP、账号自动同步与在线配置后台同步。
+   - `--headless-server` 强制以只读身份启动（绝不抢 `instance.lock`），由独立的 `control.lock` 保证单无头实例；GUI 主实例与只读实例都不托管 `ControlServer`，避免关/重启窗口打断 CLI 或互相把窗口挤成只读实例。
+2. **按目标分车道 FIFO 排队 + 跨进程目标锁**：
+   - `ControlServer`（`src/lvjiang/core/control/server.py`）按逻辑设备 `target_id` 划分独立车道并维护 FIFO 队列；默认 `--on-busy wait`（排队按序执行），仅显式指定 `--on-busy fail` 时返回 `409 Conflict`。
+   - 跨进程目标锁（`core/access.py` 的 `target_lease`，落在 OS 临时运行态目录）由 GUI 主实例、GUI 只读实例、CLI 无头服务及多目录实例平等遵守；`AgentClient.client_id` 改为单连接链 UUID（仅热重连显式继承），且禁止 `lease_busy` 降级到 ADB 输入。
+3. **跨平台（Windows / Linux / macOS）统一传输与安全隔离**：
    - 统一绑定 `127.0.0.1:0`（随机空闲端口）+ HTTP/1.1 + SSE，不拆分 Named Pipe / Unix Domain Socket，规避 macOS 104 字节 `sun_path` 上限与 `.sock` 残留问题。
    - 发现文件 `config/session/control.json` 通过临时文件 + 原子 `os.replace()` 写入；POSIX 强制 `0o600` 权限；所有请求校验 32 字节随机 Bearer Token；清理时校验 token 避免旧进程误删新实例文件。
-   - 仅持有 `core/access.py` 主实例锁（`not is_readonly()`）的实例启动控制面。
-3. **未启动时自动拉起无头实例**：
-   - 探活（`GET /control/health` + `instance_id` 核对）失败时，`lvjiang-cli` 自动脱离拉起 `lvjiang --headless-server --all-plugins --idle-exit 30`（不导入 PyQt6，不依赖 `DISPLAY`）。
-   - 短空闲驻留（默认 30 秒）使外层脚本紧接着串联的第二个任务可直接复用已预热的 OCR 与设备连接；超时无新任务则自动退出释放内存。
-4. **全量自动化工作流统一覆盖**：
-   - `src/lvjiang/core/control/runner.py` 统一覆盖 `.wf` 脚本、插件 `register_workflow()` 类工作流与 `BatchScheduler` 批量配置组；兼容旧版 `--list` / `--exec`，新增 `list` / `run` / `batch` / `status` / `stop` 子命令与标准退出码（0/2/3/4/5/6/7/8）。
-5. **纯 Python 标准库薄壳打包（零新增语言工具链）**：
+4. **未启动时自动拉起独立无头服务**：
+   - 探活（`GET /control/health` + `instance_id` 核对）失败时，`lvjiang-cli` 与 `python -m lvjiang --exec` 自动脱离拉起 `lvjiang --headless-server --all-plugins --idle-exit 30`（不导入 PyQt6，不依赖 `DISPLAY`）。
+   - 短空闲驻留（默认 30 秒）使外层脚本紧接着串联的第二个任务可直接复用已预热的 OCR；超时无新任务则自动退出释放内存。
+5. **全量自动化工作流统一覆盖**：
+   - `src/lvjiang/core/control/runner.py` 统一覆盖 `.wf` 脚本、插件 `register_workflow()` 类工作流与 `BatchScheduler` 批量配置组；兼容旧版 `--list` / `--exec`，支持 `--no-history` / `--params-json` / `--result` 与标准退出码（0/2/3/4/5/6/7/8）。
+6. **纯 Python 标准库薄壳打包（零新增语言工具链）**：
    - `src/lvjiang/cli_client.py` 仅使用 Python 标准库（由单元测试 AST 守卫强制校验）。
    - `packaging/lvjiang.spec` 为 `packaging/cli_launcher.py` 建立独立最小 `cli_a = Analysis(...)`，排除 `lvjiang`、PyQt6、OCR、OpenCV、numpy 等全部重依赖，与主程序共享 `_internal/` 运行时。

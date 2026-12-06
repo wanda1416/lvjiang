@@ -316,14 +316,10 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         check_device_busy: bool = True,
     ) -> bool:
         """开始自动化，返回是否成功。若已有自动化在运行则拒绝。"""
-        from ...core.control import get_active_control_server
-
-        control_srv = get_active_control_server()
         hk = self._user_config.hotkeys
         if (
             self._running
             or (self._current_worker is not None and self._current_worker.isRunning())
-            or (control_srv is not None and control_srv.has_active_job())
         ):
             self.append_log(self._hotkey_status(
                 tr("[拒绝] 已有自动化在运行中，请等待结束"),
@@ -370,12 +366,22 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         if target is None:
             self._show_workflow_start_error(tr("当前没有可执行目标"), scope=execution_scope)
             return False
-        # 设备执行占用是启动成败的硬前提：手机端还在跑别的任务时，工作流线程
-        # 要到 engine.execute → control_begin 才失败。这里在占用本地目标之前
-        # 先试取一次（拿到即释放，判据与真正执行同为 control_begin），被占用
-        # 就弹窗说明，不留下"一闪就结束 + 一行 ERROR"的体验。
+        # 设备执行占用是启动成败的硬前提：先拿跨进程目标锁（覆盖纯 ADB/CLI/只读实例），
+        # 再探测手机端执行占用（覆盖手机离线任务或另一台电脑）。任一步失败都立刻释放锁。
+        t_lease = None
+        if target.kind == "adb" and getattr(target, "id", ""):
+            from ...core.access import AccessDeniedError, acquire_target
+            try:
+                t_lease = acquire_target(
+                    target.id, label=getattr(target, "display_name", "") or target.id)
+            except AccessDeniedError as exc:
+                self._notify_device_busy(str(exc))
+                report_start_failure(self, str(exc), execution_scope)
+                return False
         device_busy = self.device_execution_busy() if check_device_busy else ""
         if device_busy:
+            if t_lease is not None:
+                t_lease.release()
             self._notify_device_busy(device_busy)
             report_start_failure(self, device_busy, execution_scope)
             return False
@@ -389,10 +395,13 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         decision, run_context = self._run_manager.try_begin(
             target=target_snapshot, username=run_username, name=name)
         if run_context is None:
+            if t_lease is not None:
+                t_lease.release()
             self.append_log(f"[拒绝] {decision.reason}")
             self.statusBar().showMessage(decision.reason)
             report_start_failure(self, decision.reason, execution_scope)
             return False
+        run_context.target_lease = t_lease
         self._current_run_context = run_context
         if recovery is not None:
             run_context.metadata["android_recovery"] = recovery
@@ -561,6 +570,13 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             self._run_manager.finish(
                 context.task_run_id, final_state,
             )
+            t_lease = getattr(context, "target_lease", None)
+            if t_lease is not None:
+                context.target_lease = None
+                try:
+                    t_lease.release()
+                except Exception:  # noqa: BLE001
+                    pass
             self._emit_concurrency_changed()
         if context is not None:
             clear_recovery = getattr(self, "_clear_target_recovery_state", None)
@@ -999,6 +1015,11 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         target = self._current_execution_target()
         if target is None or getattr(target, "kind", "") != "adb":
             return ""
+        target_id = getattr(target, "id", "")
+        if isinstance(target_id, str) and target_id:
+            from ...core.access import is_target_locked_externally
+            if is_target_locked_externally(target_id):
+                return tr("该设备正在被其他实例或命令行任务占用")
         input_ctrl = getattr(target, "input_ctrl", None)
         probe = getattr(input_ctrl, "probe_execution_busy", None)
         if callable(probe):

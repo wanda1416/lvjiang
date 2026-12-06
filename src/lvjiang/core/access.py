@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 import threading
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -115,6 +116,66 @@ def close_instance() -> None:
 def is_readonly() -> bool:
     """是否只读节点：决定让不让出全局热键与 MCP，不限制任何功能入口。"""
     return _readonly
+
+
+def control_server_lease(root: Path) -> Lease:
+    """无头本地控制面单例锁，与 GUI 主实例锁（instance.lock）完全隔离。"""
+    return Lease(lock_file(
+        "control", os.path.normcase(str(session_directory(config_directory(root)).resolve()))))
+
+
+def target_lock_root() -> Path:
+    """跨进程执行目标锁目录（OS 临时运行态目录，进程退出或崩溃由内核自动释放）。"""
+    override = os.environ.get("LVJIANG_TARGET_LOCK_DIR", "").strip()
+    if override:
+        return Path(override)
+    suffix = f"lvjiang-target-locks-{os.getuid()}" if hasattr(os, "getuid") else "lvjiang-target-locks"
+    return Path(tempfile.gettempdir()) / suffix
+
+
+def target_lease(target_id: str, *, lock_dir: Path | None = None) -> Lease:
+    """构造指定逻辑目标（如 ``android:<hash>``）的跨进程执行锁。"""
+    key = str(target_id or "").strip()
+    if not key:
+        raise ValueError("执行目标 ID 不能为空")
+    return Lease(lock_file("target", key, root=lock_dir or target_lock_root()))
+
+
+def acquire_target(
+    target_id: str,
+    *,
+    label: str = "",
+    lock_dir: Path | None = None,
+) -> Lease:
+    """非阻塞获取执行目标锁；已被其他实例/任务占用时抛 AccessDeniedError。"""
+    lease = target_lease(target_id, lock_dir=lock_dir)
+    if not lease.acquire():
+        display = label.strip() or target_id
+        raise AccessDeniedError(f"目标「{display}」正在执行其他任务，请等待结束")
+    return lease
+
+
+def is_target_held_in_process(target_id: str, *, lock_dir: Path | None = None) -> bool:
+    """目标锁当前是否由本进程持有（含运行中及暂停中的主任务）。"""
+    if not str(target_id or "").strip():
+        return False
+    lease = target_lease(target_id, lock_dir=lock_dir)
+    with _mutex:
+        return lease.key in _held
+
+
+def is_target_locked_externally(target_id: str, *, lock_dir: Path | None = None) -> bool:
+    """探测目标锁是否正被本进程以外的其他进程（GUI 主/只读/CLI/其他目录）持有。"""
+    if not str(target_id or "").strip():
+        return False
+    lease = target_lease(target_id, lock_dir=lock_dir)
+    with _mutex:
+        if lease.key in _held:
+            return False
+        if lease.acquire():
+            lease.release()
+            return False
+        return True
 
 
 @contextmanager

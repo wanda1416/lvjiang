@@ -931,6 +931,10 @@ class _AdbDeviceOpsMixin(_MainWindowMixinBase):
         if old is not None:
             self._dispose_execution_target(old, dispose_agent=not handoff_lease)
         if handoff_lease and agent_input is not None and active_run is not None:
+            prev_cid = getattr(old_agent, "client_id", "")
+            adopt = getattr(agent, "adopt_client_id", None)
+            if isinstance(prev_cid, str) and prev_cid and callable(adopt):
+                adopt(prev_cid)
             old_released = threading.Event()
 
             def _run_active(rc: Any = active_run, tid: str = target_id) -> bool:

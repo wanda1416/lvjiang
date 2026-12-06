@@ -282,13 +282,31 @@ def _query_bootstrap(
     return []
 
 
+def _dry_run_bootstrap(
+    args: argparse.Namespace, *, console_level: str = "DEBUG", recover: bool = True,
+) -> list:
+    """--exec --dry-run 静态校验：强制只读且跳过在线配置安装，绝不抢 GUI 主实例锁。"""
+    del recover
+    args.read_only = True
+    return _bootstrap(args, console_level=console_level, recover=False)
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    if any(a in {"--exec", "--list"} for a in argv):
+    if argv and argv[0] in {"list", "run", "batch", "status", "stop"}:
+        from . import cli_client
+        return cli_client.main(argv)
+
+    if "--list" in argv:
         from .core.task_cli import cli_main
-        # --list 是纯查询：最高优先级截断，跳过插件/崩溃防护/日志装配。
-        bootstrap = _query_bootstrap if "--list" in argv else _bootstrap
-        return cli_main(argv, bootstrap=bootstrap)
+        return cli_main(argv, bootstrap=_query_bootstrap)
+
+    if "--exec" in argv:
+        if "--dry-run" in argv:
+            from .core.task_cli import cli_main
+            return cli_main(argv, bootstrap=_dry_run_bootstrap)
+        from . import cli_client
+        return cli_client.main(argv)
 
     args = _parse_args(argv)
     if args.headless_server:
@@ -306,13 +324,16 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _run_headless_server(args: argparse.Namespace) -> int:
-    """无 Qt 启动主实例本地控制面（供薄壳 lvjiang-cli 按需拉起）。"""
+    """无 Qt 启动独立本地控制面（供 CLI 提交任务，绝不抢占 GUI 主实例锁）。"""
     import signal
 
-    hooks_list = _bootstrap(args)
+    # 无头服务永远以只读实例身份运行：不抢 instance.lock（绝不把用户新开的 GUI 挤成只读），
+    # 也不在 GUI 运行期间替换在线配置。自身单例由独立的 control.lock 保证。
+    args.read_only = True
+    hooks_list = _bootstrap(args, recover=False)
     import lvjiang.core.layout.references  # noqa: F401
 
-    from .core.access import is_readonly
+    from .core.access import control_server_lease
     from .core.config.content import rebuild_content
     from .core.config.content_split import prepare_content_split
     from .core.config.resolver import get_resolver
@@ -321,39 +342,48 @@ def _run_headless_server(args: argparse.Namespace) -> int:
         start_control_server,
         stop_control_server,
     )
+    from .core.control.runner import resolve_target_lane_key
     from .core.plugins import register_config_policies
     from .core.scene.registry import initialize_scene_registry
 
-    if is_readonly():
-        logger.info("[headless] 已有主实例持有实例锁，无头服务直接退出")
+    ctrl_lease = control_server_lease(PROJECT_ROOT)
+    if not ctrl_lease.acquire():
+        logger.info("[headless] 已有无头控制面运行中，当前进程退出")
         return 0
 
-    for hooks in hooks_list:
-        register_config_policies(hooks)
-    resolver = get_resolver()
-    prepare_content_split(resolver)
-    rebuild_content(resolver)
-    initialize_scene_registry()
-
-    start_control_server(mode="headless", idle_exit=float(args.idle_exit))
-    srv = get_active_control_server()
-    assert srv is not None
-
-    def _handle_sig(_signum, _frame):
-        srv.shutdown_event.set()
-
-    for sig in (signal.SIGINT, getattr(signal, "SIGTERM", None)):
-        if sig is not None:
-            try:
-                signal.signal(sig, _handle_sig)
-            except (OSError, ValueError):
-                pass
-
     try:
-        while not srv.shutdown_event.wait(0.5):
-            pass
+        for hooks in hooks_list:
+            register_config_policies(hooks)
+        resolver = get_resolver()
+        prepare_content_split(resolver)
+        rebuild_content(resolver)
+        initialize_scene_registry()
+
+        start_control_server(
+            mode="headless",
+            idle_exit=float(args.idle_exit),
+            lane_key_resolver=resolve_target_lane_key,
+        )
+        srv = get_active_control_server()
+        assert srv is not None
+
+        def _handle_sig(_signum, _frame):
+            srv.shutdown_event.set()
+
+        for sig in (signal.SIGINT, getattr(signal, "SIGTERM", None)):
+            if sig is not None:
+                try:
+                    signal.signal(sig, _handle_sig)
+                except (OSError, ValueError):
+                    pass
+
+        try:
+            while not srv.shutdown_event.wait(0.5):
+                pass
+        finally:
+            stop_control_server()
     finally:
-        stop_control_server()
+        ctrl_lease.release()
     return 0
 
 

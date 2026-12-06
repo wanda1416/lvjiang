@@ -513,10 +513,17 @@ class BatchRunSession:
     def __init__(self, *, config_name: str, input_snapshot: Any,
                  target_id: str = "", target_kind: str = "",
                  target_label: str = "",
-                 repository: TaskHistoryRepository | None = None):
-        self.repository = repository or TaskHistoryRepository()
+                 repository: TaskHistoryRepository | None = None,
+                 record_history: bool = True):
+        self.record_history = bool(record_history)
+        self.repository = (
+            (repository or TaskHistoryRepository()) if self.record_history
+            else repository)
         self.batch_run_id = uuid.uuid4().hex
         self._started_monotonic = time.monotonic()
+        if not self.record_history:
+            return
+        assert self.repository is not None
         self.repository.create_batch_run(BatchRunRecord(
             batch_run_id=self.batch_run_id, config_name=config_name,
             status="running", started_at=_now(), finished_at="",
@@ -527,6 +534,9 @@ class BatchRunSession:
 
     def finish(self, *, status: str, report_path: Path | None = None,
                error_message: str = "") -> None:
+        if not self.record_history:
+            return
+        assert self.repository is not None
         self.repository.finish_batch_run(
             self.batch_run_id, status=status, finished_at=_now(),
             duration_ms=int((time.monotonic() - self._started_monotonic) * 1000),

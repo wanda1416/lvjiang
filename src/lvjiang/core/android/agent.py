@@ -73,20 +73,18 @@ class AgentTransportError(AgentError):
         self.request_sent = request_sent
 
 
-_PROCESS_CLIENT_ID = uuid.uuid4().hex
 LEASE_BUSY_ERROR_CODE = "lease_busy"
 
 
 def _default_client_id() -> str:
-    """复用实例出生标识（config/session/instance.id）；不可用时退回进程级 UUID。"""
-    try:
-        from ..account.identity import stable_instance_id
-        value = stable_instance_id().strip()
-        if value:
-            return value
-    except Exception:  # noqa: BLE001
-        pass
-    return _PROCESS_CLIENT_ID
+    """为每条连接链生成唯一随机身份。
+
+    绝不复用目录级 ``stable_instance_id()``：同目录下的 GUI 主实例、只读实例、
+    CLI 无头服务或同进程多连接必须拥有彼此隔离的身份，否则设备端会按
+    ``sameClientTakeover`` 误判为断线重连并强杀正在运行的连接。仅单连接自身的
+    ``_reconnect`` 与 ``TargetHandle.rebind`` 显式继承原 ``client_id``。
+    """
+    return uuid.uuid4().hex
 
 
 def _control_begin_params(client: Any) -> dict[str, Any]:
@@ -192,8 +190,16 @@ class AgentClient:
 
     @property
     def client_id(self) -> str:
-        """本客户端身份；同机重连时设备端据此把执行租约接管给新连接。"""
+        """本客户端身份；同连接链重连时设备端据此把执行租约接管给新连接。"""
         return self._client_id
+
+    def adopt_client_id(self, client_id: str) -> None:
+        """在热重连租约交接时继承旧连接的 ``client_id``。"""
+        value = str(client_id or "").strip()
+        if not value:
+            return
+        with self._lock:
+            self._client_id = value
 
     @property
     def status(self) -> dict:
@@ -661,7 +667,7 @@ class AgentInput(InputBackend):
     """
 
     kind = InputBackendKind.AGENT
-    _ADB_OPERATIONS = frozenset({"tap", "long_press", "swipe", "hold_move", "key", "control_begin"})
+    _ADB_OPERATIONS = frozenset({"tap", "long_press", "swipe", "hold_move", "key"})
 
     def __init__(self, client: AgentClient, input_sim: InputSimConfig | None = None):
         self._inject_input_sim(self, input_sim)
@@ -915,11 +921,14 @@ class AgentInput(InputBackend):
                     logger.warning("[输入] 代理恢复失败，已降级为 ADB；本次运行使用 ADB 输入")
             except AgentOpError as error:
                 if error.error_code == LEASE_BUSY_ERROR_CODE:
-                    # 租约占用属瞬时可恢复通道事件：先看是否已切到新后端，再按
-                    # client_id 接管（设备端只对 control_begin 接管，重发原 op
-                    # 只会再被拒），仍占不到才退避重试、最后交恢复状态机。
+                    # 租约占用属另一活跃任务持有设备：启动期 control_begin 直接拒绝，
+                    # 绝不降级成 adb shell input 强插；运行中手势先检查热重连换绑与
+                    # 同链 client_id 接管，仍占不到时交恢复状态机等待人工确认（禁 ADB 降级）。
                     if self._resolve_active_input() is not self:
                         continue
+                    if op == "control_begin":
+                        logger.warning("[Agent] {}", error)
+                        raise
                     if self._takeover_execution_lease():
                         lease_busy_retries = 0
                         continue
@@ -933,17 +942,11 @@ class AgentInput(InputBackend):
                         continue
                     lease_busy_retries = 0
                     device = self._client.device
-                    action = device.recovery_coordinator.after_agent_failure(
+                    device.recovery_coordinator.after_agent_failure(
                         AgentTransportError(str(error), request_sent=False),
                         what, uncertain=False,
-                        fallback_supported=op in self._ADB_OPERATIONS,
+                        fallback_supported=False,
                     )
-                    if action is RecoveryAction.FALLBACK:
-                        self._using_adb = True
-                        self.kind = InputBackendKind.ADB
-                        self._client.close()
-                        self._client._owns_execution = False
-                        logger.warning("[输入] 租约持续被占，已降级为 ADB；本次运行使用 ADB 输入")
                     continue
                 budget = retry_budget(self._client.recovery)
                 if (

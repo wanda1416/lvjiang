@@ -31,6 +31,7 @@ from .app_controller import AndroidAppController, AndroidAppError
 from .device import AdbDevice, list_adb_devices
 from .input import AdbInput
 from .scrcpy_capture import AndroidStreamCapture, ScrcpyProtocolError
+from .target_id import android_target_id, is_local_emulator_transport
 from .wireless import (
     list_ipv4_interfaces,
     list_scan_subnets,
@@ -95,6 +96,8 @@ __all__ = [
     "AndroidAppError",
     "AndroidStreamCapture",
     "ScrcpyProtocolError",
+    "android_target_id",
+    "is_local_emulator_transport",
     "AgentClient",
     "AgentCapture",
     "AgentInput",

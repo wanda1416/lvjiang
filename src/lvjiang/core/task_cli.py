@@ -28,6 +28,7 @@ import json
 import signal
 import sys
 import threading
+import time
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -42,6 +43,8 @@ EXIT_NOT_FOUND = 3
 EXIT_ENVIRONMENT = 4
 EXIT_RUNTIME = 5
 EXIT_INTERRUPTED = 6
+EXIT_BUSY = 7
+EXIT_TIMEOUT = 8
 
 CURRENT_CMD = "lvjiang-cli"
 
@@ -95,6 +98,8 @@ class RunRequest:
     dry_run: bool = False
     #: 不写任务历史库（探针、试跑、调试用）：逐任务日志与结果文件照常保留。
     no_history: bool = False
+    on_busy: str = "wait"
+    wait_timeout: float = 0.0
     stop_event: threading.Event = field(
         default_factory=threading.Event, repr=False, compare=False)
 
@@ -107,6 +112,7 @@ class AdbTarget:
     input_ctrl: Any
     agent: Any = None
     input_kind: str = "adb"
+    target_id: str = ""
 
     def close(self) -> None:
         for item in (self.capture, self.agent):
@@ -296,6 +302,149 @@ def _resolve_serial(spec: str) -> str:
     raise CliError(f"暂只支持 adb 目标，收到 {spec!r}", EXIT_USAGE)
 
 
+def resolve_adb_target_identity(spec: str) -> tuple[str, Any, str]:
+    """解析 serial、构造 AdbDevice 并派生跨进程一致的逻辑 ``target_id``。"""
+    from .android import AdbDevice
+    from .android.target_id import android_target_id
+
+    serial = _resolve_serial(spec)
+    device = AdbDevice(serial=serial)
+    identity = device.get_stable_identity()
+    target_id = android_target_id(identity.value, serial)
+    return serial, device, target_id
+
+
+def _wait_step(stop_event: threading.Event | None, seconds: float) -> bool:
+    """可被 stop_event 立即唤醒的短等待；返回 True 表示收到中断信号。"""
+    if stop_event is None:
+        time.sleep(seconds)
+        return False
+    return stop_event.wait(timeout=seconds)
+
+
+def open_adb_target_with_leases(
+    spec: str,
+    user_config: Any,
+    *,
+    username: str = "",
+    on_busy: str = "wait",
+    wait_timeout: float = 0.0,
+    stop_event: threading.Event | None = None,
+    on_wait: Callable[[str], None] | None = None,
+) -> tuple[AdbTarget, Any, Any]:
+    """无死锁获取跨进程目标锁、用户锁与手机端代理探活后，再启动截图/输入后端。
+
+    加锁顺序固定为「target_lease → user_lease → agent 探活」；任意后续步骤发现繁忙时
+    立即释放已持锁并退避重试（``on_busy="wait"``）或报错（``on_busy="fail"``），
+    绝不持目标锁死等用户锁，也绝不在拿到租约前调用 ``capture.start()`` 推流。
+    """
+    from .access import target_lease, user_lease
+    from .android import connect_agent, create_capture_backend, create_input_backend
+
+    serial, device, target_id = resolve_adb_target_identity(spec)
+    deadline = time.monotonic() + wait_timeout if wait_timeout > 0 else 0.0
+    announced = ""
+
+    def _announce(msg: str) -> None:
+        nonlocal announced
+        if announced == msg:
+            return
+        announced = msg
+        if on_wait is not None:
+            on_wait(msg)
+        else:
+            logger.info(msg)
+
+    def _check_cancel_or_timeout() -> None:
+        if stop_event is not None and stop_event.is_set():
+            raise CliError("运行已中断", EXIT_INTERRUPTED)
+        if deadline and time.monotonic() >= deadline:
+            raise CliError("等待设备或用户空闲超时", EXIT_TIMEOUT)
+
+    t_lease = target_lease(target_id)
+    u_lease = user_lease(username) if username else None
+    agent = None
+
+    while True:
+        _check_cancel_or_timeout()
+        if not t_lease.acquire():
+            if on_busy == "fail":
+                raise CliError(f"目标「{serial}」正在执行其他任务，请稍后重试", EXIT_BUSY)
+            _announce(f"目标「{serial}」正忙（其他实例或任务占用），排队等待中…")
+            if _wait_step(stop_event, 0.5):
+                raise CliError("运行已中断", EXIT_INTERRUPTED)
+            continue
+
+        try:
+            if u_lease is not None and not u_lease.acquire():
+                t_lease.release()
+                if on_busy == "fail":
+                    raise CliError(f"用户「{username}」正在执行任务，请稍后重试", EXIT_BUSY)
+                _announce(f"用户「{username}」正在执行其他任务，等待释放中…")
+                if _wait_step(stop_event, 0.5):
+                    raise CliError("运行已中断", EXIT_INTERRUPTED)
+                continue
+
+            width, height = device.get_resolution()
+            if width <= 0 or height <= 0:
+                raise CliError(f"无法获取设备分辨率: {serial}", EXIT_ENVIRONMENT)
+
+            agent = None
+            if getattr(user_config, "android_input_method", "adb") == "device_gesture":
+                agent = connect_agent(device)
+                if agent is None:
+                    allowed = bool(getattr(user_config, "android_recovery", None)
+                                   and user_config.android_recovery.allow_adb_fallback)
+                    if not allowed:
+                        raise CliError("设备端代理不可用，且已禁用 ADB 输入降级", EXIT_ENVIRONMENT)
+                    logger.warning("设备端代理不可用，回退 adb shell input")
+                else:
+                    busy = agent.probe_execution_busy(timeout=1.5)
+                    if busy:
+                        agent.close()
+                        agent = None
+                        if u_lease is not None:
+                            u_lease.release()
+                        t_lease.release()
+                        if on_busy == "fail":
+                            raise CliError(f"设备端繁忙（{busy}）", EXIT_BUSY)
+                        _announce(f"设备端繁忙（{busy}），排队等待中…")
+                        if _wait_step(stop_event, 1.0):
+                            raise CliError("运行已中断", EXIT_INTERRUPTED)
+                        continue
+
+            method = str(getattr(user_config, "android_capture_method", "screencap") or "screencap")
+            capture = create_capture_backend(device=device, method=method)
+            if not capture.start():
+                reason = str(getattr(capture, "last_error", "") or "")
+                if agent is not None:
+                    agent.close()
+                    agent = None
+                raise CliError(
+                    f"{method} 截图后端不可用{': ' + reason if reason else ''}",
+                    EXIT_ENVIRONMENT,
+                )
+            input_ctrl = create_input_backend(
+                device=device, input_sim=getattr(user_config, "input_sim", None), agent=agent)
+            target = AdbTarget(
+                serial=serial, device=device, capture=capture, input_ctrl=input_ctrl,
+                agent=agent, input_kind="agent" if agent is not None else "adb",
+                target_id=target_id,
+            )
+            return target, t_lease, u_lease
+        except BaseException:
+            if agent is not None:
+                try:
+                    agent.close()
+                except Exception:  # noqa: BLE001
+                    pass
+            if u_lease is not None and u_lease.acquired:
+                u_lease.release()
+            if t_lease.acquired:
+                t_lease.release()
+            raise
+
+
 def open_adb_target(spec: str, user_config: Any) -> AdbTarget:
     from .android import (
         AdbDevice,
@@ -457,7 +606,14 @@ def execute(request: RunRequest) -> dict[str, Any]:
                         target="dry-run", layout=layout_name, started=started)
 
     from .ocr.engine import OCREngine
-    target = open_adb_target(request.target, user_config)
+    target, t_lease, u_lease = open_adb_target_with_leases(
+        request.target,
+        user_config,
+        username=username,
+        on_busy=request.on_busy,
+        wait_timeout=request.wait_timeout,
+        stop_event=request.stop_event,
+    )
     try:
         engine = DeviceWorkflowEngineBuilder(
             capture=target.capture,
@@ -478,7 +634,7 @@ def execute(request: RunRequest) -> dict[str, Any]:
         engine.workflow_config_snapshot = _workflow_config(script_id)
         engine._ui_callback = HeadlessCallbacks(assume_yes=request.assume_yes)
 
-        lease = _acquire(username)
+        assert u_lease is not None
         task_run = _start_history(
             username=username, config=config, params=params,
             target=target, layout=layout_name, started=started,
@@ -486,7 +642,7 @@ def execute(request: RunRequest) -> dict[str, Any]:
         try:
             capture = (task_run.capture_logs() if task_run is not None
                        else nullcontext())
-            with capture, lease.authorized():
+            with capture, u_lease.authorized():
                 if task_run is not None:
                     logger.info("任务开始: task_run_id={}, task_id={}",
                                 task_run.task_run_id, script_id)
@@ -497,8 +653,6 @@ def execute(request: RunRequest) -> dict[str, Any]:
         except BaseException:
             _finish_history(task_run, "failed", result_path=None)
             raise
-        finally:
-            lease.release()
         interrupted = request.stop_event.is_set()
         result_path = _save_result(
             username, script_id, started, result,
@@ -517,6 +671,10 @@ def execute(request: RunRequest) -> dict[str, Any]:
         raise CliError(f"工作流要求人工介入: {error}", EXIT_RUNTIME) from error
     finally:
         target.close()
+        if u_lease is not None and u_lease.acquired:
+            u_lease.release()
+        if t_lease.acquired:
+            t_lease.release()
 
 
 def _workflow_config(script_id: str) -> dict[str, Any]:

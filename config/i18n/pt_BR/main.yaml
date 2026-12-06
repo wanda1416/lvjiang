@@ -428,3 +428,4 @@ cli:
 "持续落盘中（已写 {count} 帧 / {size}，等待首帧后创建目录）": "Gravação contínua ({count} quadros / {size}, aguardando primeiro quadro)"
 "持续落盘中（已写 {count} 帧 / {size}）→ {path}": "Gravação contínua ({count} quadros / {size}) → {path}"
 "默认关闭，重启程序后恢复关闭。内存缓存仅保留最近 N 帧用于实时预览，落盘录制支持单次任务或持续跨任务保存。关闭本窗口不会停止进行中的落盘。": "Desativado por padrão e redefinido ao reiniciar. O cache em memória mantém apenas os últimos N quadros para prévia; a gravação em disco suporta tarefa única ou contínua. Fechar esta janela não interrompe a gravação."
+"该设备正在被其他实例或命令行任务占用": "Este dispositivo está ocupado no momento por outra instância ou tarefa CLI"

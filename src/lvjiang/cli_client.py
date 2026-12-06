@@ -5,11 +5,12 @@ OCR、OpenCV、numpy、loguru、yaml 等任何重依赖，确保独立打包的 
 体积仅约 1–2 MB 且冷启动极快。
 
 职责：
-1. 发现本机活跃的 ``lvjiang`` 主实例（读取 ``config/session/control.json`` 并探活）；
-2. 若主实例未启动，自动以 ``--headless-server --idle-exit <N>`` 拉起无头主实例；
-3. 将单任务（.wf / 插件 class 工作流）或批量任务提交给主实例执行：
-   - 遇 ``409 busy`` 且 ``--on-busy fail``（默认）：立刻以退出码 7 返回；
-   - 遇 ``409 busy`` 且 ``--on-busy wait``：在 CLI 侧轮询重试，不向主实例引入队列；
+1. 发现本机活跃的 ``lvjiang`` 命令行控制面（读取 ``config/session/control.json`` 并探活）；
+2. 若未启动，自动以 ``--headless-server --all-plugins --idle-exit <N>`` 拉起独立无头服务
+   （绝不抢占 GUI 主实例锁）；
+3. 将单任务（.wf / 插件 class 工作流）或批量任务提交到按目标分车道的 FIFO 队列：
+   - ``--on-busy wait``（默认）：同目标繁忙时入队按序等待执行；
+   - ``--on-busy fail``：同目标繁忙时立刻以退出码 7 返回；
 4. 通过 SSE 实时输出日志与进度，捕获 ``SIGINT``/``SIGTERM`` 时发送优雅中止请求；
 5. 返回标准退出码（0 成功 / 2 参数 / 3 未找到 / 4 环境 / 5 运行失败 / 6 中断 / 7 繁忙 / 8 超时），
    并兼容旧版 ``--list`` / ``--exec`` 扁平参数。
@@ -159,7 +160,12 @@ def _find_main_binary(root: Path) -> list[str]:
     return [sys.executable, "-m", "lvjiang"]
 
 
-def _spawn_headless_server(root: Path, *, idle_exit: float) -> None:
+def _spawn_headless_server(
+    root: Path,
+    *,
+    idle_exit: float,
+    adb_server_port: int | None = None,
+) -> None:
     cmd = [
         *_find_main_binary(root),
         "--headless-server",
@@ -169,6 +175,8 @@ def _spawn_headless_server(root: Path, *, idle_exit: float) -> None:
     ]
     env = dict(os.environ)
     env["LVJIANG_ROOT"] = str(root)
+    if adb_server_port is not None:
+        env["ANDROID_ADB_SERVER_PORT"] = str(adb_server_port)
     env.pop("_MEIPASS2", None)
     orig_ld = env.pop("LD_LIBRARY_PATH_ORIG", None)
     if orig_ld:
@@ -200,6 +208,7 @@ def _ensure_control(
     idle_exit: float,
     start_timeout: float,
     quiet: bool,
+    adb_server_port: int | None = None,
 ) -> dict[str, Any] | None:
     path = _control_path(root)
     ctrl = _read_control(path)
@@ -209,9 +218,12 @@ def _ensure_control(
         return None
 
     if not quiet:
-        sys.stderr.write("[lvjiang-cli] 未检测到运行中的主实例，正在以无头模式启动…\n")
+        sys.stderr.write("[lvjiang-cli] 未检测到运行中的命令行服务，正在后台启动…\n")
         sys.stderr.flush()
-    _spawn_headless_server(root, idle_exit=idle_exit)
+    if adb_server_port is not None:
+        _spawn_headless_server(root, idle_exit=idle_exit, adb_server_port=adb_server_port)
+    else:
+        _spawn_headless_server(root, idle_exit=idle_exit)
 
     deadline = time.monotonic() + max(1.0, start_timeout)
     while time.monotonic() < deadline:
@@ -247,6 +259,8 @@ def _stream_job_events(
     as_json: bool,
     quiet: bool,
     interrupted_flag: list[bool],
+    label: str = "",
+    initially_queued: bool = False,
 ) -> tuple[int, dict[str, Any]]:
     port = int(ctrl["port"])
     token = str(ctrl["token"])
@@ -280,7 +294,10 @@ def _stream_job_events(
                         payload = json.loads(raw_data)
                     except json.JSONDecodeError:
                         payload = {"message": raw_data}
-                    if event_name == "log" and not quiet and not as_json:
+                    if event_name == "started" and initially_queued and not quiet and not as_json:
+                        sys.stderr.write(f"[开始] {label or job_id} 开始执行\n")
+                        sys.stderr.flush()
+                    elif event_name == "log" and not quiet and not as_json:
                         ts = payload.get("time", "")
                         lvl = payload.get("level", "INFO")
                         msg = payload.get("message", "")
@@ -314,6 +331,17 @@ def _stream_job_events(
     return final_code, final_outcome
 
 
+def _write_result_file(result_path: str, outcome: dict[str, Any]) -> None:
+    if not result_path:
+        return
+    target = Path(result_path).expanduser()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(
+        json.dumps(outcome, ensure_ascii=False, indent=2, default=str) + "\n",
+        encoding="utf-8",
+    )
+
+
 def _submit_and_wait(
     root: Path,
     payload: dict[str, Any],
@@ -324,6 +352,8 @@ def _submit_and_wait(
     start_timeout: float,
     as_json: bool,
     quiet: bool,
+    result_path: str = "",
+    adb_server_port: int | None = None,
 ) -> int:
     ctrl = _ensure_control(
         root,
@@ -331,9 +361,10 @@ def _submit_and_wait(
         idle_exit=idle_exit,
         start_timeout=start_timeout,
         quiet=quiet or as_json,
+        adb_server_port=adb_server_port,
     )
     if ctrl is None:
-        err = {"ok": False, "code": EXIT_TIMEOUT, "error": "等待无头主实例启动超时"}
+        err = {"ok": False, "code": EXIT_TIMEOUT, "error": "等待命令行服务启动超时"}
         if as_json:
             _emit_json(err)
         else:
@@ -382,20 +413,21 @@ def _submit_and_wait(
                     str(ctrl["token"]),
                     "POST",
                     "/control/jobs",
-                    payload,
+                    {**payload, "on_busy": on_busy, "wait_timeout": wait_timeout},
                     timeout=10.0,
                 )
             except OSError:
-                # 主实例可能刚退出，重新发现或拉起
+                # 服务可能刚退出，重新发现或拉起
                 new_ctrl = _ensure_control(
                     root,
                     autostart=True,
                     idle_exit=idle_exit,
                     start_timeout=start_timeout,
                     quiet=quiet or as_json,
+                    adb_server_port=adb_server_port,
                 )
                 if new_ctrl is None:
-                    out = {"ok": False, "code": EXIT_TIMEOUT, "error": "主实例连接中断且拉起超时"}
+                    out = {"ok": False, "code": EXIT_TIMEOUT, "error": "命令行服务连接中断且拉起超时"}
                     if as_json:
                         _emit_json(out)
                     else:
@@ -408,9 +440,16 @@ def _submit_and_wait(
             if status == 202 and resp.get("ok"):
                 job_id = str(resp["job_id"])
                 active_job_id[0] = job_id
+                queued = resp.get("status") == "queued"
+                if queued and not quiet and not as_json:
+                    pos = resp.get("position", 1)
+                    sys.stderr.write(f"[排队] 目标繁忙，已加入等待队列（第 {pos} 位）…\n")
+                    sys.stderr.flush()
                 code, outcome = _stream_job_events(
                     ctrl, job_id, as_json=as_json, quiet=quiet, interrupted_flag=interrupted,
+                    label=str(resp.get("label") or ""), initially_queued=queued,
                 )
+                _write_result_file(result_path, outcome)
                 if as_json:
                     _emit_json(outcome)
                 elif not quiet:
@@ -427,7 +466,7 @@ def _submit_and_wait(
                     out = {
                         "ok": False,
                         "code": EXIT_BUSY,
-                        "error": resp.get("error") or "主实例繁忙",
+                        "error": resp.get("error") or "目标繁忙",
                         "current_job": resp.get("current_job"),
                     }
                     if as_json:
@@ -435,10 +474,10 @@ def _submit_and_wait(
                     else:
                         cur = resp.get("current_job") or {}
                         cur_lbl = cur.get("label") or "运行中任务"
-                        sys.stderr.write(f"[繁忙] 主实例正在执行「{cur_lbl}」，可使用 --on-busy wait 排队等待\n")
+                        sys.stderr.write(f"[繁忙] 目标正在执行「{cur_lbl}」，可使用 --on-busy wait 排队等待\n")
                     return EXIT_BUSY
                 if deadline and time.monotonic() >= deadline:
-                    out = {"ok": False, "code": EXIT_TIMEOUT, "error": "等待主实例空闲超时"}
+                    out = {"ok": False, "code": EXIT_TIMEOUT, "error": "等待目标空闲超时"}
                     if as_json:
                         _emit_json(out)
                     else:
@@ -447,7 +486,7 @@ def _submit_and_wait(
                 if not announced_wait and not quiet and not as_json:
                     cur = resp.get("current_job") or {}
                     cur_lbl = cur.get("label") or "其他任务"
-                    sys.stderr.write(f"[等待] 主实例正在执行「{cur_lbl}」，持续重试提交中…\n")
+                    sys.stderr.write(f"[等待] 目标正在执行「{cur_lbl}」，持续重试提交中…\n")
                     sys.stderr.flush()
                     announced_wait = True
                 time.sleep(BUSY_RETRY_INTERVAL)
@@ -600,14 +639,18 @@ def _add_common_flags(p: argparse.ArgumentParser) -> None:
         "--idle-exit",
         type=float,
         default=DEFAULT_IDLE_EXIT,
-        help=f"自动拉起无头实例的空闲退出秒数（默认 {int(DEFAULT_IDLE_EXIT)}）",
+        help=f"自动拉起无头服务的空闲退出秒数（默认 {int(DEFAULT_IDLE_EXIT)}）",
     )
     p.add_argument(
         "--start-timeout",
         type=float,
         default=DEFAULT_START_TIMEOUT,
-        help=f"等待无头主实例就绪的超时秒数（默认 {int(DEFAULT_START_TIMEOUT)}）",
+        help=f"等待无头服务就绪的超时秒数（默认 {int(DEFAULT_START_TIMEOUT)}）",
     )
+    p.add_argument("--adb-server-port", type=int, default=None, help="指定 ADB 服务端口")
+    p.add_argument("--read-only", action="store_true", help="兼容参数（控制面无头服务恒为只读）")
+    p.add_argument("-reg", "--register", action="append", dest="apps", default=[], help="兼容参数")
+    p.add_argument("--all", "--all-plugins", action="store_true", dest="all_plugins", help="兼容参数")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -632,10 +675,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--layout", default="", help="布局名称（默认 android）")
     p_run.add_argument("--target", default="auto", help="执行目标（auto / adb / adb:serial）")
     p_run.add_argument("-p", "--param", action="append", default=[], help="覆盖参数 key=value（可多次）")
+    p_run.add_argument("--params-json", default="", help="以 JSON 对象提供参数（--param 优先）")
     p_run.add_argument("--timeout", type=float, default=0.0, help="任务超时秒数（0 表示不限）")
     p_run.add_argument("--yes", action="store_true", help="自动确认 confirm 弹窗")
+    p_run.add_argument("--no-history", action="store_true", help="不写任务历史库（逐任务日志与结果照常保留）")
+    p_run.add_argument("--result", default="", help="额外把结果 JSON 写到指定路径")
+    p_run.add_argument("--log-level", default="", help="兼容参数（控制台日志级别）")
     p_run.add_argument("--dry-run", action="store_true", help="仅预检不执行")
-    p_run.add_argument("--on-busy", choices=["fail", "wait"], default="fail", help="主实例繁忙策略")
+    p_run.add_argument("--on-busy", choices=["fail", "wait"], default="wait", help="目标繁忙策略（默认 wait 排队）")
     p_run.add_argument("--wait-timeout", type=float, default=0.0, help="wait 模式最大等待秒数（0 为不限）")
 
     p_batch = sub.add_parser("batch", help="执行批量配置组（BatchScheduler）")
@@ -647,11 +694,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_batch.add_argument("--rounds", type=int, default=None, help="覆盖轮次数")
     p_batch.add_argument("--unattended", action="store_true", default=None, help="启用无人值守模式")
     p_batch.add_argument("--yes", action="store_true", help="自动确认 confirm 弹窗")
+    p_batch.add_argument("--no-history", action="store_true", help="不写任务历史库（逐任务日志与结果照常保留）")
+    p_batch.add_argument("--result", default="", help="额外把结果 JSON 写到指定路径")
+    p_batch.add_argument("--log-level", default="", help="兼容参数（控制台日志级别）")
     p_batch.add_argument("--layout", default="", help="布局名称（默认 android）")
     p_batch.add_argument("--target", default="auto", help="执行目标（auto / adb / adb:serial）")
     p_batch.add_argument("--timeout", type=float, default=0.0, help="批量超时秒数（0 表示不限）")
     p_batch.add_argument("--dry-run", action="store_true", help="仅预检批量计划不执行")
-    p_batch.add_argument("--on-busy", choices=["fail", "wait"], default="fail", help="主实例繁忙策略")
+    p_batch.add_argument("--on-busy", choices=["fail", "wait"], default="wait", help="目标繁忙策略（默认 wait 排队）")
     p_batch.add_argument("--wait-timeout", type=float, default=0.0, help="wait 模式最大等待秒数（0 为不限）")
 
     p_status = sub.add_parser("status", help="查看当前主实例与活跃任务状态")
@@ -682,8 +732,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "stop":
         return _cmd_stop(args, root)
     if args.command == "run":
+        params: dict[str, str] = {}
+        if getattr(args, "params_json", ""):
+            try:
+                loaded_params = json.loads(args.params_json)
+            except json.JSONDecodeError as exc:
+                sys.stderr.write(f"[错误] --params-json 不是合法 JSON: {exc}\n")
+                return EXIT_USAGE
+            if not isinstance(loaded_params, dict):
+                sys.stderr.write("[错误] --params-json 必须是 JSON 对象\n")
+                return EXIT_USAGE
+            params.update({str(k): str(v) for k, v in loaded_params.items()})
         try:
-            params = _parse_kv_params(args.param)
+            params.update(_parse_kv_params(args.param))
         except ValueError as exc:
             sys.stderr.write(f"[错误] {exc}\n")
             return EXIT_USAGE
@@ -702,6 +763,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "params": params,
             "timeout": args.timeout,
             "assume_yes": bool(args.yes),
+            "no_history": bool(getattr(args, "no_history", False)),
             "dry_run": bool(args.dry_run),
         }
         return _submit_and_wait(
@@ -713,6 +775,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             start_timeout=args.start_timeout,
             as_json=bool(args.json),
             quiet=bool(args.quiet),
+            result_path=str(getattr(args, "result", "") or ""),
+            adb_server_port=getattr(args, "adb_server_port", None),
         )
     if args.command == "batch":
         payload = {
@@ -724,6 +788,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "rounds": args.rounds,
             "unattended": args.unattended,
             "assume_yes": bool(args.yes),
+            "no_history": bool(getattr(args, "no_history", False)),
             "layout": args.layout,
             "target": args.target,
             "timeout": args.timeout,
@@ -738,6 +803,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             start_timeout=args.start_timeout,
             as_json=bool(args.json),
             quiet=bool(args.quiet),
+            result_path=str(getattr(args, "result", "") or ""),
+            adb_server_port=getattr(args, "adb_server_port", None),
         )
     parser.print_help()
     return EXIT_USAGE

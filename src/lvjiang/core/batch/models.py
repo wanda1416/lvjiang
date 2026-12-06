@@ -190,6 +190,7 @@ class BatchContext:
     window_top: int = 0
     pause_event: object = None  # threading.Event | None
     history_source: str = "batch"
+    record_history: bool = True
     ui_callback: Callable[..., object] | None = None
     # 条目准备重启客户端后，宿主据此把定位状态跟到新窗口。
     window_rebind_hook: Callable[[dict], None] | None = None

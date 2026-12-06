@@ -132,6 +132,13 @@ def _isolated_instance_id(tmp_path_factory):
     identity._stable_instance_id_cache = original_cache
 
 
+@pytest.fixture(autouse=True)
+def _isolated_target_locks(tmp_path_factory, monkeypatch):
+    """把跨进程目标锁隔离到测试临时目录，避免并发 worker 或真机锁互相干扰。"""
+    lock_dir = tmp_path_factory.mktemp("target-locks")
+    monkeypatch.setenv("LVJIANG_TARGET_LOCK_DIR", str(lock_dir))
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _initialize_scene_registry_from_real_config(tmp_path_factory):
     """真实发布内容在隔离根初始化；读取/重载不得迁移开发者的 local。

@@ -104,24 +104,5 @@ ignore_missing_imports = true
 # 3.12 已能挡住 3.13-only API；3.10/3.11 差异仍需靠 APK 构建与实机覆盖。
 python_version = "3.12"
 # annotation-unchecked：14% 函数尚未补全签名，待阶段 4 按包开启 check_untyped_defs 后移除。
-# attr-defined / has-type 已全仓启用，仅在下方的 [[tool.mypy.overrides]] 中对存量模块按棘轮逐批清理（只减不增）。
+# attr-defined / has-type 已全仓 100% 启用，存量豁免已清零。见 docs/20-plans/18-coupling-and-static-typing.md。
 disable_error_code = ["annotation-unchecked"]
-
-# 阶段 2B 迁移棘轮：已清零 ui/main/ 7 个模块，剩余 11 个存量模块（ui/scene_editor/）暂豁免 attr-defined / has-type，
-# 其余 760/771 (98.6%) 模块已受全量属性检查保护。见 docs/20-plans/18-coupling-and-static-typing.md。
-# 原则：只删不增。
-[[tool.mypy.overrides]]
-module = [
-    "lvjiang.ui.scene_editor.canvas_group",
-    "lvjiang.ui.scene_editor.canvas_interaction",
-    "lvjiang.ui.scene_editor.canvas_poi",
-    "lvjiang.ui.scene_editor.layout_ops",
-    "lvjiang.ui.scene_editor.scene_ops",
-    "lvjiang.ui.scene_editor.scene_panel_editor",
-    "lvjiang.ui.scene_editor.scene_poi_panel",
-    "lvjiang.ui.scene_editor.scene_reference_editor",
-    "lvjiang.ui.scene_editor.scene_region_panel",
-    "lvjiang.ui.scene_editor.script_ops",
-    "lvjiang.ui.scene_editor.task_package_ops",
-]
-disable_error_code = ["attr-defined", "has-type"]

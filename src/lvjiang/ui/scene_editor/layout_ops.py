@@ -39,10 +39,11 @@ from ...core.scene.registry import get_registry
 from ...i18n import tr
 from ..widgets.button_styles import apply_button_style, fit_button_width
 from ..widgets.combo_box import AutoWidthComboBox, ComboWidthMode
+from ._host import _SceneEditorMixinBase
 from .task_package_ops import bind_package_scope
 
 
-class LayoutOpsMixin:
+class LayoutOpsMixin(_SceneEditorMixinBase):
     """布局管理混入类
 
     依赖主类提供:

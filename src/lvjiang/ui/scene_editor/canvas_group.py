@@ -22,11 +22,17 @@
 """
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QColor, QPainter, QPen
 
 from ...i18n import tr
+from ._host import _RegionCanvasMixinBase
 from .task_package_ops import bind_package_scope
+
+if TYPE_CHECKING:
+    from ...core.layout.models import Panel, Point, Region
 
 #: 组成员高亮：描边色与填充色
 GROUP_MEMBER_COLOR = QColor(80, 255, 170)
@@ -41,7 +47,7 @@ GROUP_KINDS = ("region", "point", "panel")
 _KIND_LABELS = {"region": "区域", "point": "坐标", "panel": "网格"}
 
 
-class CanvasGroupMixin:
+class CanvasGroupMixin(_RegionCanvasMixinBase):
     """组选区与整组平移
 
     依赖主类提供:
@@ -68,20 +74,20 @@ class CanvasGroupMixin:
 
     # ─── 成员查找 ────────────────────────────────────────
 
-    def _group_items(self, kind: str) -> list:
-        return {
-            "region": self._regions,
-            "point": self._points,
-            "panel": self._panels,
-        }[kind]
+    def _group_items(self, kind: str) -> list[Region] | list[Point] | list[Panel]:
+        if kind == "region":
+            return self._regions
+        if kind == "point":
+            return self._points
+        return self._panels
 
-    def _group_member_objects(self) -> list[tuple[str, str, object]]:
+    def _group_member_objects(self) -> list[tuple[str, str, Region | Point | Panel]]:
         """当前选区对应的实体对象。
 
         选区按 key 存，所以这里每次按 key 现查——实体列表会因为刷新、视图
         过滤或删除而重建，缓存对象引用会指向已经不在画布上的旧实例。
         """
-        found: list[tuple[str, str, object]] = []
+        found: list[tuple[str, str, Region | Point | Panel]] = []
         for kind in GROUP_KINDS:
             for item in self._group_items(kind):
                 if (kind, item.key) in self._group_selection:
@@ -209,10 +215,12 @@ class CanvasGroupMixin:
 
     def _group_drag_begin(self, pos: QPointF) -> None:
         """记录每个成员的原始坐标，后续按「原始 + 完整位移」一次算出结果。"""
+        from ...core.layout.models import Point
+
         self._group_drag_start = pos
         self._group_drag_orig = {}
         for kind, key, item in self._group_member_objects():
-            if kind == "point":
+            if isinstance(item, Point):
                 self._group_drag_orig[(kind, key)] = (
                     item.cx_ratio, item.cy_ratio)
             else:
@@ -228,6 +236,8 @@ class CanvasGroupMixin:
         逐个成员夹 0..1 会让先撞边界的那个停下、其余继续走，组被剪切变形。
         这里改成先求整组能走多远，再把同一个位移应用到所有成员。
         """
+        from ...core.layout.models import Point
+
         min_dx = min_dy = -1.0
         max_dx = max_dy = 1.0
         for kind, key, item in self._group_member_objects():
@@ -235,7 +245,7 @@ class CanvasGroupMixin:
             if orig is None:
                 continue
             ox, oy = orig
-            if kind == "point":
+            if isinstance(item, Point):
                 # 圆心留出半径，否则圆会被切掉一半
                 r = item.r_ratio
                 lo_x, hi_x = r - ox, 1 - r - ox
@@ -262,6 +272,8 @@ class CanvasGroupMixin:
         return min_dx, max_dx, min_dy, max_dy
 
     def _group_drag_update(self, pos: QPointF) -> None:
+        from ...core.layout.models import Point, Region
+
         if self._group_drag_start is None or not self._group_drag_orig:
             return
         if not self._beyond_dead_zone(pos):
@@ -275,12 +287,12 @@ class CanvasGroupMixin:
             if orig is None:
                 continue
             ox, oy = orig
-            if kind == "point":
+            if isinstance(item, Point):
                 item.cx_ratio, item.cy_ratio = ox + dx, oy + dy
             else:
                 item.x_ratio, item.y_ratio = ox + dx, oy + dy
             # 跨场景引用成员在本场景只保存位置覆盖，和单体移动一致
-            if getattr(item, "is_reference", False):
+            if isinstance(item, (Region, Point)) and item.is_reference:
                 item.position_overridden = True
         for arrow in self._group_following_arrows():
             orig = self._group_drag_orig.get(("arrow_end", arrow.key))
@@ -294,6 +306,8 @@ class CanvasGroupMixin:
 
     def _group_drag_finish(self) -> bool:
         """结束整组拖动，返回坐标是否真的变了（纯点击选中不算数据变更）。"""
+        from ...core.layout.models import Point
+
         if self._group_drag_start is None:
             return False
         changed = False
@@ -301,7 +315,7 @@ class CanvasGroupMixin:
             orig = self._group_drag_orig.get((kind, key))
             if orig is None:
                 continue
-            now = ((item.cx_ratio, item.cy_ratio) if kind == "point"
+            now = ((item.cx_ratio, item.cy_ratio) if isinstance(item, Point)
                    else (item.x_ratio, item.y_ratio))
             if now != orig:
                 changed = True

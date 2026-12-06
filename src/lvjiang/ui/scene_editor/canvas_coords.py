@@ -10,10 +10,11 @@ from ...core.layout.models import (
     SubsceneRef,
     effective_click_rect,
 )
+from ._host import _RegionCanvasMixinBase
 from .task_package_ops import bind_package_scope
 
 
-class CanvasCoordMixin:
+class CanvasCoordMixin(_RegionCanvasMixinBase):
     """坐标转换混入类 - 提供 widget/归一化/画布 之间的坐标换算"""
 
     # 以下属性由主类提供

@@ -33,6 +33,7 @@ from ...core.scene.registry import (
 from ...i18n import tr, tr_label
 from ..widgets.button_styles import apply_button_style, apply_dialog_button_box_style
 from ..widgets.misc import centered_cell_widget, strip_focus_rect
+from ._host import _SceneTabMixinBase
 from .entity_order_table import EntityOrderTable
 from .panel_binding_form import PanelBindingConfig, PanelBindingForm
 from .scene_select import (
@@ -44,7 +45,7 @@ from .scene_select import (
 from .task_package_ops import bind_package_scope
 
 
-class PanelEditorMixin:
+class PanelEditorMixin(_SceneTabMixinBase):
     """面板编辑混入类
 
     依赖主类提供:

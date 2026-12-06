@@ -125,6 +125,9 @@ class SceneEditorDialog(
         self._click_rect_mode = False
         # 关闭闸门：None=本次关闭还没判定，flowed=确认通过，blocked=用户取消
         self._close_gate: str | None = None
+        self._focus_watch_app = None
+        self._script_worker = None
+        self._script_stop_requested = False
         self._init_task_package_state()
 
         self._setup_ui()
@@ -536,6 +539,8 @@ class SceneEditorDialog(
 
     def _bind_scene_tab(self, scene_key: str, tab: SceneTab) -> None:
         """为刚刚按需创建的 Tab 绑定宿主回调并下发当前布局。"""
+        tab._editor_context = self._editor_context
+        tab._canvas._editor_context = self._editor_context
         tab.canvas.on_region_changed = (
             lambda sk=scene_key: self._on_scene_data_changed(sk))
         tab.canvas.on_canvas_changed = self._on_any_canvas_changed

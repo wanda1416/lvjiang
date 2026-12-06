@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import QInputDialog, QMenu, QMessageBox
 from ...core.layout.models import Arrow, Point
 from ...core.scene.registry import get_point_name
 from ...i18n import tr, tr_label
+from ._host import _RegionCanvasMixinBase
 from .task_package_ops import bind_package_scope
 
 # ─── 常量 ────────────────────────────────────────────────
@@ -59,7 +60,7 @@ class PoiDrag(Enum):
     MOVE_ARROW_END = auto()  # 拖动 arrow 绝对态终点
 
 
-class CanvasPoiMixin:
+class CanvasPoiMixin(_RegionCanvasMixinBase):
     """point / arrow 状态 + 渲染 + 交互混入"""
 
     # 由主类提供的属性（见 canvas.py __init__）
@@ -346,10 +347,11 @@ class CanvasPoiMixin:
         del_action = None
         if point.is_reference:
             restore_action = menu.addAction(tr("还原位置"))
-            restore_action.setEnabled(
-                point.position_overridden
-                and point.source_x_ratio is not None
-                and point.source_y_ratio is not None)
+            if restore_action is not None:
+                restore_action.setEnabled(
+                    point.position_overridden
+                    and point.source_x_ratio is not None
+                    and point.source_y_ratio is not None)
         else:
             copy_action = menu.addAction(tr("复制"))
             del_action = menu.addAction(tr("删除"))

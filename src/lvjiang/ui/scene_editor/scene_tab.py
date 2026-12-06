@@ -94,6 +94,7 @@ class SceneTab(RegionPanelMixin, PoiPanelMixin, PanelEditorMixin,
     def __init__(self, scene_key: str, image: np.ndarray | None = None, parent=None):
         super().__init__(parent)
         self._scene_key = scene_key
+        self._editor_context = None
         # 跨场景迁移回调：(kind, key, source_scene, target_scene)，由 dialog 注入
         self.on_item_migrated: Callable[[str, str, str, str], None] | None = None
         # 当前视图 key（空 = 看全部）；视图切换回调：(scene_key, view)，由 dialog 注入换底图

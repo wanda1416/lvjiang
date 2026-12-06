@@ -1,7 +1,7 @@
 """画布交互逻辑混入类 - 鼠标事件、命中检测、拖拽缩放、吸附对齐"""
 
 from enum import Enum, auto
-from typing import Callable
+from typing import Any, Callable
 
 from loguru import logger
 from PyQt6.QtCore import QPointF, QRectF, Qt
@@ -282,7 +282,7 @@ class CanvasInteractionMixin(CanvasCoordMixin):
         """
         xs: list[float] = []
         ys: list[float] = []
-        candidates = (
+        candidates: tuple[tuple[str, list[Any]], ...] = (
             ("region", self._regions),
             ("panel", self._panels),
             ("subscene_ref", self._subscene_refs),
@@ -709,10 +709,14 @@ class CanvasInteractionMixin(CanvasCoordMixin):
                 dx_s, dy_s = self._widget_to_norm(pos)
                 dx_s -= self._widget_to_norm(self._canvas_drag_start)[0]
                 dy_s -= self._widget_to_norm(self._canvas_drag_start)[1]
-                o = self._canvas_drag_orig
-                assert o is not None
-                self._canvas_config.x_ratio = max(0.0, min(1.0 - o.w_ratio, o.x_ratio + dx_s))
-                self._canvas_config.y_ratio = max(0.0, min(1.0 - o.h_ratio, o.y_ratio + dy_s))
+                orig_canvas = self._canvas_drag_orig
+                assert orig_canvas is not None
+                self._canvas_config.x_ratio = max(
+                    0.0, min(1.0 - orig_canvas.w_ratio, orig_canvas.x_ratio + dx_s)
+                )
+                self._canvas_config.y_ratio = max(
+                    0.0, min(1.0 - orig_canvas.h_ratio, orig_canvas.y_ratio + dy_s)
+                )
                 self.update()
             elif self._canvas_drag_mode == DragMode.RESIZING:
                 self._apply_canvas_resize(pos)
@@ -1220,10 +1224,11 @@ class CanvasInteractionMixin(CanvasCoordMixin):
         delete_action = None
         if region.is_reference:
             restore_action = menu.addAction(tr("还原位置"))
-            restore_action.setEnabled(
-                region.position_overridden
-                and region.source_x_ratio is not None
-                and region.source_y_ratio is not None)
+            if restore_action is not None:
+                restore_action.setEnabled(
+                    region.position_overridden
+                    and region.source_x_ratio is not None
+                    and region.source_y_ratio is not None)
         else:
             copy_action = menu.addAction(tr("复制"))
             delete_action = menu.addAction(tr("删除"))

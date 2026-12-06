@@ -26,20 +26,8 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
 )
 
-from ...core.config.resolver import (
-    LAYER_LOCAL,
-    reset_scoped_resolver,
-    set_scoped_resolver,
-)
+from ...core.config.resolver import LAYER_LOCAL
 from ...core.layout.manager import LayoutConfigManager
-from ...core.layout.screenshots import (
-    reset_scoped_screenshots_dir,
-    set_scoped_screenshots_dir,
-)
-from ...core.scene.registry import (
-    reset_scoped_registry,
-    set_scoped_registry,
-)
 from ...i18n import tr
 from ...workflows.package import (
     TaskPackage,
@@ -48,6 +36,8 @@ from ...workflows.package import (
     discover_task_packages,
 )
 from ..widgets.button_styles import apply_button_style
+from ._host import _SceneEditorMixinBase
+from .context import SceneEditorContext
 
 if TYPE_CHECKING:
 
@@ -103,19 +93,24 @@ class _TaskPackagePickerDialog(QDialog):
         return self._selected
 
 
-class TaskPackageOpsMixin:
+class TaskPackageOpsMixin(_SceneEditorMixinBase):
     """场景编辑器主场景 / 任务场景双模式切换混入。"""
 
     _active_task_package: TaskPackage | None
-    #: 任务包的（解析器, 注册表, 截图目录）三元组；只在编辑器自身的操作期间生效
-    _package_scope_state: tuple[object, object, object] | None
+    _editor_context: SceneEditorContext | None
     _saved_main_state: dict | None
 
     def _init_task_package_state(self) -> None:
         self._active_task_package = None
-        self._package_scope_state = None
-        self._scope_depth = 0
+        self._editor_context = None
         self._saved_main_state = None
+
+    @property
+    def _package_scope_state(self) -> tuple[object, object, object] | None:
+        ctx = getattr(self, "_editor_context", None)
+        if ctx is None:
+            return None
+        return (ctx.resolver, ctx.registry, ctx.screenshots_dir)
 
     @contextmanager
     def _package_scope(self):
@@ -125,22 +120,12 @@ class TaskPackageOpsMixin:
         脚本发现）一起切走，表现为「打开任务场景后所有脚本都不见了」。所以作用域
         只在编辑器的调用栈内存在，退出即归还。
         """
-        state = self._package_scope_state
-        if state is None or self._scope_depth:
+        ctx = self._editor_context
+        if ctx is None:
             yield
             return
-        pkg_resolver, pkg_registry, pkg_screenshots = state
-        res_tok = set_scoped_resolver(pkg_resolver)
-        reg_tok = set_scoped_registry(pkg_registry)
-        shot_tok = set_scoped_screenshots_dir(pkg_screenshots)
-        self._scope_depth = 1
-        try:
+        with ctx.activate():
             yield
-        finally:
-            self._scope_depth = 0
-            reset_scoped_screenshots_dir(shot_tok)
-            reset_scoped_registry(reg_tok)
-            reset_scoped_resolver(res_tok)
 
     @property
     def active_task_package(self) -> TaskPackage | None:
@@ -196,7 +181,9 @@ class TaskPackageOpsMixin:
             }
 
         # 新包就绪后替换作用域；作用域不常驻，只在编辑器各次操作期间按需生效
-        self._package_scope_state = (pkg_resolver, pkg_registry, pkg_screenshots)
+        self._editor_context = SceneEditorContext(
+            pkg_resolver, pkg_registry, pkg_screenshots
+        )
         self._active_task_package = pkg
 
         self._manager = LayoutConfigManager()
@@ -223,7 +210,10 @@ class TaskPackageOpsMixin:
         return True
 
     def _release_task_scope_tokens(self) -> None:
-        self._package_scope_state = None
+        self._editor_context = None
+        for tab in getattr(self, "_tabs", {}).values():
+            tab._editor_context = None
+            tab._canvas._editor_context = None
 
 
     def _exit_task_package_mode(
@@ -293,7 +283,13 @@ def scope_owner(widget):
         # 在遍历期间被 GC 立刻回收并复用同一 id()，导致误判成环提前终止。
         visited.append(node)
         seen.add(id(node))
-        if getattr(node, "_package_scope_state", None) is not None:
+        if (
+            callable(getattr(node, "_package_scope", None))
+            and (
+                getattr(node, "_editor_context", None) is not None
+                or getattr(node, "_package_scope_state", None) is not None
+            )
+        ):
             return node
         node = node.parentWidget() if hasattr(node, "parentWidget") else None
     return None

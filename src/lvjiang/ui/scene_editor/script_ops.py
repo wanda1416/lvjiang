@@ -14,6 +14,7 @@ from ...core.config.resolver import get_root_resolver
 from ...i18n import tr, tr_label
 from ...workflows.runtime_source import EDITOR_RUN_REL
 from ..widgets.button_styles import apply_button_style
+from ._host import _SceneEditorMixinBase
 from .task_package_ops import bind_package_scope
 
 
@@ -79,7 +80,7 @@ class _InsertEntityButton(QPushButton):
         self._target.setTextCursor(cursor)
 
 
-class ScriptOpsMixin:
+class ScriptOpsMixin(_SceneEditorMixinBase):
     """脚本测试混入类
 
     依赖主类提供:

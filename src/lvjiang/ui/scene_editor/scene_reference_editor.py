@@ -24,11 +24,12 @@ from ...core.scene.registry import (
 )
 from ...i18n import tr, tr_label
 from ..widgets.button_styles import apply_button_style, apply_dialog_button_box_style
+from ._host import _SceneTabMixinBase
 from .entity_order_table import EntityOrderTable
 from .task_package_ops import bind_package_scope
 
 
-class SceneReferenceEditorMixin:
+class SceneReferenceEditorMixin(_SceneTabMixinBase):
     """父场景中引用子场景的声明和外框绑定。"""
 
     def _build_reference_panel(self) -> QWidget:

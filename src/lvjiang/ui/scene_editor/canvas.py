@@ -66,6 +66,7 @@ class RegionCanvas(CanvasInteractionMixin, CanvasGroupMixin, CanvasPoiMixin,
 
         # 当前场景 key（由外部设置，用于 DSL 引用复制）
         self._scene_key: str = ""
+        self._editor_context = None
 
         # 图片
         self._pixmap: QPixmap | None = None

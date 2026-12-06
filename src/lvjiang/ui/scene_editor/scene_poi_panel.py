@@ -40,6 +40,7 @@ from ...core.scene.registry import (
 from ...i18n import tr, tr_label
 from ..widgets.button_styles import apply_button_style, apply_dialog_button_box_style
 from ..widgets.misc import centered_cell_widget, strip_focus_rect
+from ._host import _SceneTabMixinBase
 from .entity_edit_form import (
     add_activation_key_row,
     add_attribute_row,
@@ -69,7 +70,7 @@ _LIGHT_DIALOG_QSS = (
 )
 
 
-class PoiPanelMixin:
+class PoiPanelMixin(_SceneTabMixinBase):
     """POI（坐标/方向）面板混入类
 
     依赖主类提供:

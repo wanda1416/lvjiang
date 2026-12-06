@@ -30,6 +30,7 @@ from ...core.scene.registry import (
 )
 from ...i18n import tr, tr_label
 from ..widgets.button_styles import apply_dialog_button_box_style
+from ._host import _SceneEditorMixinBase
 from .scene_tab import SceneTab
 from .tab_add_bar import InlineAddTabWidget
 from .task_package_ops import bind_package_scope
@@ -57,7 +58,7 @@ class _SceneGroupTabWidget(InlineAddTabWidget):
         self.group_key = group_key
 
 
-class SceneOpsMixin:
+class SceneOpsMixin(_SceneEditorMixinBase):
     """场景/分组管理混入类
 
     依赖主类提供:
@@ -553,7 +554,7 @@ class SceneOpsMixin:
         if scene_tab_widget is None:
             return
         bar = scene_tab_widget.tabBar()
-        if pos.y() > bar.geometry().bottom():
+        if bar is None or pos.y() > bar.geometry().bottom():
             return
         tab_index = bar.tabAt(pos)
         scene_key = ""
@@ -572,22 +573,28 @@ class SceneOpsMixin:
                 and resolver.is_system_entity(_scene_entity_rel(resolver, scene_key))
             )
             if protected:
-                delete_action.setEnabled(False)
-                delete_action.setToolTip(tr("系统场景不可删除"))
-                rename_action.setToolTip(
-                    tr("系统场景只能修改显示名称，不能修改 key"))
+                if delete_action is not None:
+                    delete_action.setEnabled(False)
+                    delete_action.setToolTip(tr("系统场景不可删除"))
+                if rename_action is not None:
+                    rename_action.setToolTip(
+                        tr("系统场景只能修改显示名称，不能修改 key"))
             # 更改分组子菜单
             move_menu = menu.addMenu(tr("更改分组"))
-            if protected:
-                move_menu.setEnabled(False)
-                move_menu.menuAction().setToolTip(tr("系统场景不可更改分组"))
-            else:
-                registry = get_registry()
-                current_group = registry.get_scene_group(scene_key)
-                for gk, gn in registry.get_groups():
-                    if gk != current_group:
-                        move_action = move_menu.addAction(gn)
-                        move_action.setData(gk)
+            if move_menu is not None:
+                if protected:
+                    move_menu.setEnabled(False)
+                    move_act = move_menu.menuAction()
+                    if move_act is not None:
+                        move_act.setToolTip(tr("系统场景不可更改分组"))
+                else:
+                    registry = get_registry()
+                    current_group = registry.get_scene_group(scene_key)
+                    for gk, gn in registry.get_groups():
+                        if gk != current_group:
+                            move_action = move_menu.addAction(gn)
+                            if move_action is not None:
+                                move_action.setData(gk)
             menu.addSeparator()
         new_action = menu.addAction(tr("新建场景"))
         action = menu.exec(scene_tab_widget.mapToGlobal(pos))

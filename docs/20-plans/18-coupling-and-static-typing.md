@@ -51,18 +51,18 @@
 
 - **验收标准**：`pyproject.toml` 豁免清单由 79 项缩至 46 项（725 / 771 模块受检，94.0%）；`mypy src` 全绿。
 
-### 阶段 2：Mixin 宿主机群分流治理
+### 阶段 2：Mixin 宿主机群分流治理（已落地）
 
 按内聚度分两档推进，避免一刀切重写：
 
-- **A 档（补宿主 `Protocol`，快速移出豁免；核心与引擎部分已落地）**：
-  - 已完成 `core.profile`（`_ProfileDBHost`）、`core.batch`（`_BatchSchedulerHost`）、`workflows.base`（`_BaseWorkflowHost`）、`workflows.engine`（`_WorkflowEngineHost`）、`CaptureSnapshotMixin`、`_StmtMixin`、`EscapeCloseConfirmationMixin`、`CachedStoneStock` 与 `ProfileTab` 等 20 个模块，实现 `core`、`workflows`、`ui/profile`、`ui/widgets` 100% 零豁免（豁免清单由 46 项缩至 26 项，745 / 771 = 96.6% 受检）；
-  - 待清理：`apps/yysls` 下 `AutoTuningWorkflow`、`EquipStatusTab`、`CombatAttrsTab` 补宿主 `Protocol`，并将 `layout_strategies` 与 `tuning.executor` 的私有/字符串访问收敛为公开接口。
-- **B 档（巨型 UI 上帝类组合化拆解，根治 `getattr(self, ...)`）**：
-  - `MainWindow`：沿用既有 `ExecutionTargetRegistry`、`ExecutionRunManager`、`PluginRuntimePort` 模式，将 `_AdbDeviceOpsMixin` + `_AndroidRecoveryMixin` 拆为独立 `AndroidDeviceController(QObject)`，将 `RunControlMixin` + `_RunSelectorsMixin` 拆为 `RunCoordinator(QObject)`；在独立控制器中清零三参数 `getattr(self, ..., None)`，单测直接针对控制器测试而不再构造 `_FakeHost`；剩余轻量 Mixin 补 `MainWindowHost(Protocol)`；
-  - `RegionCanvas` 与 `SceneEditorDialog`：抽出 `CanvasState` 与交互策略对象，将 `SceneEditorContext(resolver, registry)` 作为显式成员传递，淘汰 `task_package_ops.bind_package_scope` 对槽函数的 `setattr` 元编程拦截。
+- **A 档与 B 档静态宿主收敛（已落地）**：
+  - `core.profile`、`core.batch`、`workflows.base`、`workflows.engine`、`CaptureSnapshotMixin`、`_StmtMixin`、`EscapeCloseConfirmationMixin`、`CachedStoneStock`、`ProfileTab`、`CombatAttrsTab`（含 `layout_strategies.py` 公开接口与死代码清理）、`EquipStatusTab`、`AutoTuningWorkflow`（含 `executor`/`recycler`/`resetter` 公开接口）、`BatchTab`、`MainWindow` 7 个 Mixin（含 `run_constants.py` 常量收口与 Windows/Android 边界清理）及 `ui/scene_editor` 11 个 Mixin（含显式 `SceneEditorContext` 与 `canvas_group.py` 模型窄化）已全部接入宿主类型契约；
+  - `pyproject.toml` 中的 `[[tool.mypy.overrides]]` 属性豁免清单已**彻底清零**，全仓 100% 模块恢复 `attr-defined` 与 `has-type` 检查。
+- **留待后续独立切片的深拆项**：
+  - `MainWindow` 拆出独立 `AndroidDeviceController(QObject)` 与 `RunCoordinator(QObject)`（需同步迁移 26 个裸 Mixin 单元测试）；
+  - `bind_package_scope` 彻底移除（需待下游 `core.layout.manager` / `core.scene.registry` / `core.layout.screenshots` 支持显式依赖注入后再推进）。
 
-- **验收标准**：`[[tool.mypy.overrides]]` 中 `attr-defined` / `has-type` 豁免模块清零；`ui/main` 防御性 `getattr(self, ...)` 基本消除；现有 UI 与核心测试全通过。
+- **验收标准**：`[[tool.mypy.overrides]]` 中 `attr-defined` / `has-type` 豁免模块清零（已达成）；现有 UI 与核心测试全通过（已达成）。
 
 ### 阶段 3：斩断循环依赖与厘清分层
 

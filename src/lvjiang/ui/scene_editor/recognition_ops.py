@@ -9,10 +9,11 @@ from ...core.scene.registry import (
     get_scene_name,
 )
 from ...i18n import tr
+from ._host import _SceneEditorMixinBase
 from .task_package_ops import bind_package_scope
 
 
-class RecognitionOpsMixin:
+class RecognitionOpsMixin(_SceneEditorMixinBase):
     """OCR / 参考图识别混入类
 
     依赖主类提供:

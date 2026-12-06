@@ -20,7 +20,7 @@ class EscapeCloseConfirmationMixin:
         if event is not None and event.key() == Qt.Key.Key_Escape:
             needs = getattr(self, "_escape_needs_confirmation", None)
             if callable(needs) and not needs():
-                self.close()  # type: ignore[attr-defined]
+                cast(QWidget, self).close()
                 event.accept()
                 return
             box = QMessageBox(cast(QWidget, self))
@@ -31,7 +31,7 @@ class EscapeCloseConfirmationMixin:
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
             box.setDefaultButton(QMessageBox.StandardButton.No)
             if exec_styled_message_box(box) == QMessageBox.StandardButton.Yes:
-                self.close()
+                cast(QWidget, self).close()
             event.accept()
             return
         super().keyPressEvent(event)  # type: ignore[misc]

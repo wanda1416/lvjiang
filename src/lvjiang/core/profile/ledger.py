@@ -11,6 +11,7 @@ import sqlite3
 import uuid
 from datetime import datetime
 
+from ._host import _ProfileDBMixinBase
 from .history_query import HistoryQuery
 from .history_sql import (
     DELTA_AMOUNT_SQL,
@@ -101,7 +102,7 @@ def record_history(
     return identity
 
 
-class LedgerMixin:
+class LedgerMixin(_ProfileDBMixinBase):
     """``profile_history`` 的行写入与历史查询。"""
 
     def remote_id_of_op(self, op_id: str) -> int | None:

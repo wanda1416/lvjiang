@@ -11,12 +11,12 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 from loguru import logger
 
-from ..core.input.capture_base import capture_for_run, unwrap_capture
+from ..core.input.capture_base import CaptureBackend, capture_for_run, unwrap_capture
 from .errors import WorkflowUserError
 
 #: from screen 直取超时：页面校验不该被设备卡顿拖到 capture_lossless 的 10s 默认值。
@@ -27,7 +27,16 @@ _SCREEN_RETRY_DELAY = 0.15
 _SCREEN_SIZE_TOLERANCE = 0.05
 
 
-class CaptureSnapshotMixin:
+if TYPE_CHECKING:
+    class _CaptureSnapshotHost:
+        _capture: Any
+
+    _CaptureSnapshotBase = _CaptureSnapshotHost
+else:
+    _CaptureSnapshotBase = object
+
+
+class CaptureSnapshotMixin(_CaptureSnapshotBase):
     """Record and expose the latest frame captured by a workflow run."""
 
     capture_observer: Callable[[dict[str, Any], np.ndarray], None] | None = None
@@ -141,7 +150,8 @@ class CaptureSnapshotMixin:
         if callable(lossless):
             frame: np.ndarray | None = None
             try:
-                frame = capture.capture_lossless(timeout=_SCREEN_CAPTURE_TIMEOUT)
+                frame = cast(CaptureBackend, capture).capture_lossless(
+                    timeout=_SCREEN_CAPTURE_TIMEOUT)
             except Exception as exc:  # noqa: BLE001 - 直取失败按约定回退
                 reason = f"直取异常：{exc}"
             if frame is not None and not self._screen_frame_matches_stream(frame):
@@ -149,7 +159,7 @@ class CaptureSnapshotMixin:
                 # 等一拍重取一次；仍不一致就按失败回退。
                 time.sleep(_SCREEN_RETRY_DELAY)
                 try:
-                    retried = capture.capture_lossless(
+                    retried = cast(CaptureBackend, capture).capture_lossless(
                         timeout=_SCREEN_CAPTURE_TIMEOUT)
                 except Exception as exc:  # noqa: BLE001
                     retried = None

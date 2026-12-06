@@ -4,6 +4,7 @@ from loguru import logger
 
 from ..grammar import For, ForRange, If, Loop, UntilLoop, WhileLoop
 from ..grammar.ast_nodes import Try
+from ._host import _EngineMixinBase
 from .signals import WorkflowUserError, _BreakSignal, _ContinueSignal
 
 #: 条件循环的默认迭代上限。脚本在文件头声明 ``#% requires: [unbounded_loops]``
@@ -11,7 +12,7 @@ from .signals import WorkflowUserError, _BreakSignal, _ContinueSignal
 _MAX_LOOP_ITERATIONS = 1_000_000
 
 
-class _ControlFlowMixin:
+class _ControlFlowMixin(_EngineMixinBase):
     """控制流语句执行"""
 
     def _exec_if(self, node: If):

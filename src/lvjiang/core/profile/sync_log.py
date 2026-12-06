@@ -10,11 +10,12 @@ from datetime import datetime, timedelta
 
 from loguru import logger
 
+from ._host import _ProfileDBMixinBase
 from .history_sql import HISTORY_COLUMNS
 from .rows import HistoryRow, PendingOp
 
 
-class SyncLogMixin:
+class SyncLogMixin(_ProfileDBMixinBase):
     """账本同步簿记的查询与清理。"""
 
     def get_max_history_id(self) -> int:

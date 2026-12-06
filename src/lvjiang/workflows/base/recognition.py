@@ -1,5 +1,7 @@
 """截图 / OCR / 参考图识别与 by 短路识别"""
 
+from typing import Any
+
 import numpy as np
 from loguru import logger
 
@@ -9,9 +11,10 @@ from ...core.recognizers import ReferenceInfo
 from ...i18n import tr
 from ..capture_snapshot import CaptureSnapshotMixin
 from ..runtime_layout import enabled_regions, require_regions_enabled
+from ._host import _BaseWorkflowMixinBase
 
 
-class _RecognitionMixin(CaptureSnapshotMixin):
+class _RecognitionMixin(CaptureSnapshotMixin, _BaseWorkflowMixinBase):
     """截图与识别能力（OCR / 参考图匹配 / by 短路）"""
 
     # ─── 区域解析 ──────────────────────────────────────────
@@ -92,7 +95,7 @@ class _RecognitionMixin(CaptureSnapshotMixin):
                 logger.warning(f"场景 {scene_key} 没有定义可用区域")
                 return {}
 
-        kwargs: dict[str, object] = {"min_confidence": min_confidence}
+        kwargs: dict[str, Any] = {"min_confidence": min_confidence}
         if cleaning_group is not None:
             kwargs["cleaning_group"] = cleaning_group
         result = self._ocr.ocr_scene_regions(

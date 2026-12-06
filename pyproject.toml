@@ -107,8 +107,8 @@ python_version = "3.12"
 # attr-defined / has-type 已全仓启用，仅在下方的 [[tool.mypy.overrides]] 中对存量模块按棘轮逐批清理（只减不增）。
 disable_error_code = ["annotation-unchecked"]
 
-# 阶段 1 迁移棘轮：已清零 33 个非 Mixin 模块，剩余 46 个存量模块（以 Mixin 为主）暂豁免 attr-defined / has-type，
-# 其余 725/771 (94.0%) 模块已受全量属性检查保护。见 docs/20-plans/18-coupling-and-static-typing.md。
+# 阶段 2A 迁移棘轮：已清零 core/、workflows/、ui/profile/ 等 20 个模块，剩余 26 个存量模块暂豁免 attr-defined / has-type，
+# 其余 745/771 (96.6%) 模块已受全量属性检查保护（core 与 workflows 已 100% 清零）。见 docs/20-plans/18-coupling-and-static-typing.md。
 # 原则：只删不增。
 [[tool.mypy.overrides]]
 module = [
@@ -119,12 +119,6 @@ module = [
     "lvjiang.apps.yysls.ui.loadout.equip.batch_copy",
     "lvjiang.apps.yysls.ui.loadout.equip.status_filters",
     "lvjiang.apps.yysls.workflows.implementations.auto_tuning_actions",
-    "lvjiang.apps.yysls.workflows.implementations.tuning.stone_stock",
-    "lvjiang.core.batch.stages",
-    "lvjiang.core.batch.unattended",
-    "lvjiang.core.profile.entries",
-    "lvjiang.core.profile.ledger",
-    "lvjiang.core.profile.sync_log",
     "lvjiang.ui.batch.batch_execution",
     "lvjiang.ui.main.adb_device_ops",
     "lvjiang.ui.main.menu_ops",
@@ -133,8 +127,6 @@ module = [
     "lvjiang.ui.main.run_selectors",
     "lvjiang.ui.main.ui_state",
     "lvjiang.ui.main.window_ops",
-    "lvjiang.ui.profile.cell_editing",
-    "lvjiang.ui.profile.column_management",
     "lvjiang.ui.scene_editor.canvas_group",
     "lvjiang.ui.scene_editor.canvas_interaction",
     "lvjiang.ui.scene_editor.canvas_poi",
@@ -146,17 +138,5 @@ module = [
     "lvjiang.ui.scene_editor.scene_region_panel",
     "lvjiang.ui.scene_editor.script_ops",
     "lvjiang.ui.scene_editor.task_package_ops",
-    "lvjiang.ui.widgets.dialog_guards",
-    "lvjiang.workflows.base.actions",
-    "lvjiang.workflows.base.coords",
-    "lvjiang.workflows.base.recognition",
-    "lvjiang.workflows.capture_snapshot",
-    "lvjiang.workflows.engine.actions",
-    "lvjiang.workflows.engine.control_flow",
-    "lvjiang.workflows.engine.data_ops",
-    "lvjiang.workflows.engine.evaluation",
-    "lvjiang.workflows.engine.panel",
-    "lvjiang.workflows.engine.timeline",
-    "lvjiang.workflows.grammar.parser.statements",
 ]
 disable_error_code = ["attr-defined", "has-type"]

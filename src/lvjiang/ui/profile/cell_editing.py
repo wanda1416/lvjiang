@@ -52,7 +52,7 @@ from .cell_formatting import (
 from .dialogs import HistoryDialog, HistoryScope, ask_value_dialog, format_number_text
 
 if TYPE_CHECKING:
-    from .tab import ProfileTab
+    from .tab import ProfileOverviewTable, ProfileTab
 
 # 哨兵值：表示解析失败
 _PARSE_ERROR = object()
@@ -189,9 +189,9 @@ class ProfileCellEditingMixin:
 
         row = item.row()
         col = item.column()
-        table = item.tableWidget()
+        table = self._tables.get(group_name)
         # 合计行只读，但程序化 setText 同样会走这条回写路径。
-        if not table or table.is_totals_row(row):
+        if table is None or item.tableWidget() is not table or table.is_totals_row(row):
             return
 
         from ...core.profile import get_profile_config
@@ -287,7 +287,7 @@ class ProfileCellEditingMixin:
             set_value=parsed_value,
         )
 
-    def _on_cell_context_menu(self: ProfileTab, pos, group_name: str, table: QTableWidget):  # type: ignore[misc]
+    def _on_cell_context_menu(self: ProfileTab, pos, group_name: str, table: ProfileOverviewTable):  # type: ignore[misc]
         """右键菜单：快速增量数值"""
         from PyQt6.QtWidgets import QMenu
 

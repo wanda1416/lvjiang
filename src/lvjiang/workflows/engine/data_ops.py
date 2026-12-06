@@ -32,6 +32,7 @@ from ..runtime_layout import (
     resolve_subscene_region,
     resolve_subscene_target_scene,
 )
+from ._host import _EngineMixinBase
 from .signals import WorkflowUserError, _ReturnSignal
 
 #: 过程调用嵌套上限。DSL 的过程调用没有递归保护时，互递归（a 调 b、b 调 a）
@@ -41,7 +42,7 @@ from .signals import WorkflowUserError, _ReturnSignal
 _MAX_CALL_DEPTH = 64
 
 
-class _DataOpsMixin:
+class _DataOpsMixin(_EngineMixinBase):
     """数据指令执行：OCR/识别取数、collect 输出、eval 赋值、过程调用"""
 
     _base_dir: Path | None
@@ -158,17 +159,17 @@ class _DataOpsMixin:
             kwargs: dict[str, Any] = {"min_confidence": min_conf}
             if node.cleaning_group is not None:
                 kwargs["cleaning_group"] = node.cleaning_group
-            result = self._ensure_workflow().ocr_scene_by(
+            matched_key = self._ensure_workflow().ocr_scene_by(
                 scene, field_keys or [], target_value, by_clause.match_mode,
                 **kwargs)
-            self.variables[var_name] = result  # str（命中字段名或 ""）
+            self.variables[var_name] = matched_key  # str（命中字段名或 ""）
         else:
             kwargs = {"min_confidence": min_conf}
             if node.cleaning_group is not None:
                 kwargs["cleaning_group"] = node.cleaning_group
-            result = self._ensure_workflow().ocr_scene(
+            ocr_result = self._ensure_workflow().ocr_scene(
                 scene, field_keys, **kwargs)
-            self.variables[var_name] = result  # dict
+            self.variables[var_name] = ocr_result  # dict
             # 存 region 元数据，供 click [scene].$key 解析坐标
             regions = self._layout.get_scene_regions(scene)
             if field_keys:
@@ -311,24 +312,24 @@ class _DataOpsMixin:
             # ── by 子句：参考图匹配，返回 slot 名 str ──
             by_clause: ByClause = node.by
             target_value = self._resolve(by_clause.target)
-            result = self._ensure_workflow().recognize_references_by(
+            matched_slot = self._ensure_workflow().recognize_references_by(
                 scene, field_keys or [], target_value, by_clause.match_mode,
                 group=group, min_confidence=min_conf, full=by_clause.full,
             )
-            self.variables[var_name] = result  # str（命中 slot 名或 ""）
+            self.variables[var_name] = matched_slot  # str（命中 slot 名或 ""）
         elif node.rich:
             # ── rich 模式：返回包含输入/输出元数据和插件解析字段的富 dict ──
-            result, region_map = self._ensure_workflow().recognize_references_rich(
+            rich_result, region_map = self._ensure_workflow().recognize_references_rich(
                 scene, field_keys, group=group, min_confidence=min_conf,
                 with_func=node.with_func,
             )
-            self.variables[var_name] = result           # {slot_key: enriched_dict}
+            self.variables[var_name] = rich_result      # {slot_key: enriched_dict}
             self._coord_meta[var_name] = region_map     # {slot_key: Region}
         else:
-            result, region_map = self._ensure_workflow().recognize_references(
+            ref_result, region_map = self._ensure_workflow().recognize_references(
                 scene, field_keys, group=group, min_confidence=min_conf,
             )
-            self.variables[var_name] = result           # {slot_key: "参考图标识"}
+            self.variables[var_name] = ref_result       # {slot_key: "参考图标识"}
             self._coord_meta[var_name] = region_map     # {slot_key: Region}
 
     def _recognize_subscene(self, node: Recognize) -> None:
@@ -350,17 +351,17 @@ class _DataOpsMixin:
                 group=group, min_confidence=min_conf, full=node.by.full,
                 regions_override=[region])
         elif node.rich:
-            result, region_map = workflow.recognize_references_rich(
+            rich_result, region_map = workflow.recognize_references_rich(
                 target_scene, [entity], group=group,
                 min_confidence=min_conf, with_func=node.with_func,
                 regions_override=[region])
-            self.variables[var_name] = result
+            self.variables[var_name] = rich_result
             self._coord_meta[var_name] = region_map
         else:
-            result, region_map = workflow.recognize_references(
+            ref_result, region_map = workflow.recognize_references(
                 target_scene, [entity], group=group,
                 min_confidence=min_conf, regions_override=[region])
-            self.variables[var_name] = result
+            self.variables[var_name] = ref_result
             self._coord_meta[var_name] = region_map
 
     def _exec_collect(self, node: Collect):
@@ -510,6 +511,7 @@ class _DataOpsMixin:
 
         # 第一个字段是变量名或关键字名
         root_name = field_chain[0]
+        container: Any
         if root_name == "session":
             container = self.session
         elif root_name == "context":

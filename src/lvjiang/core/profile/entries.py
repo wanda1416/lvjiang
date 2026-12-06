@@ -17,12 +17,13 @@ from datetime import datetime
 
 from loguru import logger
 
+from ._host import _ProfileDBMixinBase
 from .author import author_stamp
 from .ledger import record_history, should_record
 from .rows import ENTRY_COLUMNS, Entry
 
 
-class EntriesMixin:
+class EntriesMixin(_ProfileDBMixinBase):
     """``profile_entries`` 的当前值读写；连接借用与事务边界由 :class:`~.repository.ProfileDB` 提供。"""
 
     def get_entry(self, username: str, type_: str, key: str) -> Entry | None:

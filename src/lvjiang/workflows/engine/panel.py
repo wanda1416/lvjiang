@@ -21,13 +21,14 @@ from ..grammar import (
     VarRef,
 )
 from ..runtime_layout import require_enabled
+from ._host import _EngineMixinBase
 from .signals import WorkflowUserError
 
 if TYPE_CHECKING:
     from ..grammar.ast_nodes import Align
 
 
-class _PanelMixin:
+class _PanelMixin(_EngineMixinBase):
     """Panel 对齐与路由：align / panel cell 裁剪与识别 / 坐标换算"""
 
     def _resolve_with_func(self, func_name: str) -> Callable[[Any], Any] | None:

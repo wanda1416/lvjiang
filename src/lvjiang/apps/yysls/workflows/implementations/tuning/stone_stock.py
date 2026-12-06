@@ -110,6 +110,8 @@ class CachedStoneStock(StoneStockStrategy):
     uses_cache = True
 
     def __init__(self) -> None:
+        self._level_pools: dict[int, _CachedLevelStock] = {}
+        self._active_level: int = 0
         self.reset()
 
     def _pool(self) -> _CachedLevelStock:
@@ -145,7 +147,7 @@ class CachedStoneStock(StoneStockStrategy):
         return self._pool().invalid_reason
 
     def reset(self) -> None:
-        self._level_pools: dict[int, _CachedLevelStock] = {}
+        self._level_pools = {}
         self._active_level = 0
 
     def accept_scan(self, units: int | None) -> None:

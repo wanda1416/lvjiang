@@ -55,10 +55,9 @@
 
 按内聚度分两档推进，避免一刀切重写：
 
-- **A 档（补宿主 `Protocol`，快速移出豁免）**：
-  - 为 `ProfileDB`、`BaseWorkflow`、`BatchScheduler` 的 Mixin 声明显式宿主 `Protocol`；
-  - 为 `WorkflowEngine` 抽出 `EngineState` 收拢 49 个跨文件共享运行态，再补 `_WorkflowEngineHost(Protocol)`，清零 `workflows/engine` 下 426 条错误；
-  - 为 `apps/yysls` 下 `AutoTuningWorkflow`、`EquipStatusTab`、`CombatAttrsTab` 补宿主 `Protocol`，并将 `layout_strategies` 与 `tuning.executor` 的私有/字符串访问收敛为公开接口。
+- **A 档（补宿主 `Protocol`，快速移出豁免；核心与引擎部分已落地）**：
+  - 已完成 `core.profile`（`_ProfileDBHost`）、`core.batch`（`_BatchSchedulerHost`）、`workflows.base`（`_BaseWorkflowHost`）、`workflows.engine`（`_WorkflowEngineHost`）、`CaptureSnapshotMixin`、`_StmtMixin`、`EscapeCloseConfirmationMixin`、`CachedStoneStock` 与 `ProfileTab` 等 20 个模块，实现 `core`、`workflows`、`ui/profile`、`ui/widgets` 100% 零豁免（豁免清单由 46 项缩至 26 项，745 / 771 = 96.6% 受检）；
+  - 待清理：`apps/yysls` 下 `AutoTuningWorkflow`、`EquipStatusTab`、`CombatAttrsTab` 补宿主 `Protocol`，并将 `layout_strategies` 与 `tuning.executor` 的私有/字符串访问收敛为公开接口。
 - **B 档（巨型 UI 上帝类组合化拆解，根治 `getattr(self, ...)`）**：
   - `MainWindow`：沿用既有 `ExecutionTargetRegistry`、`ExecutionRunManager`、`PluginRuntimePort` 模式，将 `_AdbDeviceOpsMixin` + `_AndroidRecoveryMixin` 拆为独立 `AndroidDeviceController(QObject)`，将 `RunControlMixin` + `_RunSelectorsMixin` 拆为 `RunCoordinator(QObject)`；在独立控制器中清零三参数 `getattr(self, ..., None)`，单测直接针对控制器测试而不再构造 `_FakeHost`；剩余轻量 Mixin 补 `MainWindowHost(Protocol)`；
   - `RegionCanvas` 与 `SceneEditorDialog`：抽出 `CanvasState` 与交互策略对象，将 `SceneEditorContext(resolver, registry)` 作为显式成员传递，淘汰 `task_package_ops.bind_package_scope` 对槽函数的 `setattr` 元编程拦截。

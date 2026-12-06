@@ -19,10 +19,11 @@ from loguru import logger
 from ...workflows.result_protocol import RESULT_STOPPED, RESULT_SUCCESS
 from ..layout.config import canvas_aspect_matches
 from ..layout.models import Layout
+from ._host import _BatchMixinBase
 from .models import BatchStageResult, UnattendedInterrupt
 
 
-class UnattendedMixin:
+class UnattendedMixin(_BatchMixinBase):
     """无人值守相关的恢复与收尾。"""
 
 

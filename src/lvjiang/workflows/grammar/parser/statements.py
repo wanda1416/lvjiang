@@ -1,5 +1,7 @@
 """_StmtMixin：程序入口与语句/目标回调（click/drag/press/wait/scan/recognize/align/panel）"""
 
+from typing import TYPE_CHECKING, Any, Protocol
+
 from lark import Token
 
 from ...engine.signals import WorkflowUserError
@@ -41,7 +43,16 @@ from ..ast_nodes import (
 _CLICK_BUTTON_ALIASES = {"back": "x1", "forward": "x2"}
 
 
-class _StmtMixin:
+if TYPE_CHECKING:
+    class _LineHost(Protocol):
+        def _line(self, item: Any) -> int: ...
+
+    _StmtMixinBase = _LineHost
+else:
+    _StmtMixinBase = object
+
+
+class _StmtMixin(_StmtMixinBase):
     """程序入口、基础指令（click/drag/wait/scan/recognize）与 align/panel 索引回调"""
 
     def click_button(self, items):

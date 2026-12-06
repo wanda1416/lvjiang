@@ -9,9 +9,10 @@ import random
 
 from ...core.layout.models import Point, Region, effective_click_rect
 from ...i18n import tr
+from ._host import _BaseWorkflowMixinBase
 
 
-class _CoordMixin:
+class _CoordMixin(_BaseWorkflowMixinBase):
     """region / point / 画布归一化坐标到屏幕坐标的换算"""
 
     def _capture_size(self) -> tuple[int, int]:

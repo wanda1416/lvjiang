@@ -33,13 +33,14 @@ from ..grammar import (
 )
 from ..grammar.ast_nodes import TupleLiteral
 from ..runtime_layout import require_enabled
+from ._host import _EngineMixinBase
 from .signals import WorkflowUserError
 
 # 数值相等容差：== / != 对数值统一用容差比较，避免浮点误差。
 _NUM_EQ_EPSILON = 1e-9
 
 
-class _EvalMixin:
+class _EvalMixin(_EngineMixinBase):
     """条件求值 / 变量与表达式解析 / 坐标与工具方法"""
 
     # ─── 条件求值 ─────────────────────────────────────────
@@ -377,10 +378,10 @@ class _EvalMixin:
                 return p.to_coord_ref()
 
         # 查 panel
-        for p in self._layout.get_scene_panels(scene):
-            if p.key == entity:
-                require_enabled(p, str(scene), "panel")
-                return p.to_coord_ref()
+        for pnl in self._layout.get_scene_panels(scene):
+            if pnl.key == entity:
+                require_enabled(pnl, str(scene), "panel")
+                return pnl.to_coord_ref()
 
         from .signals import WorkflowUserError
         raise WorkflowUserError(

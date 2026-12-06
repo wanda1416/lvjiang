@@ -9,7 +9,7 @@ import types
 from dataclasses import fields, is_dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Callable, cast
+from typing import Any, Callable, cast
 
 import cv2
 from loguru import logger
@@ -149,6 +149,11 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
     调用这些原语；Python 业务流经 BaseWorkflow 薄门面调用同一组能力。
     import/def/call proc 是 DSL 适配层提供的模块化编排能力。
     """
+
+    variables: dict[str, Any]
+    output: dict[str, Any]
+    session: dict[str, Any]
+    context: dict[str, Any]
 
     def __init__(
         self,

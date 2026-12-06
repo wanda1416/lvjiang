@@ -14,10 +14,11 @@ from ...core.input.capture_base import capture_for_run
 from ...core.input.key_names import normalize_pressable
 from ...core.timing import precise_wait
 from ..runtime_layout import require_enabled
+from ._host import _BaseWorkflowMixinBase
 from .engine_ref import require_engine
 
 
-class _ActionMixin:
+class _ActionMixin(_BaseWorkflowMixinBase):
     """点击、拖拽与等待原语"""
 
     def _wait_action_delay(self, seconds: float) -> None:
@@ -300,6 +301,7 @@ class _ActionMixin:
             require_enabled(to_point, scene_key, "point")
             to_cx, to_cy, to_r = to_point.cx_ratio, to_point.cy_ratio, to_point.r_ratio
         else:
+            assert arrow.to_cx_ratio is not None and arrow.to_cy_ratio is not None
             to_cx, to_cy, to_r = arrow.to_cx_ratio, arrow.to_cy_ratio, from_point.r_ratio
         self.drag_between(
             from_point.cx_ratio, from_point.cy_ratio, from_point.r_ratio,

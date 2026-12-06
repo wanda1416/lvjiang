@@ -144,7 +144,14 @@ class ProfileOverviewTable(QTableWidget):
 class ProfileTab(ProfileColumnMixin, ProfileCellEditingMixin, QWidget):
     """档案总览 Tab - QTabWidget 分组展示"""
 
-    def __init__(self, host, parent=None):
+    _tables: dict[str, ProfileOverviewTable]
+    _visible_column_keys: dict[str, list[str]]
+    _loading: bool
+    _editing_cap_cell: bool
+    _restoring_widths: bool
+    _reordering: bool
+
+    def __init__(self, host, parent=None) -> None:
         super().__init__(parent)
         self._host = host
         self._tables: dict[str, ProfileOverviewTable] = {}

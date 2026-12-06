@@ -12,7 +12,7 @@ from __future__ import annotations
 import math
 import random
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from loguru import logger
 
@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 
 from ...core.input.key_names import normalize_pressable
 from ...core.layout.coord_types import CircleCoordRef, CoordRef, RectCoordRef
+from ...core.layout.models import CanvasConfig
 from ...core.layout.models import Point as _LayoutPoint
 from ...core.timing import precise_wait
 from ...i18n import tr
@@ -44,6 +45,7 @@ from ..grammar import (
 )
 from ..grammar.ast_nodes import PressMode, TupleLiteral
 from ..runtime_layout import require_enabled, resolve_subscene_entity
+from ._host import _EngineMixinBase
 from .signals import WorkflowUserError
 
 # FoundRegion 延迟导入，避免循环依赖
@@ -60,7 +62,7 @@ def _get_found_region_cls():
 #: 坐标对拖拽没有自带半径，抖动半径沿用布局 Point 的默认 r_ratio
 _COORD_DRAG_JITTER_RATIO: float = _LayoutPoint(key="", cx_ratio=0.0, cy_ratio=0.0).r_ratio
 
-class _ActionsMixin:
+class _ActionsMixin(_EngineMixinBase):
     """基础指令执行：_exec_click / _exec_move / _exec_drag / _exec_press / _exec_wait
 
     状态属性与跨 Mixin 方法由 WorkflowEngine 组合后提供。
@@ -154,7 +156,7 @@ class _ActionsMixin:
                 # 回退：作为 entity key 名查场景配置
                 self._ensure_workflow().click_any(str(scene), str(region_val), **kw)
             else:
-                self._ensure_workflow().click_any(str(scene), entity, **kw)
+                self._ensure_workflow().click_any(str(scene), str(entity), **kw)
         elif isinstance(node.target, VarRef):
             # 裸变量引用：可能是 CoordRef、find 产出的 FoundRegion
             region_val = self.variables.get(node.target.name)
@@ -195,7 +197,7 @@ class _ActionsMixin:
                 raise WorkflowUserError(
                     f"move: 时长变量 ${duration.name} 未定义")
             duration = self.variables[duration.name]
-        return self._resolve_duration(duration) if duration is not None else None
+        return cast("float | None", self._resolve_duration(duration)) if duration is not None else None
 
     def _exec_move(self, node: Move):
         """move to/by — 执行绝对目标或画布比例相对位移。"""
@@ -223,10 +225,10 @@ class _ActionsMixin:
                 duration=duration)
             return
         if isinstance(node.target, PanelRef):
-            x, y = self._panel_ref_to_screen(node.target)
-            if x is not None and y is not None:
+            px, py = self._panel_ref_to_screen(node.target)
+            if px is not None and py is not None:
                 self._send_move(
-                    x, y,
+                    px, py,
                     f"panel({node.target.scene}.{node.target.panel}[{node.target.row}][{node.target.col}])",
                     duration=duration)
             return
@@ -267,7 +269,7 @@ class _ActionsMixin:
                     str(scene), str(region_val), duration=duration)
             else:
                 self._ensure_workflow().move_any(
-                    str(scene), entity, duration=duration)
+                    str(scene), str(entity), duration=duration)
         elif isinstance(node.target, VarRef):
             region_val = self.variables.get(node.target.name)
             if region_val is None:
@@ -340,10 +342,10 @@ class _ActionsMixin:
             self._input.scroll_screen(x, y, direction, amount, f"coord({node.target.rx},{node.target.ry})", interval=interval)
             return
         if isinstance(node.target, PanelRef):
-            x, y = self._panel_ref_to_screen(node.target)
-            if x is not None and y is not None:
+            px, py = self._panel_ref_to_screen(node.target)
+            if px is not None and py is not None:
                 self._input.scroll_screen(
-                    x, y, direction, amount,
+                    px, py, direction, amount,
                     f"panel({node.target.scene}.{node.target.panel}[{node.target.row}][{node.target.col}])",
                     interval=interval,
                 )
@@ -643,7 +645,7 @@ class _ActionsMixin:
                 dx = 10 if dx >= 0 else -10
         return dx, dy
 
-    def _area_center_to_screen(self, area) -> tuple[int, int, int, int, object]:
+    def _area_center_to_screen(self, area) -> tuple[int, int, int, int, CanvasConfig]:
         cx = area.x_ratio + area.w_ratio / 2
         cy = area.y_ratio + area.h_ratio / 2
         w, h = self._capture.get_capture_size()

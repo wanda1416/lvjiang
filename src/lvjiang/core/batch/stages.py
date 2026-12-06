@@ -26,6 +26,7 @@ from ...workflows.result_protocol import (
 )
 from ..android.recovery import ChannelFaultError
 from ..config.resolver import get_root_resolver
+from ._host import _BatchMixinBase
 from .models import (
     _RESULT_STATUSES,
     ST_FAILED,
@@ -40,7 +41,7 @@ from .models import (
 )
 
 
-class StageExecutionMixin:
+class StageExecutionMixin(_BatchMixinBase):
     """生命周期阶段与业务脚本的执行、协议校验与状态映射。"""
 
 

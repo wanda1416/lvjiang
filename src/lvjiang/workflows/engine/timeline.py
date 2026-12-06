@@ -31,10 +31,11 @@ from ..grammar import (
     VarRef,
 )
 from ..grammar.ast_nodes import PressMode
+from ._host import _EngineMixinBase
 from .signals import WorkflowUserError
 
 
-class _TimelineMixin:
+class _TimelineMixin(_EngineMixinBase):
     """timeline 块的编译与执行"""
 
     def _exec_timeline(self, node: Timeline) -> None:
@@ -153,6 +154,7 @@ class _TimelineMixin:
         if end is not None:
             x2, y2 = workflow._point_to_screen(end, jitter=False)
         else:
+            assert arrow.to_cx_ratio is not None and arrow.to_cy_ratio is not None
             x2, y2 = workflow._ratio_to_screen(
                 arrow.to_cx_ratio, arrow.to_cy_ratio)
         move = self._resolve_hold_duration(
@@ -168,18 +170,22 @@ class _TimelineMixin:
     def _timeline_entity_names(
         self, entry: TimelineEntry, ref: EntityRef,
     ) -> tuple[str, str]:
-        scene = ref.scene
-        if isinstance(scene, VarRef):
-            scene = self.variables.get(scene.name)
+        raw_scene = ref.scene
+        if isinstance(raw_scene, VarRef):
+            scene = self.variables.get(raw_scene.name)
             if scene is None:
                 raise WorkflowUserError(
-                    f"第 {entry.line_no} 行：变量 ${ref.scene.name} 未定义")
-        entity = ref.entity
-        if isinstance(entity, VarRef):
-            entity = self.variables.get(entity.name)
+                    f"第 {entry.line_no} 行：变量 ${raw_scene.name} 未定义")
+        else:
+            scene = raw_scene
+        raw_entity = ref.entity
+        if isinstance(raw_entity, VarRef):
+            entity = self.variables.get(raw_entity.name)
             if entity is None:
                 raise WorkflowUserError(
-                    f"第 {entry.line_no} 行：变量 ${ref.entity.name} 未定义")
+                    f"第 {entry.line_no} 行：变量 ${raw_entity.name} 未定义")
+        else:
+            entity = raw_entity
         return str(scene), str(entity)
 
     def _timeline_activation_key(self, scene: str, key: str) -> str:

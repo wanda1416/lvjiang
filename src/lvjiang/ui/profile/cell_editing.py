@@ -278,7 +278,7 @@ class ProfileCellEditingMixin:
             cell_source = kd.uses[0] if kd.uses else ""
 
         self._adjust_value(
-            user_name, model_type, key_str, kd, current_value, delta,
+            user_name, model_type, key_str, current_value, delta,
             trigger_sync=True, source=cell_source,
             expected_entry=entry if entry is not None else EXPECT_ABSENT,
             regen_progress_source="target",
@@ -448,7 +448,7 @@ class ProfileCellEditingMixin:
                 if action:
                     action.triggered.connect(
                         lambda checked, s=step: self._adjust_value(
-                            user_name, model_type, key_str, kd, current_value, s.value,
+                            user_name, model_type, key_str, current_value, s.value,
                             trigger_sync=True, source=s.source, expected_entry=expected_entry,
                         )
                     )
@@ -550,7 +550,6 @@ class ProfileCellEditingMixin:
         user_name: str,
         model_type: str,
         key: str,
-        kd,
         current_value,
         delta: int | float,
         trigger_sync: bool = True,
@@ -583,9 +582,6 @@ class ProfileCellEditingMixin:
             elif error:
                 log_failure(f"{user_name} {model_type}.{key} 回写失败", error)
                 QMessageBox.warning(self, tr("保存失败"), tr("回写用户数据失败:\n{e}").format(e=error))
-            elif kd is not None and source:
-                self._register_new_source(
-                    kd, source, "sources" if delta > 0 else "uses")
             current_group = self._get_current_group_name()
             table = self._tables.get(current_group)
             if table:
@@ -606,23 +602,6 @@ class ProfileCellEditingMixin:
             # 建记录时新值仍是 0，必须让 service 也跳过同值短路。
             force_write=force_write or missing_entry,
         ), complete)
-
-    def _register_new_source(self: ProfileTab, kd: KeyDef, source: str, field_name: str) -> None:  # type: ignore[misc]
-        """新词条追加到锁内重读后的来源/用途词表，避免改到过期单例。"""
-        from ...core.profile.schema import edit_profile_config
-
-        if not source or field_name not in ("sources", "uses"):
-            return
-        try:
-            with edit_profile_config() as edit:
-                current = edit.schema.get_key(kd.key)
-                vocab = list(getattr(current, field_name, []) or []) if current is not None else []
-                if current is None or source in vocab:
-                    edit.skip()
-                    return
-                getattr(current, field_name).append(source)
-        except Exception as e:
-            logger.warning(f"持久化新词条 '{source}' 失败: {e}")
 
     def _adjust_value_custom(  # type: ignore[misc]
         self: ProfileTab,
@@ -695,7 +674,7 @@ class ProfileCellEditingMixin:
 
         # 自定义增量属于 action，触发 sync_targets 同步
         self._adjust_value(
-            user_name, model_type, key, kd, current_value, delta,
+            user_name, model_type, key, current_value, delta,
             trigger_sync=True, source=source, expected_entry=expected_entry,
         )
 
@@ -752,7 +731,7 @@ class ProfileCellEditingMixin:
         # sync_checked=True: 触发 sync_targets 同步
         # sync_checked=False: 纯覆写语义（不触发同步；账本 op_type 仍记 set）
         self._adjust_value(
-            user_name, model_type, key, kd, current_value, delta,
+            user_name, model_type, key, current_value, delta,
             trigger_sync=sync_checked, source=source, use_cas=False,
             regen_progress_source="target",
             force_write=force_target_write,

@@ -97,14 +97,14 @@ def test_queued_adjustments_keep_increment_and_absolute_override_semantics(qtbot
     host._tables = {'example': object()}
     qtbot.addWidget(host)
     try:
-        host._adjust_value('tester', 'stock', 'source', definition, 0, 1)
+        host._adjust_value('tester', 'stock', 'source', 0, 1)
         qtbot.waitUntil(started.is_set)
-        host._adjust_value('tester', 'stock', 'source', definition, 0, 1)
+        host._adjust_value('tester', 'stock', 'source', 0, 1)
     finally:
         release.set()
     qtbot.waitUntil(lambda: host.finished == 2)
     assert profile_read('tester', 'source') == 2  # 第二次不能用排队前的 0 覆盖第一次。
-    host._adjust_value('tester', 'stock', 'source', definition, 0, 5,
+    host._adjust_value('tester', 'stock', 'source', 0, 5,
                        trigger_sync=True, set_value=5)
     qtbot.waitUntil(lambda: host.finished == 3)
     assert profile_read('tester', 'source') == 5  # 勾选依赖同步的覆写仍是绝对目标，不是加 5。

@@ -64,7 +64,7 @@ def test_manual_same_value_skips_write_even_with_force(monkeypatch):
     monkeypatch.setattr("lvjiang.core.profile.service.profile_action", unexpected_write)
     for trigger_sync in (True, False):
         ProfileCellEditingMixin._adjust_value(
-            None, "tester", "regen", "energy", None, 10.5, 0,
+            None, "tester", "regen", "energy", 10.5, 0,
             trigger_sync=trigger_sync, force_write=True, regen_progress_source="target",
         )
 

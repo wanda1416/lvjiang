@@ -220,8 +220,13 @@ def test_login_always_goes_through_the_role_selection_page():
 
 def _run_login_prepare(*, platform="desktop", initial_page="other",
                        users_ready=True, logo_ready=True, restart=True,
-                       state_account="", user_found=True):
-    """用页面状态回放真实 DSL 的启动、选账号与返回路径。"""
+                       state_account="", user_found=True,
+                       panel_expanded=False):
+    """用页面状态回放真实 DSL 的启动、选账号与返回路径。
+
+    ``panel_expanded`` 控制登录页账号栏的初始状态：收起时只命中「更多用户」▲
+    （more_user），展开时只命中用户列表图标（user_icon），与实机模板分数一致。
+    """
     engine = make_engine(
         layout=load_layout_by_key(platform),
         delay_params=load_user_config().delay_params,
@@ -238,6 +243,7 @@ def _run_login_prepare(*, platform="desktop", initial_page="other",
     state = {"account": state_account, "role": "", "page_state": 0}
     engine.variables = {"batch_state": state}
     page = initial_page
+    panel = "expanded" if panel_expanded else "collapsed"
     actions = []
     prompts: list[str] = []
     workflow = engine._ensure_workflow()
@@ -266,6 +272,16 @@ def _run_login_prepare(*, platform="desktop", initial_page="other",
             "login": "进入游戏" if page == "users" and users_ready else "",
         }
         keys = [field.value for field in node.fields]
+        if node.by is not None and node.by.match_mode == "image":
+            # 账号栏两态互斥：收起只有「更多用户」▲，展开只有用户列表图标。
+            # 其它模板（启动页 logo）仍走下面的文字表。
+            panel_keys = [key for key in keys
+                          if key in ("more_user", "user_icon")]
+            if panel_keys:
+                visible = "user_icon" if panel == "expanded" else "more_user"
+                engine.variables[node.target.name] = (
+                    visible if visible in panel_keys else "")
+                return
         if node.by:
             engine.variables[node.target.name] = next(
                 (values.get(key, "") for key in keys if values.get(key)), "")
@@ -274,15 +290,21 @@ def _run_login_prepare(*, platform="desktop", initial_page="other",
                 key: values.get(key, "") for key in keys}
 
     def fake_click(node):
-        nonlocal page
+        nonlocal page, panel
         target = node.target
         key = getattr(target, "entity", getattr(target, "name", ""))
         actions.append(key)
-        if key == "user_icon":
+        if key == "more_user":
+            panel = "expanded"
+        elif key == "user_icon":
             page = ("users" if platform == "desktop" and
                     "switch_user" in actions else "accounts")
         elif key == "switch_user":
             page = "users" if platform == "android" else "base"
+            if platform == "desktop":
+                # 原代码登出后只补点一次 user_icon 就能进账号列表，说明那条路径上
+                # 入口是可见的（展开态）；这里按历史行为建模。
+                panel = "expanded"
         elif key == "login":
             # 只有 PC 重启后的首次账号登录进入启动页；普通账号切换和
             # Android 登录都直接回到登录主页。
@@ -333,6 +355,31 @@ def test_android_account_switch_keeps_direct_login_path():
     assert result["status"] == "success"
     assert actions == ["more_user", "user_icon", "switch_user",
                        "tap_user", "found_user", "login"]
+    assert state == {"account": "acc", "role": "", "page_state": 1}
+
+
+@pytest.mark.parametrize("platform,expected", [
+    # 安卓：已展开，直接点用户列表入口。
+    ("android", ["user_icon", "switch_user", "tap_user", "found_user",
+                 "login"]),
+    # PC：两次进账号列表都是展开态，都不点展开按钮。
+    ("desktop", ["user_icon", "switch_user", "user_icon", "tap_user",
+                 "found_user", "login"]),
+])
+def test_account_switch_does_not_click_expand_when_panel_already_open(
+        platform, expected):
+    """账号栏已经是展开态时不得再点展开按钮。
+
+    展开态下「更多用户」▲ 已经被顶部 ▼ 顶掉，那个坐标上换成竖排的「公告」
+    入口：照旧无条件点一下会弹出公告页，后面的账号选择与页面判定全部错乱。
+    """
+    result, state, actions, prompts = _run_login_prepare(
+        platform=platform, initial_page="base", restart=False,
+        state_account="other", panel_expanded=True)
+
+    assert result["status"] == "success"
+    assert prompts == []
+    assert actions == expected
     assert state == {"account": "acc", "role": "", "page_state": 1}
 
 

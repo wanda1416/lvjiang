@@ -1,19 +1,31 @@
 {
-  "content_version": 1,
+  "content_version": 2,
   "regions": [
     {
       "key": "more_user",
-      "x_ratio": 0.07149462318706204,
-      "y_ratio": 0.8380174774330672,
-      "w_ratio": 0.023559648747055045,
-      "h_ratio": 0.04762229265309281
+      "x_ratio": 0.07287980019488478,
+      "y_ratio": 0.853669865545836,
+      "w_ratio": 0.02194195001494198,
+      "h_ratio": 0.031969904540324,
+      "template": {
+        "name": "android/game_login_page/more_user",
+        "min_score": 0.8,
+        "record_w": 2800,
+        "record_h": 1260
+      }
     },
     {
       "key": "user_icon",
-      "x_ratio": 0.07149462318706204,
-      "y_ratio": 0.6036543173824924,
-      "w_ratio": 0.023559648747055045,
-      "h_ratio": 0.049975012493753135
+      "x_ratio": 0.07287980019488478,
+      "y_ratio": 0.6012680096939944,
+      "w_ratio": 0.02194195001494198,
+      "h_ratio": 0.049975012493753135,
+      "template": {
+        "name": "android/game_login_page/user_icon",
+        "min_score": 0.8,
+        "record_w": 2800,
+        "record_h": 1260
+      }
     },
     {
       "key": "switch_user",

@@ -1,19 +1,31 @@
 {
-  "content_version": 1,
+  "content_version": 2,
   "regions": [
     {
       "key": "more_user",
       "x_ratio": 0.039168498452519636,
       "y_ratio": 0.8815001312149654,
-      "w_ratio": 0.023755979153280503,
-      "h_ratio": 0.029214171719412874
+      "w_ratio": 0.02435954561805661,
+      "h_ratio": 0.029214171719412874,
+      "template": {
+        "name": "desktop/game_login_page/more_user",
+        "min_score": 0.8,
+        "record_w": 1920,
+        "record_h": 1080
+      }
     },
     {
       "key": "user_icon",
       "x_ratio": 0.039168498452519636,
       "y_ratio": 0.7417081977888875,
-      "w_ratio": 0.023755979153280496,
-      "h_ratio": 0.04277424977195828
+      "w_ratio": 0.02435954561805661,
+      "h_ratio": 0.04277424977195832,
+      "template": {
+        "name": "desktop/game_login_page/user_icon",
+        "min_score": 0.8,
+        "record_w": 1920,
+        "record_h": 1080
+      }
     },
     {
       "key": "switch_user",

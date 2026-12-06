@@ -21,6 +21,7 @@
 #   wait_for_switch_users_page   — 等 PC 端「切换用户」视图就绪（1=就绪 / 0=超时）
 #   exit_to_login                — 游戏内退回到登录页（无返回值）
 #   switch_account               — 登录页选账号并登录（1=成功 / 0=未完成）
+#   open_account_list            — 展开账号栏并点开用户列表入口（无返回值）
 #   select_account_and_login     — 在切换用户视图里找到并登录账号（1=已提交）
 #   user_list_unchanged          — 账号列表是否已到边（1=不动了 / 0=还在动）
 #   search_account_down          — 向下翻找目标账号（1=已点击 / 0=未找到）
@@ -424,6 +425,38 @@ def exit_to_login()
 end
 
 
+# ─── open_account_list ────────────────────────────────────
+# 展开登录页左侧账号栏，并点开「用户列表」入口（accounts 视图）。
+#
+# 参数：无
+# 前置：在登录主页。
+# 后置：已点开用户列表入口；控制流与历史行为一致，不新增等待、重试或失败分支。
+# 返回：无返回值。
+#
+# 账号栏可收起，两个状态的图标不同：
+#   收起 = 左下角「更多用户」▲（more_user 命中、user_icon 不命中）
+#   展开 = ▲ 换成顶部 ▼，竖排入口出现（user_icon 命中、more_user 不命中）
+# 实测 2800×1260 画布、阈值 0.8：收起 more_user 1.000 / user_icon 0.056；
+# 展开 user_icon 1.000 / more_user 0.380 —— 两态判据互斥。
+#
+# 默认流程就是原来的「先点展开、再点用户列表图标」；只有在已展开时才省掉第一下，
+# 因为展开态下那个坐标换成了竖排里的「公告」入口，再点一下会弹公告页、后面全错。
+# 模板未命中（分辨率/皮肤差异）时照旧走默认流程，判据只用来省这一次点击。
+def open_account_list()
+    scan [game_login_page].[more_user, user_icon] as $account_panel by image
+    if $account_panel == "user_icon"
+        # 已展开：展开按钮已经收走，直接点用户列表入口。
+        click [game_login_page].[user_icon] after wait @page_refresh
+    else
+        if $account_panel == ""
+            log info "账号栏状态未识别，按默认收起流程点展开"
+        end
+        click [game_login_page].[more_user] after wait @page_refresh
+        click [game_login_page].[user_icon] after wait @page_refresh
+    end
+end
+
+
 # ─── switch_account ───────────────────────────────────────
 # 登录页 → 选账号 → 登录 → 回到登录页角色入口（page_state=1）。
 #
@@ -441,9 +474,8 @@ end
 def switch_account($tail, $account, $batch_state, $max_roll_account, $login_target)
     log "当前匹配" + $tail
 
-    # 1. 登录页 → 用户切换视图
-    click [game_login_page].[more_user] after wait @page_refresh
-    click [game_login_page].[user_icon] after wait @page_refresh
+    # 1. 登录页 → 用户切换视图（账号栏可能一开始就是展开的，先判状态再点）
+    call open_account_list()
 
     if env("desktop")
         # PC 端需要登出 后再点击触发 选择账号 登录
@@ -455,7 +487,8 @@ def switch_account($tail, $account, $batch_state, $max_roll_account, $login_targ
         end
         if $found
             click [game_login_page].[switch_user] after wait @page_refresh
-            click [game_login_page].[user_icon] after wait @page_refresh
+            # 登出后同样先判账号栏状态再点，不无条件点展开按钮。
+            call open_account_list()
         end
     else if env("android")
         # 安卓端直接可以选择用户完成账号切换

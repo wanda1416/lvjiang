@@ -52,7 +52,7 @@ def isolated_registry(monkeypatch):
 
 def test_missing_or_damaged_index_rebuilds_from_disk(tmp_path, monkeypatch):
     resolver = project(tmp_path, monkeypatch, dev=True)
-    index = tmp_path / "session/content.json"
+    index = tmp_path / "session" / "_cache" / "content.json"
     assert not index.exists()
     data = rebuild_content(resolver)
     assert data["scenes"]["general"]["sample"] == 1

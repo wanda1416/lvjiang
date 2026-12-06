@@ -30,8 +30,8 @@ def test_independent_layer_locations_share_logical_config_context(tmp_path, monk
     resolver = ConfigResolver(dev_mode=False)
     assert (resolver.system_dir, resolver.local_dir) == (system, local)
     rebuild_content(resolver)
-    assert (session / "content.json").is_file()
-    assert not (system.parent / "session/content.json").exists()
+    assert (session / "_cache" / "content.json").is_file()
+    assert not (system.parent / "session/_cache/content.json").exists()
     store = UpdateStore(config, "0.15.0", "digest")
     assert (store.system, store.updates) == (system, updates)
     assert get_config_i18n_dir() == language
@@ -66,5 +66,5 @@ def test_single_directory_resolvers_use_their_own_lock_without_client_index(tmp_
     second.write_entity("sample.yaml", "name: 第二个\n")
     assert not (tmp_path / "first/session/config.lock").exists()
     assert not (tmp_path / "second/session/config.lock").exists()
-    assert not (tmp_path / "first/session/content.json").exists()
-    assert not (tmp_path / "second/session/content.json").exists()
+    assert not (tmp_path / "first/session/_cache/content.json").exists()
+    assert not (tmp_path / "second/session/_cache/content.json").exists()

@@ -10,7 +10,7 @@ from lvjiang.core.config.resolver import ConfigResolver
 
 
 def content_index(config_dir):
-    return json.loads((config_dir / "session/content.json").read_text(encoding="utf-8"))
+    return json.loads((config_dir / "session/_cache/content.json").read_text(encoding="utf-8"))
 
 
 def test_actual_edit_increments_revision_but_noop_does_not(tmp_path):

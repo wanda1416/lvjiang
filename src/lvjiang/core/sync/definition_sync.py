@@ -15,6 +15,8 @@ from __future__ import annotations
 import base64
 import gzip
 import hashlib
+import re
+import shutil
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -28,6 +30,7 @@ from loguru import logger
 from ..account.service import profile_sync_state, save_profile_sync_state
 from ..config import dump_yaml
 from ..fs_util import atomic_write_bytes
+from ..paths import cache_directory
 from ..profile.definition_diff import DefinitionDiff, diff_texts
 from ..profile.definition_merge import merge_definitions
 from .client import SyncConflict, SyncError, post
@@ -47,6 +50,9 @@ _PAYLOAD_LIMIT = 16
 _TEXT_LIMIT = 6
 #: 最多留几份算好的 diff
 _DIFF_LIMIT = 16
+#: 磁盘上最多留几份：与云端列表上限一致（服务端 LIST_LIMIT = 100），
+#: 列表里看不到的版本本来也只能按版本号恢复，多留只会挤掉可见的那些。
+_DISK_LIMIT = 100
 
 
 @dataclass
@@ -113,7 +119,10 @@ _diffs: OrderedDict[tuple[str, str], DefinitionDiff] = OrderedDict()
 
 
 def reset_definition_cache() -> None:
-    """清空历史版本缓存。登出、换账号、清空云端版本表、测试隔离都要调。"""
+    """只清内存里的正文与差异缓存；磁盘那份归 :func:`clear_definition_sync_cache`。
+
+    测试与临时隔离需要"清内存但不动盘"的语义，所以两者不合并。
+    """
     _payloads.clear()
     _diffs.clear()
 
@@ -155,18 +164,29 @@ def remember_version_payload(sha: str, raw: bytes) -> str:
 
 
 def load_version_text(sha: str, fetch: Callable[[], DefinitionVersion | None]) -> str | None:
-    """取某版正文文本：命中缓存就不联网，未命中才调用 ``fetch()``。
+    """取某版正文文本：内存 → ``_cache`` 磁盘 → 联网，命中哪层就不往下走。
 
-    ``fetch`` 只在真正需要下载时调用，因此同一内容点几次按钮都只发一次请求。
+    磁盘按内容寻址，所以同一份正文重启后也不用再下载；``fetch`` 只在真正需要
+    下载时调用，点几次按钮最多发一次请求。
     """
     hit = cached_version_text(sha)
     if hit is not None:
         return hit
+    stored = _disk_cached_payload(sha)
+    if stored is not None:
+        try:
+            return remember_version_payload(sha, stored)
+        except ValueError:
+            # gzip CRC 就是完整性校验：解不开的文件删掉，回落联网。
+            _drop_disk_payload(sha)
     detail = fetch()
     if detail is None:
         return None
     raw = detail.decode()
-    text = remember_version_payload(sha or detail.sha256, _gzip(raw))
+    payload = _gzip(raw)
+    key = sha or detail.sha256
+    text = remember_version_payload(key, payload)
+    _store_disk_payload(key, payload)
     return text
 
 
@@ -201,6 +221,70 @@ def diff_version_texts(
 
 def _gzip(raw: bytes) -> bytes:
     return gzip.compress(raw)
+
+
+# ─── 磁盘正文缓存：config/session/_cache/definition-versions/<sha 前 16 位>.gz ───
+def _disk_cache_dir() -> Path:
+    return cache_directory(None, "definition-versions")
+
+
+def _disk_path(sha: str) -> Path | None:
+    """缓存文件路径；不是 64 位十六进制摘要就不碰磁盘（防路径穿越，也放过合成 sha 的用例）。
+
+    文件名只取摘要前 16 位（64 bit）：这个目录最多 100 份文件，撞名概率约 1e-16，
+    换来的是目录里一眼能认出是哪一版，而不是一串 64 字符。
+    """
+    if not re.fullmatch(r"[0-9a-f]{64}", sha or ""):
+        return None
+    return _disk_cache_dir() / f"{sha[:16]}.gz"
+
+
+def _disk_cached_payload(sha: str) -> bytes | None:
+    path = _disk_path(sha)
+    if path is None or not path.is_file():
+        return None
+    try:
+        return path.read_bytes()
+    except OSError as exc:
+        logger.debug("[definition] 读历史版本缓存失败，改为联网：{}", exc)
+        return None
+
+
+def _store_disk_payload(sha: str, payload: bytes) -> None:
+    path = _disk_path(sha)
+    if path is None:
+        return
+    try:
+        atomic_write_bytes(path, payload, prefix=".definition-version-")
+    except OSError as exc:
+        logger.debug("[definition] 写历史版本缓存失败，本次仍可用：{}", exc)
+        return
+    _trim_disk_cache()
+
+
+def _drop_disk_payload(sha: str) -> None:
+    path = _disk_path(sha)
+    if path is None:
+        return
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def _trim_disk_cache() -> None:
+    """超过 ``_DISK_LIMIT`` 份就按 mtime 删最旧的；数量与上限一致，不做字节统计。"""
+    try:
+        files = sorted(
+            (item for item in _disk_cache_dir().iterdir() if item.suffix == ".gz"),
+            key=lambda item: item.stat().st_mtime)
+    except OSError:
+        return
+    for path in files[: max(0, len(files) - _DISK_LIMIT)]:
+        try:
+            path.unlink()
+        except OSError:
+            continue
 
 
 def _trim_payloads() -> None:
@@ -315,8 +399,9 @@ def restore_definition_version(
 
 
 def clear_definition_sync_cache() -> None:
-    """清空历史版本正文与差异缓存。清除同步水位时调用。"""
+    """清空历史版本正文的内存与磁盘缓存。清除同步状态时调用。"""
     reset_definition_cache()
+    shutil.rmtree(_disk_cache_dir(), ignore_errors=True)
 
 
 def _mark_local_dirty(local_sha: str) -> None:

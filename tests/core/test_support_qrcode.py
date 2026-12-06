@@ -23,8 +23,8 @@ def test_channels_cache_separately_and_reuse_without_network(tmp_path, monkeypat
                         lambda kind, **_kwargs: kind.encode())
     assert support_qrcode.load_qrcode_bytes("wechat") == b"wechat"
     assert support_qrcode.load_qrcode_bytes("alipay") == b"alipay"
-    assert (temp / "wechat.png").read_bytes() == b"wechat"
-    assert (temp / "alipay.png").read_bytes() == b"alipay"
+    assert (tmp_path / "session" / "_cache" / "wechat.png").read_bytes() == b"wechat"
+    assert (tmp_path / "session" / "_cache" / "alipay.png").read_bytes() == b"alipay"
     monkeypatch.setattr(support_qrcode, "fetch_qrcode_bytes",
                         lambda *_args, **_kwargs: pytest.fail("已有缓存不应联网"))
     assert support_qrcode.load_qrcode_bytes("wechat") == b"wechat"
@@ -38,4 +38,4 @@ def test_refresh_overwrites_cache_even_when_present(tmp_path, monkeypatch):
     monkeypatch.setattr(support_qrcode, "fetch_qrcode_bytes",
                         lambda kind, **_kwargs: b"latest")
     assert support_qrcode.refresh("wechat") == b"latest"
-    assert (temp / "wechat.png").read_bytes() == b"latest"
+    assert (tmp_path / "session" / "_cache" / "wechat.png").read_bytes() == b"latest"

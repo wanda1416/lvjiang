@@ -24,7 +24,7 @@
 |------|------|----------|------------------|
 | A 用户域 | 按 username 隔离的资料、配装、笔记、Profile 数值与定义 | 否 | 是 |
 | B 历史 | 任务/批量/调律历史库、手机历史回传目录 | 否 | 是（终态归集） |
-| C 实例状态 | `session.json`、`interface.json`、`workflow.json`、`batch.json`、`content.json` | `content.json` 可重建，其余不可 | `workflow.json`/`batch.json` 定义随账号跨设备，其余否 |
+| C 实例状态 | `session.json`、`interface.json`、`workflow.json`、`batch.json` | 不可重建 | `workflow.json`/`batch.json` 定义随账号跨设备，其余否 |
 | D 平台与接入 | 预置基底与标记、离线同步状态、MCP 接入、Agent 结果、截图、二维码 | 截图与二维码可重建 | 否 |
 | E 锁 | 主实例所有权、跨进程读写锁、用户执行租约 | 是（进程退出即失效） | 否 |
 
@@ -43,7 +43,7 @@
 | `profile.yaml` | 按模型归档的 key 定义 | `core/profile/schema.py` | **是用户数据，不是系统配置**：保存时必须保留未识别定义，不得因升级覆盖 |
 | `profile.json` | 总览页面可见结构（分组、列序、列宽与度量环境） | `core/profile/layout.py` | 与 `profile.yaml` 同目录同生命周期，手动上传/下载与版本切换 |
 
-用户域全部不可重建。用户目录自身不落任何锁文件，跨进程由执行租约负责，见第六节。
+用户域全部不可重建。用户目录自身不落任何锁文件，跨进程由执行租约负责，见第七节。
 
 ## 三、B 历史与产出
 
@@ -78,7 +78,7 @@ PC 端写系统临时目录（写完立刻由 `import_history` 读掉）。按�
 | `interface.json` | `actives`（当前用户/布局/空间/环境/方案）、`daily`（当前脚本与分组）、`ui_state`（窗口、分栏、页签、活跃分组、手机页回传勾选）、`batch`（活动组 ID 与草稿）、`alert_info`、`alert_history`、`server_config`（公告、遥测、在线配置状态） | `InterfaceStore`（`core/config/interface.py`） | 页面级状态唯一写入口是 `update_ui_page_state`，不得整节点替换 |
 | `workflow.json` | 全局任务参数：`workflow_params`（按 wf_id，日常/批量/调律共享） | `core/config/wf_configs.py` | 账户级同步文档（kind=workflow），冲突按云端最新覆盖、不留副本；旧 session.json 的 wf_configs 节点已一次性迁出 |
 | `batch.json` | 批量活动组的**定义**（groups） | `core/batch/run.py` | 账户级同步文档（kind=batch），冲突同样不留副本；与 interface.json.batch 分工：定义在 batch.json，当前选中与草稿在 interface.json |
-| `content.json` | 内容修订索引：按实体记 revision | `core/config/content.py` | 可重建；任务读取不依赖它，缺失或损坏只影响这份记录本身 |
+| `_cache/content.json` | 内容修订索引：按实体记 revision | `core/config/content.py` | 可重建；任务读取不依赖它，缺失或损坏只影响这份记录本身 |
 
 `session.json` 与 `users/{名}.session.json` 只是名字像，归属完全不同：前者是 App/UI 状态，
 后者是 DSL `session` 关键字的落点。按用途区分，不要按文件名猜。
@@ -90,13 +90,25 @@ PC 端写系统临时目录（写完立刻由 `import_history` 读掉）。按�
 | `baseline.json` | 官方预置基底身份 | `core/updates/system_preset.py`、`core/config/remote.py` | 只用于生成和确认预置，不参与远端比对 |
 | `preset.json` | 预置已初始化的标记 | `core/updates/system_preset.py`、`core/ondevice/offline.py` | 安卓端据此判断「用预置配置」而不是「已从 PC 同步」 |
 | `offline.json` | 手机离线同步的来源与时间 | `core/ondevice/offline.py` | 只读状态，无同步记录表示从未同步 |
-| `mcp.json` | 外部 Agent 接入：端口、启用开关、`token`、`agent_key`、导出路径 | `core/ai/agent_connection.py` | **含凭据**，见第七节 |
+| `mcp.json` | 外部 Agent 接入：端口、启用开关、`token`、`agent_key`、导出路径 | `core/ai/agent_connection.py` | **含凭据**，见第十节 |
 | `agent/results.json`、`agent/tasks.json` | 外部 Agent 的生成结果与任务表 | `apps/yysls/core/agent/service.py` | 经 `DocumentDirectoryStore`（`_meta.json` + 可恢复事务） |
 | `screenshots/{布局}/{场景}(__{视图}).(png|webp)` | 布局参考截图 | `core/layout/screenshots.py` | 目录体积第一大项，删掉重截即可 |
-| `feedback-qrcode.jpg` | 交流群二维码缓存 | `core/qrcode/group.py` | 可重建，缺失时从站点拉取 |
+| `_cache/feedback-qrcode.jpg` | 交流群二维码缓存 | `core/qrcode/group.py` | 可重建，缺失时从站点拉取；客户端目录不可写时退到系统临时目录 |
 | `yysls/{play_styles,graduations,attr_loadout,attr_derivations}.json` + `_meta.json` | 燕云插件的会话文档 | `apps/yysls/config/session_node.py` | `DocumentDirectoryStore`，storage v1；跨文档更新走可恢复事务 |
 
-## 六、E 锁与句柄
+## 六、缓存目录 `_cache`
+
+`config/session/_cache/` 是可重建派生物的唯一归属地，整目录可以随时删除，删了只会让下次多一次重建或下载：
+
+| 路径 | 内容 | 生成者 | 取舍规则 |
+|------|------|--------|----------|
+| `_cache/content.json` | 内容修订索引：按实体记 revision | `core/config/content.py` | 启动与每次配置写入时重建 |
+| `_cache/feedback-qrcode.jpg`、`_cache/wechat.png`、`_cache/alipay.png` | 二维码缓存 | `core/qrcode/cache.py` | 缺失时从站点重下；客户端目录不可写时退到系统临时目录 |
+| `_cache/definition-versions/<sha 前 16 位>.gz` | 云端定义历史版本正文（gzip 原文） | `core/sync/definition_sync.py` | 按内容寻址永不陈旧；最多 100 份（与云端列表上限一致），超出按 mtime 淘汰；「清除同步」整目录清空 |
+
+写入规则：只放能重建的派生文件，不放锁、不放备份，也不放任何用户数据的唯一副本。路径统一经 `core/paths.py` 的 `cache_directory()` 解析（调用时求值，隔离实例与测试自动跟随），不要自己拼 `session/_cache`。
+
+## 七、E 锁与句柄
 
 全部跨进程锁集中在一个锁根 `config/session/.locks/`，文件名统一为
 `<类型>_<摘要8位>.lock`（摘要取 sha256 前 8 位；`core/fs_util.lock_file`）：
@@ -118,7 +130,7 @@ PC 端写系统临时目录（写完立刻由 `import_history` 读掉）。按�
 锁文件保留不代表仍被占用，异常退出由操作系统释放。获取顺序全仓库统一为
 「进程内线程锁 → 跨进程文件锁」，且跨进程锁永远在 `configuration_lock` 之后。
 
-## 七、读写收口与一致性
+## 八、读写收口与一致性
 
 一条规则：**每个持久化物只有一处咽喉模块**，调用方不得自己拼路径做文件 IO。
 
@@ -143,9 +155,9 @@ PC 端写系统临时目录（写完立刻由 `import_history` 读掉）。按�
 | SQLite 事务（WAL + busy_timeout） | 三个 `.db`；连接、事务边界与「读版本 + 迁移」的写锁统一由 `core/db/` 提供，各库只声明自己的表与迁移 |
 | 事务日志 + 下次访问恢复（`_transaction.json`） | `yysls/`、`agent/` 多文档更新 |
 
-## 八、生命周期与存续判断
+## 九、生命周期与存续判断
 
-- **可删可重建**：`content.json`、`screenshots/`、`feedback-qrcode.jpg`、全部锁文件。
+- **可删可重建**：`_cache/`（整目录，含 `content.json`、`feedback-qrcode.jpg`、`definition-versions/`）、`screenshots/`、全部锁文件。
 - **可重置但会丢偏好**：`session.json`、`interface.json`、`batch.json`（重新配置即可，但批量组与脚本顺序会丢）。
 - **不可重建（用户资产）**：`users/*`、`profile.db`、`profile.yaml`、三个历史库、`logs/output/`、`agent/results.json`。
 - **迁移前必须备份**：`profile.db` 由 `schema_version` 表驱动有序迁移（当前 v13，备份由 `core/db/schema.py` 在写锁前完成）；
@@ -153,7 +165,7 @@ PC 端写系统临时目录（写完立刻由 `import_history` 读掉）。按�
 - 磁盘上可能出现但不属于程序产物的文件（例如手工留存的 `profile.before-v13.db`）：代码既不读也不写，
   不能当作迁移或恢复机制依赖。
 
-## 九、隐私与打包边界
+## 十、隐私与打包边界
 
 `config/session/` 会包含用户名、装备数据、执行结果与截图，因此：
 
@@ -166,7 +178,7 @@ PC 端写系统临时目录（写完立刻由 `import_history` 读掉）。按�
   这才是凭据该有的落点。
 - 头像文件是用户上传的个人图像，与 `logs/output/` 里的产出一样只在该用户目录语义下使用。
 
-## 十、已知缺口
+## 十一、已知缺口
 
 1. `31-models/03-session-and-context.md` 的目录树只列了 `session.json`、`yysls/`、`profile.db`、`users/`，
    本文补齐其余条目；两处描述冲突时以本文与代码为准。

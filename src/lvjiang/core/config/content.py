@@ -15,7 +15,7 @@ import lvjiang.core.config.versioning as versioning
 
 from ..fs_util import atomic_write_bytes, interprocess_lock
 from ..json_files import formatted_json_bytes
-from ..paths import session_directory
+from ..paths import cache_directory
 
 _mutexes: dict[Path, threading.RLock] = {}
 
@@ -88,7 +88,7 @@ def indexed_paths(resolver) -> dict[tuple[str, ...], Path]:
 def rebuild_content(resolver) -> dict:
     """刷新和启动的强制路径；重建只读修订号，不修改配置文件。"""
     with configuration_lock(resolver.config_dir):
-        path = session_directory(resolver.config_dir) / "content.json"
+        path = cache_directory(resolver.config_dir, "content.json")
         data: dict[str, Any] = {}
         now = datetime.now(timezone.utc)
         try:
@@ -114,5 +114,5 @@ def content_changed(resolver) -> None:
         rebuild_content(resolver)
     except OSError as exc:
         # 不能保留一份可能和刚写完的文件不一致的索引。
-        (session_directory(resolver.config_dir) / "content.json").unlink(missing_ok=True)
+        (cache_directory(resolver.config_dir, "content.json")).unlink(missing_ok=True)
         logger.warning("配置已写入，修订索引将在下次进程启动或下一次成功写入时重建：{}", exc)

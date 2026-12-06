@@ -11,6 +11,9 @@ CONFIG_SUBDIRECTORIES: dict[str, Path] = {
     "i18n": Path("i18n"),
 }
 
+#: session 下存放可重建派生物的目录名；整目录可随时删除。
+CACHE_SUBDIR = "_cache"
+
 
 def config_directory(root: Path | None = None) -> Path:
     """客户端默认配置根，或显式安装实例的配置根。"""
@@ -53,3 +56,14 @@ def session_directory(config: Path | None = None) -> Path:
     if config is None or config.resolve() == constants.CONFIG_DIR.resolve():
         return constants.SESSION_CONFIG_DIR
     return config / "session"
+
+
+def cache_directory(config: Path | None = None, *parts: str) -> Path:
+    """客户端缓存根 ``config/session/_cache``：只放可重建的派生文件。
+
+    整目录随时可以删除，删了只影响下次多一次下载或重建；所以这里不放锁、不放
+    备份，也不放任何用户数据的唯一副本。session 仓的 ``_*/`` 已忽略它。路径按
+    调用时解析，隔离实例与测试自然跟随，不要在 import 期取常量。
+    """
+    root = session_directory(config) / CACHE_SUBDIR
+    return root.joinpath(*parts) if parts else root

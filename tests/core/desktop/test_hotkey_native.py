@@ -43,7 +43,7 @@ def test_parse_rejects_unsupported_key_names() -> None:
 
 def test_allocate_id_never_repeats() -> None:
     """主窗口与录制对话框各自注册热键，ID 重复会串掉回调。"""
-    from lvjiang.core.desktop.hotkey_native import NativeHotkeyManager
+    from lvjiang.ui.main.hotkey_native import NativeHotkeyManager
 
     manager = NativeHotkeyManager()
     first = manager.allocate_id()

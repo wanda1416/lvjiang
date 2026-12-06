@@ -485,7 +485,7 @@ class MainWindow(
         :mod:`core.desktop.hotkey_native`）。统一走 ``RegisterHotKey`` 后修饰
         键组合也可靠；注册不上时整组降级，不会留下半死的手势。
         """
-        from ...core.desktop.hotkey_native import NativeHotkeyManager
+        from .hotkey_native import NativeHotkeyManager
 
         manager = getattr(self, "_native_hotkeys", None)
         if manager is None:

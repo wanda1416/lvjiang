@@ -15,7 +15,25 @@ from PyQt6 import sip
 from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QApplication
 
-from .core.platforms import clean_subprocess_env, is_process_elevated
+from .core.platforms import is_process_elevated
+from .core.restart import (
+    build_restart_command as build_restart_command,
+)
+from .core.restart import (
+    build_restart_env as build_restart_env,
+)
+from .core.restart import (
+    cancel_application_restart as cancel_application_restart,
+)
+from .core.restart import (
+    consume_restart_request,
+)
+from .core.restart import (
+    request_application_restart as request_application_restart,
+)
+from .core.restart import (
+    spawn_restarted_process as spawn_restarted_process,
+)
 from .ui.main import MainWindow
 from .ui.main.title_marks import mark_title
 from .ui.widgets.misc import install_wheel_guard
@@ -92,52 +110,6 @@ def _dispose_qt_objects() -> None:
         _app = None
 
 
-_restart_requested = False
-
-
-def request_application_restart() -> None:
-    """标记当前事件循环退出后自动原地重启应用。"""
-    global _restart_requested
-    _restart_requested = True
-
-
-def cancel_application_restart() -> None:
-    """取消已登记的原地重启（例如主窗口因任务运行中拒绝关闭）。"""
-    global _restart_requested
-    _restart_requested = False
-
-
-def build_restart_command() -> list[str]:
-    """构造原地重启命令，兼容 PyInstaller 发行版与源码运行。"""
-    if getattr(sys, "frozen", False):
-        return [sys.executable, *sys.argv[1:]]
-    return [sys.executable, "-m", "lvjiang", *sys.argv[1:]]
-
-
-def build_restart_env() -> dict[str, str]:
-    """清理 PyInstaller 注入的环境变量，防止子进程继承旧 bootloader 状态。"""
-    return clean_subprocess_env()
-
-
-def spawn_restarted_process():
-    """在单实例锁释放后以分离进程模式拉起新实例。"""
-    import subprocess
-
-    cmd = build_restart_command()
-    env = build_restart_env()
-    kwargs: dict = {
-        "env": env,
-        "close_fds": True,
-    }
-    if sys.platform == "win32":
-        kwargs["creationflags"] = (
-            subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS
-        )
-    else:
-        kwargs["start_new_session"] = True
-    return subprocess.Popen(cmd, **kwargs)
-
-
 def run_app(hooks_list: list[Any] | None = None) -> int:
     """启动 GUI 应用。
 
@@ -173,6 +145,8 @@ def run_app(hooks_list: list[Any] | None = None) -> int:
     prepare_content_split(get_resolver())
     rebuild_content(get_resolver())
     get_resolver().reset_edit_baselines()
+    import lvjiang.core.layout.references  # noqa: F401
+
     from .core.scene.registry import initialize_scene_registry
     initialize_scene_registry()
     # 任务栏归类必须在第一个窗口出现之前设置，否则 Windows 会沿用 python.exe 的图标。
@@ -194,7 +168,16 @@ def run_app(hooks_list: list[Any] | None = None) -> int:
     get_theme_manager(_app).apply(load_user_config().theme)
 
     # ── 初始化 i18n（在 QApplication 之后、MainWindow 之前）──
-    from .i18n import init_i18n, load_app_i18n
+    from .core.config import get_session_store, save_settings
+    from .workflows.profile_triggers import install_profile_trigger_executor
+    install_profile_trigger_executor()
+    from .i18n import configure_language_storage, init_i18n, load_app_i18n
+    configure_language_storage(
+        loader=lambda: str(
+            get_session_store().get_node("settings", {}).get("language", "zh_CN")
+        ),
+        saver=lambda lang: save_settings({"language": lang}),
+    )
     init_i18n()
 
     # 主体翻译加载完成后，加载已注册插件的专属翻译
@@ -259,9 +242,7 @@ def run_app(hooks_list: list[Any] | None = None) -> int:
 
     exit_code = _app.exec()
     _dispose_qt_objects()
-    global _restart_requested
-    if _restart_requested:
-        _restart_requested = False
+    if consume_restart_request():
         from .core.access import close_instance
 
         close_instance()

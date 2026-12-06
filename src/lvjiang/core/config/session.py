@@ -169,12 +169,21 @@ def get_session_store() -> SessionStore:
     return _store
 
 
+_reset_hooks: list[Any] = []
+
+
+def register_session_reset_hook(cb: Any) -> None:
+    """注册随 session 单例重置的清理回调（避免反向依赖 interface）。"""
+    if cb not in _reset_hooks:
+        _reset_hooks.append(cb)
+
+
 def reset_session_store() -> None:
     """丢弃模块级单例（测试用：monkeypatch SESSION_PATH 后避免内存态跨用例残留）"""
     global _store
     _store = None
-    from .interface import reset_interface_store
-    reset_interface_store()
+    for cb in list(_reset_hooks):
+        cb()
 
 
 # ─── 便捷函数：settings ───────────────────
@@ -197,28 +206,3 @@ def save_settings(settings: dict[str, Any]) -> None:
         return merged
 
     get_session_store().mutate_node("settings", _merge)
-
-
-# ─── 便捷函数：env 工作环境 ──────────────────────────────────
-
-
-def load_env() -> str:
-    """读取当前工作环境（interface.json 的 actives.env）
-
-    它是「当前在用哪个环境」的选择，丢了重选一次即可，所以和界面状态一起
-    存在 interface.json。无记录时取 app.yaml envs 列表第一项，保证与默认
-    连接方案对应。
-    """
-    from .interface import get_interface_store
-    value = get_interface_store().get_active("env", "")
-    if isinstance(value, str) and value:
-        return value
-    from .resolver import load_available_envs
-    envs = load_available_envs()
-    return envs[0][0] if envs else "desktop"
-
-
-def save_env(env: str) -> None:
-    """把工作环境记进 interface.json 的 actives.env。"""
-    from .interface import get_interface_store
-    get_interface_store().set_active("env", env)

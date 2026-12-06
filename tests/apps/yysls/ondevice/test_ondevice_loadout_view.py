@@ -18,7 +18,7 @@ def saved_loadout(tmp_path, monkeypatch):
     from lvjiang.core.ondevice import task_runner
 
     monkeypatch.setattr(constants, "USERS_DIR", tmp_path)
-    monkeypatch.setattr(task_runner, "_local_user_names", lambda: ["viewer"])
+    monkeypatch.setattr(task_runner, "local_user_names", lambda: ["viewer"])
     base = {"基准属性": {"min_outer": 1200, "max_outer": 3000, "intent_rate": .2}}
     monkeypatch.setattr(play_styles, "get_play_styles", lambda school: base)
     monkeypatch.setattr(context, "get_play_styles", lambda school: base)

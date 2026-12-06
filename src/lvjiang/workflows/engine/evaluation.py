@@ -6,7 +6,6 @@ from loguru import logger
 
 from ...core.layout.coord_types import CoordRef, Offset, RectCoordRef, to_offset
 from ...core.layout.models import FoundRegion
-from ..builtins._coerce import to_number
 from ..grammar import (
     And,
     ArithOp,
@@ -32,12 +31,16 @@ from ..grammar import (
     VarRef,
 )
 from ..grammar.ast_nodes import TupleLiteral
+from ..grammar.condition_eval import (
+    equal_values,
+    eval_pure_condition,
+    is_empty_value,
+    str_or_empty,
+    to_number,
+)
 from ..runtime_layout import require_enabled
 from ._host import _EngineMixinBase
 from .signals import WorkflowUserError
-
-# 数值相等容差：== / != 对数值统一用容差比较，避免浮点误差。
-_NUM_EQ_EPSILON = 1e-9
 
 
 class _EvalMixin(_EngineMixinBase):
@@ -48,132 +51,38 @@ class _EvalMixin(_EngineMixinBase):
     @staticmethod
     def _str_or_empty(val) -> str:
         """将值转为字符串，null 视为空字符串"""
-        return "" if val is None else str(val)
+        return str_or_empty(val)
 
     def _equal_numeric_or_text(self, left, right) -> bool:
-        """== / !=：按类型判等。
-
-        - 两个字符串：精确比较
-        - 布尔：只与布尔相等（``$flag == 1`` 为假）
-        - null：只与 null 相等（``null == 0`` / ``null == ""`` 均为假）
-        - 其余可转数字时用容差比较（OCR 读出的 "3" 与数字 3 视为相等）
-        - 类型不可比：不相等
-
-        布尔和 null 必须在数值分支**之前**判掉：``to_number`` 刻意拒绝布尔
-        （bool ⊂ int），null 也没有数值形态，两者落到数值分支都会被当成
-        「不可比」→ 恒假，再经 ``!=`` 的取反变成恒真。此前
-        ``$flag == false`` 恒假、``$x != null`` 恒真就是这么来的。
-        """
-        left_value = self._resolve(left)
-        right_value = self._resolve(right)
-        return self._equal_values(left_value, right_value)
+        """== / !=：按类型判等（委托公共实现）。"""
+        return equal_values(self._resolve(left), self._resolve(right))
 
     def _equal_values(self, left_value, right_value) -> bool:
         """比较已求值的值，供 ==、!= 和 in 使用同一套规则。"""
-        if isinstance(left_value, str) and isinstance(right_value, str):
-            return left_value == right_value
-        if isinstance(left_value, bool) or isinstance(right_value, bool):
-            return left_value is right_value
-        if left_value is None or right_value is None:
-            return left_value is right_value
-        left_number = self._to_number(left_value)
-        right_number = self._to_number(right_value)
-        if left_number is not None and right_number is not None:
-            return abs(left_number - right_number) < _NUM_EQ_EPSILON
-        return False
+        return equal_values(left_value, right_value)
 
     def _eval_condition(self, node) -> bool:
         """递归求值条件表达式 AST 节点"""
-        match node:
-            case Contains():
-                left = self._resolve(node.left)
-                right = self._resolve(node.right)
-                if right is None or (isinstance(right, str) and not right.strip()):
-                    raise WorkflowUserError("contains 右侧不能为空，请提供非空查找文本")
-                # 左侧 null 没有可供查找的文本；0 / false / "" 仍是合法左值。
-                if left is None:
-                    return False
-                return str(right) in self._str_or_empty(left)
-            case Equals():
-                left = self._resolve(node.left)
-                right = self._resolve(node.right)
-                return self._str_or_empty(left) == self._str_or_empty(right)
-            case InList():
-                left = self._resolve(node.left)
-                return any(
-                    self._equal_values(left, self._resolve(item))
-                    for item in node.right
-                )
-            case IsEmpty():
-                return self._is_empty(self._resolve(node.expr))
-            case GreaterThan():
-                num_left = self._resolve_arith(node.left)
-                num_right = self._resolve_arith(node.right)
-                return num_left > num_right if num_left is not None and num_right is not None else False
-            case LessThan():
-                num_left = self._resolve_arith(node.left)
-                num_right = self._resolve_arith(node.right)
-                return num_left < num_right if num_left is not None and num_right is not None else False
-            case GreaterEqual():
-                num_left = self._resolve_arith(node.left)
-                num_right = self._resolve_arith(node.right)
-                return num_left >= num_right if num_left is not None and num_right is not None else False
-            case LessEqual():
-                num_left = self._resolve_arith(node.left)
-                num_right = self._resolve_arith(node.right)
-                return num_left <= num_right if num_left is not None and num_right is not None else False
-            case NotEqual():
-                return not self._equal_numeric_or_text(node.left, node.right)
-            case NumericEqual():
-                return self._equal_numeric_or_text(node.left, node.right)
-            case Not():
-                return not self._eval_condition(node.operand)
-            case And():
-                return self._eval_condition(node.left) and self._eval_condition(node.right)
-            case Or():
-                return self._eval_condition(node.left) or self._eval_condition(node.right)
-            case VarRef():
-                # 条件中的 $var → truthy 检查
-                val = self.variables.get(node.name)
-                return bool(val)
-            case FieldAccess():
-                # 条件中的 $var.field / $var.[key] → truthy 检查
-                val = self._eval_field_raw(node)
-                return bool(val)
-            case FuncCall():
-                # 条件中的 func_call → 调用函数并做 truthy 检查
-                val = self._call_func(node)
-                return bool(val)
-            case _:
-                # 普通表达式在布尔上下文中按其运行时值判断。
-                return bool(self._resolve(node))
+        def _fallback(cur) -> bool:
+            match cur:
+                case FieldAccess():
+                    return bool(self._eval_field_raw(cur))
+                case FuncCall():
+                    return bool(self._call_func(cur))
+                case _:
+                    return bool(self._resolve(cur))
+
+        return eval_pure_condition(
+            node,
+            self._resolve,
+            resolve_arith_fn=self._resolve_arith,
+            fallback_fn=_fallback,
+        )
 
     @staticmethod
     def _is_empty(value) -> bool:
-        """is_empty：只问「有没有内容」，不把「值是零」也算进来。
-
-        三种"空"各有专属问法，互不重叠：
-
-        - 完全没有值 → ``== null``
-        - 有字符串但没内容 → ``is_empty``（trim 后为空）
-        - 有值且为零 → ``== 0``
-
-        所以数字和布尔**永远不为空**：``0`` 与 ``false`` 是"有值且为零/假"，
-        不是"没读到东西"。此前实现是 ``not left``，把它们一并算空只是 Python
-        真值性的副产品，没有任何需求驱动——随包工作流的 6 处 is_empty 全部
-        作用在字符串、空串哨兵或集合上。
-        """
-        if value is None:
-            return True
-        if isinstance(value, bool):
-            return False          # bool ⊂ int，必须先于数字判掉
-        if isinstance(value, (int, float)):
-            return False
-        if isinstance(value, str):
-            return value.strip() == ""
-        if isinstance(value, (list, tuple, dict, set)):
-            return len(value) == 0
-        return not value          # 其他对象沿用真值性
+        """is_empty：只问「有没有内容」，不把「值是零」也算进来。"""
+        return is_empty_value(value)
 
     @staticmethod
     def _to_number(val):

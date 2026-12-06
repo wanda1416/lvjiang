@@ -24,9 +24,12 @@ from pathlib import Path
 
 from loguru import logger
 
+import lvjiang.core.sync.client as client
+import lvjiang.core.sync.dirty as dirty
+import lvjiang.core.sync.registry as registry
+
 from ...constants import SESSION_CONFIG_DIR, USERS_DIR
 from ..fs_util import atomic_write_bytes, locked_paths
-from . import client, dirty, registry
 from .client import SyncConflict, SyncError, post
 from .round_state import cloud_state, invalidate, version
 

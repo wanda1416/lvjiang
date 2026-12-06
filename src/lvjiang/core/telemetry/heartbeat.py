@@ -103,7 +103,7 @@ def normalized_app_version() -> str:
 
 def build_heartbeat_payload(*, install_id: str, first_seen: str) -> dict:
     from ...i18n import current_language
-    from ..config.session import load_env
+    from ..config.interface import load_env
 
     os_name = platform.system() or "other"
     if os_name not in ("Windows", "Darwin", "Linux"):

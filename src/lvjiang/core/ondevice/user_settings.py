@@ -14,7 +14,7 @@ def _json(value: dict) -> str:
 def get_user(username: str) -> str:
     with task_runner.CONTROL_LOCK:
         try:
-            if username not in task_runner._local_user_names():
+            if username not in task_runner.local_user_names():
                 raise ValueError("用户资料不可用")
             user = load_user_metadata(username)
             if user is None:
@@ -42,7 +42,7 @@ def save_attributes(username: str, payload: str, baseline: str) -> str:
         try:
             if task_runner.is_running():
                 raise ValueError("停止任务后可修改用户资料")
-            if username not in task_runner._local_user_names():
+            if username not in task_runner.local_user_names():
                 raise ValueError("用户已不可用，请重新加载")
             values, original = json.loads(payload), json.loads(baseline)
             for attributes in (values, original):

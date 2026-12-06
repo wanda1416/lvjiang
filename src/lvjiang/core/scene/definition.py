@@ -53,6 +53,28 @@ def _view_fields(item) -> dict:
 
 
 
+#: 布局级联钩子（由 core.layout 在加载时注册，避免 core.scene 反向依赖 core.layout）。
+_move_scene_group_hook: Any = None
+_rename_scene_hook: Any = None
+_retarget_references_hook: Any = None
+
+
+def register_layout_cascade_hooks(
+    *,
+    move_scene_group: Any = None,
+    rename_scene: Any = None,
+    retarget_references: Any = None,
+) -> None:
+    """注册场景变更时的布局坐标级联回调。"""
+    global _move_scene_group_hook, _rename_scene_hook, _retarget_references_hook
+    if move_scene_group is not None:
+        _move_scene_group_hook = move_scene_group
+    if rename_scene is not None:
+        _rename_scene_hook = rename_scene
+    if retarget_references is not None:
+        _retarget_references_hook = retarget_references
+
+
 class SceneRegistry:
     """
     场景注册表：从 YAML 目录加载全部场景定义。
@@ -507,9 +529,9 @@ class SceneRegistry:
             # 坐标目录级联必须在批次内：放到批次外，重载会先看到「场景已换组、
             # 坐标还在旧组」的撕裂态，把场景判成迁错坐标拉黑。
             try:
-                from ..layout.references import move_scene_group_across_all_layouts
-                move_scene_group_across_all_layouts(
-                    scene_key, old_group or "", new_group_key)
+                if _move_scene_group_hook is not None:
+                    _move_scene_group_hook(
+                        scene_key, old_group or "", new_group_key)
             except Exception as exc:  # noqa: BLE001
                 logger.error(f"布局坐标分组目录级联移动失败: {scene_key}: {exc}")
             # 分组顺序与成员落在 _meta.json；同一批次内写完，重载只看到终态。
@@ -747,9 +769,9 @@ class SceneRegistry:
             # reference_positions 的 "scene" 字段也要改指，否则旧文件成孤儿、
             # 用户在目标场景摆的引用位置静默回到源坐标。
             self._retarget_layout_positions(key, new_key, "")
-            from ..layout.references import rename_scene_across_all_layouts
             try:
-                rename_scene_across_all_layouts(key, new_key, old_group or "")
+                if _rename_scene_hook is not None:
+                    _rename_scene_hook(key, new_key, old_group or "")
             except Exception as exc:  # noqa: BLE001 — 定义已落盘，坐标级联失败不回滚
                 logger.error(f"布局坐标文件级联改名失败 {key}: {exc}")
 
@@ -1173,10 +1195,10 @@ class SceneRegistry:
         YAML 侧的定义这时已经改完了，坐标覆盖只是附加信息：失败记 error 但不
         回滚，与 :meth:`move_scene_to_group` 的级联口径一致。
         """
-        from ..layout.references import retarget_reference_positions
         try:
-            retarget_reference_positions(
-                old_scene, new_scene, old_entity, new_entity)
+            if _retarget_references_hook is not None:
+                _retarget_references_hook(
+                    old_scene, new_scene, old_entity, new_entity)
         except Exception as exc:  # noqa: BLE001 — 坐标覆盖失败不能回滚定义
             logger.error(
                 f"布局引用位置级联更新失败 {old_scene}.{old_entity}: {exc}")

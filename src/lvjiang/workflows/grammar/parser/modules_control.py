@@ -2,7 +2,7 @@
 
 from lark import Token
 
-from ...engine.signals import WorkflowUserError
+from ...errors import WorkflowUserError
 from ..ast_nodes import (
     Break,
     CallProc,

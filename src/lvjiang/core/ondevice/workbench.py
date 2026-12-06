@@ -49,7 +49,7 @@ def profile_view(username: str) -> str:
     from ..profile.service import profile_read_all
 
     try:
-        if username not in task_runner._local_user_names():
+        if username not in task_runner.local_user_names():
             raise ValueError("用户资料不可用")
         config = get_profile_config()
         data = profile_read_all(username)
@@ -74,7 +74,7 @@ def profile_history(username: str, model: str, key: str, offset: int = 0) -> str
     from ..profile.schema import get_profile_config
 
     try:
-        if username not in task_runner._local_user_names() or get_profile_config().get_key(key, model) is None:
+        if username not in task_runner.local_user_names() or get_profile_config().get_key(key, model) is None:
             raise ValueError("用户或数据项不可用")
         records = [
             asdict(row) if is_dataclass(row) else row
@@ -104,7 +104,7 @@ def profile_all_users(model: str = "", key: str = "") -> str:
     from ..profile.service import profile_read_all
 
     try:
-        users = task_runner._local_user_names()
+        users = task_runner.local_user_names()
         if not users:
             return _json({"ok": True, "users": [], "groups": []})
         config = get_profile_config()

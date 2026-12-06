@@ -5,7 +5,7 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
-from .session import SessionStore
+from .session import SessionStore, register_session_reset_hook
 
 #: 合法的激活项 kind —— 「当前在用哪个」的选择。它们频繁变动，丢了重选一次
 #: 即可，所以和界面状态一起放在 interface.json；plan 是机器级方案（图库 +
@@ -69,6 +69,9 @@ def get_interface_store() -> InterfaceStore:
 def reset_interface_store() -> None:
     global _store
     _store = None
+
+
+register_session_reset_hook(reset_interface_store)
 
 
 def initialize_state_stores() -> None:
@@ -160,3 +163,26 @@ def dismiss_alert(alert_id: str) -> None:
         alerts = current if isinstance(current, list) else []
         return [a for a in alerts if a.get("id") != alert_id]
     get_interface_store().mutate_node("alert_info", _mutate)
+
+
+# ─── 便捷函数：env 工作环境 ──────────────────────────────────
+
+
+def load_env() -> str:
+    """读取当前工作环境（interface.json 的 actives.env）
+
+    它是「当前在用哪个环境」的选择，丢了重选一次即可，所以和界面状态一起
+    存在 interface.json。无记录时取 app.yaml envs 列表第一项，保证与默认
+    连接方案对应。
+    """
+    value = get_interface_store().get_active("env", "")
+    if isinstance(value, str) and value:
+        return value
+    from .resolver import load_available_envs
+    envs = load_available_envs()
+    return envs[0][0] if envs else "desktop"
+
+
+def save_env(env: str) -> None:
+    """把工作环境记进 interface.json 的 actives.env。"""
+    get_interface_store().set_active("env", env)

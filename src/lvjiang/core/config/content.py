@@ -11,10 +11,11 @@ from typing import Any
 
 from loguru import logger
 
+import lvjiang.core.config.versioning as versioning
+
 from ..fs_util import atomic_write_bytes, interprocess_lock
 from ..json_files import formatted_json_bytes
 from ..paths import session_directory
-from . import versioning
 
 _mutexes: dict[Path, threading.RLock] = {}
 

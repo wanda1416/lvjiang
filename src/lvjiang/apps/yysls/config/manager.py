@@ -13,9 +13,13 @@ from pathlib import Path
 
 import yaml
 
+import lvjiang.apps.yysls.config.affix_queries as affix_queries
+import lvjiang.apps.yysls.config.arts_queries as arts_queries
+import lvjiang.apps.yysls.config.equipment_queries as equipment_queries
+import lvjiang.apps.yysls.config.game_config_loader as loader
+import lvjiang.apps.yysls.config.progression_queries as progression_queries
+
 from ....i18n import tr
-from . import affix_queries, arts_queries, equipment_queries, progression_queries
-from . import game_config_loader as loader
 from .affix_levels import LevelRange
 from .constants import (
     DEFAULT_CHUANLV_STONE_PERCENT,

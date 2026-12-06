@@ -55,7 +55,7 @@ def _state(group_id: str = ""):
         raise ValueError("尚无批量配置组，可新建配置或从电脑同步")
     tasks = {t["id"]: t for t in list_exposed_scripts("android", device_entry=True)
              if t.get("batchable") and (not t.get("env") or "android" in t["env"])}
-    available_users = set(task_runner._local_user_names())
+    available_users = set(task_runner.local_user_names())
     usernames = [name for name in item.usernames if name in available_users]
     members: dict[str, list[str]] = {}
     if item.execution_unit_key == "user":
@@ -125,7 +125,7 @@ def _validate_workflow_params(item, draft: BatchRunDraft) -> None:
     """按当前工作流定义校验并裁剪本次参数，丢弃已不再声明的键。"""
     from ..batch.config import lifecycle_parameter_definitions
     from ..task_params import merge_task_params, parameters_for_values
-    from .task_settings import _validate
+    from .task_settings import validate_parameter_value
     phase_names = {
         "batch_setup": "批次准备",
         "prepare_item": "条目准备",
@@ -150,7 +150,7 @@ def _validate_workflow_params(item, draft: BatchRunDraft) -> None:
             if key not in source:
                 continue
             try:
-                kept[key] = _validate(definition, params.get(key))
+                kept[key] = validate_parameter_value(definition, params.get(key))
             except (ValueError, TypeError):
                 if key in visible:
                     raise ValueError(
@@ -235,7 +235,7 @@ def _plan(group_id: str):
     ctx = BatchContext(capture=None, ocr=None, input_ctrl=None, layout=None, run_env="android",
                        target_id="ondevice", target_kind="android", target_label="手机独立执行",
                        history_source="ondevice")
-    worker = BatchScheduler(spec, ctx, SessionManager(constants.USERS_DIR), task_runner._STATE.should_stop)
+    worker = BatchScheduler(spec, ctx, SessionManager(constants.USERS_DIR), task_runner.get_task_state().should_stop)
     from .offline import configuration_status
     environment = configuration_status()
     fingerprint = {"environment": {key: environment.get(key) for key in ("ready", "source", "layout", "synced_at")}, "definition": item.to_dict(), "draft": draft.to_dict(),
@@ -273,10 +273,11 @@ def start(group_id: str, token: str) -> str:
             if not a11y.is_ready():
                 raise ValueError("请先开启无障碍服务")
             _recover_interrupted()
-            task_runner._STATE.begin("batch:" + group_id, worker._spec.name)
-            task_runner._STATE.set_batch({"group_id": group_id, "rows": [], "total": len(worker._spec.entries) * len(worker._spec.scripts) * worker._spec.rounds})
+            state = task_runner.get_task_state()
+            state.begin("batch:" + group_id, worker._spec.name)
+            state.set_batch({"group_id": group_id, "rows": [], "total": len(worker._spec.entries) * len(worker._spec.scripts) * worker._spec.rounds})
             thread = threading.Thread(target=_run, args=(worker,), name="lvjiang-batch", daemon=True)
-            task_runner._STATE.bind_thread(thread)
+            state.bind_thread(thread)
             thread.start()
             return _json({"ok": True, "message": "批量执行已启动"})
         except Exception as exc:
@@ -285,15 +286,15 @@ def start(group_id: str, token: str) -> str:
 
 def _run(worker):
     sink = None
-    state = task_runner._STATE
+    state = task_runner.get_task_state()
     try:
-        engine = task_runner._get_engine()
-        task_runner._reset_engine_state(engine)
+        engine = task_runner.acquire_engine()
+        task_runner.reset_engine_state(engine)
         ctx = worker._ctx
         ctx.capture, ctx.ocr, ctx.input_ctrl, ctx.layout = engine._capture, engine._ocr, engine._input, engine._layout
         ctx.input_sim, ctx.delay_params = engine._input_sim, engine._delay_params
         ctx.android_apps, ctx.android_device = engine._android_apps, engine._android_device
-        ctx.pause_event, ctx.ui_callback = task_runner._PAUSE_GATE, task_runner._task_ui
+        ctx.pause_event, ctx.ui_callback = task_runner.get_pause_gate(), task_runner.get_task_ui_callback()
         ctx.layout_name = engine._layout.key
         ctx.task_run_id = uuid4().hex
         thread_id = threading.get_ident()
@@ -343,7 +344,7 @@ def _run(worker):
     finally:
         if sink is not None:
             logger.remove(sink)
-        task_runner._PAUSE_GATE.set()
+        task_runner.get_pause_gate().set()
 
 
 def _recover_interrupted():
@@ -398,7 +399,7 @@ def editor(group_id: str = "") -> str:
                 raise ValueError("配置组已删除，请重新加载")
             definition = item.to_dict() if item else BatchConfigItem(name="").to_dict()
             tasks = {i["id"]: i for i in discover_scripts() if i.get("batchable")}
-            names = task_runner._local_user_names()
+            names = task_runner.local_user_names()
             fields = {"user": "用户名"}
             attributes = {}
             for name in names:
@@ -441,7 +442,7 @@ def lifecycle_preview(workflows: str, values: str) -> str:
         try:
             from ..batch.config import BatchWorkflows, lifecycle_parameter_definitions
             from ..task_params import merge_task_params, parameters_for_values
-            from .task_settings import _validate
+            from .task_settings import validate_parameter_value
             wf = BatchWorkflows.from_dict(json.loads(workflows))
             source = json.loads(values)
             result = {}
@@ -451,7 +452,7 @@ def lifecycle_preview(workflows: str, values: str) -> str:
                     key = definition["name"]
                     if key in params:
                         try:
-                            params[key] = _validate(definition, params[key])
+                            params[key] = validate_parameter_value(definition, params[key])
                         except (ValueError, TypeError):
                             pass  # 草稿尚未填写完；保存时严格校验。
                 result[phase] = {"definitions": parameters_for_values(definitions, params), "values": params}

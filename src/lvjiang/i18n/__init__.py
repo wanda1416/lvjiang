@@ -9,6 +9,7 @@ tr(text) 以中文原文为 key 查找翻译，找不到则返回原文。
 from __future__ import annotations
 
 import pathlib
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -133,13 +134,28 @@ def load_app_i18n(app_name: str, directory: Path | None = None) -> None:
         logger.info("[i18n] 已加载插件 {} 翻译: {} 条", app_name, added)
 
 
+_language_loader: Callable[[], str] | None = None
+_language_saver: Callable[[str], None] | None = None
+
+
+def configure_language_storage(
+    *,
+    loader: Callable[[], str] | None = None,
+    saver: Callable[[str], None] | None = None,
+) -> None:
+    """注入语言配置的持久化读写回调（由应用启动入口配置，避免 i18n 回引 core.config）。"""
+    global _language_loader, _language_saver
+    _language_loader = loader
+    _language_saver = saver
+
+
 def set_language(language: str) -> None:
     """切换语言（需重启生效）。
 
-    更新 session.json 中的 language 配置，下次启动时生效。
+    更新持久化配置中的 language，下次启动时生效。
     """
-    from ..core.config import save_settings
-    save_settings({"language": language})
+    if _language_saver is not None:
+        _language_saver(language)
 
 
 def current_language() -> str:
@@ -314,10 +330,10 @@ def _detect_system_language() -> str:
 
 
 def _load_config_language() -> str:
-    """从 session.json 读取语言配置。"""
+    """读取语言配置（未注入持久化回调时回退 zh_CN）。"""
+    if _language_loader is None:
+        return "zh_CN"
     try:
-        from ..core.config import get_session_store
-        settings = get_session_store().get_node("settings", {})
-        return settings.get("language", "zh_CN")
+        return _language_loader() or "zh_CN"
     except Exception:
         return "zh_CN"

@@ -46,7 +46,7 @@ def _task(task_id: str) -> dict:
 
 
 def _user(username: str) -> None:
-    if username not in task_runner._local_user_names():
+    if username not in task_runner.local_user_names():
         raise ValueError("用户资料不可用，请在用户管理中检查")
 
 
@@ -127,7 +127,7 @@ def preview_parameters(username: str, task_id: str, payload: str) -> str:
                 name = definition["name"]
                 if name in values:
                     try:
-                        effective[name] = _validate(definition, values[name])
+                        effective[name] = validate_parameter_value(definition, values[name])
                     except (ValueError, TypeError):
                         pass
             visible = parameters_for_values(definitions, effective)
@@ -136,7 +136,7 @@ def preview_parameters(username: str, task_id: str, payload: str) -> str:
             return _json({"ok": False, "message": str(exc)})
 
 
-def _validate(definition: dict, value: Any) -> Any:
+def validate_parameter_value(definition: dict, value: Any) -> Any:
     kind = definition.get("type", "select")
     if kind == "number":
         if isinstance(value, bool) or not isinstance(value, (int, str)):
@@ -185,7 +185,7 @@ def validate_for_run(task: dict, username: str, extra_values: dict | None = None
         if name not in values:
             continue
         try:
-            _validate(definition, values[name])
+            validate_parameter_value(definition, values[name])
         except (ValueError, TypeError) as exc:
             raise ValueError(f"任务参数「{definition.get('label', name)}」不适用于当前脚本，请在任务设置中修改：{exc}") from exc
 
@@ -219,7 +219,7 @@ def save_settings(username: str, task_id: str, token: str, payload: str, reset: 
                         name = definition["name"]
                         if name in values:
                             try:
-                                normalized[name] = _validate(definition, values[name])
+                                normalized[name] = validate_parameter_value(definition, values[name])
                             except (ValueError, TypeError):
                                 pass
                     visible = parameters_for_values(definitions, normalized)
@@ -227,7 +227,7 @@ def save_settings(username: str, task_id: str, token: str, payload: str, reset: 
                     for definition in visible:
                         name = definition["name"]
                         try:
-                            patch[name] = _validate(definition, values.get(name, view["values"].get(name)))
+                            patch[name] = validate_parameter_value(definition, values.get(name, view["values"].get(name)))
                         except (ValueError, TypeError) as exc:
                             errors[name] = str(exc)
                     if errors:

@@ -10,8 +10,9 @@ from typing import Any, Callable
 
 import numpy as np
 
+import lvjiang.core.recognizers.color_ops as color_ops
+
 from ...i18n import tr
-from . import color_ops
 from ._registry import register_recognizer
 
 #: 支持的 op → color_ops 函数。kwargs 原样透传，坐标按像素给。

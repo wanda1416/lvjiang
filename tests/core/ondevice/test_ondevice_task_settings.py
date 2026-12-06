@@ -22,7 +22,7 @@ def editor(tmp_path, monkeypatch):
     monkeypatch.setattr(constants, "USERS_DIR", tmp_path / "users")
     monkeypatch.setattr(task_runner, "_STATE", task_runner._TaskState())
     monkeypatch.setattr(task_settings, "sync_status", lambda: {"synced": True, "synced_at": "first"})
-    monkeypatch.setattr(task_runner, "_local_user_names", lambda: ["runner", "editor"])
+    monkeypatch.setattr(task_runner, "local_user_names", lambda: ["runner", "editor"])
     monkeypatch.setattr(task_settings, "_adapter", lambda _task: None)
     for name in ("runner", "editor"):
         save_user_metadata(User(name), constants.USERS_DIR)

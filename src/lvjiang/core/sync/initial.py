@@ -83,7 +83,7 @@ def _backup_target() -> Path:
 
 def _session_document_sources() -> list[Path]:
     """注册的账户级同步文档（如 yysl/play_styles.json）的本地路径。"""
-    from . import registry
+    import lvjiang.core.sync.registry as registry
 
     sources: list[Path] = []
     for spec in registry.session_documents().values():
@@ -195,7 +195,7 @@ def _unlink_file(path: Path) -> None:
 
 def _restore_into_place(backup: Path) -> None:
     """先删掉本次拉取留下的半成品，再把备份移回。users/ 不能叠在一起。"""
-    from . import registry
+    import lvjiang.core.sync.registry as registry
 
     users = Path(USERS_DIR)
     if users.exists():

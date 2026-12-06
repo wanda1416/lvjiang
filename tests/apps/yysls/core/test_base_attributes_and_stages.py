@@ -397,7 +397,7 @@ def test_ondevice_loadout_view_exposes_readable_base_attribute_options(tmp_path,
         lambda school, **_kwargs: [preset] if school == "鸣金·虹" else [],
     )
     monkeypatch.setattr(constants, "USERS_DIR", tmp_path)
-    monkeypatch.setattr(task_runner, "_local_user_names", lambda: ["viewer"])
+    monkeypatch.setattr(task_runner, "local_user_names", lambda: ["viewer"])
     monkeypatch.setattr("lvjiang.apps.yysls.config.play_styles.get_play_styles", lambda _s: {})
 
     gc = get_game_config()

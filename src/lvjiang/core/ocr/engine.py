@@ -12,9 +12,9 @@ from typing import Any
 import numpy as np
 from loguru import logger
 
-from ...workflows.align import GridAlignment
 from ..layout.models import CanvasConfig, Region
 from ..scene.registry import get_effective_region_defs
+from .align import GridAlignment
 from .cleaner import OCRCleaner
 from .config import load_region_batch_config
 
@@ -445,7 +445,7 @@ class OCREngine:
         Returns:
             list of (x1, y1, x2, y2) 像素坐标，按 row-major 顺序
         """
-        from ...workflows.align import _make_even_alignment, detect_grid
+        from .align import _make_even_alignment, detect_grid
 
         h, w = image.shape[:2]
         # panel 区域像素坐标

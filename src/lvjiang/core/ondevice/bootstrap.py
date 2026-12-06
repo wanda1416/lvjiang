@@ -35,6 +35,7 @@ def initialize(preset_path: str) -> str:
             if not store.get_active("layout", ""):
                 store.set_active("layout", "android")
             store.set_active("env", "android")
+            from ..layout import references as _layout_refs  # noqa: F401
             from ..profile.repository import get_profile_db
             get_profile_db()  # 首次建表；不写任何虚构业务值。
             return json.dumps({"ok": True, "updated": updated}, ensure_ascii=False)

@@ -18,9 +18,12 @@ from urllib import request as urlrequest
 
 from loguru import logger
 
+import lvjiang.core.account.credentials as credentials
+import lvjiang.core.account.identity as identity
+import lvjiang.core.account.transport as transport
+
 from ..fs_util import InterprocessLockTimeout, atomic_write_text, interprocess_lock
 from ..json_files import formatted_json
-from . import credentials, identity, transport
 from .errors import AccountError
 
 try:
@@ -246,7 +249,7 @@ def _clear_stored_session(session: AccountSession | None = None) -> None:
     （会话对象 + 模块全局）+ 磁盘缓存」三处一起清干净。
     """
     _store_refresh_token("")
-    from . import e2e
+    import lvjiang.core.account.e2e as e2e
 
     e2e.forget_key()
     if session is not None:
@@ -395,7 +398,7 @@ class AccountSession:
         _store_refresh_token(result["refresh_token"])
         # E2E 密钥在「握有明文口令的瞬间」派生并常驻内存；hex 缓存进
         # account.json 供 restore 免重派生（本地盘本就是明文，不降安全性）
-        from . import e2e
+        import lvjiang.core.account.e2e as e2e
         # 局部别名给闭包用：闭包里读 ``self.e2e_key`` 的类型是 ``bytes | None``
         # （赋值处的收窄不跨闭包），派生结果本身一定是 bytes。
         key = e2e.derive_key(password, result["account_id"])
@@ -464,7 +467,7 @@ class AccountSession:
             self.access_token = result["access_token"]
             self.access_expires_at = result["access_expires_at"]
         # restore 不经口令：E2E 密钥从 account.json 缓存加载
-        from . import e2e
+        import lvjiang.core.account.e2e as e2e
         if self.e2e_key is None:
             self.e2e_key = e2e.load_stored_key()
             e2e.set_key(self.e2e_key)
@@ -526,7 +529,7 @@ class AccountSession:
                          {"old_password": old_password, "new_password": new_password})
         # E2E 密钥由口令派生：换口令即换钥。旧密文由下一次同步自动重推——
         # 名册内容签名基于密文（必变）触发上传；notes 文档 sha 同理。
-        from . import e2e
+        import lvjiang.core.account.e2e as e2e
         account_id = load_profile().get("account_id") or ""
         self.e2e_key = e2e.derive_key(new_password, str(account_id))
         e2e.set_key(self.e2e_key)
@@ -616,6 +619,6 @@ def reset_session() -> None:
     global _session
     with _session_lock:
         _session = None
-    from . import e2e
+    import lvjiang.core.account.e2e as e2e
 
     e2e.set_key(None)

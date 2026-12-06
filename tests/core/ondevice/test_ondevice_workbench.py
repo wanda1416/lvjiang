@@ -56,7 +56,7 @@ def test_profile_distinguishes_zero_from_unknown_and_browsing_is_readonly(monkey
     from lvjiang.core.profile.schema import ProfileSchema
 
     get_interface_store().set_active("user", "runner")
-    monkeypatch.setattr(task_runner, "_local_user_names", lambda: ["viewer", "runner"])
+    monkeypatch.setattr(task_runner, "local_user_names", lambda: ["viewer", "runner"])
     config = ProfileSchema(keys_by_model={"stock": [KeyDef(key="zero"), KeyDef(key="unknown")]})
     monkeypatch.setattr(schema, "get_profile_config", lambda: config)
     monkeypatch.setattr(service, "profile_read_all", lambda username: {"stock": {"zero": {"value": 0}}})
@@ -73,7 +73,7 @@ def test_profile_history_passes_user_and_page_without_writing(monkeypatch):
     from lvjiang.core.profile.models import KeyDef
     from lvjiang.core.profile.schema import ProfileSchema
 
-    monkeypatch.setattr(task_runner, "_local_user_names", lambda: ["viewer"])
+    monkeypatch.setattr(task_runner, "local_user_names", lambda: ["viewer"])
     monkeypatch.setattr(schema, "get_profile_config", lambda: ProfileSchema(keys_by_model={"stock": [KeyDef(key="count")]}))
     calls = []
     monkeypatch.setattr(repository, "db_get_history", lambda *args, **kw: calls.append((args, kw)) or [{"id": 51}])
@@ -89,7 +89,7 @@ def test_profile_all_users_groups_values_and_totals(monkeypatch):
     from lvjiang.core.profile.models import NoteKeyDef, StockKeyDef
     from lvjiang.core.profile.schema import ProfileSchema
 
-    monkeypatch.setattr(task_runner, "_local_user_names", lambda: ["甲", "乙"])
+    monkeypatch.setattr(task_runner, "local_user_names", lambda: ["甲", "乙"])
     config = ProfileSchema(keys_by_model={
         "stock": [StockKeyDef(key="huarui", label="花蕊织")],
         "note": [NoteKeyDef(key="build", label="配装定位")],
@@ -129,7 +129,7 @@ def test_profile_all_users_filters_single_key(monkeypatch):
     from lvjiang.core.profile.models import NoteKeyDef, StockKeyDef
     from lvjiang.core.profile.schema import ProfileSchema
 
-    monkeypatch.setattr(task_runner, "_local_user_names", lambda: ["甲", "乙"])
+    monkeypatch.setattr(task_runner, "local_user_names", lambda: ["甲", "乙"])
     config = ProfileSchema(keys_by_model={
         "stock": [StockKeyDef(key="huarui", label="花蕊织")],
         "note": [NoteKeyDef(key="build", label="配装定位")],

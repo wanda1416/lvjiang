@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from loguru import logger
 
-from . import session_node
+import lvjiang.apps.yysls.config.session_node as session_node
 
 _LOADOUT_KEY = "attr_loadout"
 _DERIVATION_KEY = "attr_derivations"

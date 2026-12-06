@@ -16,8 +16,9 @@ from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QDropEvent
 from PyQt6.QtWidgets import QAbstractItemView, QListWidget
 
+import lvjiang.apps.yysls.ui.game_settings.factory_guard as factory_guard
+
 from .....i18n import tr
-from . import factory_guard
 
 _M = TypeVar("_M", bound=Mapping)
 

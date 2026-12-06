@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import threading
 from contextlib import contextmanager
 from copy import deepcopy
@@ -24,10 +23,15 @@ from loguru import logger
 from ..access import user_write_access
 from ..fs_util import atomic_write_text
 from ..json_files import formatted_json
-
-_VALID_USERNAME = re.compile(r"^[\w一-鿿-]{1,32}$")
-USER_DOCUMENT_TYPE = "lvjiang.user"
-USER_SCHEMA_VERSION = 2
+from .models import (
+    USER_DOCUMENT_TYPE as USER_DOCUMENT_TYPE,
+)
+from .models import (
+    USER_SCHEMA_VERSION as USER_SCHEMA_VERSION,
+)
+from .models import (
+    is_valid_username as is_valid_username,
+)
 
 # 每份用户资料的进程内读改写锁：界面线程写 ui_state、任务线程写资料，同一
 # 进程里真的会撞。跨进程不再单独上文件锁——读改写都在执行租约下，只有
@@ -49,10 +53,6 @@ def _metadata_write_lock(path: Path):
 
 class UserMetadataConflictError(RuntimeError):
     """用户资料中的同一属性被另一个实例同时修改。"""
-
-
-def is_valid_username(name: str) -> bool:
-    return bool(name) and bool(_VALID_USERNAME.fullmatch(name))
 
 
 def _users_dir() -> Path:

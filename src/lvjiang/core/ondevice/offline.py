@@ -149,8 +149,8 @@ def _check_runtime(ocr: bool, screen_repetitions: int) -> str:
         from .plugins import ensure_loaded
         ensure_loaded()
         stages.append("设备端插件加载通过")
-        from .task_runner import _get_engine, list_tasks
-        engine = _get_engine()
+        from .task_runner import acquire_engine, list_tasks
+        engine = acquire_engine()
         stages.append("工作流引擎装配通过")
         tasks = json.loads(list_tasks(require_ready=False))
         if not tasks.get("ok"):

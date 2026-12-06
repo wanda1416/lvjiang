@@ -8,10 +8,10 @@ from datetime import datetime
 
 
 def _repository(username: str):
-    from ....core.ondevice.task_runner import _local_user_names
+    from ....core.ondevice.task_runner import local_user_names
     from ..core.loadout.repository import LoadoutRepository
 
-    if username not in _local_user_names():
+    if username not in local_user_names():
         raise ValueError("用户资料不可用")
     return LoadoutRepository(username)
 

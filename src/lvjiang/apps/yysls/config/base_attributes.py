@@ -22,6 +22,8 @@ from typing import Any
 import yaml
 from loguru import logger
 
+import lvjiang.apps.yysls.config.play_styles as _play_styles_mod
+
 from ....core.config import dump_yaml
 from ....core.config.resolver import (
     LAYER_LOCAL,
@@ -29,7 +31,6 @@ from ....core.config.resolver import (
     SystemContentProtected,
     get_resolver,
 )
-from . import play_styles as _play_styles_mod
 
 BASE_ATTRIBUTES_DIR = "yysls/base_attributes"
 PRESET_REF_PREFIX = "preset:"

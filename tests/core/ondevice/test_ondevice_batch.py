@@ -24,7 +24,7 @@ def batch_state(monkeypatch, tmp_path):
         mutator(store)
         return store
     monkeypatch.setattr(batch_config, "mutate_batch_config", mutate)
-    monkeypatch.setattr(task_runner, "_local_user_names", lambda: ["viewer"])
+    monkeypatch.setattr(task_runner, "local_user_names", lambda: ["viewer"])
     monkeypatch.setattr(task_runner, "_STATE", task_runner._TaskState())
     catalog = [{"id": key, "name": key, "batchable": True, "wf_file": "demo.wf", "parameters": [{"name": "count", "type": "int", "default": 1}]} for key in item.task_ids]
     monkeypatch.setattr(discovery, "list_exposed_scripts", lambda *args, **kw: catalog)

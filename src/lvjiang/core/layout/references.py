@@ -4,8 +4,12 @@ import json
 
 from loguru import logger
 
+import lvjiang.core.layout.screenshots as screenshots
+
 from ..config.resolver import get_resolver
-from . import screenshots
+from ..scene.definition import (
+    register_layout_cascade_hooks as _register_layout_cascade_hooks,
+)
 from .config import (
     load_layout_doc,
     load_layout_entries,
@@ -403,3 +407,10 @@ def migrate_layout_item(layout: Layout, source: str, target: str, kind: str, key
         return True
 
     raise ValueError(f"未知迁移类型: {kind}")
+
+
+_register_layout_cascade_hooks(
+    move_scene_group=move_scene_group_across_all_layouts,
+    rename_scene=rename_scene_across_all_layouts,
+    retarget_references=retarget_reference_positions,
+)

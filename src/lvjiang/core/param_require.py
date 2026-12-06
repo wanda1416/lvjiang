@@ -31,7 +31,6 @@ from dataclasses import fields, is_dataclass
 from functools import lru_cache
 from typing import Any
 
-from ..workflows.engine.evaluation import _EvalMixin
 from ..workflows.errors import WorkflowUserError
 from ..workflows.grammar.ast_nodes import (
     And,
@@ -50,6 +49,7 @@ from ..workflows.grammar.ast_nodes import (
     Or,
     VarRef,
 )
+from ..workflows.grammar.condition_eval import eval_pure_condition
 
 #: 允许出现在 ``require`` 里的 AST 节点。只有纯取值语义的节点在列——新增条件
 #: 类节点时要显式加进来，默认拒绝而不是默认放行。
@@ -70,21 +70,29 @@ class RequireError(ValueError):
     """``require`` 表达式无法解析、引用不成立或用了不允许的语法。"""
 
 
-class _RequireEvaluator(_EvalMixin):
-    """只带变量表的最小求值宿主，复用引擎的条件求值实现。
+class _RequireEvaluator:
+    """只带变量表的最小求值宿主，复用公共纯条件求值实现。
 
     这样 ``require: $mode == "1"`` 与 wf 正文里 ``if $mode == "1"`` 的判定结果
     必然一致——包括 ``==`` 的数字容差与字符串精确比较规则。白名单已排除函数
-    调用、session / context 与字段访问，本子集下 ``_EvalMixin`` 只会用到
-    ``self.variables``，因此不需要引擎的其余状态。
+    调用、session / context 与字段访问，不依赖工作流引擎实例。
     """
 
     def __init__(self, variables: dict[str, Any]) -> None:
         self.variables = variables
 
+    def _resolve(self, expr: Any) -> Any:
+        if isinstance(expr, Literal):
+            return expr.value
+        if isinstance(expr, VarRef):
+            return self.variables.get(expr.name)
+        if isinstance(expr, list):
+            return [self._resolve(item) for item in expr]
+        return expr
+
     def holds(self, node: Any) -> bool:
         try:
-            return bool(self._eval_condition(node))
+            return eval_pure_condition(node, self._resolve)
         except WorkflowUserError as exc:
             raise RequireError(str(exc)) from exc
 

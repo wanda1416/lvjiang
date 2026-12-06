@@ -406,7 +406,7 @@ def _start_task(task_id: str, initial_variables: str = "", username: str = "") -
         selected_user = username or resolve_active_username()
         validate_for_run(task, selected_user, variables)
         if username:
-            if username not in _local_user_names():
+            if username not in local_user_names():
                 raise ValueError("执行用户资料不可用，请在用户管理中检查")
             get_interface_store().set_active("user", username)
     except Exception as exc:
@@ -473,7 +473,7 @@ def get_status() -> str:
     return json.dumps({**_STATE.snapshot(), "sync": sync}, ensure_ascii=False, default=str)
 
 
-def _local_user_names() -> list[str]:
+def local_user_names() -> list[str]:
     from ...constants import USERS_DIR
     from ..config.session import get_session_store
     from ..users.document import is_valid_username, load_user_metadata
@@ -495,10 +495,35 @@ def list_users() -> str:
     """只展示同步名册中有有效资料的用户，不创建/修复缺失资料。"""
     try:
         from ..users.document import resolve_active_username
-        return json.dumps({"ok": True, "users": _local_user_names(),
+        return json.dumps({"ok": True, "users": local_user_names(),
                            "selected": resolve_active_username()}, ensure_ascii=False)
     except Exception as exc:
         return json.dumps({"ok": False, "users": [], "message": str(exc)}, ensure_ascii=False)
+
+
+def get_task_state():
+    """返回设备端任务运行期状态单例。"""
+    return _STATE
+
+
+def acquire_engine():
+    """获取设备端复用工作流引擎。"""
+    return _get_engine()
+
+
+def reset_engine_state(engine) -> None:
+    """重置工作流引擎的运行期状态。"""
+    _reset_engine_state(engine)
+
+
+def get_pause_gate():
+    """返回设备端暂停门控事件。"""
+    return _PAUSE_GATE
+
+
+def get_task_ui_callback():
+    """返回设备端任务 UI 回调。"""
+    return _task_ui
 
 
 def select_user(username: str) -> str:
@@ -508,7 +533,7 @@ def select_user(username: str) -> str:
             return json.dumps({"ok": False, "message": "请先停止当前任务再选择用户"}, ensure_ascii=False)
         try:
             from ..config.interface import get_interface_store
-            if username not in _local_user_names():
+            if username not in local_user_names():
                 raise ValueError("该用户资料不可用，请在用户管理中检查")
             get_interface_store().set_active("user", username)
             return json.dumps({"ok": True, "message": "执行用户已切换，请确认游戏角色一致"}, ensure_ascii=False)

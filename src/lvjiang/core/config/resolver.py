@@ -43,10 +43,11 @@ from typing import Any, Callable
 import yaml
 from loguru import logger
 
+import lvjiang.core.config.versioning as versioning
+
 from ... import constants
 from ..fs_util import atomic_write_bytes, atomic_write_text
 from ..paths import get_config_local_dir, get_config_system_dir
-from . import versioning
 from .localized import preserve_mapping_field, preserve_sequence, resolve_localized
 from .merge import (
     DELETABLE_PATHS,

@@ -64,17 +64,19 @@
 
 - **验收标准**：`[[tool.mypy.overrides]]` 中 `attr-defined` / `has-type` 豁免模块清零（已达成）；现有 UI 与核心测试全通过（已达成）。
 
-### 阶段 3：斩断循环依赖与厘清分层
+### 阶段 3：斩断循环依赖与厘清分层（已落地）
 
-1. **清零 6 组顶层 import 循环**：将子模块中触发父包 `__init__.py` 的导入改为直接导入叶子模块（覆盖 `core.config`、`core.recognizers`、`core.account`、`core.sync`、`apps.yysls.config`、`apps.yysls.ui.game_settings`）。
-2. **三刀斩断 27 模块核心巨环**：
-   - `i18n` 与 `core.config` 解耦：语言持久化回调由应用启动入口注入 `i18n`，移除 `i18n` 对 `core.config` 的回引；
-   - `core.param_require` 与 `workflows.engine` 解耦：纯表达式求值器下沉至无引擎依赖模块，移除对 `_EvalMixin` 的导入；
-   - `core.scene` / `core.layout` / `core.users` / `core.batch` 的纯模型（`models`）与读写服务彻底分离。
-3. **斩断 21 模块 `core.profile` ↔ `workflows` 巨环**：`core.profile.triggers` 改为接收注入的触发执行协议，移除对 `workflows.engine.builders` 的导入。
-4. **清理剩余边界倒挂**：将应用重启控制迁出 `lvjiang.app` 切断 `ui -> app`；将 `hotkey_native` 的 `QAbstractNativeEventFilter` 薄层迁入 `ui/` 实现 `core` 零 `PyQt6`；将 `core.ondevice.batch` 对 `task_runner` / `task_settings` 的私有访问提升为公开函数。
+1. **清零 6 组顶层 import 循环（已落地）**：将子模块中触发父包 `__init__.py` 的导入改为直接导入叶子模块（覆盖 `core.config`、`core.recognizers`、`core.account`、`core.sync`、`apps.yysls.config`、`apps.yysls.ui.game_settings`），并消除 `core.layout` 包初始化与 `references.py` 之间的环回导入。
+2. **斩断 27 模块核心运行期巨环（已落地）**：
+   - `i18n` 与 `core.config` 解耦：新增 `configure_language_storage`，由 `__main__.py` / `app.py` 注入语言持久化回调，移除 `i18n` 对 `core.config` 的回引；
+   - `core.param_require` 与 `workflows.engine` 解耦：纯表达式求值器下沉至 `workflows/grammar/condition_eval.py`，移除 `core.param_require` 对 `_EvalMixin` 的导入；
+   - `core.users.models` 抽离纯校验/模型常量，解除 `core.users` ↔ `core.batch` / `core.config.users` 互引；
+   - `core.scene.definition` 改为 `register_layout_cascade_hooks` 回调注册，由 `core.layout.references` 注册、启动入口加载，移除 `core.scene` 对 `core.layout` 的反向依赖；
+   - `load_env` / `save_env` 迁至 `core.config.interface`，并通过 `register_session_reset_hook` 解除 `core.config.session` ↔ `interface` 互引。
+3. **斩断 21 模块 `core.profile` ↔ `workflows` 巨环与 `core.ocr` → `workflows`（已落地）**：`core.profile.triggers` 改为 `ProfileTriggerExecutor` + `set_trigger_executor` 注入，实现迁至 `workflows/profile_triggers.py`；文字对齐实现迁入 `core/ocr/align.py`（`workflows/align.py` 保留显式重导出）。
+4. **清理剩余边界倒挂（已落地）**：重启控制迁入 `core/restart.py` 切断 `ui -> lvjiang.app`；`core/desktop/hotkey_native.py` 剥离 `PyQt6`（事件过滤器迁至 `ui/main/hotkey_native.py`）实现 `core` 零 `PyQt6`；`core.ondevice` 的 `batch.py` / `task_settings.py` 改为调用 `task_runner` 与 `task_settings` 公开函数。
 
-- **验收标准**：顶层 import 循环降至 0；`core` 底层子包（`config`/`scene`/`layout`/`input`/`ocr`/`profile`）对 `workflows`、`ui`、`PyQt6` 导入均为 0。
+- **验收标准**：顶层 import 循环降至 0；27 模块核心巨环与 21 模块 `core.profile` ↔ `workflows` 巨环彻底打散；`core` 底层子包（`config`/`scene`/`layout`/`input`/`ocr`/`profile`）对 `workflows`、`ui`、`PyQt6` 导入均为 0；全仓 `core` 对 `PyQt6`/`ui`/`app`/`apps` 为 0，`ui` 对 `lvjiang.app` 为 0（已达成）。
 
 ### 阶段 4：收紧全量类型门禁与架构防退化
 

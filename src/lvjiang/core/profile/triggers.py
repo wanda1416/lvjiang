@@ -15,6 +15,21 @@ from loguru import logger
 from ...errors import log_failure
 from .transactions import after_commit, profile_transaction, reject_write
 
+ProfileTriggerExecutor = Callable[
+    ["ProfileTriggerEvent", Path, Callable[[], bool]], None
+]
+_trigger_executor: ProfileTriggerExecutor | None = None
+
+
+def set_trigger_executor(executor: ProfileTriggerExecutor | None) -> None:
+    """注入 Profile 变更脚本执行器（由工作流层在启动时注册，避免 core.profile 反向依赖 workflows）。"""
+    global _trigger_executor
+    _trigger_executor = executor
+
+
+def get_trigger_executor() -> ProfileTriggerExecutor | None:
+    return _trigger_executor
+
 
 @dataclass(frozen=True)
 class ProfileTriggerEvent:
@@ -120,9 +135,15 @@ def prepare_trigger_event(
 class ProfileScriptRunner(threading.Thread):
     """无用户锁、单队列 FIFO 执行 Profile 关联脚本。"""
 
-    def __init__(self, users_dir: Path) -> None:
+    def __init__(
+        self,
+        users_dir: Path,
+        *,
+        executor: ProfileTriggerExecutor | None = None,
+    ) -> None:
         super().__init__(name="profile-script-runner", daemon=True)
         self._users_dir = Path(users_dir)
+        self._executor = executor
         self._queue: queue.Queue[ProfileTriggerEvent] = queue.Queue()
         self._state_lock = threading.Lock()
         self._accepting = True
@@ -227,22 +248,18 @@ class ProfileScriptRunner(threading.Thread):
         logger.info("Profile 脚本队列已停止")
 
     def _run_event(self, event: ProfileTriggerEvent) -> None:
-        from ...workflows.discovery import resolve_workflow_path
-        from ...workflows.engine.builders import ProfileWorkflowEngineBuilder
-
-        path, _ = resolve_workflow_path(event.script)
-        if path is None:
-            raise FileNotFoundError(f"Profile 变更脚本不存在: workflows/{event.script}")
-        runtime = ProfileWorkflowEngineBuilder(
-            username=event.username,
-            users_dir=self._users_dir,
-            stop_check=lambda: self._stop_requested,
-        ).build()
+        executor = self._executor or get_trigger_executor()
+        if executor is None:
+            logger.error(
+                "Profile 触发脚本执行器未注册，无法执行 {}.{} -> {}",
+                event.model, event.key, event.script,
+            )
+            raise RuntimeError("Profile 触发脚本执行器未注册")
         from .maintenance import profile_lock
         from .repository import get_profile_db
 
         with profile_lock, profile_transaction(get_profile_db()), trigger_context(event):
-            runtime.execute(path, initial_variables=event.variables())
+            executor(event, self._users_dir, lambda: self._stop_requested)
             if self._stop_requested:
                 reject_write('Profile 脚本已停止，本次同步链未提交')
 

@@ -216,7 +216,16 @@ def _bootstrap(
     # 插件会在 QApplication 创建前加载；先初始化文本翻译，避免插件 hooks
     # 和模块级显示标签永远按默认中文固化。run_app 会在 QApplication 创建后
     # 再初始化一次，以安装 Qt 自带控件的翻译器。
-    from .i18n import init_i18n, load_app_i18n
+    from .core.config import get_session_store, save_settings
+    from .workflows.profile_triggers import install_profile_trigger_executor
+    install_profile_trigger_executor()
+    from .i18n import configure_language_storage, init_i18n, load_app_i18n
+    configure_language_storage(
+        loader=lambda: str(
+            get_session_store().get_node("settings", {}).get("language", "zh_CN")
+        ),
+        saver=lambda lang: save_settings({"language": lang}),
+    )
     init_i18n()
 
     # 崩溃防护：必须在所有 C 扩展（mss 等）加载之前安装
@@ -301,6 +310,8 @@ def _run_headless_server(args: argparse.Namespace) -> int:
     import signal
 
     hooks_list = _bootstrap(args)
+    import lvjiang.core.layout.references  # noqa: F401
+
     from .core.access import is_readonly
     from .core.config.content import rebuild_content
     from .core.config.content_split import prepare_content_split

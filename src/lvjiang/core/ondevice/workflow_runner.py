@@ -21,10 +21,13 @@ from ...core.config import load_user_config
 from ...core.config.interface import get_interface_store
 from ...i18n import tr
 from ...workflows.engine import DeviceWorkflowEngineBuilder, WorkflowEngine
+from ...workflows.profile_triggers import install_profile_trigger_executor
 from ..layout.models import Layout
 from ..ocr.engine import OCREngine
 from .capture import A11yCapture
 from .input import A11yInput
+
+install_profile_trigger_executor()
 
 
 def _create_capture() -> A11yCapture:

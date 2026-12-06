@@ -9,6 +9,9 @@ from loguru import logger
 from lvjiang.workflows.builtins._registry import builtin_func
 
 from ...i18n import tr
+from ..profile_triggers import install_profile_trigger_executor
+
+install_profile_trigger_executor()
 
 #: 本模块函数的缺省分组；个别函数用 @builtin_func(group=...) 覆盖
 GROUP = "玩家档案"

@@ -41,8 +41,12 @@ def _configure_profile(tmp_path: Path, monkeypatch, *, script: str, synchronous:
 
 def _install_runner(tmp_path: Path, monkeypatch, wf_path: Path):
     from lvjiang.core.profile import triggers
+    from lvjiang.workflows.profile_triggers import execute_profile_trigger
 
-    runner = triggers.ProfileScriptRunner(tmp_path / "users")
+    runner = triggers.ProfileScriptRunner(
+        tmp_path / "users",
+        executor=execute_profile_trigger,
+    )
     monkeypatch.setattr(triggers, "_runner", runner)
     monkeypatch.setattr(
         "lvjiang.workflows.discovery.resolve_workflow_path",

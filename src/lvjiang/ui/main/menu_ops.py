@@ -701,7 +701,10 @@ class MenuOpsMixin(_MainWindowMixinBase):
 
     def _restart_application(self) -> None:
         """经由主窗口正常关闭清理后原地重启；若被运行中任务阻止则取消重启标记。"""
-        from ...app import cancel_application_restart, request_application_restart
+        from ...core.restart import (
+            cancel_application_restart,
+            request_application_restart,
+        )
 
         request_application_restart()
         self.close()

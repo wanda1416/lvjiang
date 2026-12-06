@@ -298,6 +298,8 @@ def build_definition_history_dialog(
     version_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
     preview = QTextBrowser()
     preview.setOpenExternalLinks(False)
+    # 字号与留白由主题的 diffPreview 规则给（比默认大 2 号）：差异区是拿来读的。
+    preview.setProperty("diffPreview", True)
     body.addWidget(version_list, stretch=382)
     body.addWidget(preview, stretch=618)
     root.addLayout(body, stretch=1)

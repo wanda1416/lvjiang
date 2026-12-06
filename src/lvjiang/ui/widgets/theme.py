@@ -373,6 +373,12 @@ QListWidget[versionList="true"]::item:selected {{
     background-color: {t.selection_bg};
     color: {t.selection_text};
 }}
+/* 差异正文：读差异的是眼睛，不是滚动条。字号比默认大 2 号，行间也松一点；
+   语义色由 render_diff_html 的内联样式给，这里只管字号与留白。 */
+QTextBrowser[diffPreview="true"] {{
+    font-size: 15px;
+    padding: 6px;
+}}
 QTabWidget::pane {{
     border: 1px solid {t.border};
     background-color: {t.window};

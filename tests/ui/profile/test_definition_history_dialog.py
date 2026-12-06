@@ -154,11 +154,15 @@ def test_row_drops_timestamp_but_keeps_it_in_the_tooltip(qtbot):
     assert "3906 字节" in tooltip
 
 
-def test_version_list_uses_the_roomy_theme_rows(qtbot):
-    """行高与字号来自主题的 versionList 规则；漏了这个属性就退回原生小字。"""
+def test_panes_use_the_roomy_theme_styles(qtbot):
+    """两侧的字号都来自主题（列表 versionList、差异 diffPreview）。
+
+    漏了这两个属性就会退回原生小字：列表 9pt、差异区 9pt——正是这次要修的问题。
+    """
     versions = [DefinitionVersion(version=1, sha256="1" * 64)]
     dialog = build_definition_history_dialog(None, versions, current_version=1)
     qtbot.addWidget(dialog)
 
     assert dialog.version_list.property("versionList") is True
     assert dialog.version_list.spacing() >= 4
+    assert dialog.preview_edit.property("diffPreview") is True

@@ -200,17 +200,13 @@ def _row_label(
     is_latest: bool,
     is_current: bool,
     same_as: definition_sync.DefinitionVersion | None,
-    latest_day: str = "",
 ) -> str:
-    """列表行只放「版本 + 时间 + 来源 + 标记」：完整元信息进 tooltip。
+    """列表行只放「版本 + 来源 + 标记」。
 
-    把 ``describe()`` 整串塞进行里会撑出横向滚动条——左列表只要够选版本用。同一天
-    的版本只写时间；跨天的那几版补上日期，否则「21:58:59」看不出是哪天。
+    修改时间、字节数、恢复来源这些"选版本时偶尔要确认"的信息全部进 tooltip：
+    塞进行里既挤掉了设备名，又让每一行都在念同一串数字。
     """
     parts = [tr("版本 {v}").format(v=item.version)]
-    stamp = _stamp(item.updated_at, latest_day)
-    if stamp:
-        parts.append(stamp)
     if item.origin_name:
         parts.append(item.origin_name)
     tags: list[str] = []
@@ -224,15 +220,36 @@ def _row_label(
     return f"{label}（{' / '.join(tags)}）" if tags else label
 
 
-def _stamp(updated_at: str, latest_day: str) -> str:
-    """行内时间只到分钟：秒对「选哪一版」没用，还会把行撑出横向滚动条。"""
-    day, _, clock = updated_at.partition(" ")
-    short = clock[:5] if clock else ""
-    if not short:
-        return day
-    if not latest_day or day == latest_day:
-        return short
-    return f"{day[5:]} {short}" if len(day) > 5 else f"{day} {short}"
+def _row_tooltip(
+    item: definition_sync.DefinitionVersion,
+    *,
+    is_latest: bool,
+    is_current: bool,
+    same_as: definition_sync.DefinitionVersion | None,
+) -> str:
+    """悬停提示：行里省掉的元信息按"一眼能对照"的顺序排开，一行一项。"""
+    lines = [tr("版本 {v}").format(v=item.version)]
+    if item.updated_at:
+        lines.append(item.updated_at)
+    origin = " · ".join(part for part in (item.origin_name, item.platform) if part)
+    if origin:
+        lines.append(origin)
+    if item.size:
+        lines.append(f"{item.size} 字节")
+    if item.restored_from is not None:
+        lines.append(tr("恢复自 v{src}").format(src=item.restored_from))
+    elif item.summary:
+        lines.append(item.summary)
+    if same_as is not None:
+        lines.append(tr("与 v{v} 内容相同").format(v=same_as.version))
+    marks = []
+    if is_latest:
+        marks.append(tr("最新"))
+    if is_current:
+        marks.append(tr("当前"))
+    if marks:
+        lines.append(" / ".join(marks))
+    return "\n".join(lines)
 
 
 class DefinitionHistoryDialog(QDialog):
@@ -269,10 +286,13 @@ def build_definition_history_dialog(
     body = QHBoxLayout()
     body.setSpacing(10)
     version_list = QListWidget()
-    version_list.setSpacing(2)
-    # 最小宽度只保「能认出是哪一版」，不要把左区撑大：布局按 0.382 : 0.618
-    # 的黄金分割分，右区（差异）才是要看的地方。
-    version_list.setMinimumWidth(360)
+    # 行高、字号、内边距由主题的 versionList 规则给（原生样式那套小字太挤）；
+    # 这里只补行间距，让一列版本之间有呼吸。
+    version_list.setProperty("versionList", True)
+    version_list.setSpacing(4)
+    # 最小宽度只保「版本 + 设备名 + 标记」排得下；布局按 0.382 : 0.618 的黄金
+    # 分割分，右区（差异）才是要看的地方。
+    version_list.setMinimumWidth(400)
     # 设备名或标记再长也不出横向滚动条：超出的部分省略号，全文在 tooltip 里。
     version_list.setTextElideMode(Qt.TextElideMode.ElideRight)
     version_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -283,7 +303,6 @@ def build_definition_history_dialog(
     root.addLayout(body, stretch=1)
 
     latest_version = versions[0].version if versions else None
-    latest_day = versions[0].updated_at.split(" ")[0] if versions else ""
     # 同一份内容可能出现在不相邻的版本上（恢复一次又推回旧内容就是这样）。只在
     # 「更早有同一份内容」时打标：那正是「这版为什么看起来是回退」的答案。
     sha_versions: dict[str, list[int]] = {}
@@ -294,15 +313,13 @@ def build_definition_history_dialog(
         same_as = None
         if older:
             same_as = next(v for v in versions if v.version == min(older))
+        is_latest = item.version == latest_version
+        is_current = current_version is not None and item.version == current_version
         row = QListWidgetItem(_row_label(
-            item,
-            is_latest=item.version == latest_version,
-            is_current=current_version is not None and item.version == current_version,
-            same_as=same_as,
-            latest_day=latest_day,
-        ))
+            item, is_latest=is_latest, is_current=is_current, same_as=same_as))
         row.setData(Qt.ItemDataRole.UserRole, item.version)
-        row.setToolTip(item.describe())
+        row.setToolTip(_row_tooltip(
+            item, is_latest=is_latest, is_current=is_current, same_as=same_as))
         version_list.addItem(row)
 
     status = QLabel()

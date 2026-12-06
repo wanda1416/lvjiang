@@ -352,6 +352,27 @@ QListWidget[navigation="true"]::item:selected {{
     background-color: {t.selection_bg};
     color: {t.selection_text};
 }}
+/* 版本列表：行里只留「版本 + 来源 + 标记」，时间与大小走 tooltip，所以每行可以比
+   导航列表更高更宽。一屏最多十几行，密度不重要——字小了反而要凑近看。 */
+QListWidget[versionList="true"] {{
+    font-size: 15px;
+    padding: 6px;
+    border: 1px solid {t.border};
+    border-radius: 6px;
+    background-color: {t.surface};
+}}
+QListWidget[versionList="true"]::item {{
+    min-height: 34px;
+    padding: 7px 14px;
+    border-radius: 6px;
+}}
+QListWidget[versionList="true"]::item:hover {{
+    background-color: {t.surface_hover};
+}}
+QListWidget[versionList="true"]::item:selected {{
+    background-color: {t.selection_bg};
+    color: {t.selection_text};
+}}
 QTabWidget::pane {{
     border: 1px solid {t.border};
     background-color: {t.window};

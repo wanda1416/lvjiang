@@ -131,3 +131,34 @@ def test_footer_copy_button_uses_shared_style(qtbot):
     assert dialog.copy_button.property("btnVariant") == "neutral"
     assert dialog.confirm_button.property("btnVariant") == "action"
     assert dialog.cancel_button.property("btnVariant") == "neutral"
+
+
+def test_row_drops_timestamp_but_keeps_it_in_the_tooltip(qtbot):
+    """行里只放版本 / 来源 / 标记，时间与大小改走悬停提示。
+
+    时间塞进行里既挤掉设备名，又让每行都在念同一串数字；它是「偶尔要确认」的信息。
+    """
+    versions = [DefinitionVersion(
+        version=2, sha256="2" * 64, updated_at="2026-12-04 01:26:57",
+        origin_name="甲机", platform="windows", size=3906)]
+    dialog = build_definition_history_dialog(None, versions, current_version=2)
+    qtbot.addWidget(dialog)
+
+    row = dialog.version_list.item(0)
+    assert "版本 2" in row.text() and "甲机" in row.text()
+    assert "2026-12-04" not in row.text() and "01:26" not in row.text()
+
+    tooltip = row.toolTip()
+    assert "2026-12-04 01:26:57" in tooltip
+    assert "甲机 · windows" in tooltip
+    assert "3906 字节" in tooltip
+
+
+def test_version_list_uses_the_roomy_theme_rows(qtbot):
+    """行高与字号来自主题的 versionList 规则；漏了这个属性就退回原生小字。"""
+    versions = [DefinitionVersion(version=1, sha256="1" * 64)]
+    dialog = build_definition_history_dialog(None, versions, current_version=1)
+    qtbot.addWidget(dialog)
+
+    assert dialog.version_list.property("versionList") is True
+    assert dialog.version_list.spacing() >= 4

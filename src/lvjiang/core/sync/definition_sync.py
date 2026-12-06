@@ -78,26 +78,6 @@ class DefinitionVersion:
     payload_base64: str = ""
     zipped: bool = False
 
-    @property
-    def short_sha(self) -> str:
-        return self.sha256[:8]
-
-    @property
-    def origin_label(self) -> str:
-        return self.origin_name or "未记录设备"
-
-    def describe(self) -> str:
-        parts = [f"版本 {self.version}", f"来源 {self.origin_label}"]
-        if self.updated_at:
-            parts.append(self.updated_at)
-        if self.size:
-            parts.append(f"{self.size} 字节")
-        if self.restored_from is not None:
-            parts.append(f"恢复自 v{self.restored_from}")
-        elif self.summary:
-            parts.append(self.summary)
-        return " · ".join(parts)
-
     def decode(self) -> bytes:
         raw = base64.b64decode(self.payload_base64 or "")
         if self.zipped:

@@ -48,7 +48,7 @@
 | [04-overview-multi-columns.md](05-profile/04-overview-multi-columns.md) | 数据总览字段多选、批量新增列与列宽保持 |
 | [05-history-dialog.md](05-profile/05-history-dialog.md) | 变更记录对话框：三入口统一、筛选与聚合 |
 | [06-overview-layout-sync.md](05-profile/06-overview-layout-sync.md) | 页面结构（`profile.json`）独立成文件、手动上传下载与网页只读展示 |
-| [09-definition-versions.md](05-profile/09-definition-versions.md) | 定义与页面结构的只追加版本、三方合并标尺与冲突裁决 |
+| [09-definition-versions.md](05-profile/09-definition-versions.md) | 定义与页面结构的只追加版本、key 级合并的标尺与覆盖规则 |
 
 ## platform（平台与执行域：多语言、局内导航、输入时间线、执行目标与并发）
 

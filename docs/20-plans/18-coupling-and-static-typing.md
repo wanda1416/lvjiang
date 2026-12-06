@@ -44,7 +44,7 @@
 针对剩余豁免中的 33 个纯非 Mixin 模块（165 条 `attr-defined` 错误）：
 
 1. **消除无 `__init__` 后补字段**：将 `Scenario` 改造为 `@dataclass`，`runner` 改用 `isinstance` 窄化 AST 节点，消除 `core.simulation` 下 46 条错误。
-2. **消除裸 `QDialog()` Expando**：将 `layout_transfer`、`definition_history_dialog`、`definition_conflicts_dialog` 的动态挂属性改为具名 `QDialog` 子类。
+2. **消除裸 `QDialog()` Expando**：将 `layout_transfer`、`definition_history_dialog` 的动态挂属性改为具名 `QDialog` 子类。
 3. **消除循环 `setattr` 挂按钮**：`linger.dialog`、`plan_manager_dialog` 改为局部辅助函数显式赋值。
 4. **消除函数对象动态挂属性**：`workflows.builtins._registry` 定义 `_BuiltinCallable` 协议；`rapidocr_adapter` 改用 `original is _unclip_cv2` 替代 `_lvjiang_patched`。
 5. **补齐抽象协议与替换 `object` 占位**：补全 `CaptureBackend` / `InputBackend`、`_CredentialBackend`、`_ActiveSpaceStore`、`_VideoDecoder`、`_Disconnectable` 等协议与精确返回类型；清理异构元组解包与 `MainWindow._batch_tab` 槽位。

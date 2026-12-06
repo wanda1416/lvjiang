@@ -4,8 +4,8 @@
 1. 本机 sha == 云端 sha：只记版本，不上传。
 2. 本机未改（local_sha == stored_sha）：直接快进拉取云端最新版。
 3. 云端未改（stored_version == remote_version 或 stored_sha == remote_sha）：直接带 ``expected_version`` 上传。
-4. 双边分叉（或无基线记录）：按 ``stored_version`` 从云端取基线（取不到则退化为空文档）做三方合并；
-   有冲突则记入 ``_sync/definition_conflicts.json`` 等待用户在账号页裁决，无冲突则合并并上传。
+4. 双边分叉（或无基线记录）：按 ``stored_version`` 从云端取基线（取不到则退化为空文档）做 key 级
+   三方合并后直接上传；两边改了同一个原语时按改动时刻取晚的一方，不做人工裁决。
 
 ``allow_push=False``（镜像端，如 Android）只拉不推。
 页面结构不在这里，它在 ``layout_sync.py`` 按多版本槽位手动管理。
@@ -15,10 +15,10 @@ from __future__ import annotations
 import base64
 import gzip
 import hashlib
-import json
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -28,15 +28,15 @@ from loguru import logger
 from ..account.service import profile_sync_state, save_profile_sync_state
 from ..config import dump_yaml
 from ..fs_util import atomic_write_bytes
-from ..json_files import formatted_json
 from ..profile.definition_diff import DefinitionDiff, diff_texts
-from ..profile.definition_merge import DefinitionConflict, merge_definitions
+from ..profile.definition_merge import merge_definitions
 from .client import SyncConflict, SyncError, post
 from .round_state import cloud_state, invalidate
 
 _ROUTE = "/api/sync/profile/definition"
-_LEGACY_BASELINE_NAME = "definition_base.yaml"
-_CONFLICTS_NAME = "definition_conflicts.json"
+#: 本机这份内容开始"未同步"的时刻与内容摘要：只用于两边改同一原语时判新旧。
+_DIRTY_AT_KEY = "definition_dirty_at"
+_DIRTY_SHA_KEY = "definition_dirty_sha"
 
 # ─── 历史版本正文缓存 ──────────────────────────────────────────
 # 版本正文不可变（只追加表 + 内容寻址），所以按 sha 缓存永远不会陈旧；能变的
@@ -304,7 +304,6 @@ def restore_definition_version(
         from ..profile.key_rename import purge_deleted_key_references
         purge_deleted_key_references(removed)
     _adopt(new_sha, new_version)
-    _clear_conflicts(path)
     return DefinitionVersion(
         version=new_version if new_version is not None else target_version,
         sha256=new_sha,
@@ -316,54 +315,27 @@ def restore_definition_version(
 
 
 def clear_definition_sync_cache() -> None:
-    """删掉定义冲突记录、遗留基线文件和历史版本正文缓存。清除同步水位时调用。"""
-    directory = _sync_dir(_yaml_path(None))
-    for name in (_LEGACY_BASELINE_NAME, _CONFLICTS_NAME):
-        (directory / name).unlink(missing_ok=True)
+    """清空历史版本正文与差异缓存。清除同步水位时调用。"""
     reset_definition_cache()
 
 
-def definition_conflicts_pending(yaml_path: Path | None = None) -> bool:
-    """本机是否还有未裁决的定义冲突。"""
-    path = _conflicts_path(_yaml_path(yaml_path))
-    data = _read_json(path)
-    conflicts = data.get("conflicts") if isinstance(data, dict) else None
-    return isinstance(conflicts, list) and bool(conflicts)
+def _mark_local_dirty(local_sha: str) -> None:
+    """记下「本机这份内容」开始未同步的时刻，供两边改同一原语时判新旧。"""
+    state = profile_sync_state()
+    if state.get(_DIRTY_SHA_KEY) == local_sha:
+        return
+    state[_DIRTY_SHA_KEY] = local_sha
+    state[_DIRTY_AT_KEY] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    save_profile_sync_state(state)
 
 
-def load_definition_conflicts(yaml_path: Path | None = None) -> list[dict[str, Any]]:
-    path = _conflicts_path(_yaml_path(yaml_path))
-    data = _read_json(path)
-    conflicts = data.get("conflicts") if isinstance(data, dict) else None
-    if not isinstance(conflicts, list):
-        return []
-    return [item for item in conflicts if isinstance(item, dict)]
-
-
-def load_definition_resolutions(yaml_path: Path | None = None) -> dict[str, str]:
-    """已经记下、尚未被下一轮同步消化的选择。"""
-    path = _conflicts_path(_yaml_path(yaml_path))
-    data = _read_json(path)
-    found = data.get("resolutions") if isinstance(data, dict) else None
-    if not isinstance(found, dict):
-        return {}
-    return {
-        str(key): value for key, value in found.items() if value in ("local", "remote")
-    }
-
-
-def save_definition_resolutions(
-    choices: dict[str, str], yaml_path: Path | None = None,
-) -> None:
-    """记下用户对当前冲突的选择。下一轮同步按这些选择合并，不再逐条追问。"""
-    path = _conflicts_path(_yaml_path(yaml_path))
-    data = _read_json(path)
-    if not isinstance(data, dict):
-        data = {}
-    data["resolutions"] = {
-        key: value for key, value in choices.items() if value in ("local", "remote")
-    }
-    _write_json(path, data)
+def _local_dirty_at(local_sha: str) -> str:
+    """本机这份内容的改动时刻；与当前内容对不上就返回空（交给云端赢）。"""
+    state = profile_sync_state()
+    if state.get(_DIRTY_SHA_KEY) != local_sha:
+        return ""
+    value = state.get(_DIRTY_AT_KEY)
+    return value if isinstance(value, str) else ""
 
 
 def sync_definition(token: str, yaml_path: Path | None = None,
@@ -391,7 +363,6 @@ def sync_definition(token: str, yaml_path: Path | None = None,
 
     if remote_sha == local_sha:
         _adopt(local_sha, remote_version)
-        _clear_conflicts(path)
         return report
 
     if not allow_push:
@@ -413,6 +384,9 @@ def sync_definition(token: str, yaml_path: Path | None = None,
     state = profile_sync_state()
     stored_sha = state.get("definition_sha")
     stored_version = _version(state.get("definition_version"))
+    if local_sha != stored_sha:
+        # 本机这份内容还没同步上去：记下它开始"未同步"的时刻，供合并判新旧。
+        _mark_local_dirty(local_sha)
 
     # 1. 本机未改、云端更新 → 直接快进拉取
     if isinstance(stored_sha, str) and stored_sha == local_sha:
@@ -475,7 +449,6 @@ def _fast_forward_pull(
         from ..profile.key_rename import purge_deleted_key_references
         purge_deleted_key_references(removed)
     _adopt(actual_sha, actual_ver)
-    _clear_conflicts(path)
     report.pulled = 1
     logger.info("[definition] 已快进拉取云端定义（本地未改，schema 已重载）")
 
@@ -516,28 +489,20 @@ def _merge_and_sync(
         report.errors.append(str(error))
         return
 
-    resolutions = _resolutions_for(path, remote_version, remote_sha)
-    merged = merge_definitions(base_doc, local_doc, remote_doc, resolutions)
-    removed = _removed_keys(local_doc, merged.document)
+    merged_doc = merge_definitions(
+        base_doc, local_doc, remote_doc,
+        local_updated_at=_local_dirty_at(_sha(local_bytes)),
+        remote_updated_at=str(meta.get("created_at") or meta.get("updated_at") or ""),
+    )
+    removed = _removed_keys(local_doc, merged_doc)
     if removed:
         from ..profile.key_rename import drop_dangling_sync_targets
-        drop_dangling_sync_targets(merged.document, removed)
+        drop_dangling_sync_targets(merged_doc, removed)
 
-    if merged.conflicts:
-        _store_conflicts(path, remote_version, remote_sha, merged.conflicts, resolutions)
-        if merged.document != local_doc:
-            _write_profile_locked(path, dump_yaml(merged.document).encode("utf-8"))
-            if removed:
-                from ..profile.key_rename import purge_deleted_key_references
-                purge_deleted_key_references(removed)
-        report.errors.append(
-            f"定义有 {len(merged.conflicts)} 处冲突需要裁决，请在账号页点「裁决定义冲突」。")
-        return
-
-    if merged.document == remote_doc:
+    if merged_doc == remote_doc:
         outgoing = remote_bytes
     else:
-        outgoing = dump_yaml(merged.document).encode("utf-8")
+        outgoing = dump_yaml(merged_doc).encode("utf-8")
 
     if outgoing != local_bytes:
         _write_profile_locked(path, outgoing)
@@ -547,7 +512,6 @@ def _merge_and_sync(
 
     if _sha(outgoing) == remote_sha:
         _adopt(remote_sha, remote_version if remote_version is not None else _version(meta.get("version")))
-        _clear_conflicts(path)
         report.pulled = 1
         return
 
@@ -594,7 +558,6 @@ def _push_bytes(
         new_version = None if remote_version is None else remote_version + 1
     sha = str(result.get("sha256") or _sha(raw))
     _adopt(sha, new_version)
-    _clear_conflicts(path)
     report.pushed = 1
     if on_progress:
         on_progress({"step": "definition", "detail": "已上传", "pushed": 1})
@@ -692,7 +655,6 @@ def _pull_to_local(token: str, path: Path, report: DefinitionSyncReport,
         purge_deleted_key_references(removed)
     sha = str(remote.get("sha256") or _sha(raw))
     _adopt(sha, _version(remote.get("version")))
-    _clear_conflicts(path)
     report.pulled = 1
     logger.info("[definition] 已拉取云端定义（本地让位，schema 已重载）")
 
@@ -702,43 +664,9 @@ def _adopt(sha: str, version: int | None) -> None:
     state["definition_sha"] = sha
     if version is not None:
         state["definition_version"] = version
+    state.pop(_DIRTY_AT_KEY, None)
+    state.pop(_DIRTY_SHA_KEY, None)
     save_profile_sync_state(state)
-
-
-def _resolutions_for(path: Path, remote_version: int | None, remote_sha: str) -> dict[str, str]:
-    data = _read_json(_conflicts_path(path))
-    if not isinstance(data, dict) or not _same_remote(data, remote_version, remote_sha):
-        return {}
-    found = data.get("resolutions")
-    if not isinstance(found, dict):
-        return {}
-    return {str(key): value for key, value in found.items() if value in ("local", "remote")}
-
-
-def _store_conflicts(path: Path, remote_version: int | None, remote_sha: str,
-                     conflicts: tuple[DefinitionConflict, ...],
-                     resolutions: dict[str, str]) -> None:
-    dest = _conflicts_path(path)
-    if not conflicts:
-        dest.unlink(missing_ok=True)
-        return
-    ids = {item.id for item in conflicts}
-    _write_json(dest, {
-        "remote_version": remote_version,
-        "remote_sha": remote_sha,
-        "conflicts": [item.to_json() for item in conflicts],
-        "resolutions": {key: value for key, value in resolutions.items() if key in ids},
-    })
-
-
-def _same_remote(data: dict, remote_version: int | None, remote_sha: str) -> bool:
-    if remote_version is not None:
-        return data.get("remote_version") == remote_version
-    return data.get("remote_sha") == remote_sha
-
-
-def _clear_conflicts(path: Path) -> None:
-    _conflicts_path(path).unlink(missing_ok=True)
 
 
 def _write_profile_locked(path: Path, raw: bytes) -> None:
@@ -786,14 +714,6 @@ def _yaml_path(path: Path | None) -> Path:
     return SESSION_CONFIG_DIR / "profile.yaml"
 
 
-def _sync_dir(path: Path) -> Path:
-    return path.parent / "_sync"
-
-
-def _conflicts_path(path: Path) -> Path:
-    return _sync_dir(path) / _CONFLICTS_NAME
-
-
 def _sha(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
@@ -802,18 +722,3 @@ def _version(value: Any) -> int | None:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         return None
     return value
-
-
-def _read_json(path: Path) -> dict:
-    if not path.is_file():
-        return {}
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError):
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
-def _write_json(path: Path, data: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(formatted_json(data), encoding="utf-8", newline="\n")

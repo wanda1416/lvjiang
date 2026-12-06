@@ -316,16 +316,6 @@ layout_transfer:
   "下载最新": "Tải bản mới nhất"
   "确定": "OK"
   "取消": "Hủy"
-definition_conflicts_dialog:
-  "{n} 处待裁决": "{n} mục chờ phân xử"
-  "{section}：云端删除了这一节，本机没有改过": "{section}: đám mây đã xóa mục này, và máy này chưa chỉnh sửa"
-  "{where} 的 {field}：本机 {local}；云端 {remote}": "{where} trường {field}: máy này {local}; đám mây {remote}"
-  "{where}：云端已删除，本机仍保留": "{where}: đã xóa trên đám mây, máy này vẫn giữ"
-  "{where}：本机已删除，云端仍有改动": "{where}: đã xóa trên máy này, đám mây vẫn còn thay đổi"
-  "保留本机": "Giữ máy này"
-  "裁决定义冲突": "Phân xử xung đột định nghĩa"
-  "记下裁决": "Ghi lại quyết định"
-  "采用云端": "Dùng đám mây"
 definition_history_dialog:
   "云端不存在该版本。": "Phiên bản đó không tồn tại trên đám mây."
   "云端还没有保存过定义版本。": "Đám mây chưa lưu phiên bản định nghĩa nào."

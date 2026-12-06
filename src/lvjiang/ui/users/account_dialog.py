@@ -966,9 +966,6 @@ class AccountManagerDialog(QDialog):
         self.stop_sync_button.setSizePolicy(stop_policy)
         self.stop_sync_button.clicked.connect(self.holder.cancel_sync)
         self.stop_sync_button.setVisible(False)
-        self.resolve_conflicts_button = QPushButton(tr("裁决定义冲突"))
-        apply_button_style(self.resolve_conflicts_button, variant="neutral")
-        self.resolve_conflicts_button.clicked.connect(self._resolve_definition_conflicts)
         self.sync_button = QPushButton(tr("立即同步"))
         apply_button_style(self.sync_button)
         self.sync_button.clicked.connect(self._sync_now)
@@ -979,7 +976,6 @@ class AccountManagerDialog(QDialog):
             "手动「立即同步」仍可用；重启后保持暂停状态。"))
         self.pause_sync_button.clicked.connect(self._toggle_sync_pause)
         sync_actions.addWidget(self.stop_sync_button)
-        sync_actions.addWidget(self.resolve_conflicts_button)
         sync_actions.addWidget(self.sync_button)
         sync_actions.addWidget(self.pause_sync_button)
         self._render_sync_pause()
@@ -1266,7 +1262,6 @@ class AccountManagerDialog(QDialog):
                 if self.holder.last_sync_at else "")
             self._fill_sync_table(None)
         running = self.holder.syncing or self.holder.busy
-        self._refresh_definition_conflicts(running)
         self.sync_button.setEnabled(established and not running)
         self.sync_button.setToolTip(
             "" if established else tr("请先点「初始同步」建立同步状态"))
@@ -1402,24 +1397,6 @@ class AccountManagerDialog(QDialog):
             return
         self._set_status(tr("正在修改密码…"))
         self.holder.change_password_async(old_password, new_password)
-
-    def _refresh_definition_conflicts(self, running: bool) -> None:
-        """冲突只在账号页提示。自动同步不打开裁决框。"""
-        from ...core.sync.definition_sync import definition_conflicts_pending
-        pending = definition_conflicts_pending()
-        self.resolve_conflicts_button.setEnabled(pending and not running)
-        self.resolve_conflicts_button.setToolTip(
-            tr("查看本机与云端不一致的定义，选择保留哪一边。下一轮同步生效。")
-            if pending else tr("当前没有需要裁决的定义冲突"))
-        if pending and not self.sync_error.text():
-            note = tr("定义有冲突待裁决，请点「裁决定义冲突」。")
-            self.sync_error.setText(note)
-            self.sync_error.setToolTip(note)
-
-    def _resolve_definition_conflicts(self) -> None:
-        from ..profile.definition_conflicts_dialog import prompt_definition_conflicts
-        prompt_definition_conflicts(self)
-        self._render_sync()
 
     def _sync_now(self) -> None:
         from ...core.sync.initial import sync_established

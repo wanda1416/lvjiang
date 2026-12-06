@@ -316,16 +316,6 @@ layout_transfer:
   "下载最新": "Télécharger la dernière"
   "确定": "OK"
   "取消": "Annuler"
-definition_conflicts_dialog:
-  "{n} 处待裁决": "{n} décision(s) en attente"
-  "{section}：云端删除了这一节，本机没有改过": "{section} : le cloud a supprimé cette section, et cet ordinateur ne l’a pas modifiée"
-  "{where} 的 {field}：本机 {local}；云端 {remote}": "{where} {field} : cet ordinateur {local} ; cloud {remote}"
-  "{where}：云端已删除，本机仍保留": "{where} : supprimé dans le cloud, encore conservé sur cet ordinateur"
-  "{where}：本机已删除，云端仍有改动": "{where} : supprimé sur cet ordinateur, des modifications restent dans le cloud"
-  "保留本机": "Conserver cet ordinateur"
-  "裁决定义冲突": "Trancher les conflits de définition"
-  "记下裁决": "Enregistrer les décisions"
-  "采用云端": "Utiliser le cloud"
 definition_history_dialog:
   "云端不存在该版本。": "Cette version n’existe pas dans le cloud."
   "云端还没有保存过定义版本。": "Le cloud n’a encore enregistré aucune version de définition."

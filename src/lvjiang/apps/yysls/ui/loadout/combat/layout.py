@@ -10,6 +10,9 @@
 """
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+from ._host import _CombatMixinBase
 from .layout_strategies import (
     DISPLAY_MODE_FULL,
     DISPLAY_MODE_HALF,
@@ -19,6 +22,9 @@ from .layout_strategies import (
     HalfCardLayout,
 )
 
+if TYPE_CHECKING:
+    from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QWidget
+
 __all__ = [
     "CombatLayoutMixin",
     "DISPLAY_MODE_FULL",
@@ -27,7 +33,7 @@ __all__ = [
 ]
 
 
-class CombatLayoutMixin:
+class CombatLayoutMixin(_CombatMixinBase):
     """自适应布局 Mix-in（薄委托层）。
 
     需要主类提供：
@@ -78,14 +84,48 @@ class CombatLayoutMixin:
         # 由旧策略自行清理专属状态；控制层不感知 compact 内部细节。
         old_strategy.deactivate(self)
 
-        # 排列卡片 + 重排配置栏
+        # 排列卡片
         cards = (
             self._attack_card, self._judgment_card,
             self._gain_card, self._damage_card,
         )
         self._strategy.arrange_cards(self, cards)
-        self._strategy.arrange_config_bar(self)
         self._apply_attribute_controls_mode()
+
+    # ── 供策略对象消费的公开布局接口 ────────────────────────
+
+    @property
+    def display_mode(self) -> str:
+        return self._display_mode
+
+    def transition_layout(self, mode: str, strategy: CardLayoutStrategy) -> None:
+        """由布局策略触发的状态切换入口，避免策略直接写私有成员。"""
+        self._display_mode = mode
+        self._strategy = strategy
+
+    @property
+    def cards_layout(self) -> QHBoxLayout:
+        return self._main_layout
+
+    def card_grids(
+        self,
+    ) -> tuple[tuple[QGridLayout, list[tuple[QWidget, int, int]]], ...]:
+        return (
+            (self._attack_grid, self._attack_grid_items),
+            (self._judgment_grid, self._judgment_grid_items),
+            (self._gain_grid, self._gain_grid_items),
+            (self._damage_grid, self._damage_grid_items),
+        )
+
+    def dynamic_bonus_slots(self) -> tuple[tuple[QWidget, QLabel, QLabel], ...]:
+        return (*self._weapon_bonus_slots, *self._skill_bonus_slots)
+
+    @property
+    def attack_grid_items(self) -> list[tuple[QWidget, int, int]]:
+        return self._attack_grid_items
+
+    def attr_value_label(self, field: str) -> QLabel | None:
+        return self._attr_labels.get(field)
 
     # ── resizeEvent：委托策略 ────────────────────────────────
 
@@ -93,9 +133,3 @@ class CombatLayoutMixin:
         """响应宽度变化，委托策略处理。"""
         super().resizeEvent(event)  # type: ignore[misc]
         self._strategy.on_resize(self)
-
-    # ── 配置栏重排（委托） ───────────────────────────────────
-
-    def _config_bar_reconfigure(self) -> None:
-        """根据当前策略重排配置栏。"""
-        self._strategy.arrange_config_bar(self)

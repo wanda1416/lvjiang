@@ -35,6 +35,7 @@ from ....core.combat.combat_attrs import (
     PLAY_STYLE_FIELD_GROUPS,
     CombatAttributes,
 )
+from ._host import _CombatMixinBase
 
 # 样式常量（与 attrs_tab 共享）
 _CARD_STYLE = """
@@ -55,7 +56,7 @@ def _format_prefill(value: float) -> str:
     return str(value)
 
 
-class PlayStyleDialogMixin:
+class PlayStyleDialogMixin(_CombatMixinBase):
     """基础属性创建 Mix-in。
 
     需要主类提供：

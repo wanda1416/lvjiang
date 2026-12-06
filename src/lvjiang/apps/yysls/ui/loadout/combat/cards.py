@@ -26,6 +26,7 @@ from PyQt6.QtWidgets import (
 from lvjiang.ui.widgets.button_styles import apply_compact_tool_button_style
 
 from ......i18n import tr
+from ._host import _CombatMixinBase
 
 # 样式常量
 _CARD_STYLE = """
@@ -47,7 +48,7 @@ _YELLOW_VALUE_STYLE = (
 )
 
 
-class CombatCardsMixin:
+class CombatCardsMixin(_CombatMixinBase):
     """卡片 UI 构建 Mix-in。
 
     需要主类提供：
@@ -112,7 +113,7 @@ class CombatCardsMixin:
         grid.setColumnStretch(1, 1)
         self._attack_grid = grid
         card_layout = card.layout()
-        if card_layout is not None:
+        if isinstance(card_layout, QVBoxLayout):
             card_layout.addLayout(grid)
         parent_layout.addWidget(card)
         return card
@@ -155,7 +156,7 @@ class CombatCardsMixin:
         grid.setColumnStretch(1, 1)
         self._judgment_grid = grid
         card_layout = card.layout()
-        if card_layout is not None:
+        if isinstance(card_layout, QVBoxLayout):
             card_layout.addLayout(grid)
         parent_layout.addWidget(card)
         return card
@@ -203,7 +204,7 @@ class CombatCardsMixin:
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
         card_layout = card.layout()
-        if card_layout is not None:
+        if isinstance(card_layout, QVBoxLayout):
             card_layout.addLayout(grid)
         parent_layout.addWidget(card)
         return card
@@ -245,7 +246,7 @@ class CombatCardsMixin:
         grid.setColumnStretch(1, 1)
         self._damage_grid = grid
         card_layout = card.layout()
-        if card_layout is not None:
+        if isinstance(card_layout, QVBoxLayout):
             card_layout.addLayout(grid)
         parent_layout.addWidget(card)
         return card

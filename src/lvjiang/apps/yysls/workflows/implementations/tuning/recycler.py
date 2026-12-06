@@ -108,7 +108,12 @@ class TuningRecycler:
     def _ask_manual_recycle_outcome(self) -> RecycleOutcome:
         """异常回收现场由用户确认真实结果，禁止默认记成锁定。"""
         engine = self._wf.engine
-        callback = getattr(engine, "_ui_callback", None) if engine else None
+        if engine is None:
+            callback = None
+        elif isinstance(getattr(type(engine), "ui_callback", None), property):
+            callback = getattr(engine, "ui_callback", None)
+        else:
+            callback = getattr(engine, "_ui_callback", None)
         if callback is None:
             logger.error("无 UI 回调，无法确认手动回收结果，结束任务")
             return RecycleOutcome.STOPPED

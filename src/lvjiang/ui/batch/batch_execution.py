@@ -37,6 +37,7 @@ from ..widgets.button_styles import (
     apply_execution_button_style,
 )
 from ..widgets.misc import add_top_aligned_row
+from ._host import _BatchTabMixinBase
 from .batch_runner import (
     ST_NOT_RUN,
     ST_RUNNING,
@@ -50,7 +51,7 @@ from .batch_widgets import (
 )
 
 
-class _BatchExecutionMixin:
+class _BatchExecutionMixin(_BatchTabMixinBase):
     _params_popup: QFrame | None
 
     # ─── 执行控制 ─────────────────────────────────────────

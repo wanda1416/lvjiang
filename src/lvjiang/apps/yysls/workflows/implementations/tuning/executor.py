@@ -49,6 +49,15 @@ class _LevelMaterialCache:
     entered_tuning_equipment: int = 0
 
 
+def _resolve_ui_callback(engine):
+    """优先走 WorkflowEngine 公开属性 ``ui_callback``，兼容只设 ``_ui_callback`` 的测试替身。"""
+    if engine is None:
+        return None
+    if isinstance(getattr(type(engine), "ui_callback", None), property):
+        return engine.ui_callback
+    return getattr(engine, "_ui_callback", None)
+
+
 class TuningExecutor:
     """调律执行：单轮调律、材料检查、狗粮决策、就绪确认
 
@@ -356,7 +365,7 @@ class TuningExecutor:
         self._end_for_stone_stock("用户结束调律（初始律准石检查）")
 
     def _choose_initial_stock(self, message: str) -> str:
-        callback = getattr(self._wf.engine, "_ui_callback", None)
+        callback = _resolve_ui_callback(self._wf.engine)
         if callback is None:
             return "end"
         result = callback("choose", message=message, choices=[
@@ -368,7 +377,7 @@ class TuningExecutor:
         return result if result in ("manual", "skip", "end") else "end"
 
     def _input_stock_units(self) -> int | None:
-        callback = getattr(self._wf.engine, "_ui_callback", None)
+        callback = _resolve_ui_callback(self._wf.engine)
         if callback is None:
             return None
         raw = callback("input", prompt=tr(
@@ -509,7 +518,9 @@ class TuningExecutor:
         # 重置检查和未来自动定音可以共用页面，但不会因此读取律准石。
         # 首先确认添加入口；若材料区折叠，上面已展开并等待稳定。
         if round_no == 1:
-            emit_operation = getattr(wf, "_emit_operation", None)
+            emit_operation = getattr(wf, "emit_operation", None) or getattr(
+                wf, "_emit_operation", None
+            )
             if callable(emit_operation):
                 emit_operation(
                     "material", "即将开始调律，正在读取材料库存",
@@ -543,7 +554,9 @@ class TuningExecutor:
             self.round_food_reason = decision.reason
             if decision.action == "skip":
                 self.abort_reason = decision.reason
-                emit_progress = getattr(wf, "_emit_progress", None)
+                emit_progress = getattr(wf, "emit_progress", None) or getattr(
+                    wf, "_emit_progress", None
+                )
                 if callable(emit_progress):
                     emit_progress("round_prepared", {
                         "round_no": round_no,
@@ -555,7 +568,9 @@ class TuningExecutor:
                 return None
             food = decision.food if decision.action == "feed" else ""
             self.round_food = food
-        emit_progress = getattr(wf, "_emit_progress", None)
+        emit_progress = getattr(wf, "emit_progress", None) or getattr(
+            wf, "_emit_progress", None
+        )
         if callable(emit_progress):
             emit_progress("round_prepared", {
                 "round_no": round_no,
@@ -775,7 +790,7 @@ class TuningExecutor:
         return False
 
     def _confirm_hard_stone_failure(self, message: str) -> str:
-        callback = getattr(self._wf.engine, "_ui_callback", None)
+        callback = _resolve_ui_callback(self._wf.engine)
         if callback is None:
             return "end"
         result = callback("choose", message=message, choices=[
@@ -847,16 +862,16 @@ class TuningExecutor:
         """
         wf = self._wf
         # 向进度对话框推送状态
-        try:
-            hub = getattr(wf.engine, '_progress_hub', None) if wf.engine else None
-            if hub is not None:
-                hub.status_message.emit(message)
-        except Exception:
-            pass
-        if wf.engine is None or wf.engine._ui_callback is None:
+        emit_progress = getattr(wf, "emit_progress", None) or getattr(
+            wf, "_emit_progress", None
+        )
+        if callable(emit_progress):
+            emit_progress("status_message", message)
+        callback = _resolve_ui_callback(wf.engine)
+        if callback is None:
             logger.warning("无 UI 回调，材料不足对话框无法弹出，结束当前任务")
             return "end"
-        result = wf.engine._ui_callback("choose", message=message, choices=[
+        result = callback("choose", message=message, choices=[
             {"label": tr("继续调律"), "value": "continue", "role": "accept"},
             {"label": tr("跳过当前装备"), "value": "skip", "role": "destructive"},
             {"label": tr("结束本次调律"), "value": "end", "role": "reject"},

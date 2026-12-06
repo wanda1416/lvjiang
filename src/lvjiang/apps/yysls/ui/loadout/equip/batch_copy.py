@@ -19,9 +19,10 @@ from loguru import logger
 from PyQt6.QtWidgets import QMessageBox, QWidget
 
 from ......i18n import tr
+from ._host import _EquipMixinBase
 
 
-class BatchCopyMixin:
+class BatchCopyMixin(_EquipMixinBase):
     if TYPE_CHECKING:
         _batch_selected_fps: set[str]
         _batch_target_users: set[str]

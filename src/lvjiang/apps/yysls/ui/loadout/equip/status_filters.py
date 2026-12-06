@@ -25,6 +25,7 @@ from ....core.loadout.models import (
     EQUIPMENT_LAST_SEEN_AT,
     EQUIPMENT_UPDATED_AT,
 )
+from ._host import _EquipMixinBase
 from .cards import _CompactEquipCard
 from .mock_dialog import MockEquipDialog
 from .status_dialogs import _GRID_COLS, _SLOT_LAYOUT
@@ -36,7 +37,7 @@ _STATUS_VALUE_STYLE = "font-size: 15px; font-weight: 600;"
 
 
 
-class _EquipFilterMixin:
+class _EquipFilterMixin(_EquipMixinBase):
     def prepare_for_user_change(self) -> None:
         """换用户时先退出批量模式，并记下「筛选待重读」。
 
@@ -192,8 +193,9 @@ class _EquipFilterMixin:
             QStyle.StandardPixmap.SP_ArrowRight if collapsed
             else QStyle.StandardPixmap.SP_ArrowLeft)
         self._filter_collapse_button.setText("")
-        self._filter_collapse_button.setIcon(
-            self._filter_collapse_button.style().standardIcon(icon_type))
+        btn_style = self._filter_collapse_button.style()
+        if btn_style is not None:
+            self._filter_collapse_button.setIcon(btn_style.standardIcon(icon_type))
         self._filter_collapse_button.setToolTip(action_text)
         self._filter_collapse_button.setAccessibleName(action_text)
 

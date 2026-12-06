@@ -649,9 +649,10 @@ class EquipStatusTab(_EquipFilterMixin, BatchCopyMixin, QWidget):
         for card in self._slot_cards.values():
             update_card(card)
         for index in range(self._grid.count()):
-            card = self._grid.itemAt(index).widget()
-            if isinstance(card, _CompactEquipCard):
-                update_card(card)
+            grid_item = self._grid.itemAt(index)
+            card_widget = grid_item.widget() if grid_item is not None else None
+            if isinstance(card_widget, _CompactEquipCard):
+                update_card(card_widget)
 
     def _require_inventory(self):
         """返回已加载的装备库存；不可用时给出统一提示。"""

@@ -13,6 +13,7 @@ from loguru import logger
 from ....core.combat.combat_attrs import CombatAttributes
 from ...events import GRADUATION_UPDATED, get_event_hub
 from ..background import JobContext, JobController
+from ._host import _CombatMixinBase
 
 
 @dataclass(frozen=True)
@@ -26,7 +27,7 @@ class GraduationContext:
     gongjue: str = ""  # 当前弓玦类型（"会意"/"精准"/"会心"/""）
 
 
-class CombatGraduationMixin:
+class CombatGraduationMixin(_CombatMixinBase):
     """毕业率计算 Mix-in。
 
     需要主类提供：

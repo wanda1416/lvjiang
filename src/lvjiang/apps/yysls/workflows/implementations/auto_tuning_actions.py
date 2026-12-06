@@ -21,6 +21,7 @@ from lvjiang.apps.yysls.workflows.implementations.tuning import (
 )
 
 from .....i18n import tr
+from .tuning._host import _AutoTuningMixinBase
 
 
 def _at_mod():
@@ -29,7 +30,7 @@ def _at_mod():
 
 
 
-class _AutoTuningActionsMixin:
+class _AutoTuningActionsMixin(_AutoTuningMixinBase):
     # ─── 调律处理公共逻辑（首次 + 每轮结束共用）──────────
 
     def _execute_tuning_processing(

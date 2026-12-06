@@ -239,7 +239,7 @@ class AutoTuningWorkflow(_AutoTuningActionsMixin, TuningContextMixin, BaseWorkfl
             self._recorder = TuningRecorder()
         return self._recorder
 
-    def _emit_progress(self, signal_name: str, *args):
+    def emit_progress(self, signal_name: str, *args) -> None:
         """先归档统一领域事件，再经 engine 向 UI 发送进度信号。"""
         history = getattr(self, "_history_session", None)
         if history is not None:
@@ -251,13 +251,21 @@ class AutoTuningWorkflow(_AutoTuningActionsMixin, TuningContextMixin, BaseWorkfl
         except Exception:
             pass  # 进度信号失败不应影响工作流执行
 
-    def _emit_operation(self, phase: str, message: str, **details) -> None:
+    def emit_operation(self, phase: str, message: str, **details) -> None:
         """在耗时动作开始前推送当前阶段，避免进度页只显示事后结果。"""
-        self._emit_progress("operation_updated", {
+        self.emit_progress("operation_updated", {
             "phase": phase,
             "message": message,
             **details,
         })
+
+    def _emit_progress(self, signal_name: str, *args):
+        """兼容内部调用：委托公开入口 ``emit_progress``。"""
+        self.emit_progress(signal_name, *args)
+
+    def _emit_operation(self, phase: str, message: str, **details) -> None:
+        """兼容内部调用：委托公开入口 ``emit_operation``。"""
+        self.emit_operation(phase, message, **details)
 
     def _emit_equip_finish(self, name, equip_data, rounds=0,
                            affix_count=0, status="skipped",

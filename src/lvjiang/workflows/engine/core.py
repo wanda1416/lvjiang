@@ -284,6 +284,11 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
         # 单步执行 call 时把整个过程视为当前语句，不向调试器暴露过程体。
         self._debug_step_over_depth: int = 0
 
+    @property
+    def ui_callback(self) -> Callable | None:
+        """返回 UI 层注入的交互回调（只读公开属性）。"""
+        return self._ui_callback
+
     def rebind_target_window(self, window: dict) -> None:
         """客户端重启后，把新窗口落到本次运行的输入与截图绑定上。
 

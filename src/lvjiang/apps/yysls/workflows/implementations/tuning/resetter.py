@@ -91,7 +91,7 @@ class TuningResetter:
         )
         if resets_used >= 1:
             logger.info("  本件已重置过一次，冷却期内不再重置")
-            wf._emit_operation(
+            wf.emit_operation(
                 "reset", "本件已重置过一次，正在开启重置冷却提醒",
                 reason=why, resets=resets_used,
             )
@@ -113,7 +113,7 @@ class TuningResetter:
             return False
 
         logger.info("  执行重置调律（剩余次数 OCR: {}）：{}", remaining, why)
-        wf._emit_operation(
+        wf.emit_operation(
             "reset",
             f"准备重置，剩余次数 {remaining}，正在检查冷却状态",
             reason=why,
@@ -146,7 +146,7 @@ class TuningResetter:
             return (RESET_COOLDOWN, tr("装备重置冷却期，跳过该装备"))
 
         if min_material_count is not None:
-            wf._emit_operation(
+            wf.emit_operation(
                 "reset",
                 "冷却检查通过，正在读取重置材料数量",
                 reason=why,
@@ -179,7 +179,7 @@ class TuningResetter:
                 min_material_count,
             )
 
-        wf._emit_operation(
+        wf.emit_operation(
             "reset", "检查通过，正在执行两次重置确认", reason=why, resets=resets_used
         )
         first_confirm = wf.ocr_scene(
@@ -205,7 +205,7 @@ class TuningResetter:
             # 猜着取消（取消要先退模态、再退确认重置视图，中途状态不可控），
             # 也不能当没事继续，只能停下来交给人。
             logger.error("  未识别到二次重置确认按钮，等待用户确认处理")
-            wf._emit_operation(
+            wf.emit_operation(
                 "reset", "重置二次确认未出现，等待用户处理并确认继续",
                 reason=why, resets=resets_used)
             confirmed = wf.call_function("confirm", [
@@ -224,7 +224,7 @@ class TuningResetter:
                 logger.warning("  人工介入后仍未识别到二次确认，跳过该装备")
                 self._close_dialog()
                 return (RESET_FAILED, tr("重置二次确认识别失败，跳过该装备"))
-        wf._emit_operation("reset", "重置已提交，正在读取重置结果")
+        wf.emit_operation("reset", "重置已提交，正在读取重置结果")
         wf.wait_stable("page_refresh")
         # 重置提交后：105 级直接回到调律页面；110 级会返还材料，多一层提示要
         # 关掉。这里不按等级分支，统一点一次 close_btn：它本质是一块安全的空
@@ -271,11 +271,11 @@ class TuningResetter:
                 "  未识别到重置提醒入口（reset_notify={!r}），未能设置冷却提醒",
                 text,
             )
-            wf._emit_operation(
+            wf.emit_operation(
                 "reset", "未识别到重置提醒入口，未能设置冷却提醒")
             return False
         wf.click_region(wf.TUNE_SCENE, "reset_notify")
         wf.wait_delay("step_interval")
         logger.info("  已开启重置冷却提醒")
-        wf._emit_operation("reset", "已开启重置冷却提醒")
+        wf.emit_operation("reset", "已开启重置冷却提醒")
         return True

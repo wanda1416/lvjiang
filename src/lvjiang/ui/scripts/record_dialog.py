@@ -45,6 +45,15 @@ _STYLE_RECORDING = (
 _STYLE_ACTION = "font-weight: bold; font-size: 13px; padding: 8px 16px;"
 
 
+def _is_main_actively_driving(main) -> bool:
+    """主窗口当前目标是否处于非暂停的活跃执行中。"""
+    if main is None:
+        return False
+    if hasattr(main, "is_actively_driving"):
+        return bool(main.is_actively_driving)
+    return bool(getattr(main, "_running", False))
+
+
 class ScriptRecordDialog(EscapeCloseConfirmationMixin, QDialog):
     """脚本录制：录制按钮 + 实时 DSL 展示 + 保存/复制/清除"""
 
@@ -73,6 +82,13 @@ class ScriptRecordDialog(EscapeCloseConfirmationMixin, QDialog):
         self._setup_ui()
         self.line_captured.connect(self._append_line)
         self.f12_pressed.connect(self.toggle_recording)
+        if main_window is not None:
+            signal = getattr(main_window, "automation_state_changed", None)
+            if signal is not None:
+                signal.connect(self._on_main_automation_state)
+            register = getattr(main_window, "register_auxiliary_activity_probe", None)
+            if callable(register):
+                register(self, lambda: self.is_recording)
         self._refresh_buttons()
         if self._embedded:
             # 嵌入脚本工作台：录制结果只落在这里，什么时候进代码由用户决定。
@@ -294,7 +310,7 @@ class ScriptRecordDialog(EscapeCloseConfirmationMixin, QDialog):
             self.lbl_status.setText(tr("请先选择或新建一个可编辑脚本，并保存已有高精度录制"))
             return
         main = self._main
-        if main._running:
+        if _is_main_actively_driving(main):
             self.lbl_status.setText(tr("工作流运行中，无法录制"))
             return
         if main._backend == "adb":
@@ -397,7 +413,7 @@ class ScriptRecordDialog(EscapeCloseConfirmationMixin, QDialog):
         self.btn_record.setText(
             label if is_readonly() else f"{label} ({record_key})")
         self.btn_record.setEnabled(
-            self._main is not None and not getattr(self._main, "_running", False)
+            self._main is not None and not _is_main_actively_driving(self._main)
         )
         self.btn_save.setEnabled(not recording and has_text)
         can_insert = (
@@ -597,11 +613,30 @@ class ScriptRecordDialog(EscapeCloseConfirmationMixin, QDialog):
         )
         return reply == QMessageBox.StandardButton.Yes
 
+    def _on_main_automation_state(self, _state: str) -> None:
+        self._refresh_buttons()
+
+    def cleanup_host_hooks(self) -> None:
+        """注销主窗口状态订阅与辅助活动探针。"""
+        main = self._main
+        if main is None:
+            return
+        signal = getattr(main, "automation_state_changed", None)
+        if signal is not None:
+            try:
+                signal.disconnect(self._on_main_automation_state)
+            except (TypeError, RuntimeError):
+                pass
+        unregister = getattr(main, "unregister_auxiliary_activity_probe", None)
+        if callable(unregister):
+            unregister(self)
+
     def reject(self):
         """Esc / 关闭按钮：录制中先停止，再走丢弃确认"""
         if self.is_recording:
             self._stop_recording()
         if self._confirm_discard():
+            self.cleanup_host_hooks()
             super().reject()
 
     def closeEvent(self, event):
@@ -609,6 +644,7 @@ class ScriptRecordDialog(EscapeCloseConfirmationMixin, QDialog):
             self._stop_recording()
         if self._confirm_discard():
             self.stop_f12_hotkey()
+            self.cleanup_host_hooks()
             event.accept()
         else:
             event.ignore()

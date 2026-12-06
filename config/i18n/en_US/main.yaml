@@ -79,7 +79,6 @@ main_window:
   扫描窗口: Scan Windows
   扫描设备: Scan Devices
   批量: Batch
-  "批量任务运行过程中不可修改环境和布局": "Environment and layout cannot be changed while a batch task is running"
   批量执行: Batch Run
   "持续从投屏流取帧；不勾选则每次请求单独截一帧（单帧截图）": "Keeps pulling frames from the mirroring stream; unchecked grabs one frame per request (single-frame capture)"
   显示标题: Show Header
@@ -335,7 +334,8 @@ window_ops:
   该目标正在执行任务，不能重新定位或连接: This target is running a task; cannot re-locate or reconnect
   请先在主窗口定位窗口: Please locate a window in the main window first
   请先在主窗口连接设备: Please connect a device in the main window first
-  运行中不能修改下一次连接参数: Cannot change next-connection parameters while running
+  "请先结束正在运行的任务": "Please stop the running task first"
+  "无法恢复执行": "Cannot resume execution"
   连接: Connect
   连接中...: Connecting...
   连接失败 | 详见日志: Connection failed | See the log

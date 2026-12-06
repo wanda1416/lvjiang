@@ -69,7 +69,6 @@ from .execution_targets import (
 )
 from .menu_ops import MenuOpsMixin
 from .run_control import (
-    LOCK_REASON_BATCH,
     LOCK_REASON_PLAN,
     RunControlMixin,
 )
@@ -86,13 +85,10 @@ class _LogBridge(QObject):
 
 DEFAULT_TITLE = tr("律匠 - 通用视觉 RPA 引擎")
 _TOP_COMBO_CHARACTER_CAPACITY = 6
-_BATCH_CONTEXT_LOCK_MESSAGE = tr("批量任务运行过程中不可修改环境和布局")
 _PLAN_CONTEXT_LOCK_MESSAGE = tr(
     "当前正在使用方案，如需手动调整请先切换为「自定义」")
 
-# 同时存在多个锁定原因时的提示优先级：批量是临时且更紧急的那个。
 _LOCK_MESSAGES = (
-    (LOCK_REASON_BATCH, _BATCH_CONTEXT_LOCK_MESSAGE),
     (LOCK_REASON_PLAN, _PLAN_CONTEXT_LOCK_MESSAGE),
 )
 
@@ -1551,7 +1547,6 @@ class MainWindow(
         )
 
         self._current_worker = worker  # type: ignore[assignment]
-        self._set_context_controls_locked(LOCK_REASON_BATCH, True)
         worker.start()
         return True
 

@@ -79,7 +79,6 @@ main_window:
   扫描窗口: Fenster scannen
   扫描设备: Geräte scannen
   批量: Stapel
-  "批量任务运行过程中不可修改环境和布局": "Umgebung und Layout können während eines laufenden Stapels nicht geändert werden"
   批量执行: Stapelausführung
   "持续从投屏流取帧；不勾选则每次请求单独截一帧（单帧截图）": "Bezieht laufend Bilder aus dem Spiegelungs-Stream; deaktiviert wird pro Anfrage ein einzelnes Bild aufgenommen (Einzelbildaufnahme)"
   显示标题: Kopfzeile anzeigen
@@ -336,7 +335,8 @@ window_ops:
   "该目标正在执行任务，不能重新定位或连接": "Dieses Ziel führt gerade eine Aufgabe aus und kann nicht neu zugewiesen oder verbunden werden"
   请先在主窗口定位窗口: Bitte zuerst im Hauptfenster ein Fenster zuweisen
   请先在主窗口连接设备: Bitte zuerst im Hauptfenster ein Gerät verbinden
-  "运行中不能修改下一次连接参数": "Parameter für die nächste Verbindung können während des Betriebs nicht geändert werden"
+  "请先结束正在运行的任务": "Bitte beenden Sie zuerst die laufende Aufgabe"
+  "无法恢复执行": "Ausführung kann nicht fortgesetzt werden"
   连接: Verbinden
   连接中...: Verbindung wird hergestellt...
   连接失败 | 详见日志: Verbindung fehlgeschlagen | Siehe Protokoll

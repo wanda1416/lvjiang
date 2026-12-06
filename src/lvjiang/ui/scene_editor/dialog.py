@@ -216,6 +216,11 @@ class SceneEditorDialog(
                 return
         self._exit_task_package_mode(restore_ui=False)
         self._save_window_size()
+        main_win = self._owner_main_window()
+        if main_win is not None:
+            unregister = getattr(main_win, "unregister_auxiliary_activity_probe", None)
+            if callable(unregister):
+                unregister(self)
         # 显式断开应用级信号：它活得比本对话框久，留着就是在已销毁的控件上回调
         app = getattr(self, "_focus_watch_app", None)
         if app is not None:

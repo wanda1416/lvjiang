@@ -1070,13 +1070,22 @@ class _AdbDeviceOpsMixin(_MainWindowMixinBase):
             except RuntimeError:
                 pass
 
+    def _target_is_actively_driving(self, target_id: str) -> bool:
+        """目标是否有非暂停状态的运行实例正在活跃驱动。"""
+        if hasattr(self, "_run_manager") and self._run_manager is not None:
+            run_context = self._run_manager.run_for_target(target_id)
+            return run_context is not None and run_context.state.value != "paused"
+        running = bool(self._running) if hasattr(self, "_running") else False
+        state = self._run_state if hasattr(self, "_run_state") else "running"
+        return running and state != "paused"
+
     def _set_android_target_streaming(
             self, target_id: str, enabled: bool) -> None:
         """只修改指定设备目标的实际截图后端。"""
         target = self._execution_targets.get(target_id)
         if target is None or target.kind != "adb" or target.device is None:
             return
-        if self._target_has_active_run(target.id):
+        if self._target_is_actively_driving(target.id):
             self.append_log(tr("[提示] 该目标正在执行任务，不能切换截图方式"))
             return
         method = "scrcpy" if enabled else "screencap"

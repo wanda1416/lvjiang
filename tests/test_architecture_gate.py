@@ -37,7 +37,7 @@ CORE_BOTTOM_PREFIXES = (
 )
 
 THREE_ARG_GETATTR_SELF_RATCHET: dict[str, int] = {
-    "ui/main": 258,
+    "ui/main": 257,
     "apps/yysls": 48,
     "ui/scene_editor": 24,
     "workflows": 20,

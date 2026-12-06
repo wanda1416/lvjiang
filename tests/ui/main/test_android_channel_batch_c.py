@@ -17,7 +17,6 @@ from lvjiang.ui.main.tray_ops import TrayOpsMixin
 def test_waiting_target_treated_as_active_in_batch_and_tray(qapp):
     """WAITING_TARGET 在批量页与托盘均视为活跃运行态（禁用开始、允许停止、暂停不可用）。"""
     # 1. BatchTab
-    config_enabled: list[bool] = []
     fake_host = SimpleNamespace(
         _user_config=SimpleNamespace(hotkeys=SimpleNamespace(start="F9", stop="F10", pause="F11")),
         _running=True,
@@ -32,13 +31,11 @@ def test_waiting_target_treated_as_active_in_batch_and_tray(qapp):
         _running=False,
         _btn_run=QPushButton(),
         _btn_pause_resume=QPushButton(),
-        _set_config_enabled=lambda en: config_enabled.append(en),
     )
     batch._refresh_run_button = lambda state: _BatchExecutionMixin._refresh_run_button(batch, state)
     _BatchExecutionMixin._on_automation_state(batch, STATE_WAITING_TARGET)
 
     assert batch._running is True
-    assert config_enabled == [False]
     assert "停止" in batch._btn_run.text()
     assert batch._btn_run.isEnabled() is True
     assert batch._btn_pause_resume.isEnabled() is False

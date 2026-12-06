@@ -159,6 +159,25 @@ def acquire_user(username: str, users_dir: Path | None = None) -> Lease:
     return lease
 
 
+@contextmanager
+def authorize_held_user(username: str, users_dir: Path | None = None):
+    """允许同进程调试入口借用当前进程已持有的暂停任务用户占用。"""
+    if not username:
+        yield
+        return
+    lease = user_lease(username, users_dir)
+    with _mutex:
+        already_held = lease.key in _held
+    if not already_held:
+        yield
+        return
+    token = _authorized.set(_authorized.get() | {lease.key})
+    try:
+        yield
+    finally:
+        _authorized.reset(token)
+
+
 def user_execution(method):
     """Engine fallback for user-bound tools; outer launch leases remain authoritative."""
     @wraps(method)

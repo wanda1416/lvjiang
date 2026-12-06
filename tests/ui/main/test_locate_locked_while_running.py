@@ -27,11 +27,14 @@ class _Host:
     _set_locate_enabled = WindowOpsMixin._set_locate_enabled
     _apply_locate_lock = WindowOpsMixin._apply_locate_lock
     _target_has_active_run = WindowOpsMixin._target_has_active_run
+    _target_is_actively_driving = WindowOpsMixin._target_is_actively_driving
+    _rebind_run_window = staticmethod(WindowOpsMixin._rebind_run_window)
     _on_locate_window = WindowOpsMixin._on_locate_window
     _on_connect_device = WindowOpsMixin._on_connect_device
 
-    def __init__(self, *, running: bool, candidate: str = "windows"):
+    def __init__(self, *, running: bool, candidate: str = "windows", run_state: str = "running"):
         self._running = running
+        self._run_state = run_state if running else "idle"
         self._run_manager = None
         self._candidate_backend = candidate
         self._execution_targets = ExecutionTargetRegistry()
@@ -137,6 +140,37 @@ def test_idle_locate_still_replaces_the_window_target() -> None:
     assert host.disposed == [WINDOW_TARGET_ID]
     assert old_capture.stop.called
     assert host._execution_targets.get(WINDOW_TARGET_ID) is new_target
+
+
+def test_paused_task_allows_locate_and_rebinds_window() -> None:
+    """暂停后允许重新定位窗口，并把新句柄/坐标同步给暂停中的运行实例。"""
+    old_capture = MagicMock()
+    host = _Host(running=True, run_state="paused")
+    host._execution_targets.put(_window_target(old_capture))
+    new_window = {
+        "hwnd": 2, "title": "游戏", "left": 50, "top": 60,
+        "width": 1280, "height": 720,
+    }
+    host.window_combo.currentData.return_value = new_window
+    new_target = _window_target(MagicMock())
+    host._build_window_execution_target = lambda _w: new_target
+    host._get_window_dpi_ratio = lambda _hwnd: 1.0
+    rebound: list[dict] = []
+    host._run_manager = MagicMock()
+    host._run_manager.run_for_target.return_value = MagicMock(
+        state=MagicMock(value="paused"),
+        engine=MagicMock(rebind_target_window=rebound.append),
+    )
+
+    host._set_locate_enabled(True)
+    host.btn_locate.setEnabled.assert_called_with(True)
+
+    host._on_locate_window()
+
+    assert host.disposed == [WINDOW_TARGET_ID]
+    assert old_capture.stop.called
+    assert host._execution_targets.get(WINDOW_TARGET_ID) is new_target
+    assert rebound == [new_window]
 
 
 # ─── 红框归属 ────────────────────────────────────────────

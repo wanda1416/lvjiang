@@ -118,6 +118,7 @@ class DebugPanel(QWidget):
         # 运行态
         self._worker = None
         self._engine = None
+        self._ui_helper = None
         self._stop_flag = False
         self._pause_event = threading.Event()
         self._pause_event.set()
@@ -126,6 +127,10 @@ class DebugPanel(QWidget):
         self._bridge.finished.connect(self._on_finished)
         self._bridge.log_line.connect(self._append_log)
         self._sink_id: int | None = None
+        if main_window is not None:
+            register = getattr(main_window, "register_auxiliary_activity_probe", None)
+            if callable(register):
+                register(self, lambda: self.running)
         self._setup_ui()
         self._refresh_run_buttons()
 
@@ -308,7 +313,12 @@ class DebugPanel(QWidget):
         main = self._main
         if main is None:
             return tr("无主窗口，无法获取运行环境")
-        if getattr(main, "_running", False):
+        driving = (
+            bool(main.is_actively_driving)
+            if hasattr(main, "is_actively_driving")
+            else bool(getattr(main, "_running", False))
+        )
+        if driving:
             return tr("主窗口有工作流在运行，先停止它")
         if getattr(main, "_backend", "windows") == "adb":
             if not getattr(main, "_device_ready", False):
@@ -349,9 +359,21 @@ class DebugPanel(QWidget):
         engine.session = main._session_manager.load(username)
         engine.run_username = username
         engine._save_callback = main._session_manager.save_fn(username, engine.session)
-        make_cb = getattr(main, "_create_ui_callback", None)
-        if make_cb is not None:
-            engine._ui_callback = make_cb()
+        from ..main.run_worker import _UIHelper
+        helper = _UIHelper(main, stop_check=lambda: self._stop_flag)
+        self._ui_helper = helper
+
+        def _ui_callback(action: str, **kwargs):
+            if self._stop_flag:
+                return None
+            done_event = threading.Event()
+            req = {"action": action, "kwargs": kwargs,
+                   "result": None, "done": done_event}
+            helper.request.emit(req)
+            done_event.wait()
+            return req["result"]
+
+        engine._ui_callback = _ui_callback
         engine.statement_hook = self._bridge.stepped.emit
         target = main._active_execution_target()
         if target is not None:
@@ -389,9 +411,23 @@ class DebugPanel(QWidget):
         self._sink_id = logger.add(
             _LogSink(self._bridge), level="INFO", format="{time:HH:mm:ss} | {level:<5} | {message}")
         self._editor.set_locked(True)
+        can_borrow = getattr(self._main, "can_borrow_paused_user", None)
+        borrow = bool(
+            callable(can_borrow) and engine.run_username
+            and can_borrow(engine.run_username)
+        )
+        users_dir = self._main._session_manager._users_dir
+
         def run():
+            from contextlib import nullcontext
+
+            from ...core.access import authorize_held_user
             from ...workflows.runtime_source import runtime_source
-            with runtime_source(text) as path:
+            scope = (
+                authorize_held_user(engine.run_username, users_dir)
+                if borrow else nullcontext()
+            )
+            with scope, runtime_source(text) as path:
                 return engine.execute(path)
 
         worker = WorkflowWorker("_editor_run", run)
@@ -437,6 +473,8 @@ class DebugPanel(QWidget):
             return
         self._stop_flag = True
         self._pause_event.set()   # 唤醒阻塞在 _wait_if_paused 的引擎，让它看见停止标志
+        if self._ui_helper is not None:
+            self._ui_helper.close_active_dialog()
         self.lbl_run.setText(tr("停止中…"))
 
     def _on_stepped(self, line_no: int, variables: dict):
@@ -455,6 +493,10 @@ class DebugPanel(QWidget):
         engine = self._engine
         self._worker = None
         self._engine = None
+        if self._ui_helper is not None:
+            self._ui_helper.close_active_dialog()
+            self._ui_helper.deleteLater()
+            self._ui_helper = None
         if self._sink_id is not None:
             try:
                 logger.remove(self._sink_id)
@@ -479,6 +521,10 @@ class DebugPanel(QWidget):
 
     def shutdown(self):
         """对话框关闭前调用：有脚本在跑就停掉"""
+        if self._main is not None:
+            unregister = getattr(self._main, "unregister_auxiliary_activity_probe", None)
+            if callable(unregister):
+                unregister(self)
         if self.running:
             self._on_stop()
             if self._worker is not None:

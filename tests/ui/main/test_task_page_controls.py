@@ -65,7 +65,7 @@ def test_task_pages_disable_foreign_run_controls_and_restore_after_finish(qapp, 
         host._run_state = state
         RunControlMixin._refresh_run_button(host)
         for control in (host.workflow_group_combo, host.btn_refresh_workflows, host.btn_load_workflow):
-            assert control.isEnabled() == (not bool(scope))
+            assert control.isEnabled()
         BatchTab._refresh_run_button(batch, state)
         plugin.on_automation_state(state)
         for index, (start, pause) in enumerate(buttons):

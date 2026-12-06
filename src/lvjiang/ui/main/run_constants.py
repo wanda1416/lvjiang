@@ -4,9 +4,7 @@ from __future__ import annotations
 from ...i18n import tr
 
 # 顶部上下文选择器的锁定原因。
-LOCK_REASON_BATCH = "batch"
 LOCK_REASON_PLAN = "plan"
-LOCK_REASON_RUNNING = "running"
 
 # 方案下拉的「不使用方案」项，userData 为空串。
 PLAN_CUSTOM_LABEL = "-" + tr("自定义") + " -"

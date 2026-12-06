@@ -674,6 +674,8 @@ class AgentInput(InputBackend):
         self._execution_run_active: Callable[[], bool] | None = None
         self._execution_handoff_ready: threading.Event | None = None
         self._target_handle: Any = None
+        self._execution_depth: int = 0
+        self._execution_lock = threading.Lock()
 
     def configure_recovery(self, policy: AndroidRecoveryConfig) -> None:
         """宿主启动一次执行链时调用；批量内的脚本不重新读取设置。"""
@@ -822,22 +824,32 @@ class AgentInput(InputBackend):
     def begin_execution(self) -> None:
         if self._using_adb:
             return
-        if self._client.status.get("offline_protocol") in (1, 2, 3, 4):
-            self._call(
-                "control_begin", "取得执行占用",
-                **_control_begin_params(self._client))
-            self._client._owns_execution = not self._using_adb
+        with self._execution_lock:
+            if self._execution_depth > 0:
+                self._execution_depth += 1
+                return
+            if self._client.status.get("offline_protocol") in (1, 2, 3, 4):
+                self._call(
+                    "control_begin", "取得执行占用",
+                    **_control_begin_params(self._client))
+                self._client._owns_execution = not self._using_adb
+            self._execution_depth = 1
 
     def end_execution(self) -> None:
-        self._execution_pending = False
-        self._execution_run_active = None
-        self._execution_handoff_ready = None
-        try:
-            self._client.release_execution()
-        except (AgentError, AdbConnectionError) as exc:
-            # 关闭连接也会释放手机的控制租约；不能遮蔽工作流原始异常。
-            logger.warning(f"PC 控制释放失败，关闭代理连接: {exc}")
-            self._client.close()
+        with self._execution_lock:
+            if self._execution_depth > 1:
+                self._execution_depth -= 1
+                return
+            self._execution_depth = 0
+            self._execution_pending = False
+            self._execution_run_active = None
+            self._execution_handoff_ready = None
+            try:
+                self._client.release_execution()
+            except (AgentError, AdbConnectionError) as exc:
+                # 关闭连接也会释放手机的控制租约；不能遮蔽工作流原始异常。
+                logger.warning(f"PC 控制释放失败，关闭代理连接: {exc}")
+                self._client.close()
 
     @property
     def client(self) -> AgentClient:

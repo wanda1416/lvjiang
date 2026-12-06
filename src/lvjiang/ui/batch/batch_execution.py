@@ -157,7 +157,6 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
 
         self._build_progress_table(
             usernames, config, scripts, rounds=self._draft.rounds)
-        self._set_config_enabled(False)
 
         # 定义 + 草稿 → 不可变快照。之后再改配置组、改用户资料或在本页重新勾选，
         # 都不会影响这一批：调度器只认这份快照。「用户声明跳过」在这一刻读一次
@@ -185,9 +184,7 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
                 for task_id in tasks)
             self._host.append_log(
                 f"[批量] 已按用户声明跳过 {total} 格：{names}")
-        ok = self._host.run_batch(spec, prechecked_device_busy=True)
-        if not ok:
-            self._set_config_enabled(True)
+        self._host.run_batch(spec, prechecked_device_busy=True)
 
     def _build_progress_table(
         self, usernames: list[str], config: BatchConfigItem | None,
@@ -399,7 +396,6 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
             self._refresh_round_header(None)
             self._running = False
             self._refresh_run_button("idle")
-            self._set_config_enabled(True)
             return
         self._visible_run_id = task_run_id
         self._progress_task_plan = dict(state.plans)
@@ -408,7 +404,6 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
         self._refresh_round_header(state)
         self._running = not state.terminal
         self._refresh_run_button("running" if self._running else "idle")
-        self._set_config_enabled(not self._running)
 
     def apply_run_task_plan(
         self, task_run_id: str, plan: dict[tuple[int, str], PlannedTask],
@@ -581,7 +576,6 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
     def on_batch_finished(self, summary: dict):
         """批量全部结束（由 host 调用）"""
         self._running = False
-        self._set_config_enabled(True)
         self._refresh_run_button("idle")
 
     def finish_run(self, task_run_id: str) -> None:
@@ -620,10 +614,6 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
         active_states = ("running", STATE_PAUSING, "paused", STATE_STOPPING, STATE_WAITING_TARGET)
         self._running = state in active_states
         self._refresh_run_button(state)
-        if state in active_states:
-            self._set_config_enabled(False)
-        else:
-            self._set_config_enabled(True)
 
     def _on_pause_resume_clicked(self):
         """暂停/恢复按钮点击 → 转发给宿主"""
@@ -697,24 +687,3 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
             self._btn_pause_resume.setText(tr("暂停"))
             self._btn_pause_resume.setEnabled(False)
             apply_execution_button_style(self._btn_pause_resume, "disabled")
-
-    def _set_config_enabled(self, enabled: bool):
-        """运行期间锁定配置组、脚本、用户和参数。"""
-        self._script_list.setEnabled(enabled)
-        self._btn_script_all.setEnabled(enabled)
-        self._btn_script_invert.setEnabled(enabled)
-        self._config_combo.setEnabled(enabled)
-        self._btn_user_all.setEnabled(enabled)
-        self._btn_user_invert.setEnabled(enabled)
-        self._user_list.setEnabled(enabled)
-        self._rounds_spin.setEnabled(enabled)
-        self._unattended_check.setEnabled(
-            enabled and bool(
-                self._item is not None
-                and self._item.workflows.recover_unattended))
-        self._allow_portrait_check.setEnabled(
-            enabled and bool(
-                self._item is not None
-                and self._item.workflows.recover_unattended
-                and self._item.workflows.prepare_item))
-        self._lifecycle_panel.setEnabled(enabled)

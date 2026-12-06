@@ -98,6 +98,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
     selected_task_plan: Any
     log: Any
     finished_all: Any
+    _active_engine: WorkflowEngine | None = None
     def __init__(
         self,
         spec: BatchRunSpec,
@@ -324,6 +325,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                     logger.exception("批量失败历史收尾失败")
             self.finished_all.emit({"entries": {}, "stopped": False, "error": str(exc)})
         finally:
+            self._active_engine = None
             self._user_scope.close()
             if self._execution_lease is not None:
                 self._execution_lease.release()
@@ -1366,7 +1368,18 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                 task_name=task_name,
                 run_mode="batch",
                 previous=engine.execution_scope)
+        self._active_engine = engine
         return engine
+
+    def rebind_target_window(self, window: dict) -> None:
+        """运行/暂停期重定位窗口后同步批次上下文与当前引擎。"""
+        left, top = window.get("left"), window.get("top")
+        if left is not None and top is not None:
+            self._ctx.window_left = int(left)
+            self._ctx.window_top = int(top)
+        engine = self._active_engine
+        if engine is not None:
+            engine.rebind_target_window(window)
 
 
     @staticmethod

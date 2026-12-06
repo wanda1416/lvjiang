@@ -80,6 +80,13 @@ class _InsertEntityButton(QPushButton):
         self._target.setTextCursor(cursor)
 
 
+def _is_main_actively_driving(main_win) -> bool:
+    """主窗口当前目标是否处于非暂停的活跃执行中。"""
+    if hasattr(main_win, "is_actively_driving"):
+        return bool(main_win.is_actively_driving)
+    return bool(getattr(main_win, "_running", False))
+
+
 class ScriptOpsMixin(_SceneEditorMixinBase):
     """脚本测试混入类
 
@@ -149,8 +156,12 @@ class ScriptOpsMixin(_SceneEditorMixinBase):
         """对话框首次显示时填充用户下拉列表"""
         super().showEvent(event)  # type: ignore[misc]
         main_win = self._owner_main_window()
-        if main_win is not None and hasattr(main_win, '_user_manager'):
-            self._refresh_script_user_combo(main_win)
+        if main_win is not None:
+            register = getattr(main_win, "register_auxiliary_activity_probe", None)
+            if callable(register):
+                register(self, self._script_is_running)
+            if hasattr(main_win, '_user_manager'):
+                self._refresh_script_user_combo(main_win)
 
     def _refresh_script_user_combo(self, main_win):
         """刷新脚本测试用户下拉列表
@@ -240,7 +251,7 @@ class ScriptOpsMixin(_SceneEditorMixinBase):
             self._result_text.setPlainText(tr("[错误] 无主窗口，无法获取运行环境"))
             return
 
-        if getattr(main_win, "_running", False):
+        if _is_main_actively_driving(main_win):
             self._result_text.setPlainText(
                 tr("[错误] 主窗口正在执行任务，请先停止后再运行脚本"))
             return
@@ -314,10 +325,24 @@ class ScriptOpsMixin(_SceneEditorMixinBase):
 
             # 放进线程执行：引擎里有大量 OCR、等待和长按，同步跑会把编辑器
             # 和主界面一起冻住——卡死期间连"结束运行"都点不到。
+            from contextlib import nullcontext
+
+            from ...core.access import authorize_held_user
             from ..main.run_control import WorkflowWorker
 
+            register = getattr(main_win, "register_auxiliary_activity_probe", None)
+            if callable(register):
+                register(self, self._script_is_running)
+            can_borrow = getattr(main_win, "can_borrow_paused_user", None)
+            borrow = bool(callable(can_borrow) and can_borrow(username))
+            users_dir = main_win._session_manager._users_dir
+
             def _run():
-                with runtime_source(script) as temp_wf:
+                scope = (
+                    authorize_held_user(username, users_dir)
+                    if borrow else nullcontext()
+                )
+                with scope, runtime_source(script) as temp_wf:
                     result = engine.execute(temp_wf)
                 return (result, engine.return_value)
 

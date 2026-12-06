@@ -301,6 +301,7 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
         if hwnd and hasattr(self._input, "target_hwnd"):
             assert self._input is not None
             self._input.target_hwnd = hwnd
+        self._bind_input_runtime()
         left, top = window.get("left"), window.get("top")
         width, height = window.get("width"), window.get("height")
         if left is not None and top is not None:

@@ -3,6 +3,7 @@
 import ctypes
 import time
 from ctypes import wintypes
+from typing import Any
 
 import numpy as np
 from loguru import logger
@@ -85,18 +86,12 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
         self._apply_locate_lock()
 
     def _apply_locate_lock(self) -> None:
-        """运行中禁止定位/连接：只能扫描，不能改变连接拓扑。
-
-        定位会替换窗口目标并 dispose 旧目标，而旧目标的 capture 正是运行中引擎
-        持有的那一个（快照存的是同一个对象引用），stop 掉它等于把正在跑的任务
-        的截图通道拆了。ADB 候选也走这个按钮，顺带堵住「点已连接设备把执行目标
-        切走」。
-        """
+        """活跃运行中禁止定位/连接；暂停后允许重新定位。"""
         allowed = getattr(self, "_locate_allowed_by_candidate", False)
         busy = False
         if self._candidate_backend == "windows":
             from .execution_targets import WINDOW_TARGET_ID
-            busy = self._target_has_active_run(WINDOW_TARGET_ID)
+            busy = self._target_is_actively_driving(WINDOW_TARGET_ID)
         elif self._candidate_backend == "adb":
             candidate = self.window_combo.currentData()
             if isinstance(candidate, dict):
@@ -104,7 +99,7 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
                     str(candidate.get("serial") or ""))
                 busy = bool(
                     existing is not None
-                    and self._target_has_active_run(existing.id)
+                    and self._target_is_actively_driving(existing.id)
                 )
         self.btn_locate.setEnabled(allowed and not busy)
         self.btn_locate.setToolTip(
@@ -459,11 +454,8 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
         target_id = self._execution_targets.active_target_id
         self._project_run_context_for_target(target_id)
         run_context = self._run_manager.run_for_target(target_id) if target_id else None
-        frozen_draft = (
-            run_context.metadata.get("launch_draft")
-            if run_context is not None else None)
         if target_id:
-            self._restore_launch_draft(target_id, frozen_draft)
+            self._restore_launch_draft(target_id)
         batch_tab = getattr(self, "_batch_tab", None)
         if batch_tab is not None:
             batch_tab.show_run(
@@ -527,7 +519,7 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
         for checkbox in (
                 self.chk_scrcpy, self.chk_agent,
                 self.chk_bg_mode, self.chk_bg_capture):
-            checkbox.setEnabled(not self._running)
+            checkbox.setEnabled(True)
         if is_adb:
             self.chk_scrcpy.blockSignals(True)
             self.chk_scrcpy.setChecked(
@@ -547,8 +539,6 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
             elif not available:
                 self._window_connection_draft.background_capture = False
                 reason = unavailable_reason
-            elif self._running:
-                reason = tr("运行中不能修改下一次连接参数")
             else:
                 reason = ""
             self.chk_bg_mode.blockSignals(True)
@@ -632,7 +622,7 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
             self._on_connect_device()
             return
         from .execution_targets import WINDOW_TARGET_ID
-        if self._target_has_active_run(WINDOW_TARGET_ID):
+        if self._target_is_actively_driving(WINDOW_TARGET_ID):
             self.append_log(
                 tr("[提示] 窗口目标正在执行任务，不能重新定位"))
             return
@@ -669,6 +659,9 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
         old = self._execution_targets.put(target)
         if old is not None:
             self._dispose_execution_target(old)
+        manager = self._run_manager if hasattr(self, "_run_manager") else None
+        if manager is not None:
+            self._rebind_run_window(manager.run_for_target(WINDOW_TARGET_ID), w)
         self._activate_connected_target(target, old)
         self._refresh_execution_targets_ui()
         self._refresh_active_target_ui()
@@ -1154,6 +1147,23 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
             return bool(getattr(self, "_running", False))
         return manager.run_for_target(target_id) is not None
 
+    @staticmethod
+    def _rebind_run_window(run_context: Any, window: dict[str, Any] | None) -> None:
+        """把新窗口坐标与句柄同步到运行/暂停中的引擎或批量调度器。"""
+        if run_context is None or not window:
+            return
+        engine = run_context.engine if hasattr(run_context, "engine") else None
+        if engine is not None:
+            rebind = getattr(engine, "rebind_target_window", None)
+            if callable(rebind):
+                rebind(window)
+                return
+        worker = run_context.worker if hasattr(run_context, "worker") else None
+        if worker is not None:
+            rebind = getattr(worker, "rebind_target_window", None)
+            if callable(rebind):
+                rebind(window)
+
     def _refresh_bg_mode_lock(self):
         """任务运行状态变化后刷新连接草稿的可编辑状态。"""
         self._refresh_connection_draft_ui(self._candidate_backend)
@@ -1258,10 +1268,7 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
             if getattr(self, "_preview_enabled", False):
                 self._capture_preview()
         run_context = self._run_manager.run_for_target(target.id)
-        if run_context is not None and run_context.engine is not None:
-            rebind = getattr(run_context.engine, "rebind_target_window", None)
-            if callable(rebind):
-                rebind(window)
+        self._rebind_run_window(run_context, window)
         self._refresh_execution_targets_ui()
         new_rect = tuple(window.get(key) for key in (
             "left", "top", "width", "height"))
@@ -1279,7 +1286,7 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
         target = self._execution_targets.get(target_id)
         if target is None or target.kind != "windows" or target.window is None:
             return
-        if self._target_has_active_run(target.id):
+        if self._target_is_actively_driving(target.id):
             self.append_log(tr("[提示] 该目标正在执行任务，不能切换输入方式"))
             return
         if not enabled:
@@ -1301,6 +1308,9 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
         target.input_kind = str(
             getattr(target.input_ctrl, "kind", "") or "")
         self._rebind_target_resources(target)
+        manager = self._run_manager if hasattr(self, "_run_manager") else None
+        if manager is not None:
+            self._rebind_run_window(manager.run_for_target(target.id), target.window)
         if self._execution_targets.active_target_id == target_id:
             self._sync_active_target_compat()
         self._refresh_execution_targets_ui()
@@ -1334,7 +1344,7 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
         target = self._execution_targets.get(target_id)
         if target is None or target.kind != "windows" or target.window is None:
             return
-        if self._target_has_active_run(target.id):
+        if self._target_is_actively_driving(target.id):
             self.append_log(tr("[提示] 该目标正在执行任务，不能切换截图方式"))
             return
         if enabled and not bool(

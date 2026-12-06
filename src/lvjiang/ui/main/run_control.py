@@ -43,13 +43,7 @@ if TYPE_CHECKING:
     from ..batch import BatchTab
 
 from .run_constants import (
-    LOCK_REASON_BATCH as LOCK_REASON_BATCH,
-)
-from .run_constants import (
     LOCK_REASON_PLAN as LOCK_REASON_PLAN,
-)
-from .run_constants import (
-    LOCK_REASON_RUNNING as LOCK_REASON_RUNNING,
 )
 from .run_constants import (
     PLAN_CUSTOM_LABEL as PLAN_CUSTOM_LABEL,
@@ -97,6 +91,8 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
     _stop_confirmation_dialog: Any = None
     # 进入方案前暂存的自定义组合 (图库, 环境 key, 布局)；切回自定义时还原
     _custom_context: tuple[str, Any, str] | None = None
+    _auxiliary_activity_probes: dict[int, tuple[object, Any]] | None = None
+    _resume_blocked_dialog: Any = None
 
     @property
     def _running(self) -> bool:
@@ -107,6 +103,82 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         if manager is not None and target_id:
             return manager.run_for_target(target_id) is not None
         return getattr(self, '_run_state', 'idle') != 'idle'
+
+    def is_target_actively_driving(self, target_id: str | None) -> bool:
+        """目标是否有非暂停状态的运行实例正在活跃驱动。"""
+        manager = self._run_manager if hasattr(self, "_run_manager") else None
+        if manager is not None:
+            if not target_id:
+                return False
+            run_context = manager.run_for_target(target_id)
+            return run_context is not None and run_context.state.value != "paused"
+        state = self._run_state if hasattr(self, "_run_state") else "idle"
+        return bool(self._running) and state != "paused"
+
+    @property
+    def is_actively_driving(self) -> bool:
+        """当前查看目标是否正在活跃驱动（已暂停返回 False）。"""
+        registry = self._execution_targets if hasattr(self, "_execution_targets") else None
+        target_id = registry.active_target_id if registry is not None else None
+        if target_id:
+            return self.is_target_actively_driving(target_id)
+        state = self._run_state if hasattr(self, "_run_state") else "idle"
+        return bool(self._running) and state != "paused"
+
+    def can_borrow_paused_user(self, username: str) -> bool:
+        """暂停期间同进程调试入口是否可以借用该用户已持有的占用。"""
+        if not username:
+            return False
+        manager = self._run_manager if hasattr(self, "_run_manager") else None
+        if manager is None:
+            return False
+        runs = manager.all_runs()
+        if not any(run.state.value == "paused" for run in runs):
+            return False
+        for run in runs:
+            if run.state.value != "paused" and (
+                run.username == username or bool(run.metadata.get("batch"))
+            ):
+                return False
+        return True
+
+    def register_auxiliary_activity_probe(self, owner: object, probe: Any) -> None:
+        """注册辅助渠道（脚本测试/工作台/录制）的活动检测回调。"""
+        probes = self._auxiliary_activity_probes
+        if probes is None:
+            probes = {}
+            self._auxiliary_activity_probes = probes
+        probes[id(owner)] = (owner, probe)
+
+    def unregister_auxiliary_activity_probe(self, owner: object) -> None:
+        """注销辅助渠道的活动检测回调。"""
+        probes = self._auxiliary_activity_probes
+        if probes is not None:
+            probes.pop(id(owner), None)
+
+    def has_active_auxiliary_task(self) -> bool:
+        """是否有辅助渠道任务/录制正在运行。"""
+        probes = self._auxiliary_activity_probes
+        if not probes:
+            return False
+        from PyQt6 import sip
+        from PyQt6.QtCore import QObject
+
+        stale: list[int] = []
+        active = False
+        for key, (owner, probe) in list(probes.items()):
+            if isinstance(owner, QObject) and sip.isdeleted(owner):
+                stale.append(key)
+                continue
+            try:
+                if probe():
+                    active = True
+                    break
+            except RuntimeError:
+                stale.append(key)
+        for key in stale:
+            probes.pop(key, None)
+        return active
 
     def _project_run_context_for_target(self, target_id: str | None) -> None:
         """把目标对应的运行实例投影到迁移期单任务 UI 字段。"""
@@ -149,7 +221,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
 
     def _capture_launch_draft(self, target_id: str | None) -> None:
         target = self._execution_targets.get(target_id)
-        if target is None or self._running:
+        if target is None:
             return
         save_params = getattr(self, "_save_displayed_params", None)
         if callable(save_params):
@@ -219,10 +291,15 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             if setter is not None:
                 setter(LOCK_REASON_PLAN, bool(draft.plan_id))
         self._rebuild_param_panel()
-        self._apply_launch_draft_parameters(draft.parameters)
+        from ...core.config.wf_configs import TRANSIENT_ID_PREFIX
+        if draft_override is not None or (
+            flow_cfg is not None
+            and str(flow_cfg.get("id") or "").startswith(TRANSIENT_ID_PREFIX)
+        ):
+            self._apply_launch_draft_parameters(draft.parameters)
 
     def _apply_launch_draft_parameters(self, values: dict[str, Any]) -> None:
-        """把冻结的运行快照投影到参数面板（只展示，不回写）。"""
+        """把草稿参数应用到参数面板。"""
         if not values:
             return
         form = getattr(self, "_effective_param_form", None)
@@ -230,9 +307,6 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             return
         form.set_values(values)
         self._refresh_param_visibility()
-        if self._running and hasattr(self, "_displayed_param_baseline"):
-            # 冻结运行快照只是只读展示，结束/退出时不能回写其历史参数。
-            self._displayed_param_baseline = copy.deepcopy(form.collect())
 
     # ─── 自动化状态管理 ────────────────────────────────────
 
@@ -515,7 +589,6 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             self._current_run_context = None
         self._running_target_id = None
         self._running_target_snapshot = None
-        self._set_context_controls_locked(LOCK_REASON_BATCH, False)
         self._refresh_run_button()
         self._refresh_pause_button()
         if context is None:
@@ -530,17 +603,10 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         logger.info(f"自动化结束: {name}")
 
     def _set_context_controls_locked(self, reason: str, locked: bool) -> None:
-        """按锁定原因禁用顶部上下文选择器。
-
-        批量锁环境、布局，外加方案下拉——切方案会连带改掉环境和布局，等于
-        绕过这把锁（图库在批量期间切换属于既有行为，不在本次改动范围内）。
-        方案锁则锁图库、环境、布局三个，因为它们正是方案定义的内容；方案
-        下拉自己不能锁，否则用户无法切回自定义。
-        """
-        names = ("reference_space_combo", "_env_combo", "layout_combo") \
-            if reason == LOCK_REASON_PLAN \
-            else ("plan_combo", "_env_combo", "layout_combo")
-        for name in names:
+        """按锁定原因禁用顶部上下文选择器（仅方案锁使用）。"""
+        if reason != LOCK_REASON_PLAN:
+            return
+        for name in ("reference_space_combo", "_env_combo", "layout_combo"):
             combo = getattr(self, name, None)
             setter = getattr(combo, "set_locked", None)
             if setter is not None:
@@ -828,6 +894,14 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         """恢复执行：唤醒工作流线程，从暂停点继续"""
         if getattr(self, '_run_state', 'idle') != 'paused':
             return
+        if self.has_active_auxiliary_task():
+            message = tr("请先结束正在运行的任务")
+            self.append_log(f"[{tr('提示')}] {message}")
+            status_bar = getattr(self, "statusBar", lambda: None)()
+            if status_bar is not None:
+                status_bar.showMessage(message)
+            self._show_resume_blocked_notice(message)
+            return
         self._run_state = 'running'
         run_context = getattr(self, "_current_run_context", None)
         if run_context is not None:
@@ -844,6 +918,31 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         self.statusBar().showMessage(self._hotkey_status(
             tr("已恢复"), (hk.pause, tr("暂停")), (hk.stop, tr("停止"))))
         logger.info("工作流已恢复")
+
+    def _show_resume_blocked_notice(self, message: str) -> None:
+        """辅助渠道仍在运行时拒绝恢复，并用非模态弹窗提示用户。"""
+        if not isinstance(self, QWidget):
+            return
+        existing = self._resume_blocked_dialog
+        if existing is not None and existing.isVisible():
+            existing.raise_()
+            existing.activateWindow()
+            return
+        box = QMessageBox(
+            QMessageBox.Icon.Warning,
+            tr("无法恢复执行"),
+            message,
+            QMessageBox.StandardButton.Ok,
+            self,
+        )
+        _prepare_modeless_dialog(box)
+        self._resume_blocked_dialog = box
+        box.finished.connect(
+            lambda _code, item=box: setattr(
+                self, "_resume_blocked_dialog", None
+            ) if self._resume_blocked_dialog is item else None
+        )
+        _show_modeless_dialog(box)
 
     def _refresh_pause_button(self):
         """刷新暂停/恢复按钮状态"""
@@ -1366,16 +1465,6 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         if signal is not None and manager is not None:
             signal.emit(manager.active_count())
 
-    def _sync_projected_context_locks(self) -> None:
-        """按当前查看目标的运行实例刷新上下文专用锁。"""
-        run_context = getattr(self, "_current_run_context", None)
-        batch_locked = bool(
-            self._running
-            and run_context is not None
-            and run_context.metadata.get("batch")
-        )
-        self._set_context_controls_locked(LOCK_REASON_BATCH, batch_locked)
-
     def _describe_running_user(self, username: str) -> str:
         """返回占用该用户的运行实例描述；没有占用返回空串。
 
@@ -1478,34 +1567,12 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         self._refresh_pause_button()
         self.automation_state_changed.emit(state)
         self._emit_concurrency_changed()
-        # 批量锁原先只在批量启动/结束时直接改主窗口控件。多目标后这些
-        # 控件是“当前查看目标”的投影：A 正在跑批量时切到空闲的 B，A 的
-        # 锁不能继续残留在 B 上；切回 A 时又必须恢复。运行锁本来就是按
-        # 当前目标计算的，批量锁也在同一个刷新点按当前 RunContext 重算。
-        self._sync_projected_context_locks()
         # 运行状态变化统一从这里过（开始/暂停/恢复/结束），连接信息列的颜色
         # 跟着这里刷新，不必在每个状态迁移点各写一遍。宿主可能只带部分混入
         # （测试替身、插件页），缺这个方法时跳过。
         apply_colors = getattr(self, "_apply_execution_target_colors", None)
         if callable(apply_colors):
             apply_colors()
-        for combo_name in ("plan_combo", "reference_space_combo", "_env_combo",
-                           "layout_combo"):
-            combo = getattr(self, combo_name, None)
-            setter = getattr(combo, "set_locked", None)
-            if setter is not None:
-                setter(LOCK_REASON_RUNNING, self._running)
-        for control_name in ("workflow_combo", "workflow_group_combo",
-                             "btn_refresh_workflows", "btn_load_workflow"):
-            control = getattr(self, control_name, None)
-            if control is not None:
-                control.setEnabled(not self._running)
-        param_panel = getattr(self, "_param_panel", None)
-        if param_panel is not None:
-            param_panel.setEnabled(not self._running)
-        from ..execution.user_selector import ExecutionUserSelector
-        for selector in self.findChildren(ExecutionUserSelector):
-            selector.setEnabled(not self._running)
         target_list = getattr(self, "execution_target_list", None)
         if target_list is not None:
             # 目标列表始终可切换查看；运行实例持有自己的冻结快照，切换

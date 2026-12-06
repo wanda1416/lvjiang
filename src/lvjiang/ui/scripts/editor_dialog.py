@@ -1402,6 +1402,7 @@ class ScriptEditorDialog(EscapeCloseConfirmationMixin, QDialog):
             event.ignore()
             return
         self.record.stop_f12_hotkey()
+        self.record.cleanup_host_hooks()
         self.debug.shutdown()
         super().closeEvent(event)
 
@@ -1411,5 +1412,6 @@ class ScriptEditorDialog(EscapeCloseConfirmationMixin, QDialog):
         if not self._confirm_discard(include_config=True, include_record=True):
             return
         self.record.stop_f12_hotkey()
+        self.record.cleanup_host_hooks()
         self.debug.shutdown()
         super().reject()

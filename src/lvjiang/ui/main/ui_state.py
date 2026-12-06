@@ -222,7 +222,7 @@ class UiStateMixin(_MainWindowMixinBase):
         """生效面板：共享写全局、独立写该用户，临时脚本写内存草稿。"""
         panel = getattr(self, "_param_panel", None)
         form = getattr(self, "_effective_param_form", None)
-        # 运行时投影的面板被禁用：那里的值来自历史快照，回写会覆盖当前配置。
+        # 仅当面板被显式禁用时跳过保存。
         if panel is None or form is None or not panel.isEnabled():
             return
         sid = target_cfg["id"]
@@ -269,7 +269,7 @@ class UiStateMixin(_MainWindowMixinBase):
         # 编辑会因此永远不落盘。
         if panel is None or form is None or not form.has_fields():
             return
-        # 运行时投影期间两块面板一起禁用，历史快照绝不能被写回全局。
+        # 仅当面板被显式禁用时跳过保存。
         if not panel.isEnabled():
             return
         sid = target_cfg["id"]

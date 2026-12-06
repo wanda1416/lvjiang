@@ -203,20 +203,17 @@ def test_save_failure_keeps_dirty_values_and_blocks_batch_until_retry(host, monk
     assert not host._daily_start_feedback.text()
 
 
-def test_projected_running_snapshot_never_overwrites_current_configuration(host):
+def test_runtime_parameter_edits_persist_without_blocking(host):
     update_wf_config("a", {"text": "当前配置"})
     host._rebuild_param_panel()
     host._running = True
-    host._apply_launch_draft_parameters({"text": "运行时历史快照"})
-    host._param_panel.setEnabled(False)
+    assert host._param_panel.isEnabled()
+    text_field(host).setText("运行中修改")
     host._save_displayed_params()
+    assert get_wf_config("a") == {"text": "运行中修改"}
     host._running = False
-    host._param_panel.setEnabled(True)
     host._save_displayed_params()
-    assert get_wf_config("a") == {"text": "当前配置"}
-    text_field(host).setText("新的编辑")
-    host._save_displayed_params()
-    assert get_wf_config("a") == {"text": "新的编辑"}
+    assert get_wf_config("a") == {"text": "运行中修改"}
 
 
 def test_global_panel_edits_global_and_syncs_uncovered_fields(host):

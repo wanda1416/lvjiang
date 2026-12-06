@@ -21,6 +21,7 @@ import re
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QAction, QBrush
 from PyQt6.QtWidgets import (
+    QBoxLayout,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -399,7 +400,7 @@ class TuningRulesDialog(QDialog):
     def _insert_group_dropdown(self, page: QWidget):
         """在行为页布局顶部插入「当前规则」下拉"""
         layout = page.layout()
-        if layout is None:
+        if not isinstance(layout, QBoxLayout):
             return
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)

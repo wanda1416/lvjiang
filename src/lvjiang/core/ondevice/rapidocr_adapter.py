@@ -66,9 +66,6 @@ def _unclip_cv2(self, box: np.ndarray) -> np.ndarray:
     return np.round(expanded).astype(np.float32).reshape((-1, 1, 2))
 
 
-_unclip_cv2._lvjiang_patched = True
-
-
 def patch_unclip() -> None:
     """把 DBPostProcess.unclip 替换为不依赖 pyclipper/shapely 的实现
 
@@ -86,7 +83,7 @@ def patch_unclip() -> None:
             "DBPostProcess.unclip 不存在，rapidocr_onnxruntime 的内部结构已变更，"
             "需重新核对本适配层的替换点"
         )
-    if getattr(original, "_lvjiang_patched", False):
+    if original is _unclip_cv2:
         return
 
     DBPostProcess.unclip = _unclip_cv2
@@ -114,7 +111,7 @@ def patch_infer_session(session_factory) -> None:
                 f"{module_name} 中找不到 OrtInferSession，"
                 "rapidocr_onnxruntime 的内部结构已变更，需重新核对本适配层的替换点"
             )
-        module.OrtInferSession = session_factory
+        setattr(module, "OrtInferSession", session_factory)  # noqa: B010
 
 
 def patch_all(session_factory) -> None:

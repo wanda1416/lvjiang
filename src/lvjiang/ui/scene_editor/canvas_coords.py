@@ -1,6 +1,7 @@
 """画布坐标转换混入类"""
 
 from PyQt6.QtCore import QPointF, QRectF
+from PyQt6.QtGui import QPixmap
 
 from ...core.layout.models import (
     CanvasConfig,
@@ -17,7 +18,7 @@ class CanvasCoordMixin:
 
     # 以下属性由主类提供
     _display_rect: QRectF
-    _pixmap: object  # QPixmap | None
+    _pixmap: QPixmap | None
     _base_scale: float
     _zoom: float
     _canvas_config: CanvasConfig

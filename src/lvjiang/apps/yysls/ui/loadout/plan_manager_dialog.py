@@ -124,17 +124,17 @@ class PlanManagerDialog(QDialog):
         right_layout.addLayout(world_level_row)
         toolbar = QHBoxLayout()
         toolbar.setSpacing(8)
-        for label, name, callback, variant in (
-            (tr("新建"), "_add_button", self._create_plan, "action"),
-            (tr("删除"), "_delete_button", self._delete_plan, "danger"),
-            (tr("上移"), "_up_button", lambda: self._move_plan(-1), "neutral"),
-            (tr("下移"), "_down_button", lambda: self._move_plan(1), "neutral"),
-        ):
+        def _make_btn(label: str, callback, variant: str = "neutral") -> QPushButton:
             button = QPushButton(label)
             apply_button_style(button, variant=variant)
             button.clicked.connect(callback)
-            setattr(self, name, button)
             toolbar.addWidget(button)
+            return button
+
+        self._add_button = _make_btn(tr("新建"), self._create_plan, "action")
+        self._delete_button = _make_btn(tr("删除"), self._delete_plan, "danger")
+        self._up_button = _make_btn(tr("上移"), lambda: self._move_plan(-1))
+        self._down_button = _make_btn(tr("下移"), lambda: self._move_plan(1))
         toolbar.addStretch()
         right_layout.addLayout(toolbar)
         notice = QFrame()

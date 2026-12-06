@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from pathlib import Path
+from typing import Protocol
 
 from .errors import AccountError
 
@@ -96,7 +97,13 @@ def select_backend(
     return backend
 
 
-def read_token(backend_factory: Callable[[], object], user: str) -> str:
+class _CredentialBackend(Protocol):
+    def get_password(self, service: str, username: str) -> str | None: ...
+    def set_password(self, service: str, username: str, password: str) -> None: ...
+    def delete_password(self, service: str, username: str) -> None: ...
+
+
+def read_token(backend_factory: Callable[[], _CredentialBackend], user: str) -> str:
     """读该实例键下的 refresh 令牌；凭据库故障翻成可展示的中文错误。"""
     if not user:
         return ""
@@ -109,7 +116,7 @@ def read_token(backend_factory: Callable[[], object], user: str) -> str:
 
 
 def write_token(
-    backend_factory: Callable[[], object], user: str, token: str,
+    backend_factory: Callable[[], _CredentialBackend], user: str, token: str,
 ) -> None:
     """写入或清除 refresh 令牌（``token`` 为空即清除）。"""
     if not user:
@@ -128,7 +135,7 @@ def write_token(
         raise AccountError(f"无法写入系统凭据库：{error}") from None
 
 
-def token_owner(backend_factory: Callable[[], object]) -> str:
+def token_owner(backend_factory: Callable[[], _CredentialBackend]) -> str:
     """凭据库里现存令牌归属的实例键；没有令牌返回空串。
 
     用途：区分「从没登录」与「登录态还在，但当前实例标识变了、匹配不上」——

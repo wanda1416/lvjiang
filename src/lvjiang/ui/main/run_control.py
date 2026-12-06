@@ -5,7 +5,7 @@ import json
 import threading
 from datetime import datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from loguru import logger
 from PyQt6.QtWidgets import QMessageBox, QWidget
@@ -38,6 +38,9 @@ from .run_worker import (
 from .run_worker import (
     _PauseMessageBox as _PauseMessageBox,
 )
+
+if TYPE_CHECKING:
+    from ..batch import BatchTab
 
 # 顶部上下文选择器的锁定原因。定义在这里而不是 window.py：window 已经
 # import 本模块，反向 import 会成环。
@@ -77,7 +80,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
     _adb_banner_target_id: str | None = None
     _param_panel = None         # 参数面板（MainWindow._setup_ui 构建）
     _left_tabs = None           # 左侧页签（MainWindow._setup_ui 构建）
-    _batch_tab = None           # 批量执行 Tab（MainWindow._build_left_tabs 构建）
+    _batch_tab: "BatchTab | None" = None  # 批量执行 Tab（MainWindow._build_left_tabs 构建）
     _run_state = "idle"         # idle / running / pausing / paused / stopping
     _pause_event: threading.Event | None = None  # 暂停事件：set=运行，clear=暂停阻塞
     _stop_confirm_pending = False  # 异步停止确认期间防止重复请求及暂停热键抢跑

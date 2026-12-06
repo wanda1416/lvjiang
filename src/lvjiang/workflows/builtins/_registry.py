@@ -16,9 +16,18 @@ import threading
 from collections.abc import Callable, Iterable, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
+from typing import Any, Protocol, cast
+
+
+class _BuiltinCallable(Protocol):
+    _inject: str | None
+    _meta: "FunctionMeta"
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Any: ...
+
 
 # 全局函数注册表
-_FUNCTION_REGISTRY: dict[str, Callable] = {}
+_FUNCTION_REGISTRY: dict[str, _BuiltinCallable] = {}
 
 # 外置脚本加载期间的捕获栈：非空时 @builtin_func 写进栈顶，不进全局表。
 # 必须按线程隔离：工作流跑在 WorkflowWorker 线程，管理界面的「试算」跑在
@@ -96,8 +105,9 @@ def builtin_func(
     是引擎注入参数，不要写进 params。
     """
     def decorator(fn: Callable):
-        fn._inject = _inject_kind(fn)
-        fn._meta = FunctionMeta(
+        wrapped = cast(_BuiltinCallable, fn)
+        wrapped._inject = _inject_kind(fn)
+        wrapped._meta = FunctionMeta(
             name=name,
             group=group or _module_group(fn),
             summary=summary or _docstring_summary(fn),
@@ -110,7 +120,7 @@ def builtin_func(
         if stack:
             stack[-1][name] = fn
         else:
-            _FUNCTION_REGISTRY[name] = fn
+            _FUNCTION_REGISTRY[name] = wrapped
         return fn
     return decorator
 

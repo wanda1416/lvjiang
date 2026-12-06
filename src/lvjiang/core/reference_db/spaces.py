@@ -14,6 +14,7 @@ from __future__ import annotations
 import shutil
 from collections.abc import Callable
 from pathlib import Path
+from typing import Protocol
 
 from loguru import logger
 
@@ -21,6 +22,11 @@ from lvjiang.core.config import load_yaml, save_yaml
 
 from ...i18n import tr
 from .models import DEFAULT_SPACE
+
+
+class _ActiveSpaceStore(Protocol):
+    def get_active(self, key: str) -> object: ...
+    def set_active(self, key: str, value: str) -> None: ...
 
 
 class ReferenceSpaces:
@@ -32,7 +38,7 @@ class ReferenceSpaces:
         system_root: Callable[[], Path],
         local_root: Callable[[], Path],
         is_dev: Callable[[], bool],
-        interface_store: Callable[[], object],
+        interface_store: Callable[[], _ActiveSpaceStore],
         default_space: str = DEFAULT_SPACE,
     ):
         self._system_root = system_root

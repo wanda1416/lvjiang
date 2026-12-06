@@ -18,7 +18,6 @@
 
 from ...core.config import InputSimConfig
 from ..input.base import InputBackend
-from ..input.capture_base import CaptureBackend
 from .adb_capture import AdbCapture
 from .agent import (
     AgentCapture,
@@ -65,7 +64,7 @@ def create_capture_backend(
     device: AdbDevice,
     method: str = "screencap",
     agent: AgentClient | None = None,
-) -> CaptureBackend:
+) -> AdbCapture | AndroidStreamCapture | AgentCapture:
     """创建截图后端
 
     Args:

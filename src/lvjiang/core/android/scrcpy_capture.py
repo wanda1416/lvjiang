@@ -28,7 +28,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any, Protocol, cast
 
 import numpy as np
 from loguru import logger
@@ -42,9 +42,6 @@ from ..platforms import (
 )
 from .device import AdbDevice, adb_subprocess_env_kwargs
 from .recovery import ChannelFaultError
-
-if TYPE_CHECKING:
-    import av
 
 # scrcpy server 与内置 adb 一起分发，避免为单个文件保留独立目录。
 _JAR_RELATIVE = Path("adb") / "scrcpy-server.jar"
@@ -145,6 +142,11 @@ def _first_slice_nal_type(payload: bytes) -> int | None:
     return None
 
 
+class _VideoDecoder(Protocol):
+    def parse(self, data: bytes) -> list[Any]: ...
+    def decode(self, packet: Any = None) -> list[Any]: ...
+
+
 class AndroidStreamCapture(CaptureBackend):
     """基于 scrcpy 4.1 server 协议的截图后端
 
@@ -185,7 +187,7 @@ class AndroidStreamCapture(CaptureBackend):
         self._stderr_thread: threading.Thread | None = None
         self._server_stderr_tail: list[str] = []
         self._sock: socket.socket | None = None
-        self._decoder: "av.CodecContext | None" = None
+        self._decoder: "_VideoDecoder | None" = None
         self._latest_frame: np.ndarray | None = None
         self._frame_lock = threading.Lock()
         self._decoder_lock = threading.Lock()  # 保护 decoder.parse/decode 的线程安全
@@ -613,7 +615,7 @@ class AndroidStreamCapture(CaptureBackend):
                 self.stop()
                 return False
             with self._decoder_lock:
-                self._decoder = av.CodecContext.create("h264", "r")
+                self._decoder = cast("_VideoDecoder", av.CodecContext.create("h264", "r"))
             self._decode_thread = threading.Thread(
                 target=self._decode_loop, daemon=True, name="android-stream-decode"
             )
@@ -1029,7 +1031,7 @@ class AndroidStreamCapture(CaptureBackend):
             try:
                 import av
                 with self._decoder_lock:
-                    self._decoder = av.CodecContext.create("h264", "r")
+                    self._decoder = cast("_VideoDecoder", av.CodecContext.create("h264", "r"))
             except Exception as exc:  # noqa: BLE001
                 logger.error(f"[AndroidStream] session 切换后重建解码器失败: {exc}")
 

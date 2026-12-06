@@ -36,6 +36,8 @@ class GraduationResult:
 
 
 class GraduationCalculator(ABC):
+    model: GraduationModelRef
+
     @abstractmethod
     def calculate(self, attrs: CombatAttributes) -> GraduationResult:
         """Calculate DPS and graduation rate for final combat attributes."""

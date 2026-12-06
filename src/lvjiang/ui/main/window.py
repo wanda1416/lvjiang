@@ -1478,8 +1478,10 @@ class MainWindow(
             task_stop_clear=task_stop_clear,
         )
         run_context.worker = worker
-        self._batch_tab.bind_run(run_context.task_run_id)
-        self._batch_tab.apply_run_task_plan(
+        batch_tab = self._batch_tab
+        assert batch_tab is not None
+        batch_tab.bind_run(run_context.task_run_id)
+        batch_tab.apply_run_task_plan(
             run_context.task_run_id, worker.task_plan_snapshot())
 
         # 信号连接：进度 → batch_tab，日志 → log_text
@@ -1491,20 +1493,20 @@ class MainWindow(
         # 线程，与 apps/yysls 里后台任务的做法一致。
         worker.progress.connect(  # type: ignore[call-arg]  # PyQt6 存根未声明 type 参数
             lambda round_number, run_idx, label, script_id, status,
-            run_id=run_context.task_run_id:
-            self._batch_tab.update_run_progress(
+            run_id=run_context.task_run_id, tab=batch_tab:
+            tab.update_run_progress(
                 run_id, round_number, run_idx, label, script_id, status),
             Qt.ConnectionType.QueuedConnection)
         # 「跳过」只有一种状态，原因是另一条带外信息：宿主接了就显示在格子提示里。
         worker.progress_detail.connect(  # type: ignore[call-arg]
             lambda round_number, run_idx, label, script_id, status, reason,
-            run_id=run_context.task_run_id:
-            self._batch_tab.update_run_progress_detail(
+            run_id=run_context.task_run_id, tab=batch_tab:
+            tab.update_run_progress_detail(
                 run_id, round_number, run_idx, label, script_id, status, reason),
             Qt.ConnectionType.QueuedConnection)
         worker.selected_task_plan.connect(  # type: ignore[call-arg]
-            lambda run_idx, plan, run_id=run_context.task_run_id:
-            self._batch_tab.apply_run_selected_unit_plan(run_id, run_idx, plan),
+            lambda run_idx, plan, run_id=run_context.task_run_id, tab=batch_tab:
+            tab.apply_run_selected_unit_plan(run_id, run_idx, plan),
             Qt.ConnectionType.QueuedConnection)
         from .run_logs import RunLogEvent
         worker.log.connect(  # type: ignore[call-arg]  # PyQt6 存根未声明 type 参数
@@ -1541,11 +1543,13 @@ class MainWindow(
             logger.error(f"批量完成时找不到运行实例: {task_run_id}")
             return
         worker.wait()
+        batch_tab = self._batch_tab
+        assert batch_tab is not None
         if run_context is None:
-            self._batch_tab.on_batch_finished({})
+            batch_tab.on_batch_finished({})
             self._end_automation(tr("批量执行"))
         else:
-            self._batch_tab.finish_run(task_run_id)
+            batch_tab.finish_run(task_run_id)
             self._end_automation(tr("批量执行"), run_context=run_context)
 
     def _open_batch_config(self):

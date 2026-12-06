@@ -109,6 +109,7 @@ def _preflight(
         _static_env_condition,
         reachable_procs,
     )
+    from ...workflows.grammar.ast_nodes import CallProc, Eval, FuncCall, If, Recognize
     from ...workflows.grammar.parser import parse_file
     from .policy import PURE_FUNCTIONS, UNSUPPORTED_NODES
     from .scenario import SimulationError
@@ -124,14 +125,14 @@ def _preflight(
                 raise SimulationError("unsupported_capability", kind)
             if (
                 require_environment
-                and kind in {"FuncCall", "Eval"}
+                and isinstance(value, (FuncCall, Eval))
                 and value.func_name in {"env", "check_env"}
                 and not run_env
             ):
                 raise SimulationError(
                     "unsupported_environment", "fixture must declare run_env"
                 )
-            internal_eval = kind == "Eval" and value.func_name in {
+            internal_eval = isinstance(value, Eval) and value.func_name in {
                 "__expr__",
                 "__literal__",
                 "__empty_dict__",
@@ -143,16 +144,16 @@ def _preflight(
                 "__arith__",
             }
             if (
-                kind in {"FuncCall", "Eval"}
+                isinstance(value, (FuncCall, Eval))
                 and value.func_name not in PURE_FUNCTIONS
                 and not internal_eval
             ):
                 raise SimulationError("unsupported_capability", value.func_name)
-            if kind == "CallProc" and value.name not in procs:
+            if isinstance(value, CallProc) and value.name not in procs:
                 raise SimulationError("unsupported_capability", value.name)
-            if kind == "Recognize" and value.with_func is not None:
+            if isinstance(value, Recognize) and value.with_func is not None:
                 raise SimulationError("unsupported_capability", "recognize transform")
-            if kind == "If":
+            if isinstance(value, If):
                 walk(value.condition)
                 env_result = _static_env_condition(value.condition, run_env)
                 if env_result is True:

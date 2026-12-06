@@ -19,6 +19,7 @@ from .definition_models import (
     PanelDef,
     PointDef,
     RegionDef,
+    SceneRefDef,
     SubsceneRefDef,
     ViewDef,
     valid_references,
@@ -292,9 +293,9 @@ def _referenced_entity_name(scene, entity_key: str) -> str | None:
         source = get_registry().get_scene(ref.scene)
         if source is None:
             continue
+        entities: list[RegionDef | PointDef] = [*source.regions, *source.points]
         entity = next(
-            (e for e in (*source.regions, *source.points)
-             if e.key == entity_key), None)
+            (e for e in entities if e.key == entity_key), None)
         if entity is not None:
             return entity.name
     return None
@@ -437,13 +438,19 @@ def get_view_visible_keys(scene_key: str, current_view: str) -> set[str] | None:
     scene = get_registry().get_scene(scene_key)
     if not scene:
         return set()
+    items: list[RegionDef | PointDef | PanelDef | SubsceneRefDef | SceneRefDef] = [
+        *scene.regions,
+        *scene.points,
+        *scene.panels,
+        *scene.subscene_refs,
+        *scene.references,
+    ]
     return {
         # references 必须算进来：引用项的坐标已在布局加载时展开进本场景，
         # 但视图过滤是按场景定义算的——漏掉它们，选中视图后画布就不画引用项，
         # 而它们明明在右侧列表里。
         i.key
-        for i in (*scene.regions, *scene.points, *scene.panels,
-                  *scene.subscene_refs, *scene.references)
+        for i in items
         if is_view_visible(i.views, current_view)
     }
 

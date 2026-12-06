@@ -258,27 +258,6 @@ class RuleSettingsPage(QWidget):
         table.setFixedHeight(
             header_h + row_h * rows + 2 * table.frameWidth())
 
-    def _table_buttons(self, table: QTableWidget, apply) -> QHBoxLayout:
-        row = QHBoxLayout()
-        btn_add = QPushButton(tr("添加行"))
-        btn_add.clicked.connect(
-            lambda: self._insert_playstyle_row(table.rowCount()))
-        btn_del = QPushButton(tr("删除选中行"))
-        apply_button_style(btn_add)
-        apply_button_style(btn_del, variant="danger")
-
-        def _delete():
-            r = table.currentRow()
-            if r >= 0:
-                table.removeRow(r)
-                apply()
-
-        btn_del.clicked.connect(_delete)
-        row.addWidget(btn_add)
-        row.addWidget(btn_del)
-        row.addStretch()
-        return row
-
     # ── 品阶门槛覆盖表 ──
 
     def _quality_table_buttons(self) -> QHBoxLayout:

@@ -11,6 +11,7 @@ from __future__ import annotations
 import html
 import threading
 from datetime import datetime
+from typing import Any, Protocol
 
 from loguru import logger
 from PyQt6.QtCore import QObject, Qt, QThread, QTimer, QUrl, pyqtSignal
@@ -760,6 +761,10 @@ def _tune_table(table: QTableWidget, *, fixed: dict[int, int], row_height: int,
         table.setFixedWidth(sum(fixed.values()) + 2 * len(fixed) + 2)
 
 
+class _Disconnectable(Protocol):
+    def disconnect(self, slot: Any) -> None: ...
+
+
 class AccountManagerDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -767,7 +772,7 @@ class AccountManagerDialog(QDialog):
         self.setWindowTitle(tr("账户管理"))
         self.setMinimumSize(760, 560)
         self.resize(760, 560)
-        self._connections: list[tuple[object, object]] = []
+        self._connections: list[tuple[_Disconnectable, object]] = []
         #: 只读实例：可看账户与手动同步，不做账户操作、不起自动同步节拍
         self._readonly = readonly_instance()
         layout = QVBoxLayout(self)

@@ -229,7 +229,7 @@ def _wall_clock(value: str) -> datetime | None:
     return parsed
 
 
-def _period_relation(op: dict, current: dict) -> str | None:
+def _period_relation(op: dict, current: Entry) -> str | None:
     """配额操作相对本地条目的周期：``new`` / ``same`` / ``old``。无法判断时返回 None。"""
     if op.get("type") != "quota":
         return None

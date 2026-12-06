@@ -147,7 +147,7 @@ class ProfileTab(ProfileColumnMixin, ProfileCellEditingMixin, QWidget):
     def __init__(self, host, parent=None):
         super().__init__(parent)
         self._host = host
-        self._tables: dict[str, QTableWidget] = {}
+        self._tables: dict[str, ProfileOverviewTable] = {}
         # UI 只展示当前 schema 中可解析的列，但持久化配置必须原样保留。
         # profile.yaml 暂时缺失/尚未加载时，刷新不能把用户配置删空。
         self._visible_column_keys: dict[str, list[str]] = {}
@@ -465,7 +465,7 @@ class ProfileTab(ProfileColumnMixin, ProfileCellEditingMixin, QWidget):
         if v_header is not None:
             v_header.setDefaultSectionSize(max(24, table.fontMetrics().height() + 8))
 
-    def _refresh_group(self, group_name: str, table: QTableWidget):
+    def _refresh_group(self, group_name: str, table: ProfileOverviewTable):
         """刷新指定分组的表格数据"""
         from PyQt6.QtGui import QFont
 
@@ -573,7 +573,7 @@ class ProfileTab(ProfileColumnMixin, ProfileCellEditingMixin, QWidget):
         self._restore_column_widths(group_name, table)
 
     def _apply_totals_row(
-        self, table: QTableWidget, group_name: str, key_defs: list,
+        self, table: ProfileOverviewTable, group_name: str, key_defs: list,
         config, users_data: dict[str, dict],
     ) -> None:
         """按分组开关在表尾追加合计行。

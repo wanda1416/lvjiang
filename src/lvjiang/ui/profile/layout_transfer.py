@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMessageBox,
+    QPushButton,
     QRadioButton,
     QVBoxLayout,
     QWidget,
@@ -119,15 +120,40 @@ def _ensure_remote_payload(
     return detailed if detailed is not None else remote
 
 
+class CloudLayoutDialog(QDialog):
+    """云端排版对话框（版本列表模式）。"""
+
+    version_combo: AutoWidthComboBox
+    name_input: QLineEdit
+    download_radio: QRadioButton
+    update_radio: QRadioButton
+    create_radio: QRadioButton
+    confirm_button: QPushButton | None
+    cancel_button: QPushButton | None
+    chosen_action: str
+    chosen_version: int | None
+    chosen_name: str
+
+
+class LegacyLayoutDialog(QDialog):
+    """云端排版对话框（老服务端模式）。"""
+
+    upload_radio: QRadioButton
+    download_radio: QRadioButton
+    confirm_button: QPushButton | None
+    cancel_button: QPushButton | None
+    chosen_action: str
+
+
 def build_cloud_layout_dialog(
     parent: QWidget | None,
     versions: list[layout_sync.RemoteLayout],
     local_summary: str,
     *,
     allow_upload: bool = True,
-) -> QDialog:
+) -> CloudLayoutDialog:
     """云端排版对话框：版本列表 + 下载 / 更新 / 新建。测试不调用 ``exec``。"""
-    dialog = QDialog(parent)
+    dialog = CloudLayoutDialog(parent)
     dialog.setWindowTitle(tr("云端排版"))
     dialog.setModal(True)
     dialog.setMinimumWidth(520)
@@ -250,9 +276,9 @@ def build_legacy_layout_dialog(
     local_summary: str,
     *,
     allow_upload: bool = True,
-) -> QDialog:
+) -> LegacyLayoutDialog:
     """老服务端（无版本列表）：上传本机 / 下载最新。测试不调用 ``exec``。"""
-    dialog = QDialog(parent)
+    dialog = LegacyLayoutDialog(parent)
     dialog.setWindowTitle(tr("云端排版"))
     dialog.setModal(True)
     dialog.setMinimumWidth(480)
@@ -453,11 +479,11 @@ def manage_page_structure(parent: QWidget) -> bool:
         local_sum = tr("当前本机结构")
 
     if catalog is None:
-        dialog = build_legacy_layout_dialog(
+        legacy_dialog = build_legacy_layout_dialog(
             parent, local_sum, allow_upload=allow_upload)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
+        if legacy_dialog.exec() != QDialog.DialogCode.Accepted:
             return False
-        if dialog.chosen_action == "upload_legacy":
+        if legacy_dialog.chosen_action == "upload_legacy":
             return _run_upload(parent, token, create_new=False)
         return _run_download(parent, token, confirm_latest=True)
 
@@ -467,17 +493,17 @@ def manage_page_structure(parent: QWidget) -> bool:
             tr("云端还没有页面结构，先在编辑端点一次「上传排版」。"))
         return False
 
-    dialog = build_cloud_layout_dialog(
+    cloud_dialog = build_cloud_layout_dialog(
         parent, catalog, local_sum, allow_upload=allow_upload)
-    if dialog.exec() != QDialog.DialogCode.Accepted:
+    if cloud_dialog.exec() != QDialog.DialogCode.Accepted:
         return False
 
-    action = dialog.chosen_action
+    action = cloud_dialog.chosen_action
     if action == "download":
-        if dialog.chosen_version is None:
+        if cloud_dialog.chosen_version is None:
             return False
         try:
-            remote = layout_sync.fetch_version(token, dialog.chosen_version)
+            remote = layout_sync.fetch_version(token, cloud_dialog.chosen_version)
         except SyncError as error:
             QMessageBox.warning(parent, tr("云端排版"), str(error))
             return False
@@ -491,11 +517,11 @@ def manage_page_structure(parent: QWidget) -> bool:
         return _run_upload(
             parent, token,
             create_new=True,
-            name=dialog.chosen_name or None,
+            name=cloud_dialog.chosen_name or None,
         )
 
     # update
-    target_version = dialog.chosen_version
+    target_version = cloud_dialog.chosen_version
     target_remote = next(
         (item for item in catalog if item.version == target_version), None)
     return _run_upload(

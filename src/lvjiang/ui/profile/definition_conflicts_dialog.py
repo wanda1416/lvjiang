@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import (
     QDialogButtonBox,
     QFrame,
     QLabel,
+    QPushButton,
     QScrollArea,
     QVBoxLayout,
     QWidget,
@@ -73,12 +74,22 @@ def _conflict_card(text: str, combo: AutoWidthComboBox) -> QFrame:
     return card
 
 
-def build_definition_conflicts_dialog(parent: QWidget | None) -> QDialog | None:
+class DefinitionConflictsDialog(QDialog):
+    """定义冲突裁决对话框。"""
+
+    conflict_combos: list[tuple[str, AutoWidthComboBox]]
+    confirm_button: QPushButton | None
+    cancel_button: QPushButton | None
+
+
+def build_definition_conflicts_dialog(
+    parent: QWidget | None,
+) -> DefinitionConflictsDialog | None:
     """构造裁决框。没有待裁决项时返回 ``None``。测试不调用 ``exec``。"""
     conflicts = load_definition_conflicts()
     if not conflicts:
         return None
-    dialog = QDialog(parent)
+    dialog = DefinitionConflictsDialog(parent)
     dialog.setWindowTitle(tr("裁决定义冲突"))
     dialog.setModal(True)
     dialog.setMinimumWidth(560)

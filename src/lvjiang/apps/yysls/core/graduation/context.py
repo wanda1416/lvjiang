@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from ...config.base_attributes import parse_preset_ref, resolve_base_attribute_data
 from ...config.play_styles import get_play_styles
@@ -17,6 +18,9 @@ from ..combat.combat_attrs import (
 )
 from ..loadout.models import LoadoutPlan, resolve_school
 from .scoring import LoadoutScorer
+
+if TYPE_CHECKING:
+    from . import GraduationCalculator
 
 
 class PlanContextError(ValueError):
@@ -58,7 +62,7 @@ class PlanScoringContext:
     world_level: int
     model_level: int
     model_version: int
-    calculator: object
+    calculator: GraduationCalculator
     attr_context: GraduationAttrContext
     base_attrs: CombatAttributes      # 含弓玦
     #: 不含弓玦的基础属性；只给最优组合按弓玦场景自行叠加用

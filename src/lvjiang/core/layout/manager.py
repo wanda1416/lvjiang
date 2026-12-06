@@ -34,7 +34,7 @@ from .config import (
     validate_layout_key,
 )
 from .key_validation import validate_layout_activation_keys
-from .models import CanvasConfig, Layout
+from .models import CanvasConfig, Layout, Point, Region
 from .references import (
     _delete_layout_item_key as _delete_layout_item_key,
 )
@@ -441,10 +441,14 @@ class LayoutConfigManager:
             if refs:
                 entry["subscene_refs"] = [r.to_dict() for r in refs]
             positions = []
-            for item in (*layout.regions.get(sk, []), *layout.points.get(sk, [])):
+            layout_items: list[Region | Point] = [
+                *layout.regions.get(sk, []),
+                *layout.points.get(sk, []),
+            ]
+            for item in layout_items:
                 if not (item.source_scene and item.position_overridden):
                     continue
-                if hasattr(item, "x_ratio"):
+                if isinstance(item, Region):
                     x_ratio, y_ratio = item.x_ratio, item.y_ratio
                 else:
                     x_ratio, y_ratio = item.cx_ratio, item.cy_ratio

@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import struct
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NoReturn, TextIO
 
@@ -50,8 +51,15 @@ def png_size(path: Path, sha: str) -> tuple[int, int]:
     return w, h
 
 
+@dataclass
 class Scenario:
     """Only explicit fixture state/edges are supported, not inferred branches."""
+
+    root: Path
+    spec: dict[str, Any]
+    workflow: Path
+    sizes: dict[str, tuple[int, int]]
+    edge_indices: dict[int, int]
 
     @classmethod
     def load(cls, directory: Path) -> Scenario:
@@ -260,10 +268,13 @@ class Scenario:
         n = limits.get("events", 10_000)
         if type(n) is not int or not 1 <= n <= 1_000_000:
             raise SimulationError("invalid_event_budget")
-        obj = cls()
-        obj.root, obj.spec, obj.workflow, obj.sizes = root, spec, workflow, sizes
-        obj.edge_indices = {id(edge): n for n, edge in enumerate(edges)}
-        return obj
+        return cls(
+            root=root,
+            spec=spec,
+            workflow=workflow,
+            sizes=sizes,
+            edge_indices={id(edge): n for n, edge in enumerate(edges)},
+        )
 
 
 class SimulatedDevice:

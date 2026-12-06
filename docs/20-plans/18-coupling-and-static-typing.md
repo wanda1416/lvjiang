@@ -39,17 +39,17 @@
 - **门禁收窄**：从 `pyproject.toml` 顶层移除 `attr-defined` 与 `has-type` 全局禁用，仅对存量 **79 个**模块在 `[[tool.mypy.overrides]]` 中豁免，使 **692 / 771（89.8%）** 模块立即恢复完整属性检查。
 - **验收标准**：`mypy src` 零报错；新增 `OverlayConfigResolver` 与 `_ElidedLabel` 禁用态回归测试通过。
 
-### 阶段 1：清零非 Mixin 静态盲区与动态挂属性
+### 阶段 1：清零非 Mixin 静态盲区与动态挂属性（已落地）
 
-针对剩余豁免中的非 Mixin 文件（共 204 条 `attr-defined` 错误，性价比最高）：
+针对剩余豁免中的 33 个纯非 Mixin 模块（165 条 `attr-defined` 错误）：
 
-1. **消除无 `__init__` 后补字段**：将 `Scenario` 改造为 `@dataclass` 或显式声明字段，消除 `core.simulation` 下 46 条错误。
+1. **消除无 `__init__` 后补字段**：将 `Scenario` 改造为 `@dataclass`，`runner` 改用 `isinstance` 窄化 AST 节点，消除 `core.simulation` 下 46 条错误。
 2. **消除裸 `QDialog()` Expando**：将 `layout_transfer`、`definition_history_dialog`、`definition_conflicts_dialog` 的动态挂属性改为具名 `QDialog` 子类。
-3. **消除循环 `setattr` 挂按钮**：`linger.dialog`、`plan_manager_dialog` 改为显式字段或按钮映射字典。
-4. **消除函数对象动态挂属性**：`workflows.builtins._registry` 使用 `BuiltinEntry` dataclass 封装函数与元数据，替代 `fn._inject` / `fn._meta`；`rapidocr_adapter` 改为模块级标记替代函数属性。
-5. **补齐抽象协议与替换 `object` 占位**：补全 `CaptureBackend` / `InputBackend` 可选生命周期协议（`start`、`validate_geometry` 等）；清理 `core.scene.definition`、`core.layout.storage`、`core.layout.manager`、`core.account.credentials` 中的 `object` 参数标注；在 `MainWindow.__init__` 预声明 `_batch_tab` 等核心成员槽位。
+3. **消除循环 `setattr` 挂按钮**：`linger.dialog`、`plan_manager_dialog` 改为局部辅助函数显式赋值。
+4. **消除函数对象动态挂属性**：`workflows.builtins._registry` 定义 `_BuiltinCallable` 协议；`rapidocr_adapter` 改用 `original is _unclip_cv2` 替代 `_lvjiang_patched`。
+5. **补齐抽象协议与替换 `object` 占位**：补全 `CaptureBackend` / `InputBackend`、`_CredentialBackend`、`_ActiveSpaceStore`、`_VideoDecoder`、`_Disconnectable` 等协议与精确返回类型；清理异构元组解包与 `MainWindow._batch_tab` 槽位。
 
-- **验收标准**：从 `pyproject.toml` 豁免清单移除约 28 个非 Mixin 模块；`mypy src` 全绿。
+- **验收标准**：`pyproject.toml` 豁免清单由 79 项缩至 46 项（725 / 771 模块受检，94.0%）；`mypy src` 全绿。
 
 ### 阶段 2：Mixin 宿主机群分流治理
 

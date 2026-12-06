@@ -1,6 +1,10 @@
 """游戏基础配置面板。"""
 
 from datetime import datetime
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .....ui.widgets.combo_box import AutoWidthComboBox
 
 from loguru import logger
 from PyQt6.QtCore import Qt
@@ -109,7 +113,7 @@ class BasicConfigPanel(QWidget):
         box = QGroupBox(tr("热键设置"))
         form = QFormLayout(box)
         form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
-        self._shortcut_combos: dict[str, object] = {}
+        self._shortcut_combos: dict[str, "AutoWidthComboBox"] = {}
         for entry in SHORTCUT_ITEMS:
             combo = AutoWidthComboBox(width_mode=ComboWidthMode.POPUP)
             combo.addItem(tr("（不绑定）"), "")

@@ -218,19 +218,19 @@ class LingerDialog(QDialog):
         self.booking_switch.setChecked(False)
         self.booking_switch.toggled.connect(self._on_booking_switch_toggled)
         header.addWidget(self.booking_switch)
-        for label, name, callback, variant in (
-            (tr("新增"), "add_button", self._create_item, "neutral"),
-            (tr("编辑"), "edit_button", self._edit_item, "neutral"),
-            (tr("删除"), "delete_button", self._delete_item, "danger"),
-            (tr("批量绑定"), "batch_button", self._batch_bind, "neutral"),
-            (tr("管理分类"), "category_button", self._manage_categories, "neutral"),
-        ):
+        def _make_btn(label: str, callback, variant: str = "neutral") -> QPushButton:
             button = QPushButton(label)
             apply_button_style(button, variant=variant)
             button.clicked.connect(callback)
             button.setEnabled(False)
-            setattr(self, name, button)
             header.addWidget(button)
+            return button
+
+        self.add_button = _make_btn(tr("新增"), self._create_item)
+        self.edit_button = _make_btn(tr("编辑"), self._edit_item)
+        self.delete_button = _make_btn(tr("删除"), self._delete_item, "danger")
+        self.batch_button = _make_btn(tr("批量绑定"), self._batch_bind)
+        self.category_button = _make_btn(tr("管理分类"), self._manage_categories)
         self.refresh_button = QPushButton(tr("刷新"))
         apply_button_style(self.refresh_button, variant="neutral")
         self.refresh_button.clicked.connect(self.reload)

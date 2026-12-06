@@ -43,7 +43,7 @@ from ...core.profile.store import (
 from ...i18n import current_language, tr
 
 if TYPE_CHECKING:
-    from .tab import ProfileTab
+    from .tab import ProfileOverviewTable, ProfileTab
 
 #: 拖动列宽时只更新内存，停下这么久才落盘——拖动会连续触发 sectionResized。
 _WIDTH_SAVE_DELAY_MS = 400
@@ -114,7 +114,7 @@ class ProfileColumnMixin:
         except ValueError:
             return None
 
-    def _on_columns_reordered(self: ProfileTab, group_name: str, table: QTableWidget):  # type: ignore[misc]
+    def _on_columns_reordered(self: ProfileTab, group_name: str, table: ProfileOverviewTable):  # type: ignore[misc]
         """拖拽列头后持久化新顺序"""
         if self._reordering or self._loading:
             return

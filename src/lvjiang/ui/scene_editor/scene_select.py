@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
 from lvjiang.ui.widgets.combo_box import AutoWidthComboBox
 
 from ...core.scene.definition import BASE_VIEW_KEY
+from ...core.scene.definition_models import PointDef, RegionDef
 from ...core.scene.registry import get_registry, get_scene_views, is_view_visible
 from ...i18n import tr, tr_label
 from ..widgets.button_styles import apply_button_style
@@ -256,8 +257,8 @@ class SceneAreaReferenceBatchPicker(QWidget):
             if (scene_key not in visible or scene_key == self._current_scene
                     or scene.is_subscene):
                 continue
-            areas = [item for item in (*scene.regions, *scene.points)
-                     if item.key not in self._taken]
+            candidates: list[RegionDef | PointDef] = [*scene.regions, *scene.points]
+            areas = [item for item in candidates if item.key not in self._taken]
             if areas:
                 found[scene_key] = areas
         return found

@@ -851,8 +851,14 @@ class SceneRegistry:
         if len(scene.views) > 1:
             raise ValueError(f"仍存在 {len(scene.views) - 1} 个非基底视图，无法取消多视图")
         scene.views = []
-        for item in (*scene.regions, *scene.points, *scene.panels,
-                     *scene.subscene_refs, *scene.references):
+        view_items: list[RegionDef | PointDef | PanelDef | SubsceneRefDef | SceneRefDef] = [
+            *scene.regions,
+            *scene.points,
+            *scene.panels,
+            *scene.subscene_refs,
+            *scene.references,
+        ]
+        for item in view_items:
             item.views = []
         self._save_scene_yaml(scene)
         logger.info(f"场景 {scene_key} 已取消多视图")
@@ -901,8 +907,14 @@ class SceneRegistry:
         view.key = new_key
         view.name = new_name
         # 更新所有引用该视图的 region/point/panel
-        for item in (*scene.regions, *scene.points, *scene.panels,
-                     *scene.subscene_refs, *scene.references):
+        rename_items: list[RegionDef | PointDef | PanelDef | SubsceneRefDef | SceneRefDef] = [
+            *scene.regions,
+            *scene.points,
+            *scene.panels,
+            *scene.subscene_refs,
+            *scene.references,
+        ]
+        for item in rename_items:
             # 多视图归属：逐条替换，同一实体可能同时属于被改名的视图和别的视图
             renamed = []
             for v in (item.views or [""]):
@@ -952,16 +964,28 @@ class SceneRegistry:
             raise ValueError(tr("基底视图不可删除，如需取消分层请取消多视图"))
         if not any(v.key == view_key for v in scene.views):
             raise ValueError(f"视图不存在: {view_key}")
+        check_items: list[RegionDef | PointDef | PanelDef | SubsceneRefDef | SceneRefDef] = [
+            *scene.regions,
+            *scene.points,
+            *scene.panels,
+            *scene.subscene_refs,
+            *scene.references,
+        ]
         used = [
-            i.key for i in (*scene.regions, *scene.points, *scene.panels,
-                            *scene.subscene_refs, *scene.references)
+            i.key for i in check_items
             if view_key in (i.views or [])
         ]
         if used:
             raise ValueError(f"视图非空，无法删除: {view_key}（包含 {len(used)} 个定义）")
         from .transitions import parse_target
         for owner in self._scenes.values():
-            for obj in (*owner.views, *owner.regions, *owner.points, *owner.references):
+            ref_objs: list[ViewDef | RegionDef | PointDef | SceneRefDef] = [
+                *owner.views,
+                *owner.regions,
+                *owner.points,
+                *owner.references,
+            ]
+            for obj in ref_objs:
                 if obj is next((v for v in scene.views if v.key == view_key), None):
                     continue
                 raw = getattr(obj, "owner", "") if isinstance(obj, ViewDef) else getattr(obj, "to", "")

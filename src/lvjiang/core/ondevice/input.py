@@ -13,6 +13,7 @@
 
 import random
 import time
+from collections.abc import Callable
 from typing import Any
 
 from ...core.config import InputSimConfig
@@ -41,7 +42,7 @@ class _GestureInput(InputBackend):
         self.background_mode = True
         self.target_hwnd = None
 
-        self.geometry_check = None
+        self.geometry_check: Callable[[], None] | None = None
         self._gesture_retry_policy: Any = None
         self._inject_input_sim(self, input_sim)
 

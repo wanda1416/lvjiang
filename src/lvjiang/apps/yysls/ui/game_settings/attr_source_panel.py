@@ -515,17 +515,17 @@ class AttrSourcePanel(QWidget):
         if self._loading:
             return
         mode = self._table.cellWidget(row, 2)
-        if mode is not None and mode.currentIndex() == len(_COLUMNS):
+        if isinstance(mode, AutoWidthComboBox) and mode.currentIndex() == len(_COLUMNS):
             self._on_advanced(row)
             return
         self._commit(row, reset_value=True)
 
     def _payload(self, row: int, *, reset_value: bool) -> dict:
         mode = self._table.cellWidget(row, 2)
-        index = mode.currentIndex() if mode is not None else 0
+        index = mode.currentIndex() if isinstance(mode, AutoWidthComboBox) else 0
         scope_combo = self._table.cellWidget(row, 4)
         payload: dict = {}
-        if scope_combo is not None and scope_combo.currentData() == SCOPE_COMBAT:
+        if isinstance(scope_combo, AutoWidthComboBox) and scope_combo.currentData() == SCOPE_COMBAT:
             payload["scope"] = SCOPE_COMBAT
 
         if index == _COLUMNS.index(MODE_NO_EFFECT):

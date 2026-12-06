@@ -21,20 +21,18 @@ from ...core.config import load_user_config
 from ...core.config.interface import get_interface_store
 from ...i18n import tr
 from ...workflows.engine import DeviceWorkflowEngineBuilder, WorkflowEngine
-from ..input.base import InputBackend
-from ..input.capture_base import CaptureBackend
 from ..layout.models import Layout
 from ..ocr.engine import OCREngine
 from .capture import A11yCapture
 from .input import A11yInput
 
 
-def _create_capture() -> CaptureBackend:
+def _create_capture() -> A11yCapture:
     """创建设备端截图后端"""
     return A11yCapture()
 
 
-def _create_input(input_sim=None) -> InputBackend:
+def _create_input(input_sim=None) -> A11yInput:
     """创建设备端输入后端"""
     return A11yInput(input_sim=input_sim)
 

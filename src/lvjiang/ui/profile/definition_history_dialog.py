@@ -234,15 +234,26 @@ def _stamp(updated_at: str, latest_day: str) -> str:
     return f"{day[5:]} {short}" if len(day) > 5 else f"{day} {short}"
 
 
+class DefinitionHistoryDialog(QDialog):
+    """定义历史版本查看与切换对话框。"""
+
+    version_list: QListWidget
+    preview_edit: QTextBrowser
+    confirm_button: QPushButton | None
+    cancel_button: QPushButton | None
+    copy_button: QPushButton
+    chosen_version: int | None
+
+
 def build_definition_history_dialog(
     parent: QWidget | None,
     versions: list[definition_sync.DefinitionVersion],
     *,
     current_version: int | None = None,
     fetch_detail: Callable[[int], definition_sync.DefinitionVersion | None] | None = None,
-) -> QDialog:
+) -> DefinitionHistoryDialog:
     """构造定义历史版本对话框。测试只构造它，不调用 ``exec``。"""
-    dialog = QDialog(parent)
+    dialog = DefinitionHistoryDialog(parent)
     dialog.setWindowTitle(tr("定义历史版本"))
     dialog.setModal(True)
     dialog.setMinimumSize(*DEFINITION_DIALOG_MIN)

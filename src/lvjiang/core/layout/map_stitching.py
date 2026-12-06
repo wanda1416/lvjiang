@@ -24,7 +24,7 @@ def stitch_map_frames(images: list[np.ndarray], masks: list[np.ndarray]) -> MapM
     """
     if not images or len(images) != len(masks):
         raise MapError("需要图片及对应的有效区域")
-    detector = cv2.SIFT_create(nfeatures=4000)
+    detector = cv2.SIFT.create(nfeatures=4000)
     features = []
     for image, mask in zip(images, masks, strict=True):
         if image.ndim != 3 or image.shape[2] != 3 or mask.shape != image.shape[:2]:

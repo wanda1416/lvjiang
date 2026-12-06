@@ -12,7 +12,7 @@ from .config import (
     load_layout_doc,
     validate_layout_key,
 )
-from .models import CanvasConfig, Layout
+from .models import CanvasConfig, Layout, Point, Region
 
 # ─── 布局目录辅助 ────────────────────────────────────────
 
@@ -326,15 +326,16 @@ def refresh_scene_references(
         if not refs:
             continue
         affected.add(scene_key)
+        layout_items: list[Region | Point] = [
+            *layout.regions.get(scene_key, []),
+            *layout.points.get(scene_key, []),
+        ]
         positions = {
             (item.source_scene, item.key): (
                 (item.x_ratio, item.y_ratio)
-                if hasattr(item, "x_ratio")
+                if isinstance(item, Region)
                 else (item.cx_ratio, item.cy_ratio))
-            for item in (
-                *layout.regions.get(scene_key, []),
-                *layout.points.get(scene_key, []),
-            )
+            for item in layout_items
             if item.source_scene and item.position_overridden
         }
         refreshed_sources = {ref.scene for ref in refs}

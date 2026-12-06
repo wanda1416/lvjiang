@@ -49,7 +49,7 @@ class ExecutionRunContext:
     state: RunState = RunState.STARTING
     engine: object | None = None
     ocr: Any = None
-    worker: object | None = None
+    worker: Any = None
     ui_helper: object | None = None
     lease: object | None = None
     pause_event: object | None = None

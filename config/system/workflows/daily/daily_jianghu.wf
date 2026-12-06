@@ -977,12 +977,18 @@ def switch_game_mode($target)
    click [game_menu_page].$mode_key after wait @step_interval
    click [game_menu_page].[enter_mode] after wait @page_refresh
 
-   # 踏入后每 2s 检测一次游戏主页，最多 10 次
+   # 踏入后每 2s 检测一次游戏主页；超时按**真实耗时**算 60 秒，不再按轮询次数写死。
+   # 每轮含 2 秒等待 + 一次 is_in_main_page（截图 + 最多两次识别，实测每轮约 3.5 秒），
+   # 旧的「最多 10 次」实际只等了 35~40 秒；模拟器切世界的慢轮要 45~50 秒才回主页，
+   # 于是被误判成超时、弹窗要人工。
+   eval $wait_start = clock()
+   eval $waited = 0
    eval $main_i = 0
    eval $in_main = 0
-   loop while $main_i < 10
-      eval $main_i = $main_i + 1
+   loop while $waited < 60
       wait 2
+      eval $main_i = $main_i + 1
+      eval $waited = clock() - $wait_start
       call $in_main = is_in_main_page()
       if $in_main
          log "已进入" + $target_name + "，回到游戏主页"
@@ -990,7 +996,7 @@ def switch_game_mode($target)
       end
    end
    if not $in_main
-      log "等待 20s 仍未回到游戏主页"
+      log "等待 60s 仍未回到游戏主页（已轮询 " + $main_i + " 次）"
       screenshot from last
       eval pause("切换" + $target_name + "后未检测到游戏主页，请手动处理后点击确定")
    end

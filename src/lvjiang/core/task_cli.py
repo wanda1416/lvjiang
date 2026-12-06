@@ -93,6 +93,8 @@ class RunRequest:
     timeout: float = 0.0
     assume_yes: bool = False
     dry_run: bool = False
+    #: 不写任务历史库（探针、试跑、调试用）：逐任务日志与结果文件照常保留。
+    no_history: bool = False
     stop_event: threading.Event = field(
         default_factory=threading.Event, repr=False, compare=False)
 
@@ -479,7 +481,8 @@ def execute(request: RunRequest) -> dict[str, Any]:
         lease = _acquire(username)
         task_run = _start_history(
             username=username, config=config, params=params,
-            target=target, layout=layout_name, started=started)
+            target=target, layout=layout_name, started=started,
+            record_history=not request.no_history)
         try:
             capture = (task_run.capture_logs() if task_run is not None
                        else nullcontext())
@@ -532,16 +535,18 @@ def _acquire(username: str) -> Any:
 
 
 def _start_history(*, username: str, config: dict[str, Any], params: dict[str, Any],
-                   target: AdbTarget, layout: str, started: datetime) -> Any:
+                   target: AdbTarget, layout: str, started: datetime,
+                   record_history: bool = True) -> Any:
     from .history.daily import try_create_task_run
 
-    return try_create_task_run(
+    session = try_create_task_run(
         username=username,
         task_id=str(config.get("id") or ""),
         task_name=str(config.get("name") or ""),
         task_scope=str(config.get("scope") or "daily"),
         params=params,
         source="cli",
+        record_history=record_history,
         target_id=target.serial,
         target_kind="adb",
         target_label=target.serial,
@@ -550,6 +555,10 @@ def _start_history(*, username: str, config: dict[str, Any], params: dict[str, A
         input_kind=target.input_kind,
         started_at=started,
     )
+    if not record_history:
+        logger.info("任务历史已禁用（--no-history），只落逐任务日志: {}",
+                    getattr(session, "log_path", ""))
+    return session
 
 
 def _finish_history(task_run: Any, status: str, *, result_path: Path | None) -> None:
@@ -603,6 +612,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="超时秒数，0 表示不限")
     parser.add_argument("--yes", action="store_true",
                         help="confirm() 一律返回 true")
+    parser.add_argument("--no-history", action="store_true", dest="no_history",
+                        help="不写任务历史库（探针/试跑/调试用），逐任务日志与结果文件照常保留")
     parser.add_argument("--dry-run", action="store_true",
                         help="只做静态校验，不连接设备")
     parser.add_argument("--json", action="store_true", dest="as_json",
@@ -777,6 +788,7 @@ def cli_main(argv: Sequence[str], *, bootstrap: Bootstrap) -> int:
             timeout=max(0.0, float(args.timeout or 0.0)),
             assume_yes=bool(args.yes),
             dry_run=bool(args.dry_run),
+            no_history=bool(args.no_history),
         )
     except CliError as error:
         logger.error("{}", error)

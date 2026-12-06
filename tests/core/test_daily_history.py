@@ -174,3 +174,28 @@ def test_status_filters_before_limit_and_keeps_batch_task_count(tmp_path):
     assert repository.list_task_runs(status="failed", limit=1)[0].task_run_id == runs[0].task_run_id
     batches = repository.list_batch_runs(status="failed", limit=1)
     assert [(batch.batch_run_id, batch.task_count) for batch in batches] == [(old_batch.batch_run_id, 2)]
+
+def test_no_history_session_logs_without_touching_history_database(tmp_path):
+    """record_history=False（CLI --no-history）：日志照留，历史库一行不写。"""
+    repository = TaskHistoryRepository(tmp_path / "daily_history.db")
+    session = TaskRunSession(
+        username="用户甲", task_id="probe", task_name="探针",
+        task_scope="daily", params={}, source="cli",
+        repository=repository, record_history=False,
+        log_root=tmp_path / "logs" / "daily",
+    )
+    with session.capture_logs():
+        logger.info("探针运行日志")
+    session.finish(status="success")
+
+    assert "探针运行日志" in session.log_path.read_text(encoding="utf-8")
+    assert repository.list_task_runs() == []
+
+    # 不传 repository 时也不得为了记历史去构造仓储（连库文件都不碰）。
+    bare = TaskRunSession(
+        username="用户甲", task_id="probe", task_name="探针",
+        task_scope="daily", params={}, source="cli", record_history=False,
+        log_root=tmp_path / "logs" / "daily",
+    )
+    assert bare.repository is None
+    bare.finish(status="success")

@@ -412,7 +412,11 @@ class TaskHistoryRepository:
 
 
 class TaskRunSession:
-    """一次单任务执行：生成 task_run_id 并归档该线程的日志。"""
+    """一次单任务执行：生成 task_run_id 并归档该线程的日志。
+
+    ``record_history=False`` 时不写任务历史库（探针、试跑、调试用），连数据库
+    文件都不碰；逐任务日志仍按同样路径与命名落盘，复盘不受影响。
+    """
 
     def __init__(
         self, *, username: str, task_id: str, task_name: str,
@@ -423,8 +427,12 @@ class TaskRunSession:
         repository: TaskHistoryRepository | None = None,
         log_root: Path | None = None,
         started_at: datetime | None = None,
+        record_history: bool = True,
     ):
-        self.repository = repository or TaskHistoryRepository()
+        self.record_history = bool(record_history)
+        self.repository = (
+            (repository or TaskHistoryRepository()) if self.record_history
+            else repository)
         self.task_run_id = task_run_id or uuid.uuid4().hex
         self.target_id = target_id
         self.target_kind = target_kind
@@ -442,6 +450,9 @@ class TaskRunSession:
         self.log_path = user_dir / (
             f"{_safe_component(task_id, 'task')}_{stamp}_"
             f"{self.task_run_id[:8]}.log")
+        if not self.record_history:
+            return
+        assert self.repository is not None
         self.repository.create_task_run(TaskRunRecord(
             task_run_id=self.task_run_id, batch_run_id=batch_run_id,
             username=username, task_id=task_id, task_name=task_name,
@@ -484,6 +495,9 @@ class TaskRunSession:
 
     def finish(self, *, status: str, result_path: Path | None = None,
                error_message: str = "") -> None:
+        if not self.record_history:
+            return
+        assert self.repository is not None
         finished = datetime.now().astimezone()
         self.repository.finish_task_run(
             self.task_run_id, status=status,

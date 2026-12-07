@@ -337,6 +337,11 @@ def db_max_history_id() -> int:
     return get_profile_db().get_max_history_id()
 
 
+def db_push_baseline(since_id: int) -> int:
+    """上行扫描的实际基线（见 ``SyncLogMixin.push_baseline``）。"""
+    return get_profile_db().push_baseline(since_id)
+
+
 def db_update_history_source(
     history_id: int, *, expected_source: str, new_source: str,
 ) -> bool:

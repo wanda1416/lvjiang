@@ -55,17 +55,33 @@ class SyncLogMixin(_ProfileDBMixinBase):
             self._release_connection(conn)
         return [HistoryRow.from_row(r) for r in rows]
 
+    def push_baseline(self, since_id: int) -> int:
+        """上行扫描的实际基线，供 ``list_unacked`` 与计数共用。
+
+        显式水位可信时用它；状态缺失（0）时退回 ``max_synced_local_id()``。
+        已经有过成功上行（行尾 > 0）而水位仍越过行尾时，也退回行尾——这是
+        历史缺陷的自愈：旧版本在新快照落地时把基线推进到了从未上传的行之后，
+        这些行会永远扫不到（2026-12-08 手机 4 条 stock 值卡在未同步）。
+        行尾为 0 时保留原语义：快照可以覆盖全部本地行（纯本地基线）。
+        """
+        tail = self.max_synced_local_id()
+        if since_id <= 0:
+            return tail
+        if since_id > tail and tail > 0:
+            return tail
+        return since_id
+
     def count_pending_push(self, since_id: int, author: str) -> int:
-        """本机尚未 ack、也未放弃的 set/delta 行数。``since_id`` 不再参与判定。"""
-        del since_id
+        """本机尚未 ack 的上行行数，口径与 :meth:`list_unacked` 完全一致。"""
+        since = self.push_baseline(since_id)
         conn = self._borrow_connection()
         try:
             row = conn.execute(
                 "SELECT COUNT(*) FROM profile_history "
-                "WHERE instance_id=? AND remote_id IS NULL "
+                "WHERE instance_id=? AND remote_id IS NULL AND local_id>? "
                 "AND op_type IN ('set','reset','regen','meta') "
                 "AND op_id NOT LIKE 'unscoped:%'",
-                (author,),
+                (author, since),
             ).fetchone()
             return int(row[0]) if row else 0
         finally:

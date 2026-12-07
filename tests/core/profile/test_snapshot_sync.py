@@ -238,6 +238,21 @@ def env(monkeypatch, tmp_path):
     # PytestUnraisableExceptionWarning 的形式炸出来。
     monkeypatch.setattr(snapshot_sync.repository, "db_max_history_id",
                         lambda: max((r["id"] for r in history), default=0))
+    # 上行基线只认真正落过账的远端行；未上传行必须留在基线之后。
+    def _max_synced_local_id():
+        return max((r["id"] for r in history
+                    if isinstance(r.get("remote_id"), int) and r["remote_id"] > 0),
+                   default=0)
+    monkeypatch.setattr(snapshot_sync.repository, "db_max_synced_local_id",
+                        _max_synced_local_id)
+    def _push_baseline(since):
+        tail = _max_synced_local_id()
+        if since <= 0:
+            return tail
+        if since > tail and tail > 0:
+            return tail
+        return since
+    monkeypatch.setattr(snapshot_sync.repository, "db_push_baseline", _push_baseline)
     # 同步状态丢失时用它恢复水位：只认真正落过账的远端行
     monkeypatch.setattr(
         snapshot_sync.repository, "db_max_remote_id",
@@ -348,6 +363,47 @@ def test_bootstrap_applies_snapshot_and_sets_watermarks(env) -> None:
     assert env["state"]["profile_snapshot_id"] == 1
     assert env["state"]["local_history_id"] == 0
     assert all(write[5] is None for write in env["writes"])
+
+
+def test_bootstrap_keeps_unpushed_local_rows_above_baseline(env) -> None:
+    """快照落地不能把本地未上传行扫掉：基线只到已同步行尾，下一轮必须上行。
+
+    回归 2026-12-08 手机 4 条 stock 值永久卡在「未同步变更」：旧实现把
+    ``local_history_id`` 设为当前最大 local_id，越过从未上传的行。
+    """
+    env["state"]["profile_snapshot_id"] = 1
+    env["state"]["remote_history_id"] = 2
+    env["history"].extend([
+        {"id": 1, "username": "张三", "type": "stock", "key": "energy",
+         "new_value": 10, "value_text": "", "op_type": "set",
+         "event_at": "2026-12-07T10:00:00", "instance_id": "mine",
+         "op_id": "synced", "remote_id": 100, "local_id": 1},
+        {"id": 2, "username": "张三", "type": "stock", "key": "energy",
+         "new_value": 20, "value_text": "", "op_type": "set",
+         "event_at": "2026-12-08T01:43:51", "instance_id": "mine",
+         "op_id": "pending-a", "remote_id": None, "local_id": 2},
+        {"id": 3, "username": "李四", "type": "stock", "key": "energy",
+         "new_value": 30, "value_text": "", "op_type": "set",
+         "event_at": "2026-12-08T02:00:00", "instance_id": "mine",
+         "op_id": "pending-b", "remote_id": None, "local_id": 3},
+    ])
+    env["server"].snapshots = [{
+        "id": 2, "snapshot_remote_id": 4, "origin_instance_id": "other",
+        "origin_name": "书房PC", "created_at": "2026-12-07T17:24:00",
+        "entry_count": 1,
+        "entries": json.dumps([{
+            "username": "张三", "type": "stock", "key": "energy",
+            "value": 10, "value_text": "",
+            "event_at": "2026-12-07T10:00:00"}])}]
+    report = snapshot_sync.pull_and_replay("t")
+    assert report.snapshots == 1
+    # 基线只能推进到最后一条已拿到云端编号的行（id=1），不能是 max id=3
+    assert env["state"]["local_history_id"] == 1
+    pushed = snapshot_sync.push_local("t")
+    assert pushed.pushed == 2
+    assert env["history"][1]["remote_id"] == 1
+    assert env["history"][2]["remote_id"] == 2
+
 
 def test_push_excludes_rows_below_watermark(env) -> None:
     """水位门：local_id ≤ 水位的行（快照已覆盖）不扫描、不标记、不上传；

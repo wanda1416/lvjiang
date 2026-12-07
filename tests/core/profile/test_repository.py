@@ -551,6 +551,25 @@ class TestHistory:
         assert [row.key for row in mine] == ["mine"]
         assert {row.key for row in db.get_history_since(0, 100)} == {"mine", "theirs"}
 
+    def test_push_baseline_matches_pending_count_scope(self, db: ProfileDB):
+        """计数与上行同口径：水位越过已同步行尾时退回行尾，行尾以下的存量行不算待上传。"""
+        from lvjiang.core.profile.repository import _author_stamp
+
+        db.upsert("u", "quota", "a", 1, op_type="set")
+        db.upsert("u", "quota", "b", 2, op_type="set")
+        db.upsert("u", "quota", "c", 3, op_type="set")
+        rows = {row.key: row for row in db.get_history("u")}
+        # a 未上传；b、c 已拿到云端编号，上行行尾落在 c
+        db.mark_remote_ids([
+            (rows["b"].local_id, 11),
+            (rows["c"].local_id, 12),
+        ])
+        author = _author_stamp()
+        # 旧版本会把水位推进到当前最大 local_id：越过行尾时必须退回，不能扩大跳过范围
+        assert db.push_baseline(999999) == rows["c"].local_id
+        # 行尾以下的 a 属于存量旧行，上行不会扫描它，计数也不能报成待上传
+        assert db.count_pending_push(999999, author) == 0
+
     def test_history_source_edit_uses_original_value_as_guard(self, db: ProfileDB):
         db.upsert(
             "u", "quota", "k", 10,

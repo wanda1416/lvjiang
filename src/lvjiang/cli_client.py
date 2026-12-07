@@ -339,6 +339,7 @@ def _write_result_file(result_path: str, outcome: dict[str, Any]) -> None:
     target.write_text(
         json.dumps(outcome, ensure_ascii=False, indent=2, default=str) + "\n",
         encoding="utf-8",
+        newline="\n",
     )
 
 

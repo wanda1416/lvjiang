@@ -174,21 +174,22 @@ object PyBridge {
     /** 状态快照：`{state, task_name, message, elapsed, stopping, logs}` */
     fun status(context: Context): JSONObject = callJson(context, "get_status")
 
-    fun listTaskSettings(context: Context, username: String): JSONObject =
-        callJson(context, "list_settings", username, moduleName = SETTINGS_MODULE)
+    fun listTaskSettings(context: Context, username: String, scope: String = "user"): JSONObject =
+        callJson(context, "list_settings", username, scope, moduleName = SETTINGS_MODULE)
 
-    fun getTaskSettings(context: Context, username: String, taskId: String): JSONObject =
-        callJson(context, "get_settings", username, taskId, moduleName = SETTINGS_MODULE)
+    fun getTaskSettings(context: Context, username: String, taskId: String, scope: String = "user"): JSONObject =
+        callJson(context, "get_settings", username, taskId, scope, moduleName = SETTINGS_MODULE)
 
-    fun previewTaskSettings(context: Context, username: String, taskId: String, payload: String): JSONObject =
-        callJson(context, "preview_parameters", username, taskId, payload, moduleName = SETTINGS_MODULE)
+    fun previewTaskSettings(context: Context, username: String, taskId: String, payload: String,
+                            scope: String = "user"): JSONObject =
+        callJson(context, "preview_parameters", username, taskId, payload, scope, moduleName = SETTINGS_MODULE)
 
     fun saveTaskSettings(context: Context, username: String, taskId: String, token: String,
-                         payload: String, reset: Boolean = false): JSONObject = synchronized(AgentServer.executionLock) {
+                         payload: String, reset: Boolean = false, scope: String = "user"): JSONObject = synchronized(AgentServer.executionLock) {
         if (AgentServer.pcControlsDevice()) {
             JSONObject().put("ok", false).put("message", "PC 正在执行，请先结束 PC 任务")
         } else {
-            callJson(context, "save_settings", username, taskId, token, payload, reset, moduleName = SETTINGS_MODULE)
+            callJson(context, "save_settings", username, taskId, token, payload, reset, scope, moduleName = SETTINGS_MODULE)
         }
     }
 

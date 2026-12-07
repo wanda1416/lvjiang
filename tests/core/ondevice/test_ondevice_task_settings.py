@@ -5,7 +5,11 @@ import pytest
 
 from lvjiang import constants
 from lvjiang.core.config.interface import get_interface_store
-from lvjiang.core.config.wf_configs import get_wf_config, set_wf_config
+from lvjiang.core.config.wf_configs import (
+    get_wf_config,
+    set_wf_config,
+    update_wf_config,
+)
 from lvjiang.core.ondevice import task_runner, task_settings
 from lvjiang.core.users.document import (
     User,
@@ -190,3 +194,59 @@ def test_preserved_parameter_that_no_longer_fits_script_blocks_execution(editor)
     set_user_workflow_params("editor", "sample", {"mode": "removed_option"})
     with pytest.raises(ValueError, match="任务设置"):
         task_settings.validate_for_run(task, "editor")
+
+
+def _get_global():
+    result = json.loads(task_settings.get_settings("", "sample", "global"))
+    assert result["ok"], result
+    return result
+
+
+def _save_global(view, values):
+    return json.loads(task_settings.save_settings(
+        "", "sample", view["token"], json.dumps(values), False, "global"))
+
+
+def test_global_parameters_merge_defaults_and_shared_values(editor):
+    view = _get_global()
+    assert view["source"] == "global" and view["scope"] == "global"
+    assert "desktop" not in [item["name"] for item in view["definitions"]]
+    assert view["values"]["limit"] == 12
+    preview = json.loads(task_settings.preview_parameters(
+        "", "sample", json.dumps({**view["values"], "limit": "9"}), "global"))
+    assert "text" not in preview["visible"]
+    tasks = json.loads(task_settings.list_settings("", "global"))["tasks"]
+    assert [(task["id"], task["dedicated"], task["source"]) for task in tasks] == [
+        ("sample", False, "global")]
+
+
+def test_global_save_only_writes_changed_fields_and_explicit_defaults(editor):
+    set_wf_config("sample", {"limit": 12, "desktop": 7, "internal": "keep"})
+    view = _get_global()
+    assert _save_global(view, {**view["values"], "mode": "b"})["ok"]
+    assert get_wf_config("sample") == {"limit": 12, "desktop": 7, "internal": "keep", "mode": "b"}
+    view = _get_global()
+    assert _save_global(view, {**view["values"], "limit": 10})["ok"]
+    assert get_wf_config("sample")["limit"] == 10
+
+
+def test_global_edit_conflicts_after_shared_config_changes(editor):
+    view = _get_global()
+    update_wf_config("sample", {"limit": 13})
+    result = _save_global(view, {**view["values"], "mode": "b"})
+    assert result["conflict"]
+    assert get_wf_config("sample") == {"limit": 13, "desktop": 7}
+
+
+def test_global_save_blocked_while_running(editor):
+    view = _get_global()
+    task_runner._STATE.begin("sample", "示例任务")
+    assert not _save_global(view, view["values"])["ok"]
+
+
+def test_global_scope_rejects_dedicated_task(editor, monkeypatch):
+    monkeypatch.setattr(task_settings, "_adapter", lambda _task: object())
+    result = json.loads(task_settings.get_settings("", "sample", "global"))
+    assert not result["ok"] and "专属" in result["message"]
+    tasks = json.loads(task_settings.list_settings("", "global"))["tasks"]
+    assert tasks and all(task["dedicated"] for task in tasks)

@@ -6,7 +6,13 @@ import importlib
 import json
 from typing import Any
 
-from ..task_params import parameters_for_env, parameters_for_values, resolve_task_params
+from ..config.wf_configs import get_wf_config, update_wf_config
+from ..task_params import (
+    merge_task_params,
+    parameters_for_env,
+    parameters_for_values,
+    resolve_task_params,
+)
 from ..users.document import (
     delete_user_workflow_params,
     get_user_workflow_params,
@@ -50,6 +56,22 @@ def _user(username: str) -> None:
         raise ValueError("用户资料不可用，请在用户管理中检查")
 
 
+def _normalize_android_values(definitions: list[dict], values: dict) -> dict:
+    from ...workflows.builtins._coerce import to_bool
+    for definition in parameters_for_env(definitions, "android"):
+        name = definition["name"]
+        kind = definition.get("type", "select")
+        if kind == "bool":
+            values[name] = to_bool(values.get(name))
+        elif kind == "checkgroup":
+            saved = values.get(name)
+            saved = saved if isinstance(saved, dict) else {}
+            values[name] = {option if isinstance(option, str) else option["value"]: bool(
+                saved.get(option if isinstance(option, str) else option["value"], True)
+            ) for option in definition.get("options", [])}
+    return values
+
+
 def _view(username: str, task_id: str) -> dict:
     _user(username)
     task = _task(task_id)
@@ -61,18 +83,7 @@ def _view(username: str, task_id: str) -> dict:
     else:
         definitions = task.get("parameters", [])
         values, source = resolve_task_params(task_id, username, definitions)
-        from ...workflows.builtins._coerce import to_bool
-        for definition in parameters_for_env(definitions, "android"):
-            name = definition["name"]
-            kind = definition.get("type", "select")
-            if kind == "bool":
-                values[name] = to_bool(values.get(name))
-            elif kind == "checkgroup":
-                saved = values.get(name)
-                saved = saved if isinstance(saved, dict) else {}
-                values[name] = {option if isinstance(option, str) else option["value"]: bool(
-                    saved.get(option if isinstance(option, str) else option["value"], True)
-                ) for option in definition.get("options", [])}
+        values = _normalize_android_values(definitions, values)
         view = {"kind": "parameters", "definitions": parameters_for_env(definitions, "android"),
                 "values": values}
     # 同步、元数据、共享配置和该任务的用户覆盖都属于编辑基线。
@@ -80,23 +91,45 @@ def _view(username: str, task_id: str) -> dict:
                                   "override": get_user_workflow_params(username, task_id)}).encode()).hexdigest()
     return {**view, "ok": True, "username": username, "task_id": task_id,
             "name": task.get("name", task_id), "note": task.get("note", ""), "source": source, "token": token,
-            "readonly": task_runner.is_running()}
+            "dedicated": bool(adapter), "readonly": task_runner.is_running()}
 
 
-def list_settings(username: str) -> str:
+def _global_view(task_id: str) -> dict:
+    """全部用户共享参数：默认值叠加 workflow.json，不涉及任何用户覆盖。"""
+    task = _task(task_id)
+    if _adapter(task):
+        raise ValueError("该任务使用用户专属配置，不能设置全部用户参数")
+    definitions = task.get("parameters", [])
+    shared = get_wf_config(task_id)
+    values, _ = merge_task_params(definitions, shared, None)
+    values = _normalize_android_values(definitions, values)
+    view = {"kind": "parameters", "definitions": parameters_for_env(definitions, "android"),
+            "values": values}
+    token = hashlib.sha256(_json({"sync": sync_status(), "view": view,
+                                  "global": shared}).encode()).hexdigest()
+    return {**view, "ok": True, "username": "", "task_id": task_id,
+            "name": task.get("name", task_id), "note": task.get("note", ""), "source": "global",
+            "scope": "global", "token": token, "readonly": task_runner.is_running()}
+
+
+def list_settings(username: str, scope: str = "user") -> str:
     from ...workflows.discovery import script_display_name
     with task_runner.CONTROL_LOCK:
         try:
-            _user(username)
+            if scope != "global":
+                _user(username)
             items = []
             for task in _tasks():
                 try:
                     adapter = _adapter(task)
                     if adapter or parameters_for_env(task.get("parameters", []), "android"):
+                        if scope == "global" or adapter is not None:
+                            source = "user" if adapter else "global"
+                        else:
+                            source = "global" if get_user_workflow_params(
+                                username, task["id"]) is None else "user"
                         items.append({"id": task["id"], "name": script_display_name(task),
-                                      "dedicated": bool(adapter),
-                                      "source": "user" if adapter or get_user_workflow_params(
-                                          username, task["id"]) is not None else "global"})
+                                      "dedicated": bool(adapter), "source": source})
                 except Exception as exc:
                     items.append({"id": task["id"], "name": script_display_name(task),
                                   "error": f"配置不可用：{exc}"})
@@ -105,24 +138,30 @@ def list_settings(username: str) -> str:
             return _json({"ok": False, "message": str(exc)})
 
 
-def get_settings(username: str, task_id: str) -> str:
+def get_settings(username: str, task_id: str, scope: str = "user") -> str:
     with task_runner.CONTROL_LOCK:
         try:
-            return _json(_view(username, task_id))
+            return _json(_global_view(task_id) if scope == "global" else _view(username, task_id))
         except Exception as exc:
             return _json({"ok": False, "message": str(exc)})
 
 
-def preview_parameters(username: str, task_id: str, payload: str) -> str:
+def preview_parameters(username: str, task_id: str, payload: str, scope: str = "user") -> str:
     """只计算草稿依赖，不落盘、不切换活动用户。"""
     with task_runner.CONTROL_LOCK:
         try:
-            _user(username)
-            definitions = parameters_for_env(_task(task_id).get("parameters", []), "android")
+            task = _task(task_id)
+            definitions = parameters_for_env(task.get("parameters", []), "android")
             values = json.loads(payload)
             if not isinstance(values, dict):
                 raise ValueError("参数必须是对象")
-            effective, _ = resolve_task_params(task_id, username, _task(task_id).get("parameters", []))
+            if scope == "global":
+                if _adapter(task):
+                    raise ValueError("该任务使用用户专属配置，不能设置全部用户参数")
+                effective, _ = merge_task_params(task.get("parameters", []), get_wf_config(task_id), None)
+            else:
+                _user(username)
+                effective, _ = resolve_task_params(task_id, username, task.get("parameters", []))
             for definition in definitions:
                 name = definition["name"]
                 if name in values:
@@ -190,11 +229,51 @@ def validate_for_run(task: dict, username: str, extra_values: dict | None = None
             raise ValueError(f"任务参数「{definition.get('label', name)}」不适用于当前脚本，请在任务设置中修改：{exc}") from exc
 
 
-def save_settings(username: str, task_id: str, token: str, payload: str, reset: bool = False) -> str:
+def _save_global(task_id: str, token: str, payload: str, reset: bool) -> str:
+    if reset:
+        raise ValueError("全部用户参数没有用户覆盖可恢复")
+    view = _global_view(task_id)
+    if not token or view["token"] != token:
+        return _json({"ok": False, "conflict": True,
+                      "message": "配置已变更或重新同步，请重新加载后编辑"})
+    values = json.loads(payload)
+    if not isinstance(values, dict):
+        raise ValueError("参数必须是对象")
+    definitions = view["definitions"]
+    normalized = dict(view["values"])
+    for definition in definitions:
+        name = definition["name"]
+        if name in values:
+            try:
+                normalized[name] = validate_parameter_value(definition, values[name])
+            except (ValueError, TypeError):
+                pass
+    errors = {}
+    patch = {}
+    for definition in parameters_for_values(definitions, normalized):
+        name = definition["name"]
+        try:
+            value = validate_parameter_value(definition, values.get(name, view["values"].get(name)))
+        except (ValueError, TypeError) as exc:
+            errors[name] = str(exc)
+            continue
+        if value != view["values"].get(name):
+            patch[name] = value
+    if errors:
+        return _json({"ok": False, "message": "请检查标记的参数", "errors": errors})
+    if patch:
+        update_wf_config(task_id, patch)
+    return _json({"ok": True, "message": "已保存" if patch else "没有需要保存的修改"})
+
+
+def save_settings(username: str, task_id: str, token: str, payload: str, reset: bool = False,
+                  scope: str = "user") -> str:
     with task_runner.CONTROL_LOCK:
         try:
             if task_runner.is_running():
                 raise ValueError("停止任务后可修改参数")
+            if scope == "global":
+                return _save_global(task_id, token, payload, reset)
             view = _view(username, task_id)
             if not token or view["token"] != token:
                 return _json({"ok": False, "conflict": True,

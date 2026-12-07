@@ -49,6 +49,8 @@ class WorkbenchUi(
     private var closed = false
     private var page = ""
     private var taskUser = ""
+    private var parameterUser = ""
+    private var parameterGlobal = false
     private var browseUser = ""
     private var userSection = "DATA"
     private var loadoutPlan = ""
@@ -83,6 +85,10 @@ class WorkbenchUi(
         taskSection = bundle?.getString("task_section") ?: "SINGLE"
         batchGroup = bundle?.getString("batch_group").orEmpty()
         taskUser = bundle?.getString("task_user").orEmpty()
+        if (bundle?.containsKey("parameter_user") == true) {
+            parameterUser = bundle.getString("parameter_user").orEmpty()
+            parameterGlobal = bundle.getBoolean("parameter_global")
+        }
         browseUser = bundle?.getString("browse_user").orEmpty()
         userSection = bundle?.getString("user_section") ?: "DATA"
         loadoutPlan = bundle?.getString("loadout_plan").orEmpty()
@@ -98,6 +104,8 @@ class WorkbenchUi(
         bundle.putString("task_section", taskSection)
         bundle.putString("batch_group", batchGroup)
         bundle.putString("task_user", taskUser)
+        bundle.putString("parameter_user", parameterUser)
+        bundle.putBoolean("parameter_global", parameterGlobal)
         bundle.putString("browse_user", browseUser)
         bundle.putString("user_section", userSection)
         bundle.putString("loadout_plan", loadoutPlan)
@@ -167,6 +175,8 @@ class WorkbenchUi(
     private fun action(load: () -> JSONObject) = request(load, control = true) { toast(it.optString("message")) }
     private fun objects(array: JSONArray?): List<JSONObject> =
         if (array == null) emptyList() else (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+    private fun strings(array: JSONArray?): List<String> =
+        if (array == null) emptyList() else (0 until array.length()).map { array.getString(it) }
 
     /** 无障碍没开时「启动悬浮窗」变成「授权无障碍」，点了直接进系统无障碍页。 */
     private fun openAccessibilitySettings() {
@@ -368,11 +378,9 @@ class WorkbenchUi(
         executionUserCard = userChoice.first; executionUserText = userChoice.second
         val taskChoice = choice("选择任务", R.drawable.ic_nav_tasks,
             SettingsUi.shortLabel(FloatService.selectedTaskLabel(activity).ifEmpty { "未选择任务" }, 6)) {
-            taskUser = status.optJSONObject("sync")?.optString("execution_username").orEmpty()
-            openTools("TASKS")
+            selectTask()
         }
         selectedTaskText = taskChoice.second
-        button(host, "批量执行") { taskSection = "BATCH"; openTools("TASKS") }
         floatingButton = button(host, "启动悬浮窗", primary = true) {
             // 无障碍没开时这个按钮就是「授权无障碍」：直接把用户送到系统无障碍页
             if (!FloatService.isRunning && !A11yBridge.isReady()) openAccessibilitySettings()
@@ -449,10 +457,56 @@ class WorkbenchUi(
         }
     }
 
-    fun isBatchPage() = taskSection == "BATCH"
-    fun batchGroupId() = batchGroup
+    /** 工作台就地选择任务，不跳转「任务」页。 */
+    private fun selectTask() {
+        if (status.optBoolean("busy") || AgentServer.pcControlsDevice()) {
+            toast("请先结束当前任务再选择任务")
+            return
+        }
+        val user = status.optJSONObject("sync")?.optString("execution_username").orEmpty()
+        if (user.isEmpty()) { toast("请先选择用户"); return }
+        MaterialAlertDialogBuilder(activity).setTitle("选择任务类型")
+            .setItems(arrayOf("日常任务", "批量任务")) { _, which ->
+                if (which == 0) pickDailyTask(user) else pickBatchTask()
+            }.setNegativeButton("取消", null).show()
+    }
+
+    private fun pickDailyTask(user: String) {
+        request({ PyBridge.taskCatalog(activity, user) }) { result ->
+            if (!result.optBoolean("ok")) { toast(result.optString("message")); return@request }
+            val tasks = objects(result.optJSONArray("tasks")).filter { it.optString("id").isNotEmpty() }
+            if (tasks.isEmpty()) { toast("没有可执行任务"); return@request }
+            MaterialAlertDialogBuilder(activity).setTitle("选择日常任务")
+                .setItems(tasks.map { it.optString("name") }.toTypedArray()) { _, index ->
+                    taskUser = user
+                    taskDetail(tasks[index])
+                }.setNegativeButton("取消", null).show()
+        }
+    }
+
+    private fun pickBatchTask() {
+        request({ PyBridge.batchView(activity, "") }) { data ->
+            if (!data.optBoolean("ok")) { toast(data.optString("message")); return@request }
+            val groups = objects(data.optJSONArray("groups"))
+            if (groups.isEmpty()) { toast("还没有批量配置"); return@request }
+            MaterialAlertDialogBuilder(activity).setTitle("选择批量任务")
+                .setItems(groups.map { it.optString("name") }.toTypedArray()) { _, index ->
+                    val group = groups[index]
+                    MaterialAlertDialogBuilder(activity).setTitle(group.optString("name"))
+                        .setMessage("准备该批量配置？启动仍在游戏内点击悬浮图标进行。")
+                        .setPositiveButton("准备批量执行") { _, _ ->
+                            request({ FloatService.prepareBatch(activity, group.optString("id")) }) { result ->
+                                toast(result.optString("message"))
+                            }
+                        }.setNegativeButton("取消", null).show()
+                }.setNegativeButton("取消", null).show()
+        }
+    }
 
     private fun tasks() {
+        status.optJSONObject("sync")?.optString("execution_username").orEmpty()
+            .let { if (it.isNotEmpty()) taskUser = it }
+        ensureParameterUser()
         val tabs = TabLayout(activity).apply { tabMode = TabLayout.MODE_FIXED }
         host.addView(tabs)
         tabs.addTab(tabs.newTab().setText("日常任务"), taskSection == "SINGLE")
@@ -497,10 +551,14 @@ class WorkbenchUi(
             line("任务", "${selection(false).getJSONArray("checked").length()} 项") { batchSelection(false) }
             line(if (unitKey == "user") "用户" else "单元", "${selection(true).getJSONArray("checked").length()} 项") { batchSelection(true) }
             line("执行", "${draft.optInt("rounds", 1)} 轮 · ${if (draft.optBoolean("unattended")) "无人值守" else "有人值守"}") { batchOptions() }
+            line("参数用户", if (parameterGlobal) "全部用户" else SettingsUi.userLabel(parameterUser)) { chooseParameterUser() }
+            line("配置", "工作流与参数") {
+                activity.startActivity(Intent(activity, BatchConfigActivity::class.java).putExtra("group_id", batchGroup))
+            }
             button(summary, "生命周期") {
                 val names = mapOf("batch_setup" to "批次准备", "prepare_item" to "条目准备", "finish_item" to "条目收尾", "batch_teardown" to "批次收尾", "recover_unattended" to "异常恢复")
                 val workflows = data.getJSONObject("workflow_names")
-                detail("生命周期", names.entries.joinToString("\n") { "${it.value}：${workflows.optString(it.key).ifEmpty { "未设置" }}" } + "\n\n工作流文件在任务页菜单「批量配置」中编辑；参数在「执行」里按本次运行调整。")
+                detail("生命周期", names.entries.joinToString("\n") { "${it.value}：${workflows.optString(it.key).ifEmpty { "未设置" }}" } + "\n\n工作流文件在本页「配置」中编辑；参数在「执行」里按本次运行调整。")
             }
             if (data.optInt("unavailable_users") > 0 || (data.optJSONArray("unavailable_tasks")?.length() ?: 0) > 0) text(summary, "部分配置项在手机不可用，当前仅展示可执行项。", 12f)
             val hasSelection = selection(false).getJSONArray("checked").length() > 0 && selection(true).getJSONArray("checked").length() > 0
@@ -702,7 +760,10 @@ class WorkbenchUi(
                     setOnCheckedChangeListener { _, selected -> if (selected) checked.add(item.optString("id")) else checked.remove(item.optString("id")) }
                 }; row.addView(check, LinearLayout.LayoutParams(0, -2, 1f))
                 if (!entries) button(row, "参数") {
-                    chooseUser(taskUser) { user -> taskUser = user; activity.startActivity(Intent(activity, TaskSettingsActivity::class.java).putExtra("username", user).putExtra("task_id", item.optString("id"))) }
+                    activity.startActivity(Intent(activity, TaskSettingsActivity::class.java)
+                        .putExtra("username", if (parameterGlobal) taskUser else parameterUser)
+                        .putExtra("task_id", item.optString("id"))
+                        .putExtra("scope", if (parameterGlobal) "global" else "user"))
                 }.apply { minWidth = 0; minimumWidth = 0; setPadding(0, 0, 0, 0); layoutParams = LinearLayout.LayoutParams((48 * resources.displayMetrics.density).toInt(), -2) }
                 fun move(delta: Int) { val next = index + delta; if (next in items.indices) { java.util.Collections.swap(items, index, next); render() } }
                 // Accessible ordering controls complement drag reordering.
@@ -754,17 +815,35 @@ class WorkbenchUi(
         dialog.show()
     }
 
+    private fun ensureParameterUser() {
+        if (parameterGlobal || parameterUser.isNotEmpty() || taskUser.isEmpty()) return
+        parameterUser = taskUser
+    }
+
+    private fun chooseParameterUser() {
+        request({ PyBridge.listUsers(activity) }) { data ->
+            if (!data.optBoolean("ok")) { toast(data.optString("message")); return@request }
+            val names = strings(data.optJSONArray("users"))
+            val labels = listOf("全部用户") + names.map { SettingsUi.userLabel(it) }
+            val checked = when {
+                parameterGlobal -> 0
+                parameterUser in names -> names.indexOf(parameterUser) + 1
+                else -> -1
+            }
+            MaterialAlertDialogBuilder(activity).setTitle("选择参数用户")
+                .setSingleChoiceItems(labels.toTypedArray(), checked) { dialog, index ->
+                    dialog.dismiss()
+                    parameterGlobal = index == 0
+                    parameterUser = if (index == 0) "" else names[index - 1]
+                    show("TASKS")
+                }.setNegativeButton("取消", null).show()
+        }
+    }
+
     private fun singleTasks() {
         val header = card()
-        text(header, "先准备任务，再回到游戏通过悬浮图标启动。")
-        val choices = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
-        }
-        header.addView(choices)
-        button(choices, "参数用户：${SettingsUi.userLabel(taskUser).ifEmpty { "请选择" }}") {
-            chooseUser(taskUser) { taskUser = it; show("TASKS") }
-        }.layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        status.optJSONObject("sync")?.optString("execution_username").orEmpty()
+            .let { if (it.isNotEmpty()) taskUser = it }
         if (taskUser.isEmpty()) {
             request({ PyBridge.listUsers(activity) }) { data ->
                 taskUser = data.optString("selected")
@@ -772,6 +851,15 @@ class WorkbenchUi(
             }
             return
         }
+        ensureParameterUser()
+        val choices = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        header.addView(choices)
+        button(choices, "参数用户：${if (parameterGlobal) "全部用户" else SettingsUi.userLabel(parameterUser).ifEmpty { "未选择" }}") {
+            chooseParameterUser()
+        }.layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         button(choices, "刷新") { show("TASKS") }
         val loading = text(host, "正在读取任务…")
         request({ PyBridge.taskCatalog(activity, taskUser) }) { result ->
@@ -823,6 +911,8 @@ class WorkbenchUi(
     private fun taskDetail(task: JSONObject) {
         val user = taskUser
         var taskDialog: AlertDialog? = null
+        val parameterLabel = if (parameterGlobal) "全部用户"
+            else "用户配置（${SettingsUi.userLabel(parameterUser)}）"
         val reason = when {
             status.optBoolean("busy") || AgentServer.pcControlsDevice() -> "已有任务在执行，请先结束"
             !A11yBridge.isReady() -> "请先在权限设置中开启无障碍服务"
@@ -830,11 +920,14 @@ class WorkbenchUi(
             else -> task.optString("reason")
         }
         val content = SettingsUi.dialogContent(activity)
-        text(content, "用户：${SettingsUi.userLabel(user)}\n${task.optString("note")}\n" +
-            "参数：${if (task.optString("source") == "user") "用户配置" else "默认配置"}\n${reason.ifEmpty { "已具备准备条件，请确认游戏角色与所选用户一致。" }}")
+        text(content, "执行用户：${SettingsUi.userLabel(user)}\n${task.optString("note")}\n" +
+            "参数：$parameterLabel\n${reason.ifEmpty { "已具备准备条件，请确认游戏角色与所选用户一致。" }}")
         if (task.optBoolean("configurable")) button(content, "编辑参数") {
             taskDialog?.dismiss()
-            activity.startActivity(Intent(activity, TaskSettingsActivity::class.java).putExtra("username", user).putExtra("task_id", task.optString("id")))
+            activity.startActivity(Intent(activity, TaskSettingsActivity::class.java)
+                .putExtra("username", if (parameterGlobal) user else parameterUser)
+                .putExtra("task_id", task.optString("id"))
+                .putExtra("scope", if (parameterGlobal) "global" else "user"))
         }
         if (!A11yBridge.isReady() || !Settings.canDrawOverlays(activity)) button(content, "权限设置") { taskDialog?.dismiss(); openTools("PERMISSIONS") }
         val dialog = MaterialAlertDialogBuilder(activity).setTitle(task.optString("name")).setView(SettingsUi.dialogScroll(activity, content))
@@ -855,7 +948,6 @@ class WorkbenchUi(
     }
 
     fun browsingUsername(): String = browseUser
-    fun parameterUsername(): String = taskUser
     fun switchBrowsingUser() {
         chooseUser(browseUser) {
             if (browseUser != it) { loadoutPlan = ""; loadoutScheme = ""; loadoutBase = ""; loadoutAssumptions = JSONObject() }

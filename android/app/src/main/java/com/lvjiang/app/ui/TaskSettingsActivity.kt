@@ -31,8 +31,9 @@ class TaskSettingsActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var content: LinearLayout
     private var username = ""
+    private var globalMode = false
     private var taskId = ""
-    private var page = "list"
+    private var page = "detail"
     private var viewModel = JSONObject()
     private var draft = JSONObject()
     private var baseline = ""
@@ -69,8 +70,10 @@ class TaskSettingsActivity : AppCompatActivity() {
             override fun handleOnBackPressed() { back() }
         })
         username = savedInstanceState?.getString("username") ?: intent.getStringExtra("username").orEmpty()
+        globalMode = savedInstanceState?.getBoolean("global_mode")
+            ?: (intent.getStringExtra("scope") == "global")
         taskId = savedInstanceState?.getString("task_id") ?: intent.getStringExtra("task_id").orEmpty()
-        page = savedInstanceState?.getString("page") ?: if (taskId.isEmpty()) "list" else "detail"
+        page = savedInstanceState?.getString("page") ?: "detail"
         val restored = savedInstanceState?.getString("model")
         if (restored != null && restored != "{}") {
             viewModel = JSONObject(restored)
@@ -84,9 +87,7 @@ class TaskSettingsActivity : AppCompatActivity() {
             users = strings(result.optJSONArray("users"))
             if (username.isEmpty()) username = result.optString("selected")
             if (username.isEmpty()) username = users.firstOrNull().orEmpty()
-            if (restored == null || restored == "{}") {
-                if (page == "list") loadList() else loadDetail()
-            }
+            if (restored == null || restored == "{}") loadDetail()
         }
     }
 
@@ -108,6 +109,7 @@ class TaskSettingsActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("username", username)
+        outState.putBoolean("global_mode", globalMode)
         outState.putString("task_id", taskId)
         outState.putString("page", page)
         outState.putString("model", viewModel.toString())
@@ -118,15 +120,15 @@ class TaskSettingsActivity : AppCompatActivity() {
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        if (page != "list") {
-            menu.add(0, 1, 0, "保存").apply {
-                setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-                isEnabled = !busy && !readonly && dirty()
-            }
-            menu.add(0, 2, 1, "重新加载").isEnabled = !busy
-            if (viewModel.optString("kind") == "parameters") {
-                menu.add(0, 3, 2, "恢复通用配置").isEnabled = !busy && !readonly && viewModel.optString("source") == "user"
-            }
+        menu.add(0, 1, 0, "保存").apply {
+            setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+            isEnabled = editable() && dirty()
+        }
+        menu.add(0, 2, 1, "重新加载").isEnabled = !busy
+        if (viewModel.optString("kind") == "parameters") {
+            menu.add(0, 3, 2, "跟随全部用户").isEnabled = !busy && editable() &&
+                !globalMode && !viewModel.optBoolean("dedicated") &&
+                viewModel.optString("source") == "user"
         }
         return true
     }
@@ -136,9 +138,9 @@ class TaskSettingsActivity : AppCompatActivity() {
             android.R.id.home -> back()
             1 -> save()
             2 -> leaveDraft { loadDetail() }
-            3 -> AlertDialog.Builder(this).setTitle("恢复通用配置？")
-                .setMessage("将删除该用户对本任务的独立参数，并放弃未保存修改。不影响其他用户。")
-                .setPositiveButton("恢复") { _, _ -> save(reset = true) }
+            3 -> AlertDialog.Builder(this).setTitle("跟随全部用户？")
+                .setMessage("将删除该用户对本任务的独立参数，之后跟随全部用户的通用参数。不影响其他用户。")
+                .setPositiveButton("跟随") { _, _ -> save(reset = true) }
                 .setNegativeButton("保留配置", null).show()
             else -> return super.onOptionsItemSelected(item)
         }
@@ -160,52 +162,27 @@ class TaskSettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun loadList() {
-        page = "list"
-        taskId = ""
-        viewModel = JSONObject()
-        content.removeAllViews()
-        title = "任务设置"
-        contextLine()
-        if (username.isEmpty()) {
-            content.addView(label("暂无用户，请先在用户管理中创建。"))
-            return
-        }
-        request({ PyBridge.listTaskSettings(this, username) }) { result ->
-            if (!result.optBoolean("ok")) {
-                content.addView(label(result.optString("message")))
-            } else {
-                readonly = result.optBoolean("readonly") || AgentServer.pcControlsDevice()
-                content.removeAllViews()
-                row("配置用户", SettingsUi.userLabel(username)) { chooseUser() }
-                val tasks = result.optJSONArray("tasks") ?: JSONArray()
-                if (tasks.length() == 0) content.addView(label("没有可配置参数的任务。"))
-                objects(tasks).forEach { task ->
-                    if (task.has("error")) {
-                        content.addView(settingRow(task.optString("name"), task.optString("error")).apply { isEnabled = false })
-                        return@forEach
-                    }
-                    row(task.optString("name"), if (task.optBoolean("dedicated")) "用户专属配置"
-                        else if (task.optString("source") == "user") "用户独立配置" else "使用通用配置") {
-                        if (!busy) {
-                            taskId = task.optString("id")
-                            page = "detail"
-                            loadDetail()
-                        }
-                    }
-                }
-                applyReadOnly()
-            }
-        }
-    }
+    private fun scope() = if (globalMode) "global" else "user"
 
-    private fun chooseUser() {
+    /** 详情页直接切换全部用户/本用户，兼容从工作台或悬浮窗直接进入的用户详情。 */
+    private fun chooseScopeForTask() {
         if (busy) return
-        AlertDialog.Builder(this).setTitle("选择配置用户")
-            .setSingleChoiceItems(users.map { SettingsUi.userLabel(it) }.toTypedArray(), users.indexOf(username)) { dialog, index ->
-                username = users[index]
+        val labels = listOf("全部用户") + users.map { SettingsUi.userLabel(it) }
+        val checked = if (globalMode || username.isEmpty()) 0 else users.indexOf(username) + 1
+        AlertDialog.Builder(this).setTitle("选择配置对象")
+            .setSingleChoiceItems(labels.toTypedArray(), checked) { dialog, index ->
                 dialog.dismiss()
-                loadList()
+                if (index == 0 && globalMode) return@setSingleChoiceItems
+                if (index > 0 && !globalMode && users.getOrNull(index - 1) == username) return@setSingleChoiceItems
+                leaveDraft {
+                    if (index == 0) {
+                        globalMode = true
+                    } else {
+                        globalMode = false
+                        username = users[index - 1]
+                    }
+                    loadDetail()
+                }
             }.setNegativeButton("返回", null).show()
     }
 
@@ -216,9 +193,10 @@ class TaskSettingsActivity : AppCompatActivity() {
         baseline = ""
         val user = username
         val id = taskId
+        val mode = scope()
         content.removeAllViews()
         content.addView(label("正在加载参数…"))
-        request({ PyBridge.getTaskSettings(this, user, id) }) { result ->
+        request({ PyBridge.getTaskSettings(this, user, id, mode) }) { result ->
             if (!result.optBoolean("ok")) {
                 content.removeAllViews()
                 content.addView(label(result.optString("message")))
@@ -257,6 +235,23 @@ class TaskSettingsActivity : AppCompatActivity() {
             return
         }
         if (viewModel.optString("note").isNotEmpty()) content.addView(label(viewModel.optString("note")))
+        val dedicated = viewModel.optBoolean("dedicated")
+        val source = viewModel.optString("source")
+        val sourceSummary = when {
+            globalMode -> "全部用户"
+            dedicated -> "用户专属配置"
+            source == "user" -> "本用户独立配置"
+            else -> "跟随全部用户"
+        }
+        val switchable = !dedicated && users.isNotEmpty()
+        content.addView(settingRow("参数来源", sourceSummary + if (switchable) "（点击切换）" else "").apply {
+            if (switchable) setOnClickListener { if (!busy) chooseScopeForTask() }
+        })
+        if (!globalMode && !dedicated && source != "user") {
+            content.addView(settingRow("改为本用户独立参数", "复制当前参数，仅影响该用户").apply {
+                setOnClickListener { if (!busy && !readonly) save(targetScope = "user", force = true) }
+            })
+        }
         objects(viewModel.optJSONArray("definitions")).forEach { def ->
             val name = def.optString("name")
             val heading = def.optString("label", name)
@@ -302,7 +297,7 @@ class TaskSettingsActivity : AppCompatActivity() {
                     settingRow(heading, summary).apply {
                         tag = "editable"
                         setOnClickListener {
-                            if (readonly || busy) return@setOnClickListener
+                            if (!editable()) return@setOnClickListener
                             if (multiple) multiChoice(heading, options, options.map {
                                 draft.optJSONObject(name)?.optBoolean(it.first) == true
                             }.toBooleanArray()) { flags ->
@@ -426,9 +421,10 @@ class TaskSettingsActivity : AppCompatActivity() {
         val user = username
         val id = taskId
         val values = draft.toString()
+        val mode = scope()
         val pending = Runnable {
             executor.execute {
-                val result = PyBridge.previewTaskSettings(this, user, id, values)
+                val result = PyBridge.previewTaskSettings(this, user, id, values, mode)
                 runOnUiThread {
                     if (!isDestroyed && expected == revision && id == taskId && user == username && page == "detail" && result.optBoolean("ok")) {
                         val visible = strings(result.optJSONArray("visible")).toSet()
@@ -441,13 +437,14 @@ class TaskSettingsActivity : AppCompatActivity() {
         handler.postDelayed(pending, 150)
     }
 
-    private fun save(reset: Boolean = false, after: (() -> Unit)? = null) {
-        if (busy || readonly) return
+    private fun save(reset: Boolean = false, after: (() -> Unit)? = null,
+                     targetScope: String = scope(), force: Boolean = false) {
+        if (busy || readonly || (!force && sourceLocked())) return
         val values = draft.toString()
         val user = username
         val id = taskId
         val token = viewModel.optString("token")
-        request({ PyBridge.saveTaskSettings(this, user, id, token, values, reset) }) { result ->
+        request({ PyBridge.saveTaskSettings(this, user, id, token, values, reset, targetScope) }) { result ->
             if (result.optBoolean("ok")) {
                 baseline = canonical(draft)
                 Toast.makeText(this, result.optString("message"), Toast.LENGTH_SHORT).show()
@@ -472,28 +469,27 @@ class TaskSettingsActivity : AppCompatActivity() {
         if (busy) return
         if (!dirty()) return action()
         val dialog = AlertDialog.Builder(this).setTitle("尚未保存修改")
-            .setMessage("是否保存该用户的任务参数？")
+            .setMessage(if (globalMode) "是否保存全部用户的通用参数？" else "是否保存该用户的任务参数？")
             .setPositiveButton("保存并返回") { _, _ -> save(after = action) }
             .setNegativeButton("放弃修改") { _, _ -> action() }
             .setNeutralButton("继续编辑", null).create()
-        dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = !readonly }
+        dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = editable() }
         dialog.show()
     }
 
     private fun back() {
         when {
             page.startsWith("rule:") -> navigate("rules")
-            page != "detail" && page != "list" -> navigate("detail")
-            page == "detail" -> leaveDraft { loadList() }
-            else -> finish()
+            page != "detail" -> navigate("detail")
+            else -> leaveDraft { finish() }
         }
     }
 
-    private fun dirty() = page != "list" && baseline.isNotEmpty() && canonical(draft) != baseline
+    private fun dirty() = baseline.isNotEmpty() && canonical(draft) != baseline
 
     private fun applyReadOnly() {
         fun update(view: View) {
-            if (view.tag == "editable") view.isEnabled = !readonly && !busy
+            if (view.tag == "editable") view.isEnabled = editable()
             if (view.tag == "locked") view.isEnabled = false
             if (view is ViewGroup) for (i in 0 until view.childCount) update(view.getChildAt(i))
         }
@@ -502,10 +498,16 @@ class TaskSettingsActivity : AppCompatActivity() {
         invalidateOptionsMenu()
     }
 
+    private fun sourceLocked() = viewModel.optString("kind") == "parameters" &&
+        !globalMode && viewModel.optString("source") == "global"
+
+    private fun editable() = !readonly && !busy && !sourceLocked()
+
     private fun contextLine() {
         findViewById<TextView>(R.id.settings_context).apply {
-            text = (if (page != "list") "配置用户：${SettingsUi.userLabel(username)}" else "") +
-                if (readonly) (if (page != "list") "\n" else "") + "停止任务后可修改参数" else ""
+            val scopeText = if (globalMode) "配置范围：全部用户"
+                else "配置用户：${SettingsUi.userLabel(username)}"
+            text = scopeText + if (readonly) "\n停止任务后可修改参数" else ""
             visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
         }
     }

@@ -219,16 +219,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menu.add(0, MENU_BATCH_SETTINGS, 1, "批量配置")
-        menu.add(0, MENU_TASK_SETTINGS, 0, "任务设置")
         menu.add(0, MENU_USER_SETTINGS, 0, "用户管理")
         menu.add(0, MENU_SWITCH_USER, 1, "切换用户")
         return true
     }
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        menu.findItem(MENU_BATCH_SETTINGS)?.isVisible = page == Page.TASKS && workbench.isBatchPage()
-        menu.findItem(MENU_TASK_SETTINGS)?.isVisible = page == Page.TASKS
         menu.findItem(MENU_USER_SETTINGS)?.isVisible = page == Page.USERS
         menu.findItem(MENU_SWITCH_USER)?.isVisible = page == Page.USERS
         return super.onPrepareOptionsMenu(menu)
@@ -264,9 +260,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
-            MENU_BATCH_SETTINGS -> if (page == Page.TASKS) startActivity(Intent(this, BatchConfigActivity::class.java).putExtra("group_id", workbench.batchGroupId()))
-            MENU_TASK_SETTINGS -> if (page == Page.TASKS) startActivity(Intent(this, TaskSettingsActivity::class.java)
-                .putExtra("username", workbench.parameterUsername()))
             MENU_USER_SETTINGS -> if (page == Page.USERS) startActivity(Intent(this, UserSettingsActivity::class.java))
             MENU_SWITCH_USER -> if (page == Page.USERS) workbench.switchBrowsingUser()
             android.R.id.home -> if (workbenchSubpage == "ALL_USERS") workbench.show("USERS") else showPage(Page.SETTINGS)
@@ -529,8 +522,6 @@ class MainActivity : AppCompatActivity() {
         private const val MENU_PERMISSIONS = 1
         private const val MENU_ADVANCED = 2
         private const val MENU_DIAGNOSTICS = 3
-        private const val MENU_BATCH_SETTINGS = 7
-        private const val MENU_TASK_SETTINGS = 4
         private const val MENU_USER_SETTINGS = 5
         private const val MENU_SWITCH_USER = 6
     }

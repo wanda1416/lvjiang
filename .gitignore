@@ -52,13 +52,10 @@ logs/
 /config/**/.locks/
 
 # local data
-/data/local
-/data/capture/picture
-/data/capture/video
+/data/local/
+/data/capture/
+/data/apk/
 /data/temp*
-/data/apk
-# 任务运行快照（每次资源代次复制一份配置副本，进程退出后回收）
-/.task/
 
 # OS
 Thumbs.db
@@ -103,10 +100,8 @@ ops/stats-client/.env
 .tail.json
 .tail.err
 
-
 .tail*.json
 .tail*.err
-
 
 # 改造期临时脚本与日志
 .conv*.py
@@ -114,7 +109,6 @@ ops/stats-client/.env
 .t*.log
 .te*.log
 .pt*.log
-
 
 # 本地工具临时输出（mypy/ruff/tail/网桥）
 .my*.log

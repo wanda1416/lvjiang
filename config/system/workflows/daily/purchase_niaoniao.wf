@@ -219,20 +219,21 @@ if not $bought
 end
 
 # ─── 返回主页 ─────────────────────────────────────────────────
-# 购买后无任何弹窗提示，但右侧购买面板可能仍开着（比网格多一层），
-# 故用检测式逐级回退：在菜单页点菜单返回，否则点商店返回，命中主页即停。
-eval $back_tries = 0
-loop while $back_tries < 5
-    call $in_main = is_in_main_page()
-    if $in_main -> break
-    call $in_menu = is_in_menu_page()
-    if $in_menu
-        click [game_menu_page].[back] after wait @step_interval
-    else
-        click [shop_detail].[back] after wait @step_interval
-    end
-    eval $back_tries = $back_tries + 1
+# 进入路径是确定的：主页 → 菜单 → 商店 →（购买面板），退出就按原路一步步退。
+# 原来这里是「每轮先问一次 is_in_main_page，命中即停」，而主页判据在菜单页上会
+# 说谎：菜单页顶栏的「限时」原样留着，OCR 读到 0.999，于是刚关掉商店就被判成
+# 「已回到主页」，任务停在菜单页收工（下一条任务再点主页 HUD 就全点空）。
+# 购买面板在购买/中止分支里已经点过 general_purchase.back，这里只剩两层：
+click [shop_detail].[back] after wait @page_refresh
+click [game_menu_page].[back] after wait @page_refresh
+
+# 只记录、不改变流程：真停在菜单页时留一张图，便于发现退出层级是否变了。
+call $still_menu = is_in_menu_page()
+if $still_menu
+    log warn "退出商店后仍停在菜单页，请检查商店/菜单的返回层级"
+    screenshot from last
 end
+
 log "购买袅袅流程结束。"
 call record_count("scrolls", $tries)
 call record_finish_if_open("purchase_attempted", "已提交购买，成交数量未确认")

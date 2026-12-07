@@ -78,6 +78,10 @@ def _engine(
             Region("zhengli", 0.1, 0.0, 0.1, 0.1),
             Region("sub_baoguo", 0.2, 0.0, 0.1, 0.1),
         ],
+        "game_menu_page": [
+            Region("baoguo", 0.3, 0.0, 0.1, 0.1),
+            Region("peiyang", 0.4, 0.0, 0.1, 0.1),
+        ],
     }
     engine._layout.get_scene_regions.side_effect = (
         lambda scene: regions.get(scene, []))

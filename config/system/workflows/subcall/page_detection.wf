@@ -29,22 +29,23 @@ end
 # 前置：无，任意页面均可调用。
 # 后置：无副作用（只截图识别），不切换页面。
 # 返回：1=在主界面；0=不在主界面。
-# 判据：主界面入口（菜单/活动/武林录/限时）命中任一，且 is_in_bag_page() 为 0。
-#      文本全部未命中时，按环境用**唯一指定**的主页图标再复核一次：
-#      「限时」这类小字号条目在缩放、低对比和过场动画下会被 OCR 整批漏读，
-#      而图标走灰度模板匹配，不依赖文字识别，两条通道互补。
-#
-#      这里只扫这两个区域，不做整场景扫描：整场景会把以后在 game_main_page 上
-#      新增的任何模板绑定都算进主页判据，与其它场景重复的图标还会直接造成误判。
-#      对应的区域必须在本端布局里绑定模板，否则按配置错误终止（不静默降级）。
+# 判据：菜单/活动/武林录 命中即是主页——这三个词只有主页顶栏有。
+#      只剩「限时」时不算数：菜单页、背包页、道具详情页都留着它（实测 0.99），
+#      要再排除一次菜单页与背包页。文本全灭时用本端主页图标复核。
 # $fresh：缺省/0=首次判定，走后端默认取帧；1=失败后的二次确认，直取当前画面。
-# 文本命中时只取一次；文本未命中时图标复核再取一次；背包排除与主页判定同源取帧。
+# 整个判定同源取帧，不会为同一结论重复抓屏。
 def is_in_main_page($fresh)
     call $source = vision_source_of($fresh)
-    eval $main_items = ["菜单", "活动", "武林录", "限时"]
-    scan [game_main_page].[menu, huodong, wulinlu, xianshi] as $found from $source by contains_any $main_items
-    eval $on_main = $found
-    if not $on_main
+
+    # 强判据：这三个词只有主页顶栏有
+    eval $strong_items = ["菜单", "活动", "武林录"]
+    scan [game_main_page].[menu, huodong, wulinlu] as $strong from $source by contains_any $strong_items
+    if $strong -> return 1
+
+    # 弱判据：限时。命中也不能直接算主页，继续往下做排除
+    scan [game_main_page].[xianshi] as $weak from $source by contains "限时"
+
+    if not $weak
         # 文本全灭：图标模板复核（只扫本端指定的那一个区域）
         eval $icon = ""
         if env("android")
@@ -52,14 +53,14 @@ def is_in_main_page($fresh)
         else if env("desktop")
             scan [game_main_page].[dongzuo] as $icon from $source by image
         end
-        if $icon
-            log info "主页文本未命中，由图标模板确认主页: " + $icon
-            eval $on_main = 1
-        end
+        if not $icon -> return 0
+        log info "主页文本未命中，由图标模板确认主页: " + $icon
     end
-    if not $on_main -> return 0
 
-    # 文本或图标只说明「像主页」，背包页共用同一套图标/入口词，统一排除一次
+    # 只剩「限时」或图标确认：菜单页/背包页都可能骗过这两条，统一排除一次。
+    # 菜单页在前：它一般只留限时这一处 HUD，不用再跑背包判据。
+    call $in_menu = is_in_menu_page($fresh)
+    if $in_menu -> return 0
     call $in_bag = is_in_bag_page($fresh)
     return to_flag(not $in_bag)
 end

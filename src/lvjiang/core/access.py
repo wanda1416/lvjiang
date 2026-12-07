@@ -164,6 +164,24 @@ def is_target_held_in_process(target_id: str, *, lock_dir: Path | None = None) -
         return lease.key in _held
 
 
+def acquire_auxiliary_target_lease(device: object) -> Lease | None:
+    """为独立辅助运行（如场景编辑器脚本测试）获取跨进程目标锁。
+
+    同进程已持有时放行借用；设备缺少稳定身份时视为无需隔离。
+    """
+    identity = getattr(device, "_identity", None)
+    identity_val = getattr(identity, "value", "") if identity is not None else ""
+    if not identity_val:
+        return None
+    from .android.target_id import android_target_id
+
+    serial = str(getattr(device, "serial", "") or "")
+    target_id = android_target_id(str(identity_val), serial)
+    if is_target_held_in_process(target_id):
+        return None
+    return acquire_target(target_id, label=serial or target_id)
+
+
 def is_target_locked_externally(target_id: str, *, lock_dir: Path | None = None) -> bool:
     """探测目标锁是否正被本进程以外的其他进程（GUI 主/只读/CLI/其他目录）持有。"""
     if not str(target_id or "").strip():

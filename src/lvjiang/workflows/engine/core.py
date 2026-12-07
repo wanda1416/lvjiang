@@ -154,6 +154,9 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
     output: dict[str, Any]
     session: dict[str, Any]
     context: dict[str, Any]
+    # 类级默认值：宿主可能绕过 __init__ 构造引擎做单点测试，
+    # 直接访问也能稳定得到「未绑定 Android 设备」。
+    _android_device: Any = None
 
     def __init__(
         self,
@@ -455,21 +458,12 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
 
     def _acquire_auxiliary_target_lease(self):
         """为独立辅助运行（如场景编辑器脚本测试）获取跨进程目标锁；同进程已持有时放行借用。"""
-        device = self._android_device if hasattr(self, "_android_device") else None
+        device = self._android_device
         if device is None:
             return None
-        identity = getattr(device, "_identity", None)
-        identity_val = getattr(identity, "value", "") if identity is not None else ""
-        if not identity_val:
-            return None
-        from ...core.access import acquire_target, is_target_held_in_process
-        from ...core.android.target_id import android_target_id
+        from ...core.access import acquire_auxiliary_target_lease
 
-        serial = str(getattr(device, "serial", "") or "")
-        target_id = android_target_id(str(identity_val), serial)
-        if is_target_held_in_process(target_id):
-            return None
-        return acquire_target(target_id, label=serial or target_id)
+        return acquire_auxiliary_target_lease(device)
 
     def _execute_scoped(self, source, *, initial_variables: dict | None = None,
                         _reset_context: bool = True) -> dict:

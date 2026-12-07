@@ -612,6 +612,7 @@ def _run_in_thread(task: dict, variables: dict | None) -> None:
         if variables:
             params.update(variables)
 
+        assert history.repository is not None
         history.repository.update_task_params(history.task_run_id, params)
         source = _build_source(task, engine)
         _STATE.set_message("执行中")

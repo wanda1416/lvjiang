@@ -688,6 +688,11 @@ class WorkbenchUi(
         val items = objects(batchData.optJSONArray(if (entries) "entries" else "tasks")).toMutableList()
         val checked = (0 until selection.getJSONArray("checked").length()).map { selection.getJSONArray("checked").getString(it) }.toMutableSet()
         val content = column().apply { val pad = (16 * resources.displayMetrics.density).toInt(); setPadding(pad, 0, pad, 0) }
+        val toolbar = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        content.addView(toolbar)
         val list = column(); content.addView(list)
         fun render() {
             list.removeAllViews()
@@ -713,6 +718,23 @@ class WorkbenchUi(
                 }
                 list.addView(row)
             }
+        }
+        button(toolbar, "全选") {
+            checked.clear()
+            items.forEach { checked.add(it.optString("id")) }
+            render()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            isEnabled = items.isNotEmpty()
+        }
+        button(toolbar, "反选") {
+            val ids = items.map { it.optString("id") }.toSet()
+            checked.retainAll(ids)
+            ids.forEach { if (!checked.remove(it)) checked.add(it) }
+            render()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            isEnabled = items.isNotEmpty()
         }
         render()
         val scroll = ScrollView(activity).apply { addView(content) }

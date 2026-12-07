@@ -165,6 +165,8 @@ loop while $can_buy and $tries < $max_scroll
             # 周库存剩余 $want 个：点一次「添加全部」把数量加到最大，再一次买满
             click [general_purchase].[add_max] after wait @step_interval
             click [general_purchase].[purchase] after wait @step_interval
+            # 通用购买本身是一层独立页面，购买后不会自动退回商店，必须点自己的 back 退出
+            click [general_purchase].[back] after wait @step_interval
             # 购买几个就给 niaoniao_of_week 加多少（quota 自动 clamp 到 cap 2）
             eval profile_inc("niaoniao_of_week", $want, "百珍商店")
             log "已购买 " + $want + " 个 袅袅之音·绑，niaoniao_of_week 增加 " + $want
@@ -223,7 +225,7 @@ end
 # 原来这里是「每轮先问一次 is_in_main_page，命中即停」，而主页判据在菜单页上会
 # 说谎：菜单页顶栏的「限时」原样留着，OCR 读到 0.999，于是刚关掉商店就被判成
 # 「已回到主页」，任务停在菜单页收工（下一条任务再点主页 HUD 就全点空）。
-# 购买面板在购买/中止分支里已经点过 general_purchase.back，这里只剩两层：
+# 购买面板在购买/中止分支里均已点过 general_purchase.back，这里只剩两层：
 click [shop_detail].[back] after wait @page_refresh
 click [game_menu_page].[back] after wait @page_refresh
 

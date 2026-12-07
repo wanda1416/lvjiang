@@ -16,8 +16,9 @@
 # 1=失败后的二次确认，通过 from $source 直取当下画面，避免把「设备已经到位、
 # 流还停在上一页」误判成失败。
 
-# 页面判定的取帧来源：缺省/0 走后端默认路径，1（失败后的二次确认）直取。
+# 页面判定的取帧来源：缺省/0 走后端默认路径，1（失败后的二次确认）直取，"last" 复用上一帧。
 def vision_source_of($fresh)
+    if $fresh == "last" -> return "last"
     if $fresh -> return "screen"
     return "default"
 end
@@ -42,26 +43,26 @@ def is_in_main_page($fresh)
     scan [game_main_page].[menu, huodong, wulinlu] as $strong from $source by contains_any $strong_items
     if $strong -> return 1
 
-    # 弱判据：限时。命中也不能直接算主页，继续往下做排除
-    scan [game_main_page].[xianshi] as $weak from $source by contains "限时"
+    # 弱判据：限时。复用首帧，命中也不能直接算主页，继续往下做排除
+    scan [game_main_page].[xianshi] as $weak from last by contains "限时"
 
     if not $weak
-        # 文本全灭：图标模板复核（只扫本端指定的那一个区域）
+        # 文本全灭：复用首帧做图标模板复核（只扫本端指定的那一个区域）
         eval $icon = ""
         if env("android")
-            scan [game_main_page].[ditu] as $icon from $source by image
+            scan [game_main_page].[ditu] as $icon from last by image
         else if env("desktop")
-            scan [game_main_page].[dongzuo] as $icon from $source by image
+            scan [game_main_page].[dongzuo] as $icon from last by image
         end
         if not $icon -> return 0
         log info "主页文本未命中，由图标模板确认主页: " + $icon
     end
 
-    # 只剩「限时」或图标确认：菜单页/背包页都可能骗过这两条，统一排除一次。
+    # 只剩「限时」或图标确认：菜单页/背包页都可能骗过这两条，统一在同一帧上排除。
     # 菜单页在前：它一般只留限时这一处 HUD，不用再跑背包判据。
-    call $in_menu = is_in_menu_page($fresh)
+    call $in_menu = is_in_menu_page("last")
     if $in_menu -> return 0
-    call $in_bag = is_in_bag_page($fresh)
+    call $in_bag = is_in_bag_page("last")
     return to_flag(not $in_bag)
 end
 

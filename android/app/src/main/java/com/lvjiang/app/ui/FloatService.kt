@@ -110,9 +110,11 @@ class FloatService : Service() {
     private var lastActionSignature = ""
     private var selectedTaskId = ""
     private var selectedTaskName = ""
+    private var selectedExecutionUser = ""
     private var preparedBatchGroup = ""
     private var preparedBatchToken = ""
     private var tasks: List<Pair<String, String>> = emptyList()
+    private var batchGroups: List<Pair<String, String>> = emptyList()
     private var ready = false
     private var syncStamp = ""
     private var statusPending = false
@@ -219,13 +221,17 @@ class FloatService : Service() {
             y = dp(120)
         }
 
-        // 服务刚起来时先按上次选择恢复，图标第一帧就能判断「点下去会不会直接开跑」，
+        // 服务刚起来时先按上次选择恢复（含批量准备态），图标第一帧就能判断「点下去会不会直接开跑」，
         // 不必等首次同步完成的 loadTasks。
-        getSharedPreferences("float_tasks", MODE_PRIVATE).getString("selected", "").orEmpty().let {
+        val prefs = getSharedPreferences("float_tasks", MODE_PRIVATE)
+        prefs.getString("selected", "").orEmpty().let {
             if (it.isNotEmpty()) {
                 selectedTaskId = it
-                selectedTaskName = getSharedPreferences("float_tasks", MODE_PRIVATE)
-                    .getString("selected_name", "").orEmpty()
+                selectedTaskName = prefs.getString("selected_name", "").orEmpty()
+                if (it.startsWith("batch:")) {
+                    preparedBatchGroup = prefs.getString("prepared_batch_group", "").orEmpty()
+                    preparedBatchToken = prefs.getString("prepared_batch_token", "").orEmpty()
+                }
             }
         }
 
@@ -940,8 +946,9 @@ class FloatService : Service() {
 
     /** 未启动骨架：两个按钮直接显示用户名与任务名，未选时退化成"选择…"占位。 */
     private fun bindIdlePanel(state: String, status: JSONObject) {
-        val user = SettingsUi.userLabel(
-            status.optJSONObject("sync")?.optString("execution_username").orEmpty())
+        val rawUser = status.optJSONObject("sync")?.optString("execution_username").orEmpty()
+        selectedExecutionUser = rawUser
+        val user = SettingsUi.userLabel(rawUser)
         idleUserButton?.apply {
             text = user.ifEmpty { if (ready) "选择用户" else "未就绪" }
             isEnabled = ready
@@ -1149,13 +1156,26 @@ class FloatService : Service() {
         executor.execute {
             val result = PyBridge.listTasks(this)
             val tasks = result.optJSONArray("tasks")
+            val batchResult = PyBridge.batchView(this, "")
+            val groups = batchResult.optJSONArray("groups")
             ui.post {
                 if (!isRunning) return@post
+                this@FloatService.batchGroups = if (batchResult.optBoolean("ok", false) && groups != null) {
+                    (0 until groups.length()).mapNotNull { i ->
+                        val item = groups.optJSONObject(i) ?: return@mapNotNull null
+                        val id = item.optString("id")
+                        val name = item.optString("name").ifEmpty { id }
+                        if (id.isNotEmpty()) id to name else null
+                    }
+                } else emptyList()
                 if (!result.optBoolean("ok", false) || tasks == null || tasks.length() == 0) {
                     this@FloatService.tasks = emptyList()
-                    selectedTaskId = ""
-                    selectedTaskName = ""
+                    if (!selectedTaskId.startsWith("batch:")) {
+                        selectedTaskId = ""
+                        selectedTaskName = ""
+                    }
                     applySelectionToUi()
+                    if (selectionArea?.visibility == View.VISIBLE && !showingUsers) renderTaskSelection()
                     return@post
                 }
                 this@FloatService.tasks = (0 until tasks.length()).mapNotNull { i ->
@@ -1165,17 +1185,36 @@ class FloatService : Service() {
                     id to name
                 }
                 if (lastState in activeStates) return@post
-                if (preparedBatchGroup.isNotEmpty()) return@post
+                if (preparedBatchGroup.isNotEmpty()) {
+                    if (this@FloatService.batchGroups.none { it.first == preparedBatchGroup }) {
+                        preparedBatchGroup = ""
+                        preparedBatchToken = ""
+                        selectedTaskId = ""
+                        selectedTaskName = ""
+                        persistSelection()
+                    }
+                    applySelectionToUi()
+                    if (selectionArea?.visibility == View.VISIBLE && !showingUsers) renderTaskSelection()
+                    return@post
+                }
                 val previous = selectedTaskId.ifEmpty { getSharedPreferences("float_tasks", MODE_PRIVATE).getString("selected", "") ?: "" }
                 val selected = this@FloatService.tasks.firstOrNull { it.first == previous }
                 selectedTaskId = selected?.first ?: ""
                 selectedTaskName = selected?.second ?: ""
-                getSharedPreferences("float_tasks", MODE_PRIVATE).edit()
-                    .putString("selected_name", selectedTaskName).apply()
+                persistSelection()
                 applySelectionToUi()
                 if (selectionArea?.visibility == View.VISIBLE && !showingUsers) renderTaskSelection()
             }
         }
+    }
+
+    private fun persistSelection() {
+        getSharedPreferences("float_tasks", MODE_PRIVATE).edit()
+            .putString("selected", selectedTaskId)
+            .putString("selected_name", selectedTaskName)
+            .putString("prepared_batch_group", preparedBatchGroup)
+            .putString("prepared_batch_token", preparedBatchToken)
+            .apply()
     }
 
     private fun openTaskSelection() {
@@ -1241,6 +1280,42 @@ class FloatService : Service() {
         area.removeAllViews()
         area.addView(TextView(this).apply { text = "选择任务"; setTextColor(color(com.google.android.material.R.attr.colorOnSurface)) })
         val choices = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        if (batchGroups.isNotEmpty()) {
+            choices.addView(TextView(this).apply {
+                text = "批量执行"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setTextColor(color(com.google.android.material.R.attr.colorOnSurfaceVariant))
+                setPadding(0, dp(6), 0, dp(2))
+            })
+            for ((groupId, name) in batchGroups) {
+                val batchId = "batch:$groupId"
+                choices.addView(smallButton(if (batchId == selectedTaskId) "✓ $name" else name) {
+                    if (lastState in activeStates) return@smallButton
+                    executor.execute {
+                        val prep = PyBridge.prepareBatch(this, groupId)
+                        ui.post {
+                            if (!prep.optBoolean("ok")) {
+                                toast(prep.optString("message", "批量配置暂不可用"))
+                                return@post
+                            }
+                            preparedBatchGroup = prep.optString("group_id")
+                            preparedBatchToken = prep.optString("token")
+                            selectedTaskId = "batch:" + preparedBatchGroup
+                            selectedTaskName = prep.optString("name").ifEmpty { name }
+                            persistSelection()
+                            applySelectionToUi()
+                            closeTaskSelection()
+                        }
+                    }
+                })
+            }
+            choices.addView(TextView(this).apply {
+                text = "日常任务"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setTextColor(color(com.google.android.material.R.attr.colorOnSurfaceVariant))
+                setPadding(0, dp(8), 0, dp(2))
+            })
+        }
         for ((id, name) in tasks) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             row.addView(smallButton(if (id == selectedTaskId) "✓ $name" else name) {
@@ -1248,7 +1323,7 @@ class FloatService : Service() {
                 selectedTaskId = id
                 selectedTaskName = name
                 preparedBatchGroup = ""; preparedBatchToken = ""
-                getSharedPreferences("float_tasks", MODE_PRIVATE).edit().putString("selected", id).putString("selected_name", name).apply()
+                persistSelection()
                 applySelectionToUi()
                 closeTaskSelection()
             }, LinearLayout.LayoutParams(0, -2, 1f).apply { topMargin = dp(4) })
@@ -1278,6 +1353,10 @@ class FloatService : Service() {
                     startActivity(Intent(this@FloatService, TaskSettingsActivity::class.java).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         putExtra("task_id", taskId)
+                        if (selectedExecutionUser.isNotEmpty()) {
+                            putExtra("username", selectedExecutionUser)
+                            putExtra("scope", "user")
+                        }
                     })
                     closePanel()
                     true
@@ -1556,8 +1635,8 @@ class FloatService : Service() {
                     service.preparedBatchToken = result.optString("token")
                     service.selectedTaskId = "batch:" + result.optString("group_id")
                     service.selectedTaskName = result.optString("name")
+                    service.persistSelection()
                     service.applySelectionToUi()
-                    service.lastState = ""
                     service.refreshStatus()
                 }
             }
@@ -1580,7 +1659,7 @@ class FloatService : Service() {
                     service.preparedBatchToken = ""
                     service.selectedTaskId = taskId
                     service.selectedTaskName = taskName
-                    service.getSharedPreferences("float_tasks", MODE_PRIVATE).edit().putString("selected", taskId).putString("selected_name", taskName).apply()
+                    service.persistSelection()
                     service.applySelectionToUi()
                 }
                 JSONObject().put("ok", true).put("message", "已准备，请回到对应游戏角色，点击悬浮图标启动任务")

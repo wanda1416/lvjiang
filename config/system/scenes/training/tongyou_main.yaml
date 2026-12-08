@@ -1,4 +1,4 @@
-content_version: 8
+content_version: 9
 key: tongyou_main
 name: 同游
 views:
@@ -142,6 +142,76 @@ regions:
   is_text: true
   is_clickable: true
   view: xianqu
+# ── 试剑：副本选择与智能助战 ────────────────────────────────
+# 试剑页由「三个副本卡 + 右侧详情（副本名/人数/智能助战/组队/进入副本）」组成。
+# 卡片位次固定（左→右：协力清剿、轮换本、周本），但卡上的名字每周会变，
+# 所以卡片只按位置定 key，靠 OCR 读卡内文字决定点哪一张。
+- key: shijian_stamina
+  name: 试剑·心力
+  type: attr
+  is_text: true
+  is_clickable: false
+  view: shijian
+- key: shijian_dungeon_name
+  name: 试剑·副本名
+  type: attr
+  is_text: true
+  is_clickable: false
+  view: shijian
+- key: shijian_card_1
+  name: 试剑·副本卡1
+  type: func
+  is_text: true
+  is_clickable: true
+  view: shijian
+- key: shijian_card_2
+  name: 试剑·副本卡2
+  type: func
+  is_text: true
+  is_clickable: true
+  view: shijian
+- key: shijian_card_3
+  name: 试剑·副本卡3
+  type: func
+  is_text: true
+  is_clickable: true
+  view: shijian
+- key: shijian_ai_assist
+  name: 试剑·智能助战
+  type: func
+  is_text: true
+  is_clickable: true
+  view: shijian
+- key: shijian_team_mode
+  name: 试剑·组队
+  type: func
+  is_text: true
+  is_clickable: true
+  view: shijian
+- key: shijian_team_hint
+  name: 试剑·队伍缺职责提示
+  type: attr
+  is_text: true
+  is_clickable: false
+  view: shijian
+- key: shijian_enter
+  name: 试剑·进入副本
+  type: func
+  is_text: true
+  is_clickable: true
+  view: shijian
+- key: shijian_wangqi_toggle
+  name: 试剑·往期挑战展开
+  type: func
+  is_text: false
+  is_clickable: true
+  view: shijian
+- key: shijian_wangqi_list
+  name: 试剑·往期挑战列表
+  type: attr
+  is_text: true
+  is_clickable: true
+  view: shijian
 panels:
 - key: zhige_items
   name: 止戈项目

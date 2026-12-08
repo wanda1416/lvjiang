@@ -1,5 +1,5 @@
 {
-  "content_version": 8,
+  "content_version": 9,
   "groups": [
     {
       "key": "general",
@@ -27,7 +27,8 @@
         "training_plan",
         "training_xinfa",
         "role_detail",
-        "tongyou_main"
+        "tongyou_main",
+        "tongyou_shijian"
       ]
     },
     {

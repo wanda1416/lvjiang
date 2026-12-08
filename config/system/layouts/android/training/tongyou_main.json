@@ -1,5 +1,5 @@
 {
-  "content_version": 7,
+  "content_version": 8,
   "regions": [
     {
       "key": "shijian",
@@ -133,6 +133,89 @@
       "y_ratio": 0.09940975458216837,
       "w_ratio": 0.5396085740913328,
       "h_ratio": 0.7894802454178316
+    },
+    {
+      "key": "shijian_stamina",
+      "x_ratio": 0.636,
+      "y_ratio": 0.025,
+      "w_ratio": 0.072,
+      "h_ratio": 0.055
+    },
+    {
+      "key": "shijian_dungeon_name",
+      "x_ratio": 0.665,
+      "y_ratio": 0.155,
+      "w_ratio": 0.15,
+      "h_ratio": 0.085
+    },
+    {
+      "key": "shijian_card_1",
+      "x_ratio": 0.042,
+      "y_ratio": 0.6,
+      "w_ratio": 0.178,
+      "h_ratio": 0.16
+    },
+    {
+      "key": "shijian_card_2",
+      "x_ratio": 0.225,
+      "y_ratio": 0.6,
+      "w_ratio": 0.175,
+      "h_ratio": 0.16
+    },
+    {
+      "key": "shijian_card_3",
+      "x_ratio": 0.407,
+      "y_ratio": 0.6,
+      "w_ratio": 0.175,
+      "h_ratio": 0.16
+    },
+    {
+      "key": "shijian_ai_assist",
+      "x_ratio": 0.795,
+      "y_ratio": 0.262,
+      "w_ratio": 0.093,
+      "h_ratio": 0.062,
+      "click_rect": [
+        0.1,
+        0.3,
+        0.12,
+        0.4
+      ]
+    },
+    {
+      "key": "shijian_team_mode",
+      "x_ratio": 0.885,
+      "y_ratio": 0.262,
+      "w_ratio": 0.06,
+      "h_ratio": 0.062
+    },
+    {
+      "key": "shijian_team_hint",
+      "x_ratio": 0.875,
+      "y_ratio": 0.675,
+      "w_ratio": 0.11,
+      "h_ratio": 0.065
+    },
+    {
+      "key": "shijian_enter",
+      "x_ratio": 0.855,
+      "y_ratio": 0.895,
+      "w_ratio": 0.109,
+      "h_ratio": 0.07
+    },
+    {
+      "key": "shijian_wangqi_toggle",
+      "x_ratio": 0.53,
+      "y_ratio": 0.775,
+      "w_ratio": 0.045,
+      "h_ratio": 0.065
+    },
+    {
+      "key": "shijian_wangqi_list",
+      "x_ratio": 0.04,
+      "y_ratio": 0.585,
+      "w_ratio": 0.545,
+      "h_ratio": 0.3
     }
   ],
   "panels": [

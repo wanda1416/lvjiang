@@ -1,0 +1,159 @@
+{
+  "content_version": 1,
+  "regions": [
+    {
+      "key": "boss_bar",
+      "x_ratio": 0.335,
+      "y_ratio": 0.052,
+      "w_ratio": 0.3,
+      "h_ratio": 0.022
+    },
+    {
+      "key": "boss_name",
+      "x_ratio": 0.47,
+      "y_ratio": 0.028,
+      "w_ratio": 0.06,
+      "h_ratio": 0.042
+    },
+    {
+      "key": "timer",
+      "x_ratio": 0.905,
+      "y_ratio": 0.08,
+      "w_ratio": 0.045,
+      "h_ratio": 0.045
+    },
+    {
+      "key": "again",
+      "x_ratio": 0.862,
+      "y_ratio": 0.075,
+      "w_ratio": 0.045,
+      "h_ratio": 0.055
+    },
+    {
+      "key": "exit",
+      "x_ratio": 0.918,
+      "y_ratio": 0.035,
+      "w_ratio": 0.032,
+      "h_ratio": 0.07
+    },
+    {
+      "key": "revive_count",
+      "x_ratio": 0.09,
+      "y_ratio": 0.545,
+      "w_ratio": 0.2,
+      "h_ratio": 0.055
+    },
+    {
+      "key": "party_list",
+      "x_ratio": 0.15,
+      "y_ratio": 0.1,
+      "w_ratio": 0.12,
+      "h_ratio": 0.37
+    },
+    {
+      "key": "battle_tip",
+      "x_ratio": 0.42,
+      "y_ratio": 0.72,
+      "w_ratio": 0.18,
+      "h_ratio": 0.06
+    },
+    {
+      "key": "dead_hint",
+      "x_ratio": 0.3,
+      "y_ratio": 0.7,
+      "w_ratio": 0.42,
+      "h_ratio": 0.14
+    },
+    {
+      "key": "dead_watch",
+      "x_ratio": 0.855,
+      "y_ratio": 0.895,
+      "w_ratio": 0.1,
+      "h_ratio": 0.07
+    },
+    {
+      "key": "spectate_tag",
+      "x_ratio": 0.905,
+      "y_ratio": 0.765,
+      "w_ratio": 0.09,
+      "h_ratio": 0.055
+    },
+    {
+      "key": "spectate_leave",
+      "x_ratio": 0.845,
+      "y_ratio": 0.9,
+      "w_ratio": 0.11,
+      "h_ratio": 0.06
+    },
+    {
+      "key": "stage_clear",
+      "x_ratio": 0.4,
+      "y_ratio": 0.19,
+      "w_ratio": 0.2,
+      "h_ratio": 0.07
+    },
+    {
+      "key": "summary_best",
+      "x_ratio": 0.83,
+      "y_ratio": 0.53,
+      "w_ratio": 0.12,
+      "h_ratio": 0.05
+    },
+    {
+      "key": "stats_title",
+      "x_ratio": 0.45,
+      "y_ratio": 0.015,
+      "w_ratio": 0.16,
+      "h_ratio": 0.045
+    },
+    {
+      "key": "continue_btn",
+      "x_ratio": 0.855,
+      "y_ratio": 0.9,
+      "w_ratio": 0.09,
+      "h_ratio": 0.065
+    },
+    {
+      "key": "loot_prompt",
+      "x_ratio": 0.3,
+      "y_ratio": 0.45,
+      "w_ratio": 0.45,
+      "h_ratio": 0.4
+    },
+    {
+      "key": "claim_title",
+      "x_ratio": 0.72,
+      "y_ratio": 0.035,
+      "w_ratio": 0.09,
+      "h_ratio": 0.05
+    },
+    {
+      "key": "claim_count",
+      "x_ratio": 0.78,
+      "y_ratio": 0.55,
+      "w_ratio": 0.11,
+      "h_ratio": 0.06
+    },
+    {
+      "key": "claim_prev",
+      "x_ratio": 0.708,
+      "y_ratio": 0.555,
+      "w_ratio": 0.022,
+      "h_ratio": 0.05
+    },
+    {
+      "key": "claim_next",
+      "x_ratio": 0.928,
+      "y_ratio": 0.555,
+      "w_ratio": 0.022,
+      "h_ratio": 0.05
+    },
+    {
+      "key": "claim_confirm",
+      "x_ratio": 0.795,
+      "y_ratio": 0.9,
+      "w_ratio": 0.09,
+      "h_ratio": 0.06
+    }
+  ]
+}

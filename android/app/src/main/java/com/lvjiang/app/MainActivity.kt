@@ -19,8 +19,10 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
+import org.json.JSONObject
 import java.util.concurrent.Executors
 
 /**
@@ -45,21 +47,26 @@ class MainActivity : AppCompatActivity() {
     private lateinit var shareReportButton: Button
     private enum class Page { HOME, TASKS, USERS, SETTINGS, PERMISSIONS, ADVANCED, DIAGNOSTICS }
     private lateinit var workbench: WorkbenchUi
-    private var statusPending = false
     private var refreshWorkbenchOnResume = false
     private var page = Page.HOME
     private var workbenchSubpage = ""
     private lateinit var backToHome: OnBackPressedCallback
     private var runtimeReport = "尚未检查运行环境"
+    private val taskSettingsLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data ?: return@registerForActivityResult
+        if (result.resultCode == RESULT_OK) {
+            workbench.syncParameterUser(
+                data.getStringExtra("username").orEmpty(),
+                data.getStringExtra("scope") == "global",
+            )
+        }
+    }
     private val executor = Executors.newSingleThreadExecutor()
     private val ui = Handler(Looper.getMainLooper())
-    private val statusPoller = object : Runnable {
-        override fun run() {
-            if (!isSelfTest()) {
-                refreshGuide()
-                refreshStatus()
-                ui.postDelayed(this, STATUS_POLL_INTERVAL_MS)
-            }
+    private val statusListener: (JSONObject) -> Unit = { snapshot ->
+        if (!isDestroyed && !isSelfTest()) {
+            refreshGuide()
+            applyStatusSnapshot(snapshot)
         }
     }
 
@@ -84,6 +91,7 @@ class MainActivity : AppCompatActivity() {
         androidx.core.view.ViewCompat.requestApplyInsets(root)
         workbench = WorkbenchUi(this, findViewById(R.id.workbench_host),
             openTools = { target -> showPage(Page.valueOf(target)) }, toggleFloat = { onFloatToggle() },
+            openTaskSettings = { intent -> taskSettingsLauncher.launch(intent) },
             browseUserChanged = { if (page == Page.USERS) updateUserTitle(it) },
             selectedTaskChanged = { if (page == Page.TASKS) updateTaskTitle(it) },
             subpageChanged = { p -> workbenchSubpage = p; applyWorkbenchSubpage() })
@@ -110,14 +118,16 @@ class MainActivity : AppCompatActivity() {
         setSupportActionBar(findViewById<Toolbar>(R.id.main_toolbar))
         backToHome = object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() {
-                if (workbenchSubpage == "ALL_USERS") { workbench.show("USERS"); return }
+                when (workbenchSubpage) {
+                    "ALL_USERS" -> { workbench.show("USERS"); return }
+                    "ALL_HISTORY" -> { workbench.show("HOME"); return }
+                }
                 showPage(if (page in setOf(Page.PERMISSIONS, Page.ADVANCED, Page.DIAGNOSTICS)) Page.SETTINGS else Page.HOME)
             }
         }
         onBackPressedDispatcher.addCallback(this, backToHome)
 
         statusText = findViewById(R.id.status_text)
-        findViewById<Button>(R.id.btn_home_permissions).setOnClickListener { showPage(Page.PERMISSIONS) }
         findViewById<Button>(R.id.btn_copy_report).isEnabled = false
 
         val diagnostics = findViewById<android.widget.LinearLayout>(R.id.diagnostics_panel)
@@ -137,13 +147,6 @@ class MainActivity : AppCompatActivity() {
             (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
                 .setPrimaryClip(ClipData.newPlainText("律匠诊断", runtimeReport))
             toast("诊断报告已复制，请分享前核对本地路径等私人信息")
-        }
-        findViewById<Button>(R.id.btn_float_toggle).setOnClickListener { onFloatToggle() }
-        findViewById<com.google.android.material.switchmaterial.SwitchMaterial>(R.id.switch_float_snap).apply {
-            isChecked = getSharedPreferences("float_tasks", MODE_PRIVATE).getBoolean("snap_enabled", false)
-            setOnCheckedChangeListener { _, checked ->
-                getSharedPreferences("float_tasks", MODE_PRIVATE).edit().putBoolean("snap_enabled", checked).apply()
-            }
         }
         // 从高级功能进入标定，重新截图前需先切到游戏。
         findViewById<Button>(R.id.btn_calib).setOnClickListener {
@@ -218,17 +221,9 @@ class MainActivity : AppCompatActivity() {
         handleSelfTest(intent)
     }
 
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menu.add(0, MENU_USER_SETTINGS, 0, "用户管理")
-        menu.add(0, MENU_SWITCH_USER, 1, "切换用户")
-        return true
-    }
+    override fun onCreateOptionsMenu(menu: Menu): Boolean = true
 
-    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        menu.findItem(MENU_USER_SETTINGS)?.isVisible = page == Page.USERS
-        menu.findItem(MENU_SWITCH_USER)?.isVisible = page == Page.USERS
-        return super.onPrepareOptionsMenu(menu)
-    }
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean = super.onPrepareOptionsMenu(menu)
 
     private fun updateTaskTitle(taskName: String) {
         val name = SettingsUi.shortLabel(taskName, 6)
@@ -244,25 +239,38 @@ class MainActivity : AppCompatActivity() {
         supportActionBar?.title = title
     }
 
-    /** 工作台内部子页（如「全部用户」）切换时，同步固定 Toolbar 的标题与返回导航。 */
+    /** 工作台内部子页（如「全部用户」「执行历史」）切换时，同步固定 Toolbar 的标题与返回导航。 */
     private fun applyWorkbenchSubpage() {
         when (workbenchSubpage) {
             "ALL_USERS" -> {
                 supportActionBar?.title = "全部用户 · ${workbench.allUsersLabel()}"
                 supportActionBar?.setDisplayHomeAsUpEnabled(true)
+                backToHome.isEnabled = true
+            }
+            "ALL_HISTORY" -> {
+                supportActionBar?.title = "全部执行记录"
+                supportActionBar?.setDisplayHomeAsUpEnabled(true)
+                backToHome.isEnabled = true
             }
             "USERS" -> {
                 supportActionBar?.setDisplayHomeAsUpEnabled(false)
                 updateUserTitle(workbench.browsingUsername())
+            }
+            "HOME" -> {
+                supportActionBar?.setDisplayHomeAsUpEnabled(false)
+                supportActionBar?.title = "工作台"
+                backToHome.isEnabled = false
             }
         }
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
-            MENU_USER_SETTINGS -> if (page == Page.USERS) startActivity(Intent(this, UserSettingsActivity::class.java))
-            MENU_SWITCH_USER -> if (page == Page.USERS) workbench.switchBrowsingUser()
-            android.R.id.home -> if (workbenchSubpage == "ALL_USERS") workbench.show("USERS") else showPage(Page.SETTINGS)
+            android.R.id.home -> when (workbenchSubpage) {
+                "ALL_USERS" -> workbench.show("USERS")
+                "ALL_HISTORY" -> workbench.show("HOME")
+                else -> showPage(Page.SETTINGS)
+            }
             else -> return super.onOptionsItemSelected(item)
         }
         return true
@@ -276,12 +284,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun showPage(next: Page) {
         page = next
-        findViewById<View>(R.id.features_section).visibility = if (next == Page.ADVANCED) View.VISIBLE else View.GONE
         findViewById<View>(R.id.guide_card).visibility = if (next == Page.PERMISSIONS) View.VISIBLE else View.GONE
         findViewById<View>(R.id.advanced_panel).visibility =
             if (next == Page.ADVANCED || next == Page.DIAGNOSTICS) View.VISIBLE else View.GONE
         findViewById<View>(R.id.advanced_tools).visibility = if (next == Page.ADVANCED) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.diagnostics_panel).visibility = if (next == Page.DIAGNOSTICS) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.diagnostics_card).visibility = if (next == Page.DIAGNOSTICS) View.VISIBLE else View.GONE
         workbench.show(next.name)
         val navId = when (next) {
             Page.HOME -> R.id.nav_home
@@ -325,21 +332,6 @@ class MainActivity : AppCompatActivity() {
             "${mark(overlay)} 悬浮窗（仅手机独立运行任务需要）"
         findViewById<TextView>(R.id.check_notification).text =
             "${mark(notif)} 通知（建议，缺了只是看不到运行状态通知）"
-
-        findViewById<TextView>(R.id.home_permission_hint).text = when {
-            !a11y -> "任务运行需要开启无障碍服务，可在权限设置中开启。"
-            !overlay -> "启动悬浮图标需要悬浮窗权限，点击启动即可前往授权。"
-            FloatService.isRunning -> "悬浮图标已启动，切到游戏后点击图标开始或暂停任务。"
-            else -> "权限已就绪，启动悬浮图标即可在游戏中控制任务。"
-        }
-        findViewById<Button>(R.id.btn_home_permissions).visibility =
-            if (!a11y || !overlay) View.VISIBLE else View.GONE
-
-        // 悬浮启停合一按钮：文案随运行状态切换
-        findViewById<Button>(R.id.btn_float_toggle).text = getString(
-            if (FloatService.isRunning) R.string.btn_stop_float
-            else R.string.btn_start_float
-        )
     }
 
     /** 功能区悬浮图标启停：未运行时启动（需悬浮窗权限），运行中停止 */
@@ -362,8 +354,7 @@ class MainActivity : AppCompatActivity() {
             }
             startForegroundService(Intent(this, FloatService::class.java))
         }
-        // isRunning 要等服务生命周期回调跑完才翻转，稍等一拍再刷新
-        statusText.postDelayed({ refreshGuide() }, 500)
+        statusText.postDelayed({ refreshGuide(); refreshStatus() }, 500)
     }
 
     private fun notificationGranted(): Boolean =
@@ -375,7 +366,7 @@ class MainActivity : AppCompatActivity() {
 
     /** ADB 自检使用同一诊断页，仍保留报告和点击回显控件。 */
     private fun enterSelfTestLayout() {
-        ui.removeCallbacks(statusPoller)
+        RuntimeStatusBus.unsubscribe(statusListener)
         showPage(Page.DIAGNOSTICS)
     }
 
@@ -389,9 +380,8 @@ class MainActivity : AppCompatActivity() {
         } else {
             showPage(Page.HOME)
             refreshGuide()
-            refreshStatus()
-            ui.removeCallbacks(statusPoller)
-            ui.postDelayed(statusPoller, STATUS_POLL_INTERVAL_MS)
+            RuntimeStatusBus.subscribe(this, statusListener)
+            RuntimeStatusBus.refreshNow(this)
         }
     }
 
@@ -433,20 +423,20 @@ class MainActivity : AppCompatActivity() {
         // 而闭环自检正是靠读屏幕上的这些字来判定的
         if (!isSelfTest()) {
             refreshGuide()
-            refreshStatus()
-            ui.removeCallbacks(statusPoller)
-            ui.postDelayed(statusPoller, STATUS_POLL_INTERVAL_MS)
+            RuntimeStatusBus.subscribe(this, statusListener)
+            RuntimeStatusBus.refreshNow(this)
         }
     }
 
     override fun onPause() {
         executor.execute { PyBridge.accountHeartbeatStop(this) }
         refreshWorkbenchOnResume = true
-        ui.removeCallbacks(statusPoller)
+        RuntimeStatusBus.unsubscribe(statusListener)
         super.onPause()
     }
 
     override fun onDestroy() {
+        RuntimeStatusBus.unsubscribe(statusListener)
         workbench.close()
         executor.shutdown()
         super.onDestroy()
@@ -455,8 +445,11 @@ class MainActivity : AppCompatActivity() {
     private fun isSelfTest(): Boolean = intent?.getStringExtra("selftest") != null
 
     private fun refreshStatus() {
-        if (statusPending || isDestroyed) return
-        statusPending = true
+        if (!isSelfTest()) RuntimeStatusBus.refreshNow(this)
+    }
+
+    private fun applyStatusSnapshot(status: JSONObject) {
+        if (isDestroyed) return
         val overlay = if (Settings.canDrawOverlays(this)) "已授予" else "未授予"
         val a11y = if (A11yBridge.isReady()) "已开启" else "未开启（本机任务输入必需）"
         val shizuku = when {
@@ -472,23 +465,15 @@ class MainActivity : AppCompatActivity() {
         if (page == Page.ADVANCED) {
             statusText.text = "PC：$pc\n辅助：$a11y\n悬浮窗：$overlay\nShizuku：$shizuku（可选）"
         }
-        executor.execute {
-            val status = PyBridge.status(this)
-            val sync = status.optJSONObject("sync")
-            val text = if (sync?.optBoolean("ready") == true) {
-                val history = if (sync.optBoolean("synced")) sync.optString("synced_at") else "未同步（应用预置）"
-                "最近同步：$history\n执行用户：${SettingsUi.userLabel(sync.optString("execution_username"))}\n当前布局：${sync.optString("layout")}\n手机结果暂不回传，同步时可保留任务参数，DB 仍覆盖。"
-            } else {
-                sync?.optString("message")?.ifEmpty { "预置配置未就绪" } ?: status.optString("message")
-            }
-            ui.post {
-                statusPending = false
-                if (!isDestroyed) {
-                    findViewById<TextView>(R.id.offline_status).let { if (it.text.toString() != text) it.text = text }
-                    workbench.updateStatus(status)
-                }
-            }
+        val sync = status.optJSONObject("sync")
+        val text = if (sync?.optBoolean("ready") == true) {
+            val history = if (sync.optBoolean("synced")) sync.optString("synced_at") else "未同步（应用预置）"
+            "最近同步：$history\n执行用户：${SettingsUi.userLabel(sync.optString("execution_username"))}\n当前布局：${sync.optString("layout")}\n手机结果暂不回传，同步时可保留任务参数，DB 仍覆盖。"
+        } else {
+            sync?.optString("message")?.ifEmpty { "预置配置未就绪" } ?: status.optString("message")
         }
+        findViewById<TextView>(R.id.offline_status).let { if (it.text.toString() != text) it.text = text }
+        workbench.updateStatus(status)
     }
 
     private fun checkRuntime() {
@@ -519,10 +504,5 @@ class MainActivity : AppCompatActivity() {
         /** 哨兵行：adb 侧靠它判断报告已输出完整，不必靠等固定秒数 */
         private const val SELFTEST_END = "=== SELFTEST END ==="
         private const val STATUS_POLL_INTERVAL_MS = 1000L
-        private const val MENU_PERMISSIONS = 1
-        private const val MENU_ADVANCED = 2
-        private const val MENU_DIAGNOSTICS = 3
-        private const val MENU_USER_SETTINGS = 5
-        private const val MENU_SWITCH_USER = 6
     }
 }

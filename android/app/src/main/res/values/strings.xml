@@ -4,9 +4,7 @@
     <string name="nav_tasks">任务</string>
     <string name="nav_users">用户</string>
     <string name="nav_settings">设置</string>
-    <string name="home_control_title">在游戏中运行任务</string>
-    <string name="home_control_hint">启动悬浮图标后，切到游戏选择任务。支持暂停、继续和结束。</string>
-    <string name="home_sync_title">任务与数据</string>
+    <string name="home_sync_title">PC 离线同步与连接</string>
     <string name="home_sync_empty">尚未同步。请在 PC 的移动设备窗口下发任务配置。</string>
     <string name="menu_permissions">权限设置</string>
     <string name="menu_advanced">高级功能</string>
@@ -19,40 +17,14 @@
     <string name="btn_copy_report">复制诊断报告</string>
     <string name="status_placeholder">权限状态检测中…</string>
 
-    <!-- 首次启动引导。注意：这里的文案不能出现「已生效」三个字，
-         e2e 闭环自检靠它在点击前不存在来判定点击落地 -->
-    <string name="guide_title">欢迎使用律匠</string>
-    <string name="guide_subtitle">任务配置在 PC 同步；手机用悬浮按钮启动、暂停和结束任务</string>
-    <string name="guide_step_a11y">开启无障碍服务</string>
-    <string name="guide_step_overlay">授予悬浮窗权限</string>
-    <string name="guide_step_float">启动悬浮图标，开始使用</string>
-    <string name="guide_all_ready">本机自动操作已就绪</string>
-    <string name="guide_hint_a11y">点按钮后会跳到系统设置，请在列表里找到「律匠辅助」并打开开关，然后返回本页</string>
-    <string name="guide_hint_overlay">点按钮后会跳到授权页，允许「律匠」显示在其他应用上层，然后返回本页</string>
-    <string name="guide_hint_float">悬浮图标可拖动；点开它选择任务，在游戏界面里也能随时操作</string>
-    <string name="guide_hint_ready">先在 PC 同步任务配置，再启动下方悬浮图标，即可断开 PC 独立运行。手机仅选择任务和控制执行。</string>
-
-    <!-- 高级面板折叠开关 -->
-    <string name="advanced_collapsed">▸ 高级（开发者自检）</string>
-    <string name="advanced_expanded">▾ 高级（开发者自检）</string>
-
-    <!-- 主页功能区与调律参数配置页 -->
-    <string name="section_features">功能</string>
-    <string name="btn_tuning_config">调律参数配置</string>
     <string name="btn_calib">屏幕标定（换机后对齐布局）</string>
-    <string name="tuning_config_title">调律参数配置</string>
-    <string name="tuning_config_loading">加载配置…</string>
-    <string name="tuning_config_save">保存</string>
 
     <string name="btn_overlay">授予悬浮窗权限</string>
     <string name="btn_a11y">开启无障碍服务</string>
     <string name="btn_shizuku">授予 Shizuku 权限（可选）</string>
     <string name="btn_notification">授予通知权限</string>
-    <string name="btn_start_float">启动悬浮图标</string>
-    <string name="btn_stop_float">停止悬浮图标</string>
-    <string name="float_snap_label">悬浮球贴边吸附（拖到屏幕边缘收起为细把手）</string>
+    <string name="float_snap_label">悬浮球贴边吸附</string>
     <string name="btn_test_shell">自检：shell 通道（id）</string>
-    <string name="btn_test_python">自检：Python 运行时</string>
     <string name="btn_test_click">自检：点击回显</string>
     <!-- 故意不包含任何按钮文案里出现过的字：闭环自检靠「已生效」是否出现判定点击落地 -->
     <string name="status_click_ok">点击已生效</string>

@@ -16,97 +16,125 @@
             <LinearLayout android:id="@+id/workbench_host"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="vertical" />
-            <LinearLayout android:id="@+id/features_section"
+            <com.google.android.material.card.MaterialCardView android:id="@+id/guide_card"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="vertical">
+                android:visibility="gone"
+                app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
+                app:cardCornerRadius="16dp" app:cardElevation="0dp" app:strokeWidth="0dp">
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:orientation="vertical" android:background="@drawable/bg_card" android:padding="20dp">
+                    android:orientation="vertical" android:padding="16dp">
                     <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:text="@string/home_control_title" android:textSize="22sp" android:textStyle="bold" />
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp" android:text="@string/home_control_hint" android:textSize="14sp" />
-                    <Button android:id="@+id/btn_float_toggle"
+                        android:text="@string/permissions_hint" android:textSize="14sp"
+                        android:textColor="?attr/colorOnSurfaceVariant" android:layout_marginBottom="12dp" />
+                    <TextView android:id="@+id/check_a11y"
                         android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:minHeight="56dp" android:layout_marginTop="16dp"
-                        android:text="@string/btn_start_float" android:textSize="17sp" />
-                    <TextView android:id="@+id/home_permission_hint"
+                        android:textSize="15sp" android:textColor="?attr/colorOnSurface" />
+                    <com.google.android.material.button.MaterialButton android:id="@+id/btn_a11y"
+                        style="@style/Widget.Material3.Button.TonalButton"
                         android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp" android:textSize="13sp" />
-                    <Button android:id="@+id/btn_home_permissions" style="?attr/borderlessButtonStyle"
-                        android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:text="@string/menu_permissions" />
-                    <com.google.android.material.switchmaterial.SwitchMaterial
-                        android:id="@+id/switch_float_snap"
+                        android:layout_marginTop="4dp" android:text="@string/btn_a11y" />
+                    <TextView android:id="@+id/check_overlay"
                         android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:minHeight="48dp" android:layout_marginTop="12dp"
-                        android:text="@string/float_snap_label" android:textSize="15sp" />
+                        android:layout_marginTop="12dp" android:textSize="15sp" android:textColor="?attr/colorOnSurface" />
+                    <com.google.android.material.button.MaterialButton android:id="@+id/btn_overlay"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp" android:text="@string/btn_overlay" />
+                    <TextView android:id="@+id/check_notification"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp" android:textSize="15sp" android:textColor="?attr/colorOnSurface" />
+                    <com.google.android.material.button.MaterialButton android:id="@+id/btn_notification"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp" android:text="@string/btn_notification" />
                 </LinearLayout>
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp" android:orientation="vertical"
-                    android:background="@drawable/bg_card" android:padding="20dp">
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:text="@string/home_sync_title" android:textSize="16sp" android:textStyle="bold" />
-                    <TextView android:id="@+id/offline_status"
-                        android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp" android:text="@string/home_sync_empty" android:textSize="14sp" />
-                    <TextView android:id="@+id/check_pc_connection"
-                        android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp" android:textSize="13sp" />
-                </LinearLayout>
-            </LinearLayout>
-            <LinearLayout android:id="@+id/guide_card"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="vertical" android:visibility="gone"
-                android:background="@drawable/bg_card" android:padding="20dp">
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:text="@string/permissions_hint" android:textSize="14sp" android:layout_marginBottom="16dp" />
-                <TextView android:id="@+id/check_a11y"
-                    android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="15sp" />
-                <Button android:id="@+id/btn_a11y"
-                    android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/btn_a11y" />
-                <TextView android:id="@+id/check_overlay"
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp" android:textSize="15sp" />
-                <Button android:id="@+id/btn_overlay"
-                    android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/btn_overlay" />
-                <TextView android:id="@+id/check_notification"
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp" android:textSize="15sp" />
-                <Button android:id="@+id/btn_notification"
-                    android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/btn_notification" />
-            </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
             <LinearLayout android:id="@+id/advanced_panel"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="vertical" android:visibility="gone">
                 <LinearLayout android:id="@+id/advanced_tools"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:orientation="vertical" android:background="@drawable/bg_card" android:padding="20dp">
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:text="@string/advanced_hint" android:textSize="14sp" />
-                    <Button android:id="@+id/btn_calib"
-                        android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/btn_calib" />
-                    <Button android:id="@+id/btn_shizuku"
-                        android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/btn_shizuku" />
+                    android:orientation="vertical">
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
+                        app:cardCornerRadius="16dp" app:cardElevation="0dp" app:strokeWidth="0dp">
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:orientation="vertical" android:padding="16dp">
+                            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                                android:text="设备工具" android:textSize="16sp" android:fontFamily="sans-serif-medium"
+                                android:textColor="?attr/colorOnSurface" android:layout_marginBottom="6dp" />
+                            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                                android:text="@string/advanced_hint" android:textSize="13sp"
+                                android:textColor="?attr/colorOnSurfaceVariant" android:layout_marginBottom="12dp" />
+                            <com.google.android.material.button.MaterialButton android:id="@+id/btn_calib"
+                                style="@style/Widget.Material3.Button.TonalButton"
+                                android:layout_width="match_parent" android:layout_height="wrap_content"
+                                android:text="@string/btn_calib" />
+                            <com.google.android.material.button.MaterialButton android:id="@+id/btn_shizuku"
+                                style="@style/Widget.Material3.Button.TonalButton"
+                                android:layout_width="match_parent" android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp" android:text="@string/btn_shizuku" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
+                        app:cardCornerRadius="16dp" app:cardElevation="0dp" app:strokeWidth="0dp">
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:orientation="vertical" android:padding="16dp">
+                            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                                android:text="@string/home_sync_title" android:textSize="16sp"
+                                android:fontFamily="sans-serif-medium" android:textColor="?attr/colorOnSurface" />
+                            <TextView android:id="@+id/offline_status"
+                                android:layout_width="match_parent" android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp" android:text="@string/home_sync_empty"
+                                android:textSize="13sp" android:textColor="?attr/colorOnSurfaceVariant" />
+                            <TextView android:id="@+id/check_pc_connection"
+                                android:layout_width="match_parent" android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp" android:textSize="13sp"
+                                android:textColor="?attr/colorOnSurfaceVariant" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
                 </LinearLayout>
-                <LinearLayout android:id="@+id/diagnostics_panel"
+                <com.google.android.material.card.MaterialCardView android:id="@+id/diagnostics_card"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:orientation="vertical" android:background="@drawable/bg_card" android:padding="20dp">
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:text="@string/diagnostics_hint" android:textSize="14sp" />
-                    <Button android:id="@+id/btn_runtime_check"
-                        android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/btn_runtime_check" />
-                    <TextView android:id="@+id/runtime_status"
-                        android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/runtime_unchecked" android:textSize="14sp" />
-                    <Button android:id="@+id/btn_copy_report" style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/btn_copy_report" />
-                    <Button android:id="@+id/btn_test_shell" style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/btn_test_shell" />
-                    <Button android:id="@+id/btn_test_click" style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/btn_test_click" />
-                </LinearLayout>
+                    android:visibility="gone"
+                    app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
+                    app:cardCornerRadius="16dp" app:cardElevation="0dp" app:strokeWidth="0dp">
+                    <LinearLayout android:id="@+id/diagnostics_panel"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:orientation="vertical" android:padding="16dp">
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:text="@string/diagnostics_hint" android:textSize="14sp"
+                            android:textColor="?attr/colorOnSurfaceVariant" android:layout_marginBottom="10dp" />
+                        <com.google.android.material.button.MaterialButton android:id="@+id/btn_runtime_check"
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:text="@string/btn_runtime_check" />
+                        <TextView android:id="@+id/runtime_status"
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp" android:layout_marginBottom="4dp"
+                            android:text="@string/runtime_unchecked" android:textSize="14sp"
+                            android:textColor="?attr/colorOnSurface" />
+                        <com.google.android.material.button.MaterialButton android:id="@+id/btn_copy_report"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:text="@string/btn_copy_report" />
+                        <com.google.android.material.button.MaterialButton android:id="@+id/btn_test_shell"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:text="@string/btn_test_shell" />
+                        <com.google.android.material.button.MaterialButton android:id="@+id/btn_test_click"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:text="@string/btn_test_click" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
                 <TextView android:id="@+id/status_text"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp" android:text="@string/status_placeholder" android:textSize="14sp" />
+                    android:layout_marginTop="12dp" android:text="@string/status_placeholder"
+                    android:textSize="13sp" android:textColor="?attr/colorOnSurfaceVariant" />
             </LinearLayout>
         </LinearLayout>
     </ScrollView>

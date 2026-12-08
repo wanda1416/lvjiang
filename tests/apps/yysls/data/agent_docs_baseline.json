@@ -787,6 +787,13 @@
       "sha256": "215abb8ad114f42fedcd9083384990673a7486368afc90726cf92c55492a6581"
     },
     {
+      "id": "30-design:02-decisions:03-equipment:05-base-attribute-baseline",
+      "path": "30-design/02-decisions/03-equipment/05-base-attribute-baseline.md",
+      "title": "115 阶满养成基础属性基线",
+      "category": "30-architecture",
+      "sha256": "752de6e6047c52cdd058e6ce569a82786497bf74dc519680ad65e5111a694992"
+    },
+    {
       "id": "30-design:02-decisions:04-platform:03-input-timeline",
       "path": "30-design/02-decisions/04-platform/03-input-timeline.md",
       "title": "输入时间线 — 描述严格并发的操作序列",
@@ -983,11 +990,32 @@
       "sha256": "f85b15d7f1fb70b9a8024e5edf467abe7f8ae89a43b0522959b6e2ecc6acf617"
     },
     {
+      "id": "30-design:02-decisions:04-platform:36-local-control-plane-and-thin-cli",
+      "path": "30-design/02-decisions/04-platform/36-local-control-plane-and-thin-cli.md",
+      "title": "本地控制面与纯 Python 薄壳 lvjiang-cli 架构方案",
+      "category": "30-architecture",
+      "sha256": "790e9a889c36ff8e04ce7b986974f0067a84e94bb84fd52ff7f4f68c9d1d236f"
+    },
+    {
       "id": "30-design:02-decisions:05-profile:01-graduation-rate",
       "path": "30-design/02-decisions/05-profile/01-graduation-rate.md",
       "title": "毕业率分析需求与现行边界",
       "category": "30-architecture",
       "sha256": "0486675d07e9d61d31d624c1bb30d4960e353be584e03c93d7a6cd0f0b8b6376"
+    },
+    {
+      "id": "30-design:02-decisions:05-profile:02-currency-tracking",
+      "path": "30-design/02-decisions/05-profile/02-currency-tracking.md",
+      "title": "货币追踪需求与现行边界",
+      "category": "30-architecture",
+      "sha256": "b91b55bc11ad9fa01fda89e8761150748c28e7326e7de4c3d7e22e17f47d5cc6"
+    },
+    {
+      "id": "30-design:02-decisions:05-profile:03-linger-checklist",
+      "path": "30-design/02-decisions/05-profile/03-linger-checklist.md",
+      "title": "袅袅之音清单（linger）",
+      "category": "30-architecture",
+      "sha256": "b3cef64d23d63bbb1be52cea898ed0285f0b1ec32aa0a8a13a3c8cfb0a471dd5"
     },
     {
       "id": "30-design:02-decisions:05-profile:04-overview-multi-columns",

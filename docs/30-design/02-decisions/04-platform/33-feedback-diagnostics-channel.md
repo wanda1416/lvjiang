@@ -4,8 +4,8 @@
 > 已实现的反馈通道见 [29-feedback-channel.md](29-feedback-channel.md)；
 > 已实现的识别帧内存 FIFO 与现行手动落盘（目录内为原 WebP + `frames.jsonl`）见 `src/lvjiang/core/task_diagnostics.py`、
 > `task_diagnostics_dump.py` 与 `ui/task_diagnostics_dialog.py`。本通道的**目标落盘格式是新的**（见第 4 节），废弃 `frames.jsonl`，不与旧目录双写或迁移。
-> 不改写、不取代 [13-debug-frame-history.md](../../../20-plans/13-debug-frame-history.md)（仅源码检出）；本文引用其 §17（用户主动反馈自动准备）与 §18（容量契约 / 分块上传），补上 13 仍未覆盖、且代码已经部分超前于 13 的统一通道。计划 13 若仍按当时的 FIFO / 落盘设想引用 `frames.jsonl`，那是当时与今日代码的事实，不是本通道要继续沿用的格式。
-> 与 [12-ai-exception-recovery.md](../../../20-plans/12-ai-exception-recovery.md)（仅源码检出） 正交：12 是任务**运行中**的有限动作接管；本文是问题发生**之后**的证据提交与离线排查，Agent 不得接管活任务。
+> 本通道已落地统一落盘（`meta.jsonl`）与 R2 上传，早期 `frames.jsonl` / D1 分块草案已退役不再沿用。
+> 与 [03-ai-exception-recovery.md](../../../20-plans/03-ai-exception-recovery.md)（仅源码检出） 正交：03 是任务**运行中**的有限动作接管；本文是问题发生**之后**的证据提交与离线排查，Agent 不得接管活任务。
 
 ## 1. 现状与痛点
 

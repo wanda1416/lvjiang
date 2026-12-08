@@ -65,7 +65,7 @@ quota / regen / stock / note 四类定义、SQLite 持久化、周期派生值�
 | 总览页面结构与布局同步、历史对话框交互 | [06-overview-layout-sync.md](../../02-decisions/05-profile/06-overview-layout-sync.md)、[05-history-dialog.md](../../02-decisions/05-profile/05-history-dialog.md) |
 | 定义版本、key 级合并与覆盖规则 | [09-definition-versions.md](../../02-decisions/05-profile/09-definition-versions.md) |
 | v1.1 旧协议（已被 08 取代，仅作历史） | [07-set-only-v1.1.md](../../02-decisions/05-profile/07-set-only-v1.1.md) |
-| 业务需求与目标（规划层，尚未全部实现，状态可能滞后） | `docs/20-plans/03-profile-overview.md`（仅源码检出，不随包发布） |
+| 已落地子域决策（毕业率、货币、袅袅清单、同步与版本） | `docs/30-design/02-decisions/05-profile/` |
 
 ## 模块边界
 

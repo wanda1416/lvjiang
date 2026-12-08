@@ -16,7 +16,6 @@
 | [04-transmute-simulation.md](06-tuning/04-transmute-simulation.md) | 模拟转律：八件装备联合转律建议、公共装备目标保存、备战方案第四假设 |
 | [05-nanlu-season.md](06-tuning/05-nanlu-season.md) | 南吕相和赛季：115 阶词条范围、赛季承音门槛、评级与毕业率适配 |
 | [06-native-attack-affixes.md](06-tuning/06-native-attack-affixes.md) | 本属攻击统一规则表达：用最大/最小本属攻击替代无相与本流派属攻 |
-| [02-base-attribute-baseline.md](../../20-plans/02-base-attribute-baseline.md)（仅源码检出） | 115 阶满养成基础属性：按流派与来源选择推导无 40 词条基线 |
 
 ## equipment（装备与数据域：备战方案、出装计算、会话数据）
 
@@ -26,6 +25,7 @@
 | [02-build-calculator.md](03-equipment/02-build-calculator.md) | 出装搭配、角色模拟计算器及总词条合法分配 |
 | [03-combat-attribute-sources.md](03-equipment/03-combat-attribute-sources.md) | 当前方案战斗属性来源、逐词条明细与白字黄字对照 |
 | [04-preset-base-attributes-and-stages.md](03-equipment/04-preset-base-attributes-and-stages.md) | 预置基础属性分层（`base_attributes`）、毕业率多阶段（`stage`）与 PC/Web 无扫描双源闭环 |
+| [05-base-attribute-baseline.md](03-equipment/05-base-attribute-baseline.md) | 115 阶满养成基础属性：按流派与来源选择推导无 40 词条基线 |
 
 ## batch（批量域：可执行性判定、调度单元、无人值守、状态分层）
 
@@ -41,10 +41,9 @@
 
 | 文档 | 内容 |
 |------|------|
-| [03-profile-overview.md](../../20-plans/03-profile-overview.md)（仅源码检出） | 玩家档案子系统总览：四模型数据层、范围与实施路线 |
 | [01-graduation-rate.md](05-profile/01-graduation-rate.md) | 毕业率分析：角色装备 → 毕业率模型 → 展示 |
-| [04-currency-tracking.md](../../20-plans/04-currency-tracking.md)（仅源码检出） | 货币追踪：钱袋 OCR → Profile stock 模型 |
-| [05-stamina-management.md](../../20-plans/05-stamina-management.md)（仅源码检出） | 心力体力管理：资源监控 → 恢复预测 → 超标预警 |
+| [02-currency-tracking.md](05-profile/02-currency-tracking.md) | 货币追踪：钱袋 OCR、花蕊织周进度与逐战商店配额/消费 |
+| [03-linger-checklist.md](05-profile/03-linger-checklist.md) | 袅袅之音清单：常驻来源记录、周期读取与可选入账 |
 | [04-overview-multi-columns.md](05-profile/04-overview-multi-columns.md) | 数据总览字段多选、批量新增列与列宽保持 |
 | [05-history-dialog.md](05-profile/05-history-dialog.md) | 变更记录对话框：三入口统一、筛选与聚合 |
 | [06-overview-layout-sync.md](05-profile/06-overview-layout-sync.md) | 页面结构（`profile.json`）独立成文件、手动上传下载与网页只读展示 |
@@ -54,7 +53,7 @@
 
 | 文档 | 内容 |
 |------|------|
-| [08-in-match-navigation.md](../../20-plans/08-in-match-navigation.md)（仅源码检出） | 局内地图目标闭环导航与撤离：渡尘墟、觉障林等玩法通用 |
+| [02-in-match-navigation.md](../../20-plans/02-in-match-navigation.md)（仅源码检出） | 局内地图目标闭环导航与撤离：渡尘墟、觉障林等玩法通用 |
 | [03-input-timeline.md](04-platform/03-input-timeline.md) | 输入时间线：描述严格并发的操作序列，多路手势与跨端落地 |
 | [04-execution-targets.md](04-platform/04-execution-targets.md) | 单窗口、多设备连接与显式执行目标 |
 | [05-concurrent-target-execution.md](04-platform/05-concurrent-target-execution.md) | 多执行目标并发任务、断线恢复与 Lv1 授权边界 |
@@ -63,14 +62,11 @@
 | [08-android-task-settings.md](04-platform/08-android-task-settings.md) | 手机按用户编辑任务参数与自动调律设置 |
 | [10-ai-connection.md](04-platform/10-ai-connection.md) | AI 连接配置、系统凭据存储与后台连接测试 |
 | [09-android-preset.md](04-platform/09-android-preset.md) | 官方预置、手机用户管理与同步参数保留 |
-| [09-agent-mcp.md](../../20-plans/09-agent-mcp.md)（仅源码检出） | 外部 Agent MCP 接入：发行版能力包、调律配置启动、授权与验收 |
-| [10-agent-docs-access.md](../../20-plans/10-agent-docs-access.md)（仅源码检出） | Agent 文档逐篇收录、目录拆分与配置文件访问清单 |
 | [15-android-workbench.md](04-platform/15-android-workbench.md) | Android 四页工作台、确认交互、执行历史和只读用户数据 |
 | [16-android-batch.md](04-platform/16-android-batch.md) | 手机批量配置、运行草稿、悬浮启动与方向过渡 |
 | [17-prerelease.md](04-platform/17-prerelease.md) | PEP 440 测试/候选版本与正式升级比较 |
 | [18-android-connection-recovery.md](04-platform/18-android-connection-recovery.md) | 代理与 ADB 重连、输入降级及人工恢复边界 |
 | [19-write-ownership.md](04-platform/19-write-ownership.md) | 用户执行占用、热键与 MCP 的主实例专属门禁 |
-| [11-world-map-catalog.md](../../20-plans/11-world-map-catalog.md)（仅源码检出） | 大世界地图与地域目录、探查底图保存与预览、重叠截图拼接 |
 | [21-plugin-data.md](04-platform/21-plugin-data.md) | 插件领域数据与同步数据库声明 |
 | [22-plugin-runtime.md](04-platform/22-plugin-runtime.md) | 插件宿主运行接口与公共事件契约 |
 | [23-service-boundaries.md](04-platform/23-service-boundaries.md) | 公共服务与桌面适配边界 |
@@ -86,6 +82,7 @@
 | [33-feedback-diagnostics-channel.md](04-platform/33-feedback-diagnostics-channel.md) | 反馈与任务诊断合流：两个开关 + 开始落盘、`meta.jsonl` 诊断包（R2）与后方 Agent 排查 |
 | [34-feedback-inbox-and-agent-loop.md](04-platform/34-feedback-inbox-and-agent-loop.md) | 用户侧反馈查阅与启动未读检查、原工单补传与防注入 Agent 自动循环 |
 | [35-i18n.md](04-platform/35-i18n.md) | 国际化支持框架：`tr()` 词表、随包 12 语种与配置显示名多语言载体 |
+| [36-local-control-plane-and-thin-cli.md](04-platform/36-local-control-plane-and-thin-cli.md) | 本地控制面与纯 Python 薄壳 `lvjiang-cli`：跨进程目标锁、按目标排队与瘦身打包 |
 
 ## editor（编辑器域：WF 编辑器插件、任务历史、运行态与保存边界）
 

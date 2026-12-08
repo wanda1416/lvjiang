@@ -37,51 +37,44 @@
    货币名匹配、桌面 4×6 / 安卓 3×6 自适应与补扫、容差防误识、写入 Profile）；
    缺 `CurrencySnapshot` 历史留存（JSONL）、90 天过期清理与趋势折线图。
 
-5. **心力 / 体力管理**：**部分实现**（需求文档状态 2026-10-09；律准石库存与记账策略
-   已在 `apps/yysls/workflows/implementations/tuning/stone_stock.py`）。剩余项见
-   `docs/20-plans/05-stamina-management.md` 的未完成清单；
-   依赖定时轮询与多账号批量，工程量比看上去大。
+5. **心力 / 体力跨账号恢复预测报表**：基础读取、周期推算与 `alert_above` 预警均已在 Profile 落地；
+   如需跨账号恢复预测报表与集中超限提醒面板，后续单独明确界面与验收。
 
 6. **局内地图目标闭环导航与撤离**：为渡尘墟、觉障林及后续同类玩法提供
    可复用的玩家/目标地图定位、目标锁定、短脉冲移动、重新定位、防卡和到达交互能力。
    导航核心不硬编码玩法名称，不直接关闭应用；具体机制、安全边界与分阶段计划见
-   [`08-in-match-navigation.md`](08-in-match-navigation.md)。
+   [`02-in-match-navigation.md`](02-in-match-navigation.md)。
 
 7. **AI 异常导航恢复**：规划，尚未实施；仅在已声明的安全检查点按需调用识图模型，
    程序验收后再继续，不授权购买、领奖或账本写入。范围、前置修正与分阶段验收见
-   [AI 异常导航恢复与安全续跑方案](12-ai-exception-recovery.md)；实施另行授权。
+   [AI 异常导航恢复与安全续跑方案](03-ai-exception-recovery.md)；实施另行授权。
 
-8. **识别帧历史调试与异常诊断包**：规划——可选本地保存最近最多 100 张识别帧，
-   以编码总字节与有界背压控制开销，显式开启并关联任务状态，补充动作时间线与离线查看；
-   主动反馈自动准备对应日志/包，提交才发送。实施与验收见
-   [识别帧历史调试与异常诊断包方案](13-debug-frame-history.md)；与AI恢复独立，诊断/反馈后续实施另行授权。
-   另一条已分流的链路不在此条内：全任务采集与离线WF模拟的首版实现见
-   [设计](../30-design/01-architecture/09-workflows/06-workflow-simulation.md)，
-   其未实装的门禁增强见[计划](14-wf-simulation-hardening.md)。
+8. **离线 WF 模拟回归门禁增强**：全任务采集与离线 WF 模拟首版见
+   [设计](../30-design/01-architecture/09-workflows/06-workflow-simulation.md)（诊断帧 FIFO 与 R2 诊断包已落地见 [设计 33](../30-design/02-decisions/04-platform/33-feedback-diagnostics-channel.md)）；
+   未实装的模拟门禁增强见 [计划](04-wf-simulation-hardening.md)。
 
 9. **桌面端高密度 UI 收口**：未开始——真机视觉巡检、文字减压、高 DPI / 窄屏弹性、
-   剩余横幅与存量模态弹窗收敛，见 [桌面端高密度 UI 微规范收口计划](15-desktop-ui-polish.md)。
+   剩余横幅与存量模态弹窗收敛，见 [桌面端高密度 UI 微规范收口计划](05-desktop-ui-polish.md)。
 
 10. **macOS 平台支持**：部分实现——Phase 1（ADB 模式）与 Phase 3（`.dmg` 打包与只读 `.app` 数据隔离）已落地待 mac 真机验证，
-    Phase 2（窗口模式）未开始，见 [macOS 平台支持计划](16-macos-support.md)。
+    Phase 2（窗口模式）未开始，见 [macOS 平台支持计划](06-macos-support.md)。
 
-11. **大世界地图运行时与未实现能力**：部分实现——地图/地域目录、探查底图与同缩放拼接已落地；
-    地域选择与界碑传送运行时函数见 [大世界地图目录与探查底图](11-world-map-catalog.md)，
+11. **大世界地图运行时与未实现能力**：地图/地域目录、探查底图与同缩放拼接已落地；
+    地域选择与界碑传送运行时函数已并入 [局内导航与大世界运行时计划](02-in-match-navigation.md)，
     整图自动采集、跨缩放视口匹配、POI/玩家位置检测器等见 [地图架构未实现清单](../30-design/01-architecture/06-runtime/02-maps.md#尚未实现)。
 
 12. **Agent MCP 验收与脚本读写工具面**：部分实现——调律 MCP 与文档访问主链路已实现，
-    待 Windows 安装及 WorkBuddy / 真实游戏实机验收（见 [09-agent-mcp.md](09-agent-mcp.md)、
-    [10-agent-docs-access.md](10-agent-docs-access.md)）；**脚本读写 MCP 工具面**尚未实现
+    待 Windows 安装及 WorkBuddy / 真实游戏实机验收（架构见 [07-agent-mcp.md](../30-design/01-architecture/05-platform/07-agent-mcp.md)）；**脚本读写 MCP 工具面**尚未实现
     （见下方 [P2-11](#p2-agent-script-mcp)，当前本机脚本编写契约见 [01-script-authoring.md](../70-agent/20-local-authoring/01-script-authoring.md)）。
 
 13. **场景 Panel `regions` 型语法**：规划中——将多个已定义 Region 合并到同一 Panel 并按 `[name]` 寻址，
     详见 [场景布局定义](../30-design/01-architecture/07-scene/01-scene-layout-definition.md) 与
     [DSL 概念](../40-reference/02-dsl/02-concepts.md)。
 
-14. **其余部分实现方案的收尾缺口**：
-    - 115 阶满养成基础属性细分来源：[02-base-attribute-baseline.md](02-base-attribute-baseline.md)
-    - 用户 Profile 角色基础数据/玩法进度/地区解锁/材料库存与对应 UI：[03-profile-overview.md](03-profile-overview.md)
-    - 袅袅之音清单完整云同步语义：[06-linger-checklist.md](06-linger-checklist.md)
+14. **可选远期增量**：
+    - 袅袅之音清单批量补入账、第二块真实清单板与旧笔记懒迁移：[03-linger-checklist.md](../30-design/02-decisions/05-profile/03-linger-checklist.md#5-仍未做)
+    - 主代码解耦与静态扫描恢复（阶段 2+）：[07-coupling-and-static-typing.md](07-coupling-and-static-typing.md)
+    - PC 端 Flow 调度任务工作台：[08-flow-schedule-workbench.md](08-flow-schedule-workbench.md)（前置专项：[08.1-execution-convergence-and-gate.md](08.1-execution-convergence-and-gate.md)）
 
 > 上面 14 条是当前唯一清单（覆盖 `20-plans/` 全部未完成方案及散落在其他文档层的规划项）；下方 P1/P2 是重点事项的详情，重复项只留一处指针。
 
@@ -163,7 +156,7 @@
 
 ### 3. macOS ADB 模式真机验证 {#p1-mac-adb}
 
-**位置**: `docs/20-plans/16-macos-support.md` Phase 1 · P1-g
+**位置**: `docs/20-plans/06-macos-support.md` Phase 1 · P1-g
 
 **状态**:
 - ✅ P0-a ~ P0-d：依赖矩阵 + pytest 全绿（macOS 12.7.6 验证）
@@ -280,7 +273,7 @@
 
 ### 6. macOS 窗口模式支持 {#p2-mac-window}
 
-**位置**: `docs/20-plans/16-macos-support.md` Phase 2
+**位置**: `docs/20-plans/06-macos-support.md` Phase 2
 
 **范围**: 8~10 天工作量，可无限期后置
 
@@ -370,7 +363,7 @@ MVP 已可用（总览 / 调律分析 / 数据同步）。明确不在第一阶�
 
 **待办**:
 - [ ] 在 MCP 服务中按既有安全边界开放 `.wf` 校验与 `config/local/workflows/` 受限写入
-- [ ] 同步更新 `09-agent-mcp.md` 与 `70-agent/` 对应状态
+- [ ] 同步更新 `07-agent-mcp.md` 与 `70-agent/` 对应状态
 
 **优先级**: 🟢 **低**（当前 CLI + 本地文件契约已可用）
 
@@ -393,14 +386,14 @@ MVP 已可用（总览 / 调律分析 / 数据同步）。明确不在第一阶�
 
 ### 13. 大世界地图与局内导航运行时 {#p2-world-map-runtime}
 
-**位置**: `docs/20-plans/11-world-map-catalog.md`、`docs/20-plans/08-in-match-navigation.md`、`docs/30-design/01-architecture/06-runtime/02-maps.md`§尚未实现
+**位置**: `docs/20-plans/02-in-match-navigation.md`、`docs/30-design/01-architecture/06-runtime/02-maps.md`§尚未实现
 
 地图/地域目录、探查截图预览与同缩放拼接已落地，运行时消费与自动探图尚未实现。
 
 **待办**:
 - [ ] 地域选择与界碑传送运行时函数
 - [ ] POI / 玩家位置大地图检测器、跨缩放视口匹配与整图自动采集
-- [ ] 局内导航状态机与闭环移动原语（见 `08-in-match-navigation.md`）
+- [ ] 局内导航状态机与闭环移动原语（见 `02-in-match-navigation.md`）
 
 **优先级**: 🟢 **中**（依赖具体玩法脚本推进节奏）
 
@@ -408,7 +401,7 @@ MVP 已可用（总览 / 调律分析 / 数据同步）。明确不在第一阶�
 
 ### 14. 桌面端高密度 UI 微规范收口 {#p2-desktop-ui-polish}
 
-**位置**: `docs/20-plans/15-desktop-ui-polish.md`
+**位置**: `docs/20-plans/05-desktop-ui-polish.md`
 
 **待办**:
 - [ ] 真机三主题视觉巡检（人工验收）

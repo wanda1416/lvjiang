@@ -5,13 +5,13 @@
 > | 阶段 | 状态 | 落点 |
 > |---|---|---|
 > | 控制场景拆分 `general_move`（移动/视角 10 点 8 arrow） | ✅ | `config/system/scenes/general_move.yaml`、各布局 json |
-> | `drag` 语法：`duration` / `A to B` / `scale` / `exact`，抖动统一 | ✅ | `32-grammar/03.3-mouse.md` |
+> | `drag` 语法：`duration` / `A to B` / `scale` / `exact`，抖动统一 | ✅ | `40-reference/02-dsl/03.3-mouse.md` |
 > | `click ... hold` 命中 `activation_key` 转 `press hold` | ✅ | `workflows/base/actions.py` |
-> | 各后端 hold 语义（a11y 两段 stroke、ADB `motionevent`、桌面可停止） | ✅ | `30-architecture/38-platform/03-io-backends.md` |
-> | 地图实体、地图管理对话框、HUD 场景自动生成 | ✅ | `core/layout/maps.py`、`ui/map_manager/`，见 `30-architecture/39-runtime/02-maps.md` |
+> | 各后端 hold 语义（a11y 两段 stroke、ADB `motionevent`、桌面可停止） | ✅ | `30-design/01-architecture/05-platform/03-io-backends.md` |
+> | 地图实体、地域目录、探查底图拼接与地图管理对话框 | ✅ | `core/layout/maps.py`、`ui/map_manager/`，见 `30-design/01-architecture/06-runtime/02-maps.md` |
 > | 小地图朝向解析（黄色内凹箭头） | 🟡 诊断实现，待真机样本验收 | `core/recognizers/heading.py` |
 > | locomotion 原语（`move_begin/steer/end`、`look_turn`）与布局级行动绑定 | 🔲 | 见 §4.5 |
-> | 大地图定位（玩家/POI 检测器、视口/缩放匹配） | 🔲 | 见 §5.2、§10 |
+> | 大地图定位（玩家/POI 检测器、视口/缩放匹配）与地域选择/界碑传送运行时函数 | 🔲 | 见 §5.2、§10 |
 > | 导航状态机、到达判定、业务接入 | 🔲 | 见 §5.3、§6 |
 >
 > 下文 §4.5、§5 已按讨论结论改写；✅ 表示已落地，🟡 表示只有诊断实现、尚未

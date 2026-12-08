@@ -17,5 +17,5 @@
 |------|------|
 | 项目阶段快照（roadmap，仅存档） | [history/roadmap.md](../80-history/01-roadmap.md) |
 | 唯一待办来源（backlog） | [plans/backlog.md](../20-plans/01-backlog.md) |
-| macOS 平台推进计划 | [plans/16-macos-support.md](../20-plans/16-macos-support.md) |
+| macOS 平台推进计划 | [plans/06-macos-support.md](../20-plans/06-macos-support.md) |
 | 过期规划与进度快照归档 | [history/meta-archive/](../80-history/01-meta-archive/README.md) |

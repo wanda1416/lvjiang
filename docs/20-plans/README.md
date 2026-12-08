@@ -2,7 +2,7 @@
 
 > 本层描述如与代码或配置不符，以代码与配置为准。
 
-本目录只收**还没开始写代码**的纯计划：调研、提案、方案对比与全局待办。开始落地后把文档
+本目录只收**还没开始写代码**的纯计划：调研、提案、方案对比、活跃重构路线图与全局待办。开始落地后把文档
 `git mv` 进 [design/](../30-design/01-architecture/README.md) 继续演进，定型后再沉淀契约到
 [reference/](../40-reference/README.md)。收录边界见[文档规范](../00-meta/01-doc-standard.md)。
 
@@ -13,19 +13,11 @@
 | 文档 | 领域 | 内容 |
 |------|------|------|
 | [01-backlog.md](01-backlog.md) | 全局待办 | 唯一待办来源：仍然有效的功能待办与 P1/P2 详情 |
-| [02-base-attribute-baseline.md](02-base-attribute-baseline.md) | 调律 | 115 阶满养成基础属性：按流派与来源选择推导无 40 词条基线 |
-| [03-profile-overview.md](03-profile-overview.md) | 档案 | 用户 Profile 系统需求总览：四模型数据层、范围与实施路线 |
-| [04-currency-tracking.md](04-currency-tracking.md) | 档案 | 货币追踪：钱袋 OCR → Profile stock 模型 |
-| [05-stamina-management.md](05-stamina-management.md) | 档案 | 心力体力管理：资源监控 → 恢复预测 → 超标预警 |
-| [06-linger-checklist.md](06-linger-checklist.md) | 档案 | 袅袅之音清单：条目记录、周期读取与可选入账 |
-| [08-in-match-navigation.md](08-in-match-navigation.md) | 平台 | 局内地图目标闭环导航与撤离：渡尘墟、觉障林等玩法通用 |
-| [09-agent-mcp.md](09-agent-mcp.md) | 平台 | 外部 Agent MCP 接入：发行版能力包、调律配置启动、授权与验收 |
-| [10-agent-docs-access.md](10-agent-docs-access.md) | 平台 | Agent 文档逐篇收录、目录拆分与配置文件访问清单 |
-| [11-world-map-catalog.md](11-world-map-catalog.md) | 平台 | 大世界地图与地域目录、探查底图保存与预览、重叠截图拼接 |
-| [12-ai-exception-recovery.md](12-ai-exception-recovery.md) | 平台 | AI 异常导航恢复：有限动作、检查点续跑与独立验收 |
-| [13-debug-frame-history.md](13-debug-frame-history.md) | 平台 | 识别帧历史诊断 FIFO、异常冻结包与反馈附件上传 |
-| [14-wf-simulation-hardening.md](14-wf-simulation-hardening.md) | 平台 | 离线 WF 模拟的回归门禁增强：无人值守弹窗门禁、状态覆盖断言、失败 Diff、OCR 缓存 |
-| [15-desktop-ui-polish.md](15-desktop-ui-polish.md) | 平台 | 桌面端高密度 UI 收口：真机巡检、文字减压、高 DPI 弹性与横幅/弹窗收敛 |
-| [16-macos-support.md](16-macos-support.md) | 平台 | macOS 平台支持计划与进度：Phase 1 真机验证、Phase 2 窗口模式、Phase 3 打包分发 |
-| [17-local-control-plane-and-thin-cli.md](17-local-control-plane-and-thin-cli.md) | 平台 | 本地控制面与纯 Python 薄壳 lvjiang-cli：三端 127.0.0.1 控制面、单槽位 409、无头自动拉起与独立瘦身打包 |
-| [18-coupling-and-static-typing.md](18-coupling-and-static-typing.md) | 平台 | src/lvjiang 主代码解耦与静态扫描恢复：mypy 按模块收窄、Mixin 契约化与上帝类拆分、循环依赖治理 |
+| [02-in-match-navigation.md](02-in-match-navigation.md) | 平台 | 局内地图目标闭环导航与撤离、大世界地域选择与界碑传送运行时 |
+| [03-ai-exception-recovery.md](03-ai-exception-recovery.md) | 平台 | AI 异常导航恢复：有限动作、检查点续跑与独立验收 |
+| [04-wf-simulation-hardening.md](04-wf-simulation-hardening.md) | 平台 | 离线 WF 模拟的回归门禁增强：无人值守弹窗门禁、状态覆盖断言、失败 Diff、OCR 缓存 |
+| [05-desktop-ui-polish.md](05-desktop-ui-polish.md) | 平台 | 桌面端高密度 UI 收口：真机巡检、文字减压、高 DPI 弹性与横幅/弹窗收敛 |
+| [06-macos-support.md](06-macos-support.md) | 平台 | macOS 平台支持计划与进度：Phase 1 真机验证、Phase 2 窗口模式、Gatekeeper 公证 |
+| [07-coupling-and-static-typing.md](07-coupling-and-static-typing.md) | 架构 | 主代码解耦与静态扫描恢复：mypy 门禁棘轮、Mixin 拆解与循环依赖清理 |
+| [08-flow-schedule-workbench.md](08-flow-schedule-workbench.md) | 平台 | PC 端 Flow 调度任务工作台：条件门控、优先级队列与 GUI/CLI 同源调度 |
+| [08.1-execution-convergence-and-gate.md](08.1-execution-convergence-and-gate.md) | 架构 | 执行入口收口与统一并发拦截层：SingleTaskExecutor 底层原语收口、失败判定与终态修复、ExecutionGate 覆盖生产与脚本/场景调试入口 |

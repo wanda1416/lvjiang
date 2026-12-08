@@ -307,11 +307,16 @@ class MainWindow(
         self._target_window = None
         self._scanned_windows = []
         self._execution_targets = ExecutionTargetRegistry()
+        from ...core.execution import ExecutionGate
         from ...core.license import has_feature
         from .execution_runs import ExecutionRunManager
         self._run_manager = ExecutionRunManager(
             lv1_check=lambda: has_feature("lv1"),
             parallel_enabled=True,
+        )
+        self._execution_gate = ExecutionGate(
+            parallel_enabled=True,
+            lv1_check=lambda: has_feature("lv1"),
         )
         self._current_run_context = None
         self._candidate_backend = "windows"
@@ -1368,6 +1373,54 @@ class MainWindow(
         sink = QtSink(self._log_bridge)
         logger.add(sink, level="DEBUG", format="{time:HH:mm:ss} | {level:<7} | {message}")
 
+    # ─── 统一执行提交入口（08.1 ExecutionRequest） ──────────
+
+    def submit_execution(self, req: Any) -> bool:
+        """GUI 侧唯一自动化执行提交入口，按 ``ExecutionRequest.kind`` 分派。"""
+        if req.target_id and self._execution_targets.active_target_id != req.target_id:
+            target = self._execution_targets.get(req.target_id)
+            if target is not None:
+                self._capture_launch_draft(self._execution_targets.active_target_id)
+                self._execution_targets.select(req.target_id)
+                self._restore_active_target_view()
+
+        if req.kind == "task":
+            flow_cfg = req.flow_config
+            if flow_cfg is None and req.task_id:
+                flow_cfg = next(
+                    (
+                        cfg for cfg in getattr(self, "_flow_configs", [])
+                        if cfg.get("id") == req.task_id
+                    ),
+                    None,
+                )
+            self._on_run_workflow(
+                flow_config=flow_cfg,
+                execution_username=req.username or None,
+                parameter_overrides=dict(req.params_override) if req.params_override else None,
+            )
+            return bool(self._running)
+
+        if req.kind == "batch":
+            if req.batch_spec is None:
+                raise ValueError("kind='batch' 的 ExecutionRequest 缺少 batch_spec")
+            return self.run_batch(
+                req.batch_spec,
+                prechecked_device_busy=bool(req.prechecked_device_busy),
+            )
+
+        if req.kind == "implementation":
+            self.run_workflow_implementation(
+                req.impl_name,
+                req.label or req.impl_name,
+                req.configure,
+                execution_username=req.username or None,
+                history_params=req.history_params,
+            )
+            return bool(self._running)
+
+        raise ValueError(f"不支持的 ExecutionRequest.kind: {req.kind}")
+
     # ─── 批处理执行 ───────────────────────────────────────
 
     def run_batch(self, spec, *, prechecked_device_busy: bool = False) -> bool:
@@ -1439,17 +1492,10 @@ class MainWindow(
 
         target_snapshot = self._running_target_snapshot
         assert target_snapshot is not None
-        if target_snapshot.kind == "adb":
-            window_left, window_top = 0, 0
-        else:
-            input_ctrl = target_snapshot.input_ctrl
-            target_window = target_snapshot.window
-            assert target_window is not None
-            # PostMessage 依赖句柄投递，SendInput 也依赖句柄在按键前激活
-            # 正确窗口。前台模式不能只靠「窗口碰巧仍在前台」。
-            input_ctrl.target_hwnd = target_window["hwnd"]
-            window_left = target_window["left"]
-            window_top = target_window["top"]
+        from ...core.execution import resolve_window_offset
+        window_left, window_top = resolve_window_offset(
+            target_snapshot.kind, target_snapshot.window, target_snapshot.input_ctrl,
+        )
 
         from ..batch import BatchContext, BatchWorker
 
@@ -1563,6 +1609,13 @@ class MainWindow(
             batch_tab.on_batch_finished({})
             self._end_automation(tr("批量执行"))
         else:
+            terminal_status = str(getattr(worker, "_terminal_status", "") or "")
+            if terminal_status in {"failed", "channel_fault"}:
+                run_context.metadata["terminal_state"] = "failed"
+            elif terminal_status == "interrupted":
+                run_context.metadata["terminal_state"] = "interrupted"
+            elif terminal_status == "completed":
+                run_context.metadata["terminal_state"] = "completed"
             batch_tab.finish_run(task_run_id)
             self._end_automation(tr("批量执行"), run_context=run_context)
 

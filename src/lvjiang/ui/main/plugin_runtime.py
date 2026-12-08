@@ -81,6 +81,20 @@ class PluginRuntime:
             raise ValueError("不支持的任务控制操作")
 
     def start_workflow(self, config: Any, username: str, overrides: dict) -> None:
+        submit = getattr(self._host, "submit_execution", None)
+        if callable(submit):
+            from ...core.execution import ExecutionRequest
+            submit(ExecutionRequest(
+                kind="task",
+                target_id=self.current_target_id,
+                username=username,
+                flow_config=config,
+                params_override=dict(overrides or {}),
+                mode="production",
+                source="mcp",
+                busy_policy="reject",
+            ))
+            return
         self._host._on_run_workflow(flow_config=config, execution_username=username,
                                     parameter_overrides=overrides)
 

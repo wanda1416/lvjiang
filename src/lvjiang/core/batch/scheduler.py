@@ -27,7 +27,7 @@ from loguru import logger
 
 from ...errors import log_failure
 from ...i18n import tr
-from ...workflows.engine import DeviceWorkflowEngineBuilder, WorkflowEngine
+from ...workflows.engine import WorkflowEngine
 from ...workflows.errors import WorkflowAbort
 from ...workflows.result_protocol import (
     RESULT_FAILED,
@@ -37,7 +37,12 @@ from ...workflows.result_protocol import (
 )
 from ..android.recovery import ChannelFaultError
 from ..config.users import SessionManager
-from ..fs_util import task_result_path
+from ..execution import (
+    build_device_engine,
+    finish_history_safely,
+    normalize_script_failure,
+    save_task_result,
+)
 from .config import (
     lifecycle_parameter_definitions,
 )
@@ -145,6 +150,9 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
         self._lifecycle_params: dict[str, dict] = {}
         #: 最近一次无人值守中止的弹窗文本；恢复后清空（见 _recover_unattended）。
         self._unattended_hit = ""
+        self._last_script_return_value: Any = None
+        self._last_summary: dict[str, Any] = {}
+        self._terminal_status: str = ""
         self._build_execution_plan()
 
 
@@ -309,6 +317,39 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
             self._run_with_context()
 
 
+    @staticmethod
+    def _compute_batch_outcome(
+        summary: dict[str, Any], *, aborted: bool, stopped: bool,
+    ) -> tuple[str, int]:
+        """统计批量失败数并计算唯一终态（completed / failed / interrupted / channel_fault）。"""
+        failed_count = sum(
+            1 for value in (summary.get("lifecycle") or {}).values()
+            if value == RESULT_FAILED
+        )
+        for entry in (summary.get("entries") or {}).values():
+            entry_failed = 0
+            if entry.get("prepare") == ST_FAILED:
+                entry_failed += 1
+            if entry.get("finish") == ST_FAILED:
+                entry_failed += 1
+            entry_failed += sum(
+                1 for status in (entry.get("scripts") or {}).values()
+                if status == ST_FAILED
+            )
+            if entry_failed == 0 and entry.get("error"):
+                entry_failed = 1
+            failed_count += entry_failed
+        has_error = bool(summary.get("error"))
+        if (aborted or has_error) and failed_count == 0:
+            failed_count = 1
+        terminal_status = (
+            "channel_fault" if aborted
+            else "interrupted" if stopped
+            else "failed" if (failed_count > 0 or has_error)
+            else "completed"
+        )
+        return terminal_status, failed_count
+
     def _run_with_context(self):
         self._execution_lease = None
         self._user_scope = ExitStack()
@@ -318,12 +359,22 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
         except Exception as exc:
             log_failure("批量执行失败", exc)
             self._log(f"[批量] 执行或保存失败: {exc}", "error")
-            if self._batch_run is not None:
-                try:
-                    self._batch_run.finish(status="failed", error_message=str(exc))
-                except Exception:
-                    logger.exception("批量失败历史收尾失败")
-            self.finished_all.emit({"entries": {}, "stopped": False, "error": str(exc)})
+            finish_history_safely(
+                self._batch_run, context="批量失败",
+                status="failed", error_message=str(exc),
+            )
+            summary: dict[str, Any] = {
+                "entries": {}, "stopped": False, "aborted": self._aborted,
+                "channel_fault": self._channel_fault, "error": str(exc),
+            }
+            terminal_status, failed_count = self._compute_batch_outcome(
+                summary, aborted=self._aborted, stopped=False,
+            )
+            summary["failed"] = failed_count
+            summary["status"] = terminal_status
+            self._last_summary = summary
+            self._terminal_status = terminal_status
+            self.finished_all.emit(summary)
         finally:
             self._active_engine = None
             self._user_scope.close()
@@ -665,9 +716,17 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                                 f"任务开始: task_run_id={task_run.task_run_id}, "
                                 f"batch_run_id={batch_run_id}, task_id={script.id}")
                         try:
+                            self._last_script_return_value = None
                             result = self._run_script(
                                 script, session, username, params=params)
-                            if username and not self._stop_check():
+                            batch_stopped = self._stop_check()
+                            task_stopped = self._task_was_stopped()
+                            result, failure_msg = normalize_script_failure(
+                                result,
+                                getattr(self, "_last_script_return_value", None),
+                                stopped=(batch_stopped or task_stopped),
+                            )
+                            if failure_msg is None and username and not batch_stopped:
                                 self._session_manager.save(username, session)
                         except Exception as error:
                             log_failure(
@@ -676,12 +735,39 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                         if task_run is not None:
                             logger.info(
                                 f"任务线程结束: task_run_id={task_run.task_run_id}")
-                    batch_stopped = self._stop_check()
-                    task_stopped = self._task_was_stopped()
                     if task_stopped:
                         self._task_stop_clear()
                     if batch_stopped:
                         self._stopped = True
+                    if failure_msg is not None:
+                        result_path = None
+                        try:
+                            result_path = self._save_result(
+                                username or "unknown", script, result, task_started_at)
+                        except Exception as output_exc:  # noqa: BLE001
+                            logger.warning(f"批量失败结果保存失败: {output_exc}")
+                        finish_history_safely(
+                            task_run, context="批量任务",
+                            status="failed", result_path=result_path,
+                            error_message=failure_msg,
+                        )
+                        entry_result["scripts"][script.id] = ST_FAILED
+                        self._emit_progress(
+                            round_number, run_idx, label, script.id, ST_FAILED)
+                        self._log(
+                            f"[批量] {label} → {script.name} 失败: {failure_msg}",
+                            "error",
+                        )
+                        report.end_script(ST_FAILED, result)
+                        rec = self._recover_unattended(
+                            run_idx, username, batch_state,
+                            pending=script_idx + 1 < len(self._scripts))
+                        if rec is not None:
+                            if rec.state is not None:
+                                batch_state = rec.state
+                            if rec.status != RESULT_SUCCESS:
+                                break
+                        continue
                     script_ui_status = (
                         ST_STOPPED if (batch_stopped or task_stopped) else ST_SUCCESS)
                     entry_result["scripts"][script.id] = script_ui_status
@@ -823,28 +909,21 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
             logger.error(f"批量报告写入失败: {e}")
             self._log(f"[批量] 报告写入失败（不影响执行结果）: {e}", "warning")
 
-        if batch_run is not None:
-            task_failed = any(
-                ST_FAILED in entry.get("scripts", {}).values()
-                or entry.get("prepare") == ST_FAILED
-                or entry.get("finish") == ST_FAILED
-                for entry in summary["entries"].values()
-            )
-            lifecycle_failed = any(
-                value == RESULT_FAILED
-                for value in summary["lifecycle"].values()
-            )
-            try:
-                batch_run.finish(
-                    status=("channel_fault" if self._aborted
-                            else "interrupted" if self._stopped
-                            else "failed" if task_failed or lifecycle_failed
-                            else "completed"),
-                    report_path=report_path,
-                    error_message=self._channel_fault if self._aborted else "",
-                )
-            except Exception as exc:  # noqa: BLE001
-                logger.warning(f"批量历史收尾失败，继续退出批量任务: {exc}")
+        terminal_status, failed_count = self._compute_batch_outcome(
+            summary, aborted=self._aborted, stopped=self._stopped,
+        )
+        summary["failed"] = failed_count
+        summary["status"] = terminal_status
+        self._last_summary = summary
+        self._terminal_status = terminal_status
+
+        finish_history_safely(
+            batch_run,
+            context="批量",
+            status=terminal_status,
+            report_path=report_path,
+            error_message=self._channel_fault if self._aborted else "",
+        )
 
         self.finished_all.emit(summary)
 
@@ -1137,17 +1216,52 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                                        if task_run is not None else nullcontext())
                             with capture:
                                 self._diagnostic_task_id = task_run.task_run_id if task_run is not None else ""
+                                self._last_script_return_value = None
                                 result = self._run_script(
                                     script, session, username,
                                     params=copy.deepcopy(planned.params))
-                                if not self._stop_check():
+                                batch_stopped = self._stop_check()
+                                task_stopped = self._task_was_stopped()
+                                result, failure_msg = normalize_script_failure(
+                                    result,
+                                    getattr(self, "_last_script_return_value", None),
+                                    stopped=(batch_stopped or task_stopped),
+                                )
+                                if failure_msg is None and not batch_stopped:
                                     self._session_manager.save(username, session)
-                            batch_stopped = self._stop_check()
-                            task_stopped = self._task_was_stopped()
                             if task_stopped:
                                 self._task_stop_clear()
                             if batch_stopped:
                                 self._stopped = True
+                            if failure_msg is not None:
+                                result_path = None
+                                try:
+                                    result_path = self._save_result(
+                                        username, script, result, task_started_at)
+                                except Exception as output_exc:  # noqa: BLE001
+                                    logger.warning(f"批量失败结果保存失败: {output_exc}")
+                                entry["scripts"][script.id] = ST_FAILED
+                                report.end_script(ST_FAILED, result)
+                                self._emit_progress(
+                                    round_number, run_idx, label, script.id, ST_FAILED)
+                                self._log(
+                                    f"[批量] {label} → {script.name} 失败: {failure_msg}",
+                                    "error",
+                                )
+                                finish_history_safely(
+                                    task_run, context="批量任务",
+                                    status="failed", result_path=result_path,
+                                    error_message=failure_msg,
+                                )
+                                rec = self._recover_unattended(
+                                    run_idx, username, batch_state,
+                                    pending=script_idx + 1 < len(self._scripts))
+                                if rec is not None:
+                                    if rec.state is not None:
+                                        batch_state = rec.state
+                                    if rec.status != RESULT_SUCCESS:
+                                        break
+                                continue
                             script_ui_status = (
                                 ST_STOPPED if (batch_stopped or task_stopped) else ST_SUCCESS)
                             entry["scripts"][script.id] = script_ui_status
@@ -1292,26 +1406,20 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
         except Exception as exc:  # noqa: BLE001
             logger.error(f"批量报告写入失败: {exc}")
             self._log(f"[批量] 报告写入失败（不影响执行结果）: {exc}", "warning")
-        if batch_run is not None:
-            failed = (
-                any(value == RESULT_FAILED
-                    for value in summary["lifecycle"].values())
-                or any(entry["prepare"] == ST_FAILED
-                       or entry["finish"] == ST_FAILED
-                       or ST_FAILED in entry["scripts"].values()
-                       or entry.get("error")
-                       for entry in summary["entries"].values())
-            )
-            try:
-                batch_run.finish(
-                    status=("channel_fault" if self._aborted
-                            else "interrupted" if self._stopped
-                            else "failed" if failed
-                            else "completed"),
-                    report_path=report_path,
-                    error_message=self._channel_fault if self._aborted else "")
-            except Exception as exc:  # noqa: BLE001
-                logger.warning(f"批量历史收尾失败，继续退出批量任务: {exc}")
+        terminal_status, failed_count = self._compute_batch_outcome(
+            summary, aborted=self._aborted, stopped=self._stopped,
+        )
+        summary["failed"] = failed_count
+        summary["status"] = terminal_status
+        self._last_summary = summary
+        self._terminal_status = terminal_status
+        finish_history_safely(
+            batch_run,
+            context="批量",
+            status=terminal_status,
+            report_path=report_path,
+            error_message=self._channel_fault if self._aborted else "",
+        )
         self.finished_all.emit(summary)
 
 
@@ -1338,7 +1446,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
     ) -> WorkflowEngine:
         """创建新引擎（共享后端引用，每个脚本独立实例）"""
         ctx = self._ctx
-        engine = DeviceWorkflowEngineBuilder(
+        engine = build_device_engine(
             capture=ctx.capture,  # type: ignore[arg-type]
             ocr=ctx.ocr,  # type: ignore[arg-type]
             input_ctrl=ctx.input_ctrl,  # type: ignore[arg-type]
@@ -1353,7 +1461,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
             stop_check=self._task_stop_check,
             pause_event=ctx.pause_event,
             unattended=self._unattended_active(),
-        ).build()
+        )
         # 生命周期与条目脚本必须复用宿主的主线程 UI broker；否则
         # pause/confirm 会退化为无法被 F10 关闭的系统原生阻塞框。
         engine._ui_callback = (
@@ -1393,25 +1501,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
         started_at: datetime | None = None,
     ):
         """结果落盘 output/{role}/YYYY-MM/DD/，日期取任务启动时间。"""
-        if not isinstance(result, (dict, list)):
-            return None
-
-        def _ser(obj):
-            if isinstance(obj, list):
-                return [_ser(i) for i in obj]
-            if isinstance(obj, dict):
-                return {k: _ser(v) for k, v in obj.items()}
-            if hasattr(obj, "to_dict"):
-                return obj.to_dict()
-            return obj
-
-        started_at = started_at or datetime.now()
-        path = task_result_path(role, script.id, started_at)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
-            json.dumps(_ser(result), ensure_ascii=False, indent=2),
-            encoding="utf-8",
-            newline="\n",
-        )
-        logger.info(f"批量结果已保存: {path}")
+        path = save_task_result(role, script.id, result, started_at=started_at)
+        if path is not None:
+            logger.info(f"批量结果已保存: {path}")
         return path

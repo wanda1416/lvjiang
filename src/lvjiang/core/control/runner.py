@@ -176,9 +176,14 @@ def _execute_class_workflow(
     emit: Callable[[str, dict[str, Any]], None],
 ) -> dict[str, Any]:
     """执行插件注册的 Python class 工作流（如自动调律/采集等）。"""
-    from ...workflows.engine.builders import DeviceWorkflowEngineBuilder
     from ...workflows.implementations import get_workflow_class
     from ..config import load_user_config
+    from ..execution import (
+        build_device_engine,
+        finish_history_safely,
+        instantiate_class_workflow,
+        normalize_script_failure,
+    )
     from ..layout.storage import load_layout_by_key
 
     started = datetime.now().astimezone()
@@ -226,7 +231,7 @@ def _execute_class_workflow(
     pause_event.set()
     try:
         ocr = OCREngine()
-        engine = DeviceWorkflowEngineBuilder(
+        engine = build_device_engine(
             capture=target.capture,
             ocr=ocr,
             input_ctrl=target.input_ctrl,
@@ -238,7 +243,7 @@ def _execute_class_workflow(
             run_env="android",
             stop_check=stop_event.is_set,
             unattended=True,
-        ).build()
+        )
         _bind_user(engine, username)
         loader = getattr(wf_class, "CONFIG_SNAPSHOT_LOADER", None)
         if callable(loader):
@@ -247,7 +252,8 @@ def _execute_class_workflow(
             engine.workflow_config_snapshot = _workflow_config(script_id)
         engine._ui_callback = HeadlessCallbacks(assume_yes=assume_yes)
 
-        wf_instance = wf_class(
+        wf_instance = instantiate_class_workflow(
+            class_name,
             capture=target.capture,
             ocr=ocr,
             input_ctrl=target.input_ctrl,
@@ -279,10 +285,29 @@ def _execute_class_workflow(
             raise
 
         interrupted = stop_event.is_set()
+        result, failure_msg = normalize_script_failure(
+            result,
+            getattr(engine, "return_value", None),
+            stopped=interrupted,
+        )
         result_path = _save_result(
             username, script_id, started, result,
             getattr(task_run, "task_run_id", ""), interrupted,
         )
+        if not interrupted and failure_msg is not None:
+            finish_history_safely(
+                task_run,
+                context="控制面",
+                status="failed",
+                result_path=result_path,
+                error_message=failure_msg,
+            )
+            return _outcome(
+                ok=False, config=config, username=username,
+                target=target.serial, layout=eff_layout, started=started,
+                result=result, result_path=result_path,
+                error=failure_msg, code=EXIT_RUNTIME,
+            )
         _finish_history(
             task_run,
             "interrupted" if interrupted else "success",
@@ -520,9 +545,28 @@ def _execute_batch(
             t_lease.release()
 
     interrupted = stop_event.is_set()
+    aborted = bool(summary_holder.get("aborted"))
     failed_count = int(summary_holder.get("failed", 0) or 0)
-    ok = (not interrupted) and (failed_count == 0)
+    summary_error = str(summary_holder.get("error") or "")
+    summary_status = str(summary_holder.get("status") or "")
+    ok = (
+        not interrupted
+        and not aborted
+        and not summary_error
+        and failed_count == 0
+        and summary_status not in {"failed", "channel_fault"}
+    )
     code = EXIT_INTERRUPTED if interrupted else (EXIT_OK if ok else EXIT_RUNTIME)
+    if interrupted:
+        err_msg = "运行已中断"
+    elif aborted:
+        err_msg = str(summary_holder.get("channel_fault") or "执行通道中断，整批中止")
+    elif summary_error:
+        err_msg = summary_error
+    elif not ok:
+        err_msg = f"批量存在 {max(failed_count, 1)} 项失败"
+    else:
+        err_msg = ""
     return {
         "ok": ok,
         "code": code,
@@ -534,7 +578,7 @@ def _execute_batch(
         "started_at": started.isoformat(),
         "finished_at": datetime.now().astimezone().isoformat(),
         "summary": summary_holder,
-        "error": "运行已中断" if interrupted else ("" if ok else f"批量存在 {failed_count} 项失败"),
+        "error": err_msg,
     }
 
 

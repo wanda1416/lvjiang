@@ -338,8 +338,15 @@ def open_adb_target_with_leases(
     立即释放已持锁并退避重试（``on_busy="wait"``）或报错（``on_busy="fail"``），
     绝不持目标锁死等用户锁，也绝不在拿到租约前调用 ``capture.start()`` 推流。
     """
-    from .access import target_lease, user_lease
+    from contextlib import nullcontext
+
     from .android import connect_agent, create_capture_backend, create_input_backend
+    from .execution import ExecutionGate, ExecutionRequest
+
+    gate = getattr(open_adb_target_with_leases, "_gate", None)
+    if gate is None:
+        gate = ExecutionGate(parallel_enabled=True, lv1_check=None)
+        open_adb_target_with_leases._gate = gate  # type: ignore[attr-defined]
 
     serial, device, target_id = resolve_adb_target_identity(spec)
     deadline = time.monotonic() + wait_timeout if wait_timeout > 0 else 0.0
@@ -361,35 +368,67 @@ def open_adb_target_with_leases(
         if deadline and time.monotonic() >= deadline:
             raise CliError("等待设备或用户空闲超时", EXIT_TIMEOUT)
 
-    t_lease = target_lease(target_id)
-    u_lease = user_lease(username) if username else None
-    agent = None
+    class _TargetLeaseProxy:
+        def __init__(self, lease_gate: ExecutionGate, g_lease: Any) -> None:
+            self._gate = lease_gate
+            self._g_lease = g_lease
+            self._released = False
+
+        @property
+        def acquired(self) -> bool:
+            if self._released:
+                return False
+            inner = self._g_lease.target_lease
+            return bool(getattr(inner, "acquired", inner is not None))
+
+        def authorized(self):
+            inner = self._g_lease.target_lease
+            return inner.authorized() if inner is not None else nullcontext()
+
+        def release(self) -> None:
+            if self._released:
+                return
+            self._released = True
+            self._gate.release(self._g_lease.lease_id)
+
+    req = ExecutionRequest(
+        kind="task",
+        target_id=target_id,
+        username=username,
+        mode="production",
+        source="cli",
+        busy_policy="wait" if on_busy == "wait" else "reject",
+        target_kind="adb",
+        target_label=serial,
+        target_lock_key=target_id,
+        label=serial,
+    )
 
     while True:
         _check_cancel_or_timeout()
-        if not t_lease.acquire():
-            if on_busy == "fail":
-                raise CliError(f"目标「{serial}」正在执行其他任务，请稍后重试", EXIT_BUSY)
-            _announce(f"目标「{serial}」正忙（其他实例或任务占用），排队等待中…")
-            if _wait_step(stop_event, 0.5):
+        remaining = max(0.0, deadline - time.monotonic()) if deadline else 0.0
+        decision, gate_lease = gate.acquire_wait(
+            req,
+            acquire_user_lock=bool(username),
+            wait_timeout=remaining,
+            poll_interval=0.5,
+            stop_event=stop_event,
+            on_wait=_announce,
+            wait_step=_wait_step,
+        )
+        if not decision.allowed or gate_lease is None:
+            if decision.conflict_source == "interrupted":
                 raise CliError("运行已中断", EXIT_INTERRUPTED)
-            continue
+            if decision.conflict_source == "timeout":
+                raise CliError("等待设备或用户空闲超时", EXIT_TIMEOUT)
+            raise CliError(decision.reason, EXIT_BUSY)
 
+        agent = None
         try:
-            if u_lease is not None and not u_lease.acquire():
-                t_lease.release()
-                if on_busy == "fail":
-                    raise CliError(f"用户「{username}」正在执行任务，请稍后重试", EXIT_BUSY)
-                _announce(f"用户「{username}」正在执行其他任务，等待释放中…")
-                if _wait_step(stop_event, 0.5):
-                    raise CliError("运行已中断", EXIT_INTERRUPTED)
-                continue
-
             width, height = device.get_resolution()
             if width <= 0 or height <= 0:
                 raise CliError(f"无法获取设备分辨率: {serial}", EXIT_ENVIRONMENT)
 
-            agent = None
             if getattr(user_config, "android_input_method", "adb") == "device_gesture":
                 agent = connect_agent(device)
                 if agent is None:
@@ -403,9 +442,7 @@ def open_adb_target_with_leases(
                     if busy:
                         agent.close()
                         agent = None
-                        if u_lease is not None:
-                            u_lease.release()
-                        t_lease.release()
+                        gate.release(gate_lease.lease_id)
                         if on_busy == "fail":
                             raise CliError(f"设备端繁忙（{busy}）", EXIT_BUSY)
                         _announce(f"设备端繁忙（{busy}），排队等待中…")
@@ -431,17 +468,14 @@ def open_adb_target_with_leases(
                 agent=agent, input_kind="agent" if agent is not None else "adb",
                 target_id=target_id,
             )
-            return target, t_lease, u_lease
+            return target, _TargetLeaseProxy(gate, gate_lease), gate_lease.user_lease
         except BaseException:
             if agent is not None:
                 try:
                     agent.close()
                 except Exception:  # noqa: BLE001
                     pass
-            if u_lease is not None and u_lease.acquired:
-                u_lease.release()
-            if t_lease.acquired:
-                t_lease.release()
+            gate.release(gate_lease.lease_id)
             raise
 
 
@@ -705,7 +739,7 @@ def _start_history(*, username: str, config: dict[str, Any], params: dict[str, A
         params=params,
         source="cli",
         record_history=record_history,
-        target_id=target.serial,
+        target_id=target.target_id or target.serial,
         target_kind="adb",
         target_label=target.serial,
         environment="android",

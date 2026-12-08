@@ -80,17 +80,6 @@ class _StreamRecheckBridge(QObject):
         self.target_id = target_id
 
 
-def _to_serializable(obj):
-    """将包含 to_dict() 对象的列表/字典转为可 JSON 序列化的结构"""
-    if isinstance(obj, list):
-        return [_to_serializable(item) for item in obj]
-    if isinstance(obj, dict):
-        return {k: _to_serializable(v) for k, v in obj.items()}
-    if hasattr(obj, 'to_dict'):
-        return obj.to_dict()
-    return obj
-
-
 def _to_history_snapshot(obj):
     """无深拷贝地把专用任务运行上下文转成稳定输入快照。"""
     if obj is None or isinstance(obj, (str, int, float, bool)):

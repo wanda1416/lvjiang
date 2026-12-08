@@ -922,6 +922,18 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
         execution_target.status = "connected"
         if execution_target.handle is not None:
             execution_target.handle.update_window(target)
+        manager = getattr(self, "_run_manager", None)
+        run_context = manager.run_for_target(target_id) if manager is not None else None
+        gate_lease = getattr(run_context, "gate_lease", None) if run_context is not None else None
+        if gate_lease is not None and getattr(execution_target.input_ctrl, "background_mode", False):
+            from ...core.execution import resolve_target_lock_key
+            gate = self._get_execution_gate()
+            new_key = resolve_target_lock_key(
+                "windows", target_id, background_mode=True, window=target,
+            )
+            gate.rebind_target_lock(
+                gate_lease.lease_id, new_key, label=execution_target.display_name,
+            )
         logger.info(
             f"[定位跟随] {target_id} 客户端已重启，"
             f"跟随到新窗口 hwnd={target.get('hwnd')}")

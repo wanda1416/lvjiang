@@ -384,11 +384,12 @@ class StageExecutionMixin(_BatchMixinBase):
         if params is None:
             params = {}
 
+        self._last_script_return_value = None
         if script.class_name:
-            from ...workflows.implementations import get_workflow_class
+            from ..execution import instantiate_class_workflow
             ctx = self._ctx
-            wf_class = get_workflow_class(script.class_name)
-            wf_instance = wf_class(
+            wf_instance = instantiate_class_workflow(
+                script.class_name,
                 capture=ctx.capture,
                 ocr=ctx.ocr,
                 input_ctrl=ctx.input_ctrl,
@@ -400,7 +401,9 @@ class StageExecutionMixin(_BatchMixinBase):
                 stop_check=self._task_stop_check,
                 pause_event=ctx.pause_event,
             )
-            return engine.execute(wf_instance, initial_variables=params)
+            result = engine.execute(wf_instance, initial_variables=params)
+            self._last_script_return_value = getattr(engine, "return_value", None)
+            return result
 
         # DSL 工作流。批量页的候选快照可能滞后于脚本发现（升级迁移、
         # 「脚本配置」改动），所以和日常页一样按 id 自愈一次再判缺失。
@@ -408,4 +411,6 @@ class StageExecutionMixin(_BatchMixinBase):
         wf_path, _resolved = resolve_workflow_path(script.wf_file, script.id)
         if wf_path is None:
             raise FileNotFoundError(f"工作流文件不存在: {script.wf_file}")
-        return engine.execute(wf_path, initial_variables=params)
+        result = engine.execute(wf_path, initial_variables=params)
+        self._last_script_return_value = getattr(engine, "return_value", None)
+        return result

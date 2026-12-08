@@ -337,6 +337,32 @@ class ScriptRecordDialog(EscapeCloseConfirmationMixin, QDialog):
             self._editor_host.recording_target_id()
             if self._editor_host is not None else ""
         )
+        self._gate_lease = None
+        gate_getter = getattr(main, "_get_execution_gate", None)
+        gate = gate_getter() if callable(gate_getter) else None
+        if gate is not None:
+            from ...core.execution import ExecutionRequest, resolve_target_lock_key
+            lock_key = resolve_target_lock_key(
+                "windows", "window", background_mode=False, window=w,
+            )
+            decision, gate_lease = gate.try_acquire(
+                ExecutionRequest(
+                    kind="auxiliary",
+                    target_id="window",
+                    username="",
+                    mode="debug_test",
+                    source="debug",
+                    busy_policy="reject",
+                    target_kind="windows",
+                    target_lock_key=lock_key,
+                    label=tr("宏录制"),
+                ),
+                acquire_user_lock=False,
+            )
+            if not decision.allowed or gate_lease is None:
+                self.lbl_status.setText(decision.reason)
+                return
+            self._gate_lease = gate_lease
         self._transferred = False
         if self._editor_host is not None:
             self._editor_host.begin_recording()
@@ -351,6 +377,7 @@ class ScriptRecordDialog(EscapeCloseConfirmationMixin, QDialog):
             )
             self._recorder.start()
         except Exception as e:
+            self._release_gate_lease()
             self._recorder = None
             if self._editor_host is not None:
                 self._editor_host.end_recording()
@@ -366,7 +393,18 @@ class ScriptRecordDialog(EscapeCloseConfirmationMixin, QDialog):
         self.lbl_status.setText(status)
         self._refresh_buttons()
 
+    def _release_gate_lease(self) -> None:
+        gate_lease = getattr(self, "_gate_lease", None)
+        if gate_lease is None:
+            return
+        self._gate_lease = None
+        gate_getter = getattr(self._main, "_get_execution_gate", None) if self._main is not None else None
+        gate = gate_getter() if callable(gate_getter) else None
+        if gate is not None:
+            gate.release(gate_lease.lease_id)
+
     def _stop_recording(self):
+        self._release_gate_lease()
         recorder = self._recorder
         self._recorder = None
         if recorder is not None:

@@ -1,7 +1,6 @@
 """运行控制混入类 - 用户/布局选择器、启停控制、工作流通用执行"""
 
 import copy
-import json
 import threading
 from datetime import datetime
 from pathlib import Path
@@ -10,10 +9,21 @@ from typing import TYPE_CHECKING, Any, cast
 from loguru import logger
 from PyQt6.QtWidgets import QMessageBox, QWidget
 
-from ...core.fs_util import task_result_path
+from ...core.execution import (
+    ExecutionGate,
+    ExecutionRequest,
+    GateDenial,
+    build_device_engine,
+    finish_history_safely,
+    instantiate_class_workflow,
+    normalize_script_failure,
+    resolve_effective_params,
+    resolve_target_lock_key,
+    resolve_window_offset,
+    save_task_result,
+)
 from ...i18n import tr
-from ...workflows.engine import DeviceWorkflowEngineBuilder, WorkflowEngine
-from ...workflows.result_protocol import return_failure_message
+from ...workflows.engine import WorkflowEngine
 from ..execution.feedback import (
     apply_idle_start,
     idle_start_state,
@@ -21,7 +31,7 @@ from ..execution.feedback import (
     show_running_feedback,
 )
 from ..widgets.button_styles import apply_execution_button_style
-from .execution_access import guarded_finish, guarded_launch
+from .execution_access import guarded_finish
 from .run_android_recovery import _AndroidRecoveryMixin
 from .run_selectors import _RunSelectorsMixin
 from .run_worker import (
@@ -31,7 +41,6 @@ from .run_worker import (
     _show_modeless_dialog,
     _StreamRecheckBridge,
     _to_history_snapshot,
-    _to_serializable,
     _UIHelper,
     other_task_running_label,
 )
@@ -156,8 +165,18 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         if probes is not None:
             probes.pop(id(owner), None)
 
+    def _get_execution_gate(self) -> ExecutionGate:
+        gate = getattr(self, "_execution_gate", None)
+        if gate is None:
+            gate = ExecutionGate(parallel_enabled=True, lv1_check=None)
+            self._execution_gate = gate
+        return gate
+
     def has_active_auxiliary_task(self) -> bool:
         """是否有辅助渠道任务/录制正在运行。"""
+        gate = getattr(self, "_execution_gate", None)
+        if gate is not None and gate.has_active_auxiliary():
+            return True
         probes = self._auxiliary_activity_probes
         if not probes:
             return False
@@ -328,6 +347,13 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
                 tr("自动化运行中"), (hk.stop, tr("停止"))))
             logger.warning(f"拒绝启动 {name}：已有自动化在运行")
             return False
+        has_aux = getattr(self, "has_active_auxiliary_task", None)
+        if callable(has_aux) and has_aux():
+            message = tr("请先结束正在运行的调试或录制任务")
+            self.append_log(f"[拒绝] {message}")
+            self.statusBar().showMessage(message)
+            report_start_failure(self, message, execution_scope)
+            return False
         target = self._current_execution_target()
         if target is not None and target.kind == "windows" and target.window:
             # hwnd 是窗口身份，坐标原点可能在连接后被用户拖动；冻结运行快照前
@@ -366,22 +392,57 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         if target is None:
             self._show_workflow_start_error(tr("当前没有可执行目标"), scope=execution_scope)
             return False
-        # 设备执行占用是启动成败的硬前提：先拿跨进程目标锁（覆盖纯 ADB/CLI/只读实例），
-        # 再探测手机端执行占用（覆盖手机离线任务或另一台电脑）。任一步失败都立刻释放锁。
-        t_lease = None
-        if target.kind == "adb" and getattr(target, "id", ""):
-            from ...core.access import AccessDeniedError, acquire_target
-            try:
-                t_lease = acquire_target(
-                    target.id, label=getattr(target, "display_name", "") or target.id)
-            except AccessDeniedError as exc:
-                self._notify_device_busy(str(exc))
-                report_start_failure(self, str(exc), execution_scope)
-                return False
+        # 设备执行占用是启动成败的硬前提：统一经无 UI ExecutionGate 按
+        # target_lease → user_lease 顺序获取（覆盖 ADB 与 Windows 前后台锁），
+        # 再探测手机端执行占用。任一步失败都立即释放门禁租约。
+        run_username = str(
+            getattr(self, "_execution_username_snapshot", "") or ""
+            if username is None else username)
+        existing_user_lease = getattr(self, "_execution_lease", None)
+        target_lock_key = resolve_target_lock_key(
+            target.kind,
+            getattr(target, "id", "") or "",
+            background_mode=bool(getattr(target.input_ctrl, "background_mode", False)),
+            window=getattr(target, "window", None),
+        )
+        gate = RunControlMixin._get_execution_gate(self)
+        session_mgr = getattr(self, "_session_manager", None)
+        users_dir = getattr(session_mgr, "_users_dir", None) if session_mgr is not None else None
+        gate_req = ExecutionRequest(
+            kind="batch" if execution_scope == "batch" else "task",
+            target_id=getattr(target, "id", "") or "",
+            username=run_username,
+            mode="production",
+            source="direct",
+            busy_policy="reject",
+            target_kind=target.kind,
+            target_label=getattr(target, "display_name", "") or getattr(target, "id", ""),
+            target_lock_key=target_lock_key,
+            users_dir=users_dir,
+            label=name,
+        )
+        gate_decision, gate_lease = gate.try_acquire(
+            gate_req,
+            acquire_user_lock=bool(run_username and existing_user_lease is None),
+        )
+        if not gate_decision.allowed or gate_lease is None:
+            if gate_decision.denial_code == GateDenial.USER_BUSY:
+                self.append_log(f"[拒绝] {gate_decision.reason}")
+                report_start_failure(self, gate_decision.reason, execution_scope)
+                show_busy = getattr(self, "_show_user_execution_busy", None)
+                if callable(show_busy):
+                    show_busy(gate_decision.reason)
+            elif gate_decision.denial_code == GateDenial.TARGET_BUSY:
+                self._notify_device_busy(gate_decision.reason)
+                report_start_failure(self, gate_decision.reason, execution_scope)
+            else:
+                self.append_log(f"[拒绝] {gate_decision.reason}")
+                self.statusBar().showMessage(gate_decision.reason)
+                report_start_failure(self, gate_decision.reason, execution_scope)
+            return False
         device_busy = self.device_execution_busy() if check_device_busy else ""
         if device_busy:
-            if t_lease is not None:
-                t_lease.release()
+            gate.release(gate_lease.lease_id)
             self._notify_device_busy(device_busy)
             report_start_failure(self, device_busy, execution_scope)
             return False
@@ -389,19 +450,18 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         from ...core.config import load_user_config
         recovery = load_user_config().android_recovery if target.kind == "adb" else None
         self._capture_launch_draft(target.id)
-        run_username = str(
-            getattr(self, "_execution_username_snapshot", "") or ""
-            if username is None else username)
         decision, run_context = self._run_manager.try_begin(
             target=target_snapshot, username=run_username, name=name)
         if run_context is None:
-            if t_lease is not None:
-                t_lease.release()
+            gate.release(gate_lease.lease_id)
             self.append_log(f"[拒绝] {decision.reason}")
             self.statusBar().showMessage(decision.reason)
             report_start_failure(self, decision.reason, execution_scope)
             return False
-        run_context.target_lease = t_lease
+        run_context.gate_lease = gate_lease
+        run_context.target_lease = gate_lease.target_lease
+        run_context.lease = existing_user_lease or gate_lease.user_lease
+        self._execution_lease = run_context.lease
         self._current_run_context = run_context
         if recovery is not None:
             run_context.metadata["android_recovery"] = recovery
@@ -412,7 +472,6 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
                 configure(recovery)
         run_context.metadata["execution_scope"] = execution_scope
         run_context.metadata["launch_draft"] = copy.deepcopy(target.launch_draft)
-        run_context.lease = getattr(self, "_execution_lease", None)
         # RapidOCR/ONNX 的同实例并发安全没有契约保证；每个运行实例持有
         # 独立的懒加载引擎，避免多设备推理互相污染。
         from ...core.ocr.engine import OCREngine
@@ -570,13 +629,22 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             self._run_manager.finish(
                 context.task_run_id, final_state,
             )
-            t_lease = getattr(context, "target_lease", None)
-            if t_lease is not None:
+            gate_lease = getattr(context, "gate_lease", None)
+            if gate_lease is not None:
+                context.gate_lease = None
                 context.target_lease = None
-                try:
-                    t_lease.release()
-                except Exception:  # noqa: BLE001
-                    pass
+                if getattr(self, "_execution_lease", None) is context.lease:
+                    self._execution_lease = None
+                context.lease = None
+                RunControlMixin._get_execution_gate(self).release(gate_lease.lease_id)
+            else:
+                t_lease = getattr(context, "target_lease", None)
+                if t_lease is not None:
+                    context.target_lease = None
+                    try:
+                        t_lease.release()
+                    except Exception:  # noqa: BLE001
+                        pass
             self._emit_concurrency_changed()
         if context is not None:
             clear_recovery = getattr(self, "_clear_target_recovery_state", None)
@@ -892,6 +960,9 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             return
         from .execution_runs import RunState
         self._run_manager.set_state(run_context.task_run_id, RunState.PAUSED)
+        gate_lease = getattr(run_context, "gate_lease", None)
+        if gate_lease is not None:
+            RunControlMixin._get_execution_gate(self).mark_paused(gate_lease.lease_id)
         self._emit_run_instance_state(run_context, RunState.PAUSED.value)
         if run_context is not getattr(self, "_current_run_context", None):
             self._refresh_execution_targets_ui()
@@ -910,16 +981,22 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         """恢复执行：唤醒工作流线程，从暂停点继续"""
         if getattr(self, '_run_state', 'idle') != 'paused':
             return
+        run_context = getattr(self, "_current_run_context", None)
+        resume_blocked_reason = ""
         if self.has_active_auxiliary_task():
-            message = tr("请先结束正在运行的任务")
-            self.append_log(f"[{tr('提示')}] {message}")
+            resume_blocked_reason = tr("请先结束正在运行的任务")
+        elif run_context is not None and getattr(run_context, "gate_lease", None) is not None:
+            decision = RunControlMixin._get_execution_gate(self).try_resume(run_context.gate_lease.lease_id)
+            if not decision.allowed:
+                resume_blocked_reason = decision.reason or tr("请先结束正在运行的任务")
+        if resume_blocked_reason:
+            self.append_log(f"[{tr('提示')}] {resume_blocked_reason}")
             status_bar = getattr(self, "statusBar", lambda: None)()
             if status_bar is not None:
-                status_bar.showMessage(message)
-            self._show_resume_blocked_notice(message)
+                status_bar.showMessage(resume_blocked_reason)
+            self._show_resume_blocked_notice(resume_blocked_reason)
             return
         self._run_state = 'running'
-        run_context = getattr(self, "_current_run_context", None)
         if run_context is not None:
             from .execution_runs import RunState
             self._run_manager.set_state(run_context.task_run_id, RunState.RUNNING)
@@ -1080,13 +1157,22 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
 
     # ─── 通用工作流执行 ────────────────────────────────────
 
-    @guarded_launch(user_selector="_daily_execution_user_selector")
     def _on_run_workflow(self, *, flow_config=None, execution_username=None, parameter_overrides=None):
         """执行选中的工作流（异步）；运行中点击则作为停止按钮。"""
         # 运行中时该按钮文字为“停止 (F10)”，点击应触发停止而非重复启动
         if self._running:
             self._request_stop()
             return
+
+        if execution_username is None:
+            selector = getattr(self, "_daily_execution_user_selector", None)
+            resolved_username = (
+                selector.resolve_username() if selector is not None
+                else self._user_manager.get_active_user_name()
+            )
+        else:
+            resolved_username = execution_username
+        self._execution_username_snapshot = resolved_username
 
         self._save_displayed_params()
 
@@ -1174,16 +1260,11 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         # ADB 模式无窗口句柄，且坐标为设备物理像素（原点左上），window_left/top 恒为 0
         target_snapshot = self._running_target_snapshot
         assert target_snapshot is not None
-        if target_snapshot.kind == "adb":
-            window_left, window_top = 0, 0
-        else:
-            target_window = target_snapshot.window
-            assert target_window is not None
-            target_snapshot.input_ctrl.target_hwnd = target_window["hwnd"]
-            window_left = target_window["left"]
-            window_top = target_window["top"]
+        window_left, window_top = resolve_window_offset(
+            target_snapshot.kind, target_snapshot.window, target_snapshot.input_ctrl,
+        )
 
-        engine = DeviceWorkflowEngineBuilder(
+        engine = build_device_engine(
             capture=target_snapshot.capture,
             ocr=run_context.ocr,
             input_ctrl=target_snapshot.input_ctrl,
@@ -1197,7 +1278,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             window_top=window_top,
             stop_check=stop_check,
             pause_event=self._pause_event,
-        ).build()
+        )
         # session/context 初始化：启动时快照执行用户，全程只依赖此绑定值
         self._bind_engine_user(engine, username)
         from ...core.config.wf_configs import TRANSIENT_ID_PREFIX, get_wf_config
@@ -1212,22 +1293,16 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         # 保存 engine 引用供完成回调使用
         self._current_engine = engine
         # 面板已在启动前保存；此处只构造该用户的执行快照。
-        if flow_cfg.get("scope", "daily") == "daily":
-            from ...core.task_params import merge_task_params, resolve_task_params
-            if temporary:
-                flow_params, _parameter_source = merge_task_params(
-                    flow_cfg.get("parameters", []), flow_cfg.get("_saved_params", {}), None)
-            else:
-                flow_params, _parameter_source = resolve_task_params(
-                    flow_id, username, flow_cfg.get("parameters", []),
-                    self._session_manager._users_dir,
-                )
-        else:
-            # 专用脚本的参数面板由日常页隐藏，仍由专属配置页管理。
-            from ...core.config.wf_configs import get_wf_config
-            flow_params = get_wf_config(flow_cfg["id"]) or {}
-        if parameter_overrides is not None:
-            flow_params.update(parameter_overrides)
+        flow_params, _parameter_source = resolve_effective_params(
+            flow_id,
+            username,
+            flow_cfg.get("parameters", []),
+            scope=flow_cfg.get("scope", "daily"),
+            users_dir=self._session_manager._users_dir,
+            temporary=temporary,
+            saved_params=flow_cfg.get("_saved_params", {}),
+            overrides=parameter_overrides,
+        )
         if flow_config is None and hasattr(self, '_save_daily_config'):
             self._save_daily_config()
 
@@ -1238,9 +1313,8 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
 
         # Python 代码工作流 vs DSL 工作流
         if wf_class_name:
-            from ...workflows.implementations import get_workflow_class
-            wf_class = get_workflow_class(wf_class_name)
-            wf_instance = wf_class(
+            wf_instance = instantiate_class_workflow(
+                wf_class_name,
                 capture=target_snapshot.capture,
                 ocr=run_context.ocr,
                 input_ctrl=target_snapshot.input_ctrl,
@@ -1363,28 +1437,24 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
                 error_message=str(result_or_exception))
             # 异常不保存 session
         else:
-            result = result_or_exception
-            # 顶层 return 按通用返回协议判定失败（{"status": "failed"} 或负数）；
-            # 用户停止仍按中断处理。归一化结果写回 worker，MCP 等消费方读到同一结论。
-            failure = (None if run_context.stop_event.is_set() else
-                       return_failure_message(
-                           getattr(run_context.engine, "return_value", None)))
-            if failure is not None and not (
-                    isinstance(result, dict) and result.get("error")):
-                result = ({**result, "error": failure} if isinstance(result, dict)
-                          else {"error": failure, "result": result})
+            result, failure = normalize_script_failure(
+                result_or_exception,
+                getattr(run_context.engine, "return_value", None),
+                stopped=run_context.stop_event.is_set(),
+            )
+            if result is not result_or_exception:
                 worker.result_or_exception = result
             # 预检拒绝（{"error": ...}）与脚本返回失败：都不按正常完成处理
-            if isinstance(result, dict) and result.get("error"):
+            if failure is not None:
                 run_context.metadata["terminal_state"] = "failed"
-                self.append_log(f"[错误] {flow_name}: {result['error']}")
-                logger.error(f"工作流 {flow_id} 失败: {result['error']}")
+                self.append_log(f"[错误] {flow_name}: {failure}")
+                logger.error(f"工作流 {flow_id} 失败: {failure}")
                 result_path = self._save_workflow_result(
                     flow_id, result,
                     task_run_id=task_run_id, run_context=run_context)
                 self._finish_task_run(
                     worker, status="failed", result_path=result_path,
-                    error_message=str(result["error"]))
+                    error_message=failure)
                 return
             interrupted = run_context.stop_event.is_set()
             run_context.metadata["terminal_state"] = (
@@ -1409,13 +1479,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
 
     @staticmethod
     def _finish_task_run(worker, **kwargs) -> None:
-        task_run = getattr(worker, "task_run", None)
-        if task_run is None:
-            return
-        try:
-            task_run.finish(**kwargs)
-        except Exception as exc:  # noqa: BLE001
-            logger.warning(f"任务历史收尾失败，继续退出任务: {exc}")
+        finish_history_safely(getattr(worker, "task_run", None), context="任务", **kwargs)
 
     @staticmethod
     def _worker_task_run_id(worker) -> str:
@@ -1443,7 +1507,6 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         if not isinstance(result, (dict, list)):
             return None
         try:
-            serializable = _to_serializable(result)
             from ...constants import OUTPUT_DIR
             # 输出目录归属启动时绑定的用户名，不受运行期间 UI 切换影响
             engine: Any = (
@@ -1454,16 +1517,13 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             started_at = datetime.now()
             if run_context is not None:
                 started_at = run_context.metadata["output_started_at"]
-            save_path = task_result_path(
-                username, flow_id, started_at,
-                task_run_id=task_run_id, interrupted=interrupted,
+            save_path = save_task_result(
+                username, flow_id, result,
+                started_at=started_at,
+                task_run_id=task_run_id,
+                interrupted=interrupted,
             )
-            save_path.parent.mkdir(parents=True, exist_ok=True)
-            save_path.write_text(
-                json.dumps(serializable, ensure_ascii=False, indent=2),
-                encoding="utf-8",
-                newline="\n",
-            )
+            assert save_path is not None
         except Exception as exc:  # noqa: BLE001
             logger.warning(f"工作流结果保存失败，继续任务收尾: {exc}")
             self.append_log(f"[警告] {flow_id} 结果 JSON 保存失败: {exc}")
@@ -1640,7 +1700,6 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
 
     # ─── 插件工作流执行 ────────────────────────────────────
 
-    @guarded_launch
     def run_workflow_implementation(
         self,
         impl_name: str,
@@ -1668,6 +1727,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             if execution_username is not None
             else self._user_manager.get_active_user_name()
         )
+        self._execution_username_snapshot = username
         if not username or username not in self._user_manager.list_users():
             self.append_log(tr("[错误] 请选择有效的执行用户"))
             report_start_failure(self, tr("请选择有效的执行用户"), impl_name)
@@ -1701,16 +1761,11 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         # 窗口坐标
         target_snapshot = self._running_target_snapshot
         assert target_snapshot is not None
-        if target_snapshot.kind == "adb":
-            window_left, window_top = 0, 0
-        else:
-            target_window = target_snapshot.window
-            assert target_window is not None
-            target_snapshot.input_ctrl.target_hwnd = target_window["hwnd"]
-            window_left = target_window["left"]
-            window_top = target_window["top"]
+        window_left, window_top = resolve_window_offset(
+            target_snapshot.kind, target_snapshot.window, target_snapshot.input_ctrl,
+        )
 
-        engine = DeviceWorkflowEngineBuilder(
+        engine = build_device_engine(
             capture=target_snapshot.capture,
             ocr=run_context.ocr,
             input_ctrl=target_snapshot.input_ctrl,
@@ -1724,7 +1779,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             window_top=window_top,
             stop_check=stop_check,
             pause_event=self._pause_event,
-        ).build()
+        )
         engine.window_rebind_hook = (
             lambda window, target_id=run_context.target_id:
             self._on_target_window_rebound(target_id, window)
@@ -1736,9 +1791,8 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         engine.workflow_config_snapshot = get_wf_config(impl_name)
         engine._ui_callback = self._create_ui_callback(run_context)
         self._current_engine = engine  # type: ignore[assignment]
-        from ...workflows.implementations import get_workflow_class
-        wf_class = get_workflow_class(impl_name)
-        wf_instance = wf_class(
+        wf_instance = instantiate_class_workflow(
+            impl_name,
             capture=target_snapshot.capture,
             ocr=run_context.ocr,
             input_ctrl=target_snapshot.input_ctrl,

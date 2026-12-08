@@ -328,22 +328,21 @@ class DebugPanel(QWidget):
         return None
 
     def _build_engine(self):
-        from ...workflows.engine import DeviceWorkflowEngineBuilder
+        from ...core.execution import build_device_engine, resolve_window_offset
 
         main = self._main
         lm = main._layout_manager
         layout = lm.load_layout(main.layout_combo.currentData())
         if not layout:
             raise RuntimeError(tr("无法加载当前布局"))
-        if getattr(main, "_backend", "windows") == "adb":
-            left = top = 0
-        else:
-            w = main._target_window
-            left, top = w["left"], w["top"]
-            inp = main._input
-            if getattr(inp, "background_mode", False):
-                inp.target_hwnd = w.get("hwnd")
-        engine = DeviceWorkflowEngineBuilder(
+        backend = getattr(main, "_backend", "windows")
+        inp = main._input
+        left, top = resolve_window_offset(
+            backend,
+            getattr(main, "_target_window", None),
+            inp if getattr(inp, "background_mode", False) else None,
+        )
+        engine = build_device_engine(
             capture=main._capture, ocr=main._ocr, input_ctrl=main._input,
             layout=layout,
             input_sim=main._user_config.input_sim,
@@ -354,7 +353,7 @@ class DebugPanel(QWidget):
             window_left=left, window_top=top,
             stop_check=lambda: self._stop_flag,
             pause_event=self._pause_event,
-        ).build()
+        )
         username = main._user_manager.get_active_user_name()
         engine.session = main._session_manager.load(username)
         engine.run_username = username
@@ -417,16 +416,58 @@ class DebugPanel(QWidget):
             and can_borrow(engine.run_username)
         )
         users_dir = self._main._session_manager._users_dir
+        self._gate_lease = None
+        gate_getter = getattr(self._main, "_get_execution_gate", None)
+        gate = gate_getter() if callable(gate_getter) else None
+        if gate is not None:
+            from ...core.execution import ExecutionRequest, resolve_target_lock_key
+            target = (
+                self._main._active_execution_target()
+                if hasattr(self._main, "_active_execution_target") else None
+            )
+            backend = getattr(self._main, "_backend", "windows")
+            target_id = getattr(target, "id", "") or ("window" if backend != "adb" else "")
+            lock_key = resolve_target_lock_key(
+                backend,
+                target_id,
+                background_mode=bool(getattr(self._main._input, "background_mode", False)),
+                window=getattr(self._main, "_target_window", None),
+            )
+            decision, gate_lease = gate.try_acquire(
+                ExecutionRequest(
+                    kind="auxiliary",
+                    target_id=target_id,
+                    username=engine.run_username or "",
+                    mode="debug_test",
+                    source="debug",
+                    busy_policy="reject",
+                    target_kind=backend,
+                    target_lock_key=lock_key,
+                    users_dir=users_dir,
+                    label=tr("脚本调试"),
+                ),
+                acquire_user_lock=bool(engine.run_username),
+            )
+            if not decision.allowed or gate_lease is None:
+                self._cleanup_sink()
+                self._editor.set_locked(False)
+                self.lbl_run.setText(decision.reason)
+                return False
+            self._gate_lease = gate_lease
+            borrow = borrow or bool(gate_lease.borrowed_user_from)
 
         def run():
             from contextlib import nullcontext
 
             from ...core.access import authorize_held_user
             from ...workflows.runtime_source import runtime_source
-            scope = (
-                authorize_held_user(engine.run_username, users_dir)
-                if borrow else nullcontext()
-            )
+            gate_lease = getattr(self, "_gate_lease", None)
+            if gate_lease is not None and gate_lease.user_lease is not None:
+                scope = gate_lease.user_lease.authorized()
+            elif borrow:
+                scope = authorize_held_user(engine.run_username, users_dir)
+            else:
+                scope = nullcontext()
             with scope, runtime_source(text) as path:
                 return engine.execute(path)
 
@@ -435,11 +476,26 @@ class DebugPanel(QWidget):
         self._worker = worker
         self.lbl_run.setText(tr("单步模式：在第一条语句前停住") if step else tr("运行中…"))
         self._refresh_run_buttons()
-        worker.start()
+        try:
+            worker.start()
+        except Exception:
+            self._release_gate_lease()
+            raise
         return True
+
+    def _release_gate_lease(self) -> None:
+        gate_lease = getattr(self, "_gate_lease", None)
+        if gate_lease is None:
+            return
+        self._gate_lease = None
+        gate_getter = getattr(self._main, "_get_execution_gate", None)
+        gate = gate_getter() if callable(gate_getter) else None
+        if gate is not None:
+            gate.release(gate_lease.lease_id)
 
     def _on_worker_finished(self):
         """QThread 已真正退出后再向调试面板发布执行结果。"""
+        self._release_gate_lease()
         worker = self._worker
         if worker is not None:
             self._bridge.finished.emit(worker.result_or_exception)
@@ -529,6 +585,7 @@ class DebugPanel(QWidget):
             self._on_stop()
             if self._worker is not None:
                 self._worker.wait(3000)
+        self._release_gate_lease()
 
 
 __all__ = ["DebugPanel", "format_value", "crop_to_canvas", "snippet_point", "snippet_color", "snippet_rect",

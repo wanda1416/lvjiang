@@ -280,7 +280,7 @@ class ScriptOpsMixin(_SceneEditorMixinBase):
 
         try:  # noqa: PLR1702 — 构建期的失败路径与原实现保持一致
             # 构建 WorkflowEngine
-            from ...workflows.engine import DeviceWorkflowEngineBuilder
+            from ...core.execution import build_device_engine
             layout_key = self._current_layout.key if self._current_layout else ""
             if not layout_key:
                 self._result_text.setPlainText(tr("[错误] 没有已加载的布局"))
@@ -291,7 +291,7 @@ class ScriptOpsMixin(_SceneEditorMixinBase):
                 self._result_text.setPlainText(f"[错误] 无法加载布局: {layout_key}")
                 return
 
-            engine = DeviceWorkflowEngineBuilder(
+            engine = build_device_engine(
                 capture=main_win._capture,
                 ocr=main_win._ocr,
                 input_ctrl=main_win._input,
@@ -304,7 +304,7 @@ class ScriptOpsMixin(_SceneEditorMixinBase):
                 window_left=window_left,
                 window_top=window_top,
                 stop_check=lambda: getattr(self, "_script_stop_requested", False),
-            ).build()
+            )
             # session/context 装配（与主入口一致）
             # 使用下拉列表选中的用户，而非主页面的 active user
             username = self._script_user_combo.currentText()
@@ -336,12 +336,52 @@ class ScriptOpsMixin(_SceneEditorMixinBase):
             can_borrow = getattr(main_win, "can_borrow_paused_user", None)
             borrow = bool(callable(can_borrow) and can_borrow(username))
             users_dir = main_win._session_manager._users_dir
+            self._script_gate_lease = None
+            gate_getter = getattr(main_win, "_get_execution_gate", None)
+            gate = gate_getter() if callable(gate_getter) else None
+            if gate is not None:
+                from ...core.execution import ExecutionRequest, resolve_target_lock_key
+                target = (
+                    main_win._active_execution_target()
+                    if hasattr(main_win, "_active_execution_target") else None
+                )
+                target_id = getattr(target, "id", "") or ("window" if backend != "adb" else "")
+                lock_key = resolve_target_lock_key(
+                    backend,
+                    target_id,
+                    background_mode=bool(getattr(main_win._input, "background_mode", False)),
+                    window=getattr(main_win, "_target_window", None),
+                )
+                decision, gate_lease = gate.try_acquire(
+                    ExecutionRequest(
+                        kind="auxiliary",
+                        target_id=target_id,
+                        username=username or "",
+                        mode="debug_test",
+                        source="debug",
+                        busy_policy="reject",
+                        target_kind=backend,
+                        target_lock_key=lock_key,
+                        users_dir=users_dir,
+                        label=tr("场景脚本测试"),
+                    ),
+                    acquire_user_lock=bool(username),
+                )
+                if not decision.allowed or gate_lease is None:
+                    self._result_text.setPlainText(f"[错误] {decision.reason}")
+                    self._status_bar.showMessage(decision.reason)
+                    return
+                self._script_gate_lease = gate_lease
+                borrow = borrow or bool(gate_lease.borrowed_user_from)
 
             def _run():
-                scope = (
-                    authorize_held_user(username, users_dir)
-                    if borrow else nullcontext()
-                )
+                gate_lease = getattr(self, "_script_gate_lease", None)
+                if gate_lease is not None and gate_lease.user_lease is not None:
+                    scope = gate_lease.user_lease.authorized()
+                elif borrow:
+                    scope = authorize_held_user(username, users_dir)
+                else:
+                    scope = nullcontext()
                 with scope, runtime_source(script) as temp_wf:
                     result = engine.execute(temp_wf)
                 return (result, engine.return_value)
@@ -353,6 +393,7 @@ class ScriptOpsMixin(_SceneEditorMixinBase):
             worker.start()
 
         except Exception as e:
+            self._release_script_gate_lease(main_win)
             import traceback
             self._result_text.setPlainText(f"[错误] {e}\n\n{traceback.format_exc()}")
             self._status_bar.showMessage(tr("脚本测试失败"))
@@ -360,12 +401,24 @@ class ScriptOpsMixin(_SceneEditorMixinBase):
             self._script_worker = None
             self._set_script_running_ui(False)
 
+    def _release_script_gate_lease(self, main_win=None) -> None:
+        gate_lease = getattr(self, "_script_gate_lease", None)
+        if gate_lease is None:
+            return
+        self._script_gate_lease = None
+        host = main_win if main_win is not None else self._owner_main_window()
+        gate_getter = getattr(host, "_get_execution_gate", None) if host is not None else None
+        gate = gate_getter() if callable(gate_getter) else None
+        if gate is not None:
+            gate.release(gate_lease.lease_id)
+
     def _on_script_test_finished(self):
         """线程结束：格式化结果、恢复按钮。
 
         无论正常结束、异常还是被停止，都要走到这里把按钮放回"运行脚本"——
         否则按钮会永远停在"结束运行"，而脚本早就不跑了。
         """
+        self._release_script_gate_lease()
         worker = getattr(self, "_script_worker", None)
         self._script_worker = None
         stopped = getattr(self, "_script_stop_requested", False)
@@ -385,7 +438,7 @@ class ScriptOpsMixin(_SceneEditorMixinBase):
 
         import json
 
-        from ..main.run_control import _to_serializable
+        from ...core.execution import to_serializable as _to_serializable
 
         result, return_value = outcome if outcome is not None else (None, None)
         lines = []

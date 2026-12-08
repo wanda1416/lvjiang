@@ -5,7 +5,7 @@
 
 Profile 是主引擎的用户数据模块，四类模型（配额 / 再生 / 库存 / 备注）共用**一条读入口和一条写入口**。
 本文只讲 Agent 怎么操作它：选哪个调用、写一次会发生什么、哪些约束是强制哪些只能靠自觉。
-字段定义、账本列与同步协议不在本文，见[Profile 数据字段模型](../../40-reference/03-profile/01-data-model.md)
+字段定义、账本列与同步协议不在本文，见[Profile 数据字段模型](../../40-reference/03-contracts/03-profile-data-model.md)
 与[Profile 共享模块](../../30-design/01-architecture/03-models/04-profile.md)。
 
 ## 1. 两条执行路径，同一条管线

@@ -9,7 +9,7 @@
 
 | 契约 | 入口 |
 |------|------|
-| 契约 A：插件装配 | [plugins.md](../../40-reference/05-plugins/01-contract.md) |
+| 契约 A：插件装配 | [01-plugin-assembly.md](../../40-reference/03-contracts/01-plugin-assembly.md) |
 
 ## 子区索引
 

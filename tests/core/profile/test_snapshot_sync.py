@@ -826,8 +826,12 @@ def test_no_rebootstrap_when_watermark_is_zero(env) -> None:
 
 def test_network_failure_reports_error_without_crashing(env) -> None:
     env["server"].fail = True
-    report = snapshot_sync.pull_and_replay("t")
+    report = snapshot_sync.sync_all("t")
+    # 连不上服务 ≠ 云端没有快照：必须整体报错中止，
+    # 不得写 cloud_has_snapshot=False，也不得上传基线快照
     assert report.errors
+    assert env["state"].get("cloud_has_snapshot") is not False
+    assert "/api/sync/profile/snapshot/put" not in env["server"].routes
     assert env["entries"] == {}
 
 class _DayQuota:

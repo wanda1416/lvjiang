@@ -410,8 +410,16 @@ def pull_and_replay(token: str, *, allow_overwrite: bool = False,
     if isinstance(head, int) and int(state.get("remote_history_id") or 0) > head:
         state["remote_history_id"] = 0
         save_profile_sync_state(state)
-    summaries = remote_snapshots(token)
+    # 快照摘要都拿不到 = 本轮连不上服务：按错误边界中止，不能当「云端没有
+    # 快照」继续上传或补建基线（否则断网轮会误写 cloud_has_snapshot=False，
+    # 下一轮直接拿本机记录盖基线）。
+    try:
+        summaries = remote_snapshots(token)
+    except SyncError as error:
+        report.errors.append(str(error))
+        return report
     # 记下「云端有没有快照」：同步末尾自动补建基线时用它判断，避免每分钟多一次请求。
+    # （remote_snapshots 失败会抛 SyncError，早退于上一行，不会把失败写成 False。）
     state["cloud_has_snapshot"] = bool(summaries)
     save_profile_sync_state(state)
     # 同步状态丢失时按「云端快照 + 本地已应用水位」恢复，不重建、不重放。
@@ -582,39 +590,32 @@ def remote_snapshots(token: str, limit: int = 1) -> list[dict]:
 
     同步路径只消费 ``[0]``（最新一份）：``limit=1`` 直接取同步版本行里的
     最新快照摘要（轮内共享同一次 state，不发请求）；需要完整清单的调用方显式
-    传更大的 limit。
+    传更大的 limit。**获取失败抛 SyncError**——返回 ``[]`` 会与「云端没有
+    快照」混淆，误导出「直接上传本机记录 / 补建首份基线」。
     """
     if limit == 1:
-        try:
-            state = cloud_state(token, post)
-        except SyncError as error:
-            logger.warning("[profile sync] 快照摘要获取失败：{}", error)
-            return []
+        state = cloud_state(token, post)
         if "snapshot" in state:
             latest = state.get("snapshot")
             return [latest] if isinstance(latest, dict) else []
         # 版本行没有该字段（老服务端）：退回快照清单
-    try:
-        response = post("/api/sync/profile/snapshot", {"limit": limit}, token)
-    except SyncError as error:
-        logger.warning("[profile sync] 快照清单获取失败：{}", error)
-        return []
+    response = post("/api/sync/profile/snapshot", {"limit": limit}, token)
     return [row for row in (response.get("snapshots") or []) if isinstance(row, dict)]
 
 
 def latest_snapshot(token: str) -> dict | None:
-    """最新一份快照的完整内容（含全部用户 entries）；没有则 None。"""
+    """最新一份快照的完整内容（含全部用户 entries）；没有则 None。
+
+    网络失败抛 SyncError，不冒充「没有快照」——调用方会把 None 当成
+    「云端无基线」处理，那是数据动作，不是失败处理。
+    """
     snapshots = remote_snapshots(token)
     if not snapshots:
         return None
     snapshot_id = snapshots[0].get("id")
     if not isinstance(snapshot_id, int):
         return None
-    try:
-        response = post("/api/sync/profile/snapshot", {"id": snapshot_id}, token)
-    except SyncError as error:
-        logger.warning("[profile sync] 快照详情获取失败：{}", error)
-        return None
+    response = post("/api/sync/profile/snapshot", {"id": snapshot_id}, token)
     snapshot = response.get("snapshot")
     return snapshot if isinstance(snapshot, dict) else None
 
@@ -855,12 +856,20 @@ def _ensure_baseline(token: str) -> ProfileSyncReport | None:
     """
     if not local_profile_has_entries():
         return None
-    # 拉取阶段已记录过云端有无快照；没有记录时才额外问一次。
+    # 拉取阶段已记录过云端有无快照；没有记录时才额外问一次。问不到（网络
+    # 失败）不冒充「没有快照」——宁可不建基线，下一轮再补，也不能在拿不到
+    # 云端事实时上传覆盖性快照。
     known = _state().get("cloud_has_snapshot")
     if known is True:
         return None
-    if known is None and remote_snapshots(token):
-        return None
+    if known is None:
+        try:
+            has_snapshot = bool(remote_snapshots(token))
+        except SyncError as error:
+            logger.warning("[profile sync] 快照摘要获取失败，暂不补建基线：{}", error)
+            return None
+        if has_snapshot:
+            return None
     logger.info("[profile sync] 云端没有总览基线，用本机数据建立首份快照")
     return refresh_snapshot(token)
 

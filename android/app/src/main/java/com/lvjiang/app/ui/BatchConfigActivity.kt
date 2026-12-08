@@ -28,17 +28,10 @@ class BatchConfigActivity : AppCompatActivity() {
     private var busy = false
     private var readonly = false
     private var revision = 0
-    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
-    private val poll = object : Runnable {
-        override fun run() {
-            if (!busy) executor.execute {
-                val status = PyBridge.status(this@BatchConfigActivity)
-                runOnUiThread { if (!isDestroyed) {
-                    val locked = status.optBoolean("busy") || AgentServer.pcControlsDevice()
-                    if (locked != readonly) { readonly = locked; render(); applyEnabled(); invalidateOptionsMenu() }
-                } }
-            }
-            handler.postDelayed(this, 1000)
+    private val statusListener: (JSONObject) -> Unit = { status ->
+        if (!isDestroyed && !busy) {
+            val locked = status.optBoolean("busy") || AgentServer.pcControlsDevice()
+            if (locked != readonly) { readonly = locked; render(); applyEnabled(); invalidateOptionsMenu() }
         }
     }
     private val phaseNames = linkedMapOf("batch_setup" to "批次准备", "prepare_item" to "条目准备", "finish_item" to "条目收尾", "batch_teardown" to "批次收尾", "recover_unattended" to "异常恢复")
@@ -62,9 +55,9 @@ class BatchConfigActivity : AppCompatActivity() {
         })
     }
 
-    override fun onStart() { super.onStart(); handler.post(poll) }
-    override fun onStop() { handler.removeCallbacks(poll); super.onStop() }
-    override fun onDestroy() { handler.removeCallbacksAndMessages(null); executor.shutdown(); super.onDestroy() }
+    override fun onStart() { super.onStart(); RuntimeStatusBus.subscribe(this, statusListener) }
+    override fun onStop() { RuntimeStatusBus.unsubscribe(statusListener); super.onStop() }
+    override fun onDestroy() { executor.shutdown(); super.onDestroy() }
     override fun onSaveInstanceState(out: Bundle) {
         out.putString("group_id", groupId); out.putString("model", model.toString()); out.putString("draft", draft.toString())
         out.putString("token", token); out.putString("baseline", baseline); out.putBoolean("readonly", readonly)

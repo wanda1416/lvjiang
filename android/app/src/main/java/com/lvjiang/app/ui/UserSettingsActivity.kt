@@ -12,6 +12,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import org.json.JSONObject
@@ -27,21 +28,14 @@ class UserSettingsActivity : AppCompatActivity() {
     private var baseline = JSONObject()
     private var readonly = false
     private var busy = false
-    private val poll = object : Runnable {
-        override fun run() {
-            if (isFinishing || isDestroyed) return
-            executor.execute {
-                val result = PyBridge.status(this@UserSettingsActivity)
-                val locked = result.optString("state") in setOf("running", "pausing", "paused", "stopping") || AgentServer.pcControlsDevice()
-                runOnUiThread {
-                    if (!isDestroyed) {
-                        readonly = locked
-                        contextLine()
-                        invalidateOptionsMenu()
-                    }
-                }
+    private val statusListener: (JSONObject) -> Unit = { result ->
+        if (!isFinishing && !isDestroyed) {
+            val locked = result.optString("state") in setOf("running", "pausing", "paused", "stopping") || AgentServer.pcControlsDevice()
+            if (locked != readonly) {
+                readonly = locked
+                contextLine()
+                invalidateOptionsMenu()
             }
-            handler.postDelayed(this, 1000)
         }
     }
 
@@ -61,8 +55,8 @@ class UserSettingsActivity : AppCompatActivity() {
         } else loadUsers()
     }
 
-    override fun onStart() { super.onStart(); handler.post(poll) }
-    override fun onStop() { handler.removeCallbacks(poll); super.onStop() }
+    override fun onStart() { super.onStart(); RuntimeStatusBus.subscribe(this, statusListener) }
+    override fun onStop() { RuntimeStatusBus.unsubscribe(statusListener); super.onStop() }
     override fun onDestroy() { handler.removeCallbacksAndMessages(null); executor.shutdown(); super.onDestroy() }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -167,7 +161,7 @@ class UserSettingsActivity : AppCompatActivity() {
             setPadding(dp(24), dp(12), dp(24), 0)
             addView(box)
         }
-        val dialog = AlertDialog.Builder(this).setTitle("新增用户").setView(wrapper)
+        val dialog = MaterialAlertDialogBuilder(this).setTitle("新增用户").setView(wrapper)
             .setPositiveButton("创建", null).setNegativeButton("返回", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -192,7 +186,7 @@ class UserSettingsActivity : AppCompatActivity() {
             setPadding(dp(24), dp(12), dp(24), 0)
             addView(nameBox); addView(valueBox)
         }
-        val builder = AlertDialog.Builder(this).setTitle(if (oldName.isEmpty()) "添加属性" else "编辑属性").setView(wrapper)
+        val builder = MaterialAlertDialogBuilder(this).setTitle(if (oldName.isEmpty()) "添加属性" else "编辑属性").setView(wrapper)
             .setPositiveButton("确定", null).setNegativeButton("放弃修改", null)
         if (oldName.isNotEmpty()) builder.setNeutralButton("移除属性") { _, _ ->
             if (!readonly) { attributes.remove(oldName); renderAttributes() }
@@ -235,7 +229,7 @@ class UserSettingsActivity : AppCompatActivity() {
         if (busy) return
         if (username.isEmpty()) { finish(); return }
         if (!dirty()) { loadUsers(); return }
-        val dialog = AlertDialog.Builder(this).setTitle("尚未保存修改")
+        val dialog = MaterialAlertDialogBuilder(this).setTitle("尚未保存修改")
             .setPositiveButton("保存并返回") { _, _ -> save { loadUsers() } }
             .setNegativeButton("放弃修改") { _, _ -> loadUsers() }
             .setNeutralButton("继续编辑", null).create()

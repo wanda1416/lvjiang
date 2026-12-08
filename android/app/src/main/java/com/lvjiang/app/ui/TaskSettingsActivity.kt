@@ -1,5 +1,6 @@
 package com.lvjiang.app
 
+import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -17,14 +18,16 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
+import com.google.android.material.checkbox.MaterialCheckBox
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.radiobutton.MaterialRadioButton
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
-
 /** 标准列表/详情编辑器。编辑用户不是执行用户，所有子页共享同一份未保存草稿。 */
 class TaskSettingsActivity : AppCompatActivity() {
     private val executor = Executors.newSingleThreadExecutor()
@@ -44,21 +47,14 @@ class TaskSettingsActivity : AppCompatActivity() {
     private val fields = mutableMapOf<String, View>()
     private val inputs = mutableMapOf<String, TextInputLayout>()
     private var users = emptyList<String>()
-    private val poll = object : Runnable {
-        override fun run() {
-            if (isFinishing || isDestroyed) return
-            executor.execute {
-                val status = PyBridge.status(this@TaskSettingsActivity)
-                val locked = status.optString("state") in setOf("running", "pausing", "paused", "stopping") ||
-                    AgentServer.pcControlsDevice()
-                runOnUiThread {
-                    if (!isDestroyed) {
-                        readonly = locked
-                        applyReadOnly()
-                    }
-                }
+    private val statusListener: (JSONObject) -> Unit = { status ->
+        if (!isFinishing && !isDestroyed) {
+            val locked = status.optString("state") in setOf("running", "pausing", "paused", "stopping") ||
+                AgentServer.pcControlsDevice()
+            if (locked != readonly) {
+                readonly = locked
+                applyReadOnly()
             }
-            handler.postDelayed(this, 1000)
         }
     }
 
@@ -93,11 +89,11 @@ class TaskSettingsActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        handler.post(poll)
+        RuntimeStatusBus.subscribe(this, statusListener)
     }
 
     override fun onStop() {
-        handler.removeCallbacks(poll)
+        RuntimeStatusBus.unsubscribe(statusListener)
         super.onStop()
     }
 
@@ -136,9 +132,9 @@ class TaskSettingsActivity : AppCompatActivity() {
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
             android.R.id.home -> back()
-            1 -> save()
+            1 -> requestSave()
             2 -> leaveDraft { loadDetail() }
-            3 -> AlertDialog.Builder(this).setTitle("跟随全部用户？")
+            3 -> MaterialAlertDialogBuilder(this).setTitle("跟随全部用户？")
                 .setMessage("将删除该用户对本任务的独立参数，之后跟随全部用户的通用参数。不影响其他用户。")
                 .setPositiveButton("跟随") { _, _ -> save(reset = true) }
                 .setNegativeButton("保留配置", null).show()
@@ -169,7 +165,7 @@ class TaskSettingsActivity : AppCompatActivity() {
         if (busy) return
         val labels = listOf("全部用户") + users.map { SettingsUi.userLabel(it) }
         val checked = if (globalMode || username.isEmpty()) 0 else users.indexOf(username) + 1
-        AlertDialog.Builder(this).setTitle("选择配置对象")
+        MaterialAlertDialogBuilder(this).setTitle("选择配置对象")
             .setSingleChoiceItems(labels.toTypedArray(), checked) { dialog, index ->
                 dialog.dismiss()
                 if (index == 0 && globalMode) return@setSingleChoiceItems
@@ -181,9 +177,14 @@ class TaskSettingsActivity : AppCompatActivity() {
                         globalMode = false
                         username = users[index - 1]
                     }
+                    syncScopeResult()
                     loadDetail()
                 }
             }.setNegativeButton("返回", null).show()
+    }
+
+    private fun syncScopeResult() {
+        setResult(RESULT_OK, Intent().putExtra("username", username).putExtra("scope", scope()))
     }
 
     private fun loadDetail() {
@@ -241,17 +242,12 @@ class TaskSettingsActivity : AppCompatActivity() {
             globalMode -> "全部用户"
             dedicated -> "用户专属配置"
             source == "user" -> "本用户独立配置"
-            else -> "跟随全部用户"
+            else -> "跟随全部用户（修改后保存时可选生效范围）"
         }
         val switchable = !dedicated && users.isNotEmpty()
-        content.addView(settingRow("参数来源", sourceSummary + if (switchable) "（点击切换）" else "").apply {
+        content.addView(settingRow("参数来源", sourceSummary + if (switchable) " · 点击切换" else "").apply {
             if (switchable) setOnClickListener { if (!busy) chooseScopeForTask() }
         })
-        if (!globalMode && !dedicated && source != "user") {
-            content.addView(settingRow("改为本用户独立参数", "复制当前参数，仅影响该用户").apply {
-                setOnClickListener { if (!busy && !readonly) save(targetScope = "user", force = true) }
-            })
-        }
         objects(viewModel.optJSONArray("definitions")).forEach { def ->
             val name = def.optString("name")
             val heading = def.optString("label", name)
@@ -292,9 +288,11 @@ class TaskSettingsActivity : AppCompatActivity() {
                 else -> {
                     val options = objectsOrStrings(def.optJSONArray("options"))
                     val multiple = def.optString("type") == "checkgroup"
-                    val summary = if (multiple) "已选 ${options.count { draft.optJSONObject(name)?.optBoolean(it.first) == true }} 项"
+                    fun currentSummary() = if (multiple) "已选 ${options.count { draft.optJSONObject(name)?.optBoolean(it.first) == true }} 项"
                         else options.firstOrNull { it.first == draft.optString(name) }?.second ?: "请选择"
-                    settingRow(heading, summary).apply {
+                    val rowView = settingRow(heading, currentSummary())
+                    val summaryView = (rowView.getChildAt(0) as LinearLayout).getChildAt(1) as TextView
+                    rowView.apply {
                         tag = "editable"
                         setOnClickListener {
                             if (!editable()) return@setOnClickListener
@@ -302,12 +300,14 @@ class TaskSettingsActivity : AppCompatActivity() {
                                 draft.optJSONObject(name)?.optBoolean(it.first) == true
                             }.toBooleanArray()) { flags ->
                                 draft.put(name, JSONObject().apply { options.forEachIndexed { i, option -> put(option.first, flags[i]) } })
-                                changed(); render()
-                            } else AlertDialog.Builder(this@TaskSettingsActivity).setTitle(heading)
+                                summaryView.text = currentSummary()
+                                changed()
+                            } else MaterialAlertDialogBuilder(this@TaskSettingsActivity).setTitle(heading)
                                 .setSingleChoiceItems(options.map { it.second }.toTypedArray(), options.indexOfFirst { it.first == draft.optString(name) }) { dialog, index ->
                                     draft.put(name, options[index].first)
+                                    summaryView.text = currentSummary()
                                     dialog.dismiss()
-                                    changed(); render()
+                                    changed()
                                 }.setNegativeButton("返回", null).show()
                         }
                     }
@@ -333,7 +333,7 @@ class TaskSettingsActivity : AppCompatActivity() {
                 row("执行选项", "配置保留与判断选项") { navigate("options") }
             }
             "base" -> objects(schema.optJSONArray("base_groups")).forEach { group ->
-                val radio = androidx.appcompat.widget.AppCompatRadioButton(this).apply {
+                val radio = MaterialRadioButton(this).apply {
                     setTextColor(ContextCompat.getColorStateList(context, R.color.settings_primary_text))
                     text = group.optString("name")
                     isChecked = group.optString("key") == draft.optString("base_group")
@@ -349,7 +349,7 @@ class TaskSettingsActivity : AppCompatActivity() {
                 objects(group.optJSONArray("slots")).forEach { slot ->
                     val key = slot.optString("key")
                     val locked = slot.optBoolean("locked")
-                    val check = androidx.appcompat.widget.AppCompatCheckBox(this).apply {
+                    val check = MaterialCheckBox(this).apply {
                         setTextColor(ContextCompat.getColorStateList(context, R.color.settings_primary_text))
                         text = slot.optString("label") + if (locked) "（无需单独调律）" else ""
                         isChecked = strings(draft.optJSONArray("selected_slots")).contains(key)
@@ -388,7 +388,7 @@ class TaskSettingsActivity : AppCompatActivity() {
                 val values = draft.getJSONObject("rules").getJSONObject(key)
                 objects(rule.optJSONArray("playstyles")).forEach { option ->
                     val name = option.optString("name")
-                    val check = androidx.appcompat.widget.AppCompatCheckBox(this).apply {
+                    val check = MaterialCheckBox(this).apply {
                         setTextColor(ContextCompat.getColorStateList(context, R.color.settings_primary_text))
                         text = name
                         isChecked = strings(values.optJSONArray("playstyles")).contains(name)
@@ -437,9 +437,29 @@ class TaskSettingsActivity : AppCompatActivity() {
         handler.postDelayed(pending, 150)
     }
 
+    /** 当单用户视图正跟随全部用户时，保存一步弹窗选择写入本用户独立参数或全部用户通用参数。 */
+    private fun requestSave(after: (() -> Unit)? = null) {
+        if (busy || readonly) return
+        if (isFollowingGlobal()) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("选择保存范围")
+                .setMessage("当前参数正跟随「全部用户」，请选择本次修改的生效范围：")
+                .setPositiveButton("仅保存给 ${SettingsUi.userLabel(username)}") { _, _ ->
+                    save(after = after, targetScope = "user", force = true)
+                }
+                .setNeutralButton("保存到全部用户") { _, _ ->
+                    save(after = after, targetScope = "global", force = true)
+                }
+                .setNegativeButton("取消", null)
+                .show()
+            return
+        }
+        save(after = after)
+    }
+
     private fun save(reset: Boolean = false, after: (() -> Unit)? = null,
                      targetScope: String = scope(), force: Boolean = false) {
-        if (busy || readonly || (!force && sourceLocked())) return
+        if (busy || readonly) return
         val values = draft.toString()
         val user = username
         val id = taskId
@@ -447,10 +467,14 @@ class TaskSettingsActivity : AppCompatActivity() {
         request({ PyBridge.saveTaskSettings(this, user, id, token, values, reset, targetScope) }) { result ->
             if (result.optBoolean("ok")) {
                 baseline = canonical(draft)
+                if (targetScope == "global" && !globalMode) {
+                    globalMode = true
+                    syncScopeResult()
+                }
                 Toast.makeText(this, result.optString("message"), Toast.LENGTH_SHORT).show()
                 if (after != null) after() else loadDetail()
             } else if (result.optBoolean("conflict")) {
-                AlertDialog.Builder(this).setTitle("配置已更新").setMessage(result.optString("message"))
+                MaterialAlertDialogBuilder(this).setTitle("配置已更新").setMessage(result.optString("message"))
                     .setPositiveButton("重新加载") { _, _ -> loadDetail() }
                     .setNegativeButton("保留草稿", null).show()
             } else {
@@ -468,9 +492,9 @@ class TaskSettingsActivity : AppCompatActivity() {
     private fun leaveDraft(action: () -> Unit) {
         if (busy) return
         if (!dirty()) return action()
-        val dialog = AlertDialog.Builder(this).setTitle("尚未保存修改")
+        val dialog = MaterialAlertDialogBuilder(this).setTitle("尚未保存修改")
             .setMessage(if (globalMode) "是否保存全部用户的通用参数？" else "是否保存该用户的任务参数？")
-            .setPositiveButton("保存并返回") { _, _ -> save(after = action) }
+            .setPositiveButton("保存并返回") { _, _ -> requestSave(after = action) }
             .setNegativeButton("放弃修改") { _, _ -> action() }
             .setNeutralButton("继续编辑", null).create()
         dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = editable() }
@@ -498,10 +522,10 @@ class TaskSettingsActivity : AppCompatActivity() {
         invalidateOptionsMenu()
     }
 
-    private fun sourceLocked() = viewModel.optString("kind") == "parameters" &&
-        !globalMode && viewModel.optString("source") == "global"
+    private fun isFollowingGlobal() = viewModel.optString("kind") == "parameters" &&
+        !globalMode && !viewModel.optBoolean("dedicated") && viewModel.optString("source") == "global"
 
-    private fun editable() = !readonly && !busy && !sourceLocked()
+    private fun editable() = !readonly && !busy
 
     private fun contextLine() {
         findViewById<TextView>(R.id.settings_context).apply {
@@ -518,7 +542,7 @@ class TaskSettingsActivity : AppCompatActivity() {
 
     private fun settingRow(title: String, summary: String) = SettingsUi.row(this, title, summary)
 
-    private fun toggle(title: String, checked: Boolean, action: (Boolean) -> Unit): SwitchCompat = SwitchCompat(this).apply {
+    private fun toggle(title: String, checked: Boolean, action: (Boolean) -> Unit): MaterialSwitch = MaterialSwitch(this).apply {
         setTextColor(ContextCompat.getColorStateList(context, R.color.settings_primary_text))
         text = title
         isChecked = checked
@@ -529,7 +553,7 @@ class TaskSettingsActivity : AppCompatActivity() {
 
     private fun multiChoice(title: String, options: List<Pair<String, String>>, initial: BooleanArray, done: (BooleanArray) -> Unit) {
         val flags = initial.clone()
-        AlertDialog.Builder(this).setTitle(title)
+        MaterialAlertDialogBuilder(this).setTitle(title)
             .setMultiChoiceItems(options.map { it.second }.toTypedArray(), flags) { _, index, checked -> flags[index] = checked }
             .setPositiveButton("确定") { _, _ -> done(flags) }
             .setNegativeButton("放弃修改", null).show()

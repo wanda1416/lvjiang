@@ -378,6 +378,7 @@ class MainWindow(
         )
         self._backend = None
         self._cleanup_callbacks: list = []  # 插件注册的关闭时清理回调
+        self._close_guards: list = []  # 插件注册的关闭前确认守卫
         # 插件的统一投递路由器与运行事件监听器；宿主只做转发，不解析内部结构。
         self._submission_router: SubmissionRouter | None = None
         self._run_event_listeners: list[RunEventListener] = []
@@ -1283,6 +1284,23 @@ class MainWindow(
         """注册关闭时清理回调（插件在初始化时调用）"""
         self._cleanup_callbacks.append(callback)
 
+    def register_close_guard(self, callback) -> None:
+        """注册关闭前确认守卫；返回 (title, message) 时关闭窗口会弹二次确认。"""
+        self._close_guards.append(callback)
+
+    def _collect_close_guard_prompt(self) -> tuple[str, str] | None:
+        for guard in getattr(self, "_close_guards", ()):
+            try:
+                result = guard()
+            except Exception:  # noqa: BLE001 - 守卫异常不得阻断关闭
+                logger.exception("关闭前守卫检查失败")
+                continue
+            if isinstance(result, tuple) and len(result) == 2:
+                title, message = result
+                if title and message:
+                    return str(title), str(message)
+        return None
+
     @property
     def user_manager(self) -> "UserConfigManager":
         """用户配置管理器（只读）"""
@@ -1792,6 +1810,18 @@ class MainWindow(
             if reply != QMessageBox.StandardButton.Yes:
                 event.ignore()
                 return
+        else:
+            guard_prompt = self._collect_close_guard_prompt()
+            if guard_prompt is not None:
+                title, message = guard_prompt
+                reply = QMessageBox.question(
+                    self, title, message,
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if reply != QMessageBox.StandardButton.Yes:
+                    event.ignore()
+                    return
         # 非模态工具可能有未保存内容；让各窗口执行自己的关闭保护。任一窗口
         # 拒绝关闭时，主窗口也保持打开，且此时尚未请求停止运行中的工作流。
         if not self._close_modeless_tools():

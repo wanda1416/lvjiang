@@ -206,3 +206,47 @@ def test_qapp_direct_child_qthread_is_stopped_on_window_close(qapp) -> None:
             thread.requestInterruption()
             thread.wait(1000)
         thread.setParent(None)
+
+
+def test_close_guard_prompts_and_ignores_close_when_user_declines(monkeypatch) -> None:
+    """插件注册的关闭守卫生效时，即使无运行中的工作流也必须弹二次确认。"""
+    from PyQt6.QtWidgets import QMessageBox
+
+    prompts: list[tuple[str, str]] = []
+    ignored: list[bool] = []
+
+    def fake_question(_parent, title, message, *_args):
+        prompts.append((title, message))
+        return QMessageBox.StandardButton.No
+
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(fake_question))
+
+    host = types.SimpleNamespace(
+        _close_cleanup_started=False,
+        _run_manager=types.SimpleNamespace(all_runs=lambda: []),
+        _close_guards=[],
+    )
+    MainWindow.register_close_guard(
+        host,
+        lambda: ("任务调度运行中", "确定要退出吗？"),
+    )
+    host._collect_close_guard_prompt = types.MethodType(
+        MainWindow._collect_close_guard_prompt, host,
+    )
+    event = types.SimpleNamespace(ignore=lambda: ignored.append(True))
+
+    MainWindow.closeEvent(host, event)
+
+    assert prompts == [("任务调度运行中", "确定要退出吗？")]
+    assert ignored == [True]
+    assert host._close_cleanup_started is False
+
+
+def test_close_guard_exception_is_ignored_and_falls_through() -> None:
+    """单个关闭守卫异常不得阻塞后续守卫或卡死关闭。"""
+    host = types.SimpleNamespace(_close_guards=[
+        lambda: (_ for _ in ()).throw(RuntimeError("坏守卫")),
+        lambda: ("任务调度运行中", "确认退出"),
+    ])
+
+    assert MainWindow._collect_close_guard_prompt(host) == ("任务调度运行中", "确认退出")

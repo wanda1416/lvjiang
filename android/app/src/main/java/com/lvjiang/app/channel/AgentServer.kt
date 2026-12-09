@@ -16,6 +16,7 @@ import java.io.IOException
 import java.io.File
 import java.io.RandomAccessFile
 import java.security.MessageDigest
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -40,12 +41,17 @@ import java.util.concurrent.atomic.AtomicInteger
 object AgentServer {
 
     val SOCKET_NAME = if (BuildConfig.APPLICATION_ID == "com.lvjiang.app") "lvjiang-agent" else "lvjiang-agent-${BuildConfig.APPLICATION_ID.substringAfterLast('.')}"
-    const val PROTOCOL_VERSION = 3
+    const val PROTOCOL_VERSION = 4
 
     private const val TAG = "AgentServer"
 
     /** 请求体上限：正常请求只有几十字节，超出一律视为异常连接 */
     private const val MAX_REQUEST_BYTES = 1 shl 20
+
+    /** 执行租约超过该时长没有心跳就释放，允许下一条连接重新建立 */
+    private const val LEASE_TTL_MS = 15_000L
+    /** PC 端心跳间隔；网络抖动时允许漏掉 2 次 */
+    private const val HEARTBEAT_INTERVAL_MS = 5_000L
 
     private const val UID_ROOT = 0
     private const val UID_SHELL = 2000
@@ -83,17 +89,113 @@ object AgentServer {
 
     /** 所有 op 串行：手势与截图本来就不该并发，省掉各桥接对象的并发考虑 */
     val executionLock = Any()
+    /** 租约状态只由这个锁保护；心跳不走 executionLock，避免被长手势卡住 */
+    private val leaseLock = Any()
     @Volatile private var pcOwner: Long? = null
     @Volatile private var pcOwnerClientId: String? = null
     @Volatile private var pcOwnerSocket: LocalSocket? = null
+    @Volatile private var pcOwnerToken: String? = null
+    @Volatile private var pcOwnerEpoch: Long = 0L
+    @Volatile private var pcOwnerHeartbeatMs: Long = 0L
     private var uploadFile: File? = null
     private var uploadPreserveTaskParams = true
     private var uploadPreserveBatchConfig = true
     private var uploadSize = 0L
     private var uploadHash = ""
     private val controlOps = setOf("screenshot", "tap", "long_press", "swipe", "hold_move", "gesture", "key", "shell", "calib_set", "calib_clear", "calib_mark")
+    /** 会驱动设备或修改标定状态的 op 必须持有租约；截图只读，允许诊断连接使用 */
+    private val leaseRequiredOps = controlOps - "screenshot"
 
-    fun pcControlsDevice(): Boolean = pcOwner != null
+    fun pcControlsDevice(): Boolean = synchronized(leaseLock) {
+        expireLeaseIfNeededLocked()
+        pcOwner != null
+    }
+
+    private fun nowMs(): Long = System.currentTimeMillis()
+
+    private fun clearLeaseLocked() {
+        val socket = pcOwnerSocket
+        pcOwner = null
+        pcOwnerClientId = null
+        pcOwnerSocket = null
+        pcOwnerToken = null
+        pcOwnerHeartbeatMs = 0L
+        FloatService.setPcConnected(false)
+        if (socket != null) {
+            try {
+                socket.close()
+            } catch (_: IOException) {
+            }
+        }
+    }
+
+    private fun expireLeaseIfNeededLocked(now: Long = nowMs()): Boolean {
+        val owner = pcOwner ?: return false
+        if (now - pcOwnerHeartbeatMs <= LEASE_TTL_MS) return false
+        Log.i(TAG, "执行租约超过 ${LEASE_TTL_MS}ms 无心跳，释放给新连接")
+        clearLeaseLocked()
+        return true
+    }
+
+    private fun leaseInfoLocked(header: JSONObject): JSONObject {
+        pcOwnerToken?.let { header.put("lease_token", it) }
+        header.put("lease_epoch", pcOwnerEpoch)
+        header.put("lease_ttl_ms", LEASE_TTL_MS)
+        header.put("heartbeat_interval_ms", HEARTBEAT_INTERVAL_MS)
+        return header
+    }
+
+    private fun leaseBusyLocked(): Pair<JSONObject, ByteArray?> {
+        val header = JSONObject()
+            .put("ok", false)
+            .put("error", "设备已被另一条 PC 执行连接占用")
+            .put("retryable", true)
+            .put("error_code", "lease_busy")
+            .put("lease_epoch", pcOwnerEpoch)
+            .put("lease_ttl_ms", LEASE_TTL_MS)
+            .put("heartbeat_interval_ms", HEARTBEAT_INTERVAL_MS)
+        pcOwnerClientId?.let { header.put("holder_client_id", it) }
+        if (pcOwnerHeartbeatMs > 0) {
+            header.put("holder_age_ms", (nowMs() - pcOwnerHeartbeatMs).coerceAtLeast(0L))
+        }
+        Log.w(TAG, "设备已被另一条 PC 执行连接占用")
+        return header to null
+    }
+
+    private fun ownsLease(threadId: Long): Boolean = synchronized(leaseLock) {
+        expireLeaseIfNeededLocked()
+        pcOwner == threadId
+    }
+
+    private fun heartbeat(req: JSONObject): Pair<JSONObject, ByteArray?> {
+        val clientId = req.optString("client_id", "").trim()
+        val token = req.optString("lease_token", "").trim()
+        val epoch = req.optLong("lease_epoch", 0L)
+        synchronized(leaseLock) {
+            val now = nowMs()
+            val expired = expireLeaseIfNeededLocked(now)
+            val valid = (
+                pcOwner != null
+                && token.isNotEmpty()
+                && token == pcOwnerToken
+                && (epoch <= 0L || epoch == pcOwnerEpoch)
+                && (clientId.isEmpty() || clientId == pcOwnerClientId)
+            )
+            if (valid) {
+                pcOwnerHeartbeatMs = now
+                return ok(leaseInfoLocked(JSONObject().put("lease_valid", true)))
+            }
+            val header = JSONObject()
+                .put("ok", true)
+                .put("lease_valid", false)
+                .put("reason", if (expired) "lease_expired" else "lease_lost")
+                .put("lease_epoch", pcOwnerEpoch)
+                .put("lease_ttl_ms", LEASE_TTL_MS)
+                .put("heartbeat_interval_ms", HEARTBEAT_INTERVAL_MS)
+            pcOwnerClientId?.let { header.put("holder_client_id", it) }
+            return header to null
+        }
+    }
 
     private fun localTaskState(): String =
         PyBridge.status(requireNotNull(appContext)).optString("state")
@@ -214,12 +316,9 @@ object AgentServer {
             Log.d(TAG, "连接结束: ${e.message}")
         } finally {
             if (counted) {
-                synchronized(executionLock) {
-                    if (pcOwner == Thread.currentThread().id) {
-                        pcOwner = null
-                        pcOwnerClientId = null
-                        pcOwnerSocket = null
-                        FloatService.setPcConnected(false)
+                synchronized(leaseLock) {
+                    if (pcOwner == Thread.currentThread().id && pcOwnerSocket === client) {
+                        clearLeaseLocked()
                     }
                 }
                 val remaining = activeClients.decrementAndGet().coerceAtLeast(0)
@@ -257,6 +356,10 @@ object AgentServer {
             return fail("请求不是合法 JSON: ${e.message}")
         }
         val op = req.optString("op", "")
+        // 心跳不走 executionLock：长手势/截图持锁时仍必须能续租，否则会被误判掉线。
+        if (op == "control_heartbeat") {
+            return heartbeat(req)
+        }
         if (op == "offline_start") {
             val context = appContext ?: return fail("应用尚未初始化")
             if (pcControlsDevice()) return fail("PC 正在控制设备，请先停止 PC 任务")
@@ -267,8 +370,8 @@ object AgentServer {
             synchronized(executionLock) {
                 if (op in controlOps && localTaskDriving()) {
                     fail("手机离线任务正在执行，请先结束任务")
-                } else if (op in controlOps && pcOwner != null && pcOwner != Thread.currentThread().id) {
-                    fail("设备已被另一条 PC 执行连接占用", retryable = true, errorCode = "lease_busy")
+                } else if (op in leaseRequiredOps && !ownsLease(Thread.currentThread().id)) {
+                    leaseBusyLocked()
                 } else {
                     dispatch(op, req, client)
                 }
@@ -302,40 +405,71 @@ object AgentServer {
         "calib_hide" -> calibHide()
         "float_icon" -> floatIcon(req)
         "control_begin" -> {
-            val reqClientId = req.optString("client_id", "").trim()
-            val sameClientTakeover = (
-                pcOwner != null
-                && pcOwner != Thread.currentThread().id
-                && reqClientId.isNotEmpty()
-                && reqClientId == pcOwnerClientId
-            )
-            when {
-                localTaskDriving() -> fail("手机离线任务正在执行，请先结束任务")
-                pcOwner != null && pcOwner != Thread.currentThread().id && !sameClientTakeover ->
-                    fail("设备已被另一条 PC 执行连接占用", retryable = true, errorCode = "lease_busy")
-                else -> {
-                    val staleSocket = if (sameClientTakeover) pcOwnerSocket else null
-                    pcOwner = Thread.currentThread().id
-                    pcOwnerClientId = reqClientId.ifEmpty { null }
-                    pcOwnerSocket = client
-                    FloatService.setPcConnected(true)
-                    if (staleSocket != null && staleSocket !== client) {
-                        Log.i(TAG, "同 client_id 重连接管执行租约，关闭旧连接")
-                        try {
-                            staleSocket.close()
-                        } catch (_: IOException) {
+            if (localTaskDriving()) {
+                fail("手机离线任务正在执行，请先结束任务")
+            } else {
+                val reqClientId = req.optString("client_id", "").trim()
+                val reqToken = req.optString("lease_token", "").trim()
+                val reqEpoch = req.optLong("lease_epoch", 0L)
+                synchronized(leaseLock) {
+                    val now = nowMs()
+                    expireLeaseIfNeededLocked(now)
+                    val sameThread = pcOwner == Thread.currentThread().id
+                    val sameClient = (
+                        !sameThread
+                        && pcOwner != null
+                        && reqClientId.isNotEmpty()
+                        && reqClientId == pcOwnerClientId
+                    )
+                    when {
+                        sameThread -> {
+                            pcOwnerHeartbeatMs = now
+                            ok(leaseInfoLocked(JSONObject()))
+                        }
+                        pcOwner != null && !sameClient -> leaseBusyLocked()
+                        else -> {
+                            val staleSocket = pcOwnerSocket
+                            val tokenMatches = (
+                                sameClient
+                                && reqToken.isNotEmpty()
+                                && reqToken == pcOwnerToken
+                                && (reqEpoch <= 0L || reqEpoch == pcOwnerEpoch)
+                            )
+                            pcOwner = Thread.currentThread().id
+                            pcOwnerClientId = reqClientId.ifEmpty { null }
+                            pcOwnerSocket = client
+                            if (!tokenMatches) {
+                                pcOwnerToken = UUID.randomUUID().toString()
+                                pcOwnerEpoch += 1L
+                            }
+                            pcOwnerHeartbeatMs = now
+                            FloatService.setPcConnected(true)
+                            if (staleSocket != null && staleSocket !== client) {
+                                Log.i(TAG, "接管执行租约，关闭旧连接")
+                                try {
+                                    staleSocket.close()
+                                } catch (_: IOException) {
+                                }
+                            }
+                            ok(leaseInfoLocked(JSONObject()))
                         }
                     }
-                    ok()
                 }
             }
         }
         "control_end" -> {
-            if (pcOwner == Thread.currentThread().id) {
-                pcOwner = null
-                pcOwnerClientId = null
-                pcOwnerSocket = null
-                FloatService.setPcConnected(false)
+            val reqToken = req.optString("lease_token", "").trim()
+            val reqEpoch = req.optLong("lease_epoch", 0L)
+            synchronized(leaseLock) {
+                if (
+                    pcOwner == Thread.currentThread().id
+                    && (
+                        reqToken.isEmpty()
+                        || (reqToken == pcOwnerToken && (reqEpoch <= 0L || reqEpoch == pcOwnerEpoch))
+                    )
+                ) {
+                    clearLeaseLocked()
+                }
             }
             ok()
         }

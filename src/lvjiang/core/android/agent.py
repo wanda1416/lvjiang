@@ -51,7 +51,7 @@ AGENT_SOCKET_NAME = "lvjiang-agent"
 #: 律匠 app 包名，日志提示用
 AGENT_PACKAGE = "com.lvjiang.app"
 #: 协议版本：设备端返回不一致时拒绝使用（避免两端静默错位）
-PROTOCOL_VERSION = 3
+PROTOCOL_VERSION = 4
 
 #: PC 本地转发端口范围（与 scrcpy 的 27183 错开）
 _PORT_RANGE = (27300, 27399)
@@ -94,7 +94,21 @@ def _control_begin_params(client: Any) -> dict[str, Any]:
     字段：没有该属性的实现（测试替身、第三方客户端）不带它，行为与旧版一致。
     """
     value = getattr(client, "client_id", "")
-    return {"client_id": value} if isinstance(value, str) and value else {}
+    params: dict[str, Any] = {"client_id": value} if isinstance(value, str) and value else {}
+    params.update(_lease_params(client))
+    return params
+
+
+def _lease_params(client: Any) -> dict[str, Any]:
+    """租约 token/epoch；旧设备端不认识时会被忽略。"""
+    token = str(getattr(client, "_lease_token", "") or "")
+    if not token:
+        return {}
+    params: dict[str, Any] = {"lease_token": token}
+    epoch = int(getattr(client, "_lease_epoch", 0) or 0)
+    if epoch:
+        params["lease_epoch"] = epoch
+    return params
 
 
 class AgentOpError(AgentError):
@@ -166,6 +180,13 @@ class AgentClient:
         self._lock = threading.RLock()
         self._status: dict = {}
         self._owns_execution = False
+        self._lease_token = ""
+        self._lease_epoch = 0
+        self._lease_ttl_ms = 0
+        self._heartbeat_interval_ms = 0
+        self._heartbeat: _LeaseHeartbeat | None = None
+        #: 心跳判定租约失效时回调 ``(reason, holder)``；由 AgentInput 注册。
+        self.on_lease_lost: Callable[[str, dict], None] | None = None
 
     @property
     def device(self) -> AdbDevice:
@@ -205,6 +226,69 @@ class AgentClient:
     def status(self) -> dict:
         """最近一次 ping/status 返回的设备端状态（a11y / shizuku 可用性等）"""
         return dict(self._status)
+
+    @property
+    def lease_token(self) -> str:
+        """当前执行租约 token；设备端据此拒绝已过期/已被接管的旧连接。"""
+        return self._lease_token
+
+    @property
+    def lease_epoch(self) -> int:
+        return self._lease_epoch
+
+    def _apply_lease(self, header: dict) -> None:
+        """记录 control_begin 返回的租约身份，并启动独立心跳通道。"""
+        token = str(header.get("lease_token") or "").strip()
+        if not token:
+            return
+        with self._lock:
+            self._lease_token = token
+            try:
+                self._lease_epoch = int(header.get("lease_epoch") or 0)
+            except (TypeError, ValueError):
+                self._lease_epoch = 0
+            try:
+                self._lease_ttl_ms = int(header.get("lease_ttl_ms") or 0)
+            except (TypeError, ValueError):
+                self._lease_ttl_ms = 0
+            try:
+                self._heartbeat_interval_ms = int(
+                    header.get("heartbeat_interval_ms") or 0)
+            except (TypeError, ValueError):
+                self._heartbeat_interval_ms = 0
+        self._start_heartbeat()
+
+    def _clear_lease(self) -> None:
+        self._stop_heartbeat()
+        with self._lock:
+            self._lease_token = ""
+            self._lease_epoch = 0
+            self._lease_ttl_ms = 0
+            self._heartbeat_interval_ms = 0
+            self._owns_execution = False
+
+    def _start_heartbeat(self) -> None:
+        if not self._lease_token or self._lease_ttl_ms <= 0:
+            return
+        interval = self._heartbeat_interval_ms / 1000.0
+        if interval <= 0:
+            interval = max(1.0, self._lease_ttl_ms / 3000.0)
+        self._stop_heartbeat()
+        beat = _LeaseHeartbeat(
+            self,
+            token=self._lease_token,
+            epoch=self._lease_epoch,
+            interval=interval,
+        )
+        self._heartbeat = beat
+        if not beat.start():
+            logger.warning("[Agent] 心跳通道未建立，执行租约将按设备端 TTL 过期")
+
+    def _stop_heartbeat(self) -> None:
+        beat = self._heartbeat
+        self._heartbeat = None
+        if beat is not None:
+            beat.stop()
 
     @property
     def a11y_ready(self) -> bool:
@@ -341,6 +425,7 @@ class AgentClient:
             return True
 
     def close(self) -> None:
+        self._stop_heartbeat()
         with self._lock:
             if self._sock is not None:
                 try:
@@ -359,7 +444,9 @@ class AgentClient:
                 return
             try:
                 if self._sock is not None:
-                    header, _ = self._roundtrip("control_end", timeout=timeout)
+                    header, _ = self._roundtrip(
+                        "control_end", timeout=timeout,
+                        **_lease_params(self))
                     if not header.get("ok"):
                         raise AgentOpError(str(
                             header.get("error") or header.get("message") or "设备端未说明原因"))
@@ -367,7 +454,7 @@ class AgentClient:
                 logger.warning(f"PC 控制释放失败，关闭代理连接: {exc}")
                 self.close()
             finally:
-                self._owns_execution = False
+                self._clear_lease()
 
     def _drop_socket(self) -> None:
         """在已持锁时仅关闭并置空 TCP 连接，保留握手状态且不触发恢复。"""
@@ -383,6 +470,8 @@ class AgentClient:
     def probe_execution_busy(self, timeout: float = 1.5) -> str:
         """单次短超时探测设备是否拒绝交出执行占用；不重试、不改状态、不触发恢复。"""
         with self._lock:
+            if self._owns_execution:
+                return ""
             if self._sock is None or self._status.get("offline_protocol") not in (1, 2, 3, 4):
                 return ""
             try:
@@ -395,8 +484,15 @@ class AgentClient:
                 return ""
             if not header.get("ok"):
                 return str(header.get("error") or header.get("message") or "设备端未说明原因")
+            end_params = _lease_params(self)
+            lease_token = str(header.get("lease_token") or "")
+            if lease_token:
+                end_params = {"lease_token": lease_token}
+                lease_epoch = int(header.get("lease_epoch") or 0)
+                if lease_epoch:
+                    end_params["lease_epoch"] = lease_epoch
             try:
-                self._roundtrip("control_end", timeout=timeout)
+                self._roundtrip("control_end", timeout=timeout, **end_params)
             except (AgentTransportError, OSError, struct.error) as exc:
                 logger.warning(f"设备执行占用探测释放失败: {exc}")
                 self._drop_socket()
@@ -465,6 +561,7 @@ class AgentClient:
             # 重新持租约：漏掉这一句，结束运行时的 control_end 不会发出，
             # 设备端租约要留到连接断开才释放。
             self._owns_execution = True
+            self._apply_lease(header)
         return True
 
     def _retry_connection(self) -> bool:
@@ -540,6 +637,10 @@ class AgentClient:
                     retryable=bool(header.get("retryable")),
                     error_code=str(header.get("error_code") or ""),
                 )
+            if op == "control_begin":
+                self._apply_lease(header)
+            elif op == "control_end":
+                self._clear_lease()
             self._device.recovery_coordinator.succeeded()
             return header, payload
 
@@ -547,6 +648,75 @@ class AgentClient:
         header, _ = self.call("status")
         self._status = header
         return dict(header)
+
+
+class _LeaseHeartbeat:
+    """独立心跳通道：不占用主连接的 ``_lock``，长手势期间也能续租。"""
+
+    def __init__(self, owner: AgentClient, *, token: str, epoch: int, interval: float):
+        self._owner = owner
+        self._token = token
+        self._epoch = epoch
+        self._interval = max(1.0, float(interval))
+        self._stop = threading.Event()
+        self._client = AgentClient(owner.device, client_id=owner.client_id)
+        self._thread: threading.Thread | None = None
+
+    def start(self) -> bool:
+        self._thread = threading.Thread(
+            target=self._run, name="lvjiang-agent-heartbeat", daemon=True)
+        self._thread.start()
+        return True
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._client.close()
+
+    def _run(self) -> None:
+        try:
+            if not self._client.connect(3.0):
+                logger.warning("[Agent] 心跳通道连接失败，执行租约将按设备端 TTL 过期")
+                return
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(f"[Agent] 心跳通道连接失败: {exc}")
+            return
+        failures = 0
+        while not self._stop.wait(self._interval):
+            try:
+                header, _ = self._client.call(
+                    "control_heartbeat",
+                    timeout=min(3.0, max(1.0, self._interval)),
+                    client_id=self._client.client_id,
+                    lease_token=self._token,
+                    lease_epoch=self._epoch,
+                )
+            except Exception as exc:  # noqa: BLE001
+                failures += 1
+                logger.warning(f"[Agent] 执行租约心跳失败 {failures}/2: {exc}")
+                if failures >= 2:
+                    self._notify("heartbeat_timeout", {})
+                    return
+                continue
+            failures = 0
+            if not header.get("lease_valid", True):
+                reason = str(header.get("reason") or "lease_lost")
+                holder = {
+                    key: header.get(key)
+                    for key in ("holder_client_id", "lease_epoch", "lease_ttl_ms")
+                    if key in header
+                }
+                self._notify(reason, holder)
+                return
+
+    def _notify(self, reason: str, holder: dict) -> None:
+        logger.warning(f"[Agent] 执行租约失效: {reason}")
+        callback = self._owner.on_lease_lost
+        if callback is None:
+            return
+        try:
+            callback(reason, holder)
+        except Exception:  # noqa: BLE001
+            logger.exception("[Agent] 处理执行租约失效回调失败")
 
 
 def connect_agent(device: AdbDevice) -> AgentClient | None:
@@ -682,6 +852,18 @@ class AgentInput(InputBackend):
         self._target_handle: Any = None
         self._execution_depth: int = 0
         self._execution_lock = threading.Lock()
+        self._client.on_lease_lost = self._on_lease_lost
+
+    def _on_lease_lost(self, reason: str, holder: dict) -> None:
+        """心跳判定租约失效：下一次输入前重新走 control_begin，而不是直接报连接未建立。"""
+        with self._client._lock:
+            self._client._owns_execution = False
+            self._client._lease_token = ""
+            self._client._lease_epoch = 0
+        if self._execution_depth <= 0:
+            return
+        self.mark_execution_pending(lambda: self._execution_depth > 0)
+        logger.warning("[Agent] 执行租约已被回收，下一次输入前重新申请: {}", reason)
 
     def configure_recovery(self, policy: AndroidRecoveryConfig) -> None:
         """宿主启动一次执行链时调用；批量内的脚本不重新读取设置。"""
@@ -793,6 +975,7 @@ class AgentInput(InputBackend):
                 raise AgentTransportError(f"运行中重连补取执行占用失败: {exc}") from exc
             if header.get("ok"):
                 self._client._owns_execution = True
+                self._client._apply_lease(header)
                 self._execution_pending = False
                 self._execution_handoff_ready = None
                 return
@@ -825,6 +1008,7 @@ class AgentInput(InputBackend):
                 logger.warning(f"[Agent] 接管执行租约被拒: {reason}")
                 return False
             self._client._owns_execution = True
+            self._client._apply_lease(header)
             return True
 
     def begin_execution(self) -> None:

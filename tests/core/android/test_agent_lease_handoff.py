@@ -12,6 +12,8 @@ from lvjiang.core.android.agent import (
     AgentInput,
     AgentOpError,
     AgentTransportError,
+    _control_begin_params,
+    _LeaseHeartbeat,
 )
 from lvjiang.core.android.recovery import RecoveryAction
 from lvjiang.ui.main.execution_targets import ExecutionTarget, TargetHandle
@@ -395,3 +397,65 @@ def test_midflight_lease_busy_never_falls_back_to_adb(monkeypatch):
 
     assert seen_fallback_flags == [False]
     assert ctrl._using_adb is False
+
+
+def test_control_begin_records_lease_token_and_sends_it_on_release():
+    """设备端返回 token/epoch 后，后续重连/释放必须带上同一份租约身份。"""
+    sock_counter = {"active": 0, "max_active": 0}
+    client, _ctrl, _calls = _make_agent_pair("token", sock_counter)
+    client._start_heartbeat = lambda: None  # 不启动真实网络心跳
+
+    def _roundtrip(op: str, timeout=None, **params):
+        if op == "control_begin":
+            return {
+                "ok": True,
+                "lease_token": "lease-abc",
+                "lease_epoch": 7,
+                "lease_ttl_ms": 15000,
+                "heartbeat_interval_ms": 5000,
+            }, b""
+        return {"ok": True}, b""
+
+    client._roundtrip = _roundtrip  # type: ignore[method-assign]
+    client.call("control_begin", client_id="pc-instance-1")
+
+    assert client.lease_token == "lease-abc"
+    assert client.lease_epoch == 7
+    params = _control_begin_params(client)
+    assert params["lease_token"] == "lease-abc"
+    assert params["lease_epoch"] == 7
+
+    client._owns_execution = True
+    client.release_execution()
+    assert client.lease_token == ""
+    assert client.lease_epoch == 0
+
+
+def test_lease_lost_marks_pending_so_next_input_reacquires():
+    """心跳判定租约失效后，运行中的下一次输入前必须重新 control_begin。"""
+    sock_counter = {"active": 0, "max_active": 0}
+    client, ctrl, _calls = _make_agent_pair("lost", sock_counter)
+    client._lease_token = "lease-abc"
+    client._lease_epoch = 3
+    client._owns_execution = True
+    ctrl._execution_depth = 1
+
+    ctrl._on_lease_lost("lease_lost", {"holder_client_id": "other"})
+
+    assert client._owns_execution is False
+    assert client.lease_token == ""
+    assert client.lease_epoch == 0
+    assert ctrl._execution_pending is True
+
+
+def test_heartbeat_lease_lost_notifies_owner():
+    """心跳通道读到 lease_valid=false 时必须通知主客户端，而不是继续假装持有。"""
+    sock_counter = {"active": 0, "max_active": 0}
+    client, _ctrl, _calls = _make_agent_pair("heartbeat", sock_counter)
+    seen: list[tuple[str, dict]] = []
+    client.on_lease_lost = lambda reason, holder: seen.append((reason, holder))
+    beat = _LeaseHeartbeat(client, token="lease-abc", epoch=3, interval=5.0)
+
+    beat._notify("lease_expired", {"holder_client_id": "other"})
+
+    assert seen == [("lease_expired", {"holder_client_id": "other"})]

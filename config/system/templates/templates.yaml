@@ -1,7 +1,10 @@
-content_version: 1
+content_version: 2
 version: 1
 templates:
   common/tracked_person_avatar:
+    record_w: 2800
+    record_h: 1260
+  common/chest_icon:
     record_w: 2800
     record_h: 1260
   common/locked:

@@ -189,8 +189,8 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         self._sub_tabs.addTab(self._build_script_page(), tr("脚本"))
         self._sub_tabs.addTab(self._build_config_page(), tr("单元"))
         self._sub_tabs.addTab(self._build_progress_page(), tr("进度"))
-        self._sub_tabs.addTab(self._build_params_page(), tr("参数"))
-        self._sub_tabs.addTab(self._build_task_page(), tr("任务"))
+        self._sub_tabs.addTab(self._build_params_page(), tr("调度"))
+        self._sub_tabs.addTab(self._build_task_page(), tr("参数"))
         layout.addWidget(self._sub_tabs)
 
     def _add_plugin_batch_actions(self) -> None:

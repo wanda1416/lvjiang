@@ -832,7 +832,9 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
 
     # ─── Python 桥：subcall 加载与调用 ────────────────────────
 
-    def load_subcalls(self, wf_path: str | Path) -> None:
+    def load_subcalls(
+        self, wf_path: str | Path, *, validate_refs: bool = True,
+    ) -> None:
         """加载 .wf 文件的 def 定义为可调用过程（不执行顶层语句）
 
         供 Python 工作流经 call_subcall 复用 DSL 子过程，避免同一导航/
@@ -842,6 +844,10 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
         先加载的。相对路径以 workflows 根为基准经 resolver 解析（local
         影子层优先）；import 链递归加载；与 _execute_dsl 同样跑两道静态
         校验（命名等待 / 布局引用）。
+
+        ``validate_refs=False`` 跳过布局引用校验，供没有目标布局的离线检查
+        使用：命名等待仍会校验，布局引用由真正执行任务时再按实际布局校验，
+        避免拿错布局误判合法工作流。
 
         注意：后续 execute(.wf) 会重置 _procs，已加载的 subcall 过程将失效。
         若需 DSL 执行期间保留 subcall，请在 execute 之后重新 load_subcalls。
@@ -892,8 +898,9 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
         loaded_bodies = [proc.body for proc in loaded_procs.values()]
         try:
             self._validate_named_waits_scoped(program.body, loaded_bodies)
-            self._validate_refs_bound_scoped(
-                program.body, loaded_proc_names, program.source)
+            if validate_refs:
+                self._validate_refs_bound_scoped(
+                    program.body, loaded_proc_names, program.source)
             self._validate_input_traces_scoped(
                 [(program.body, resolved.parent)]
                 + self._proc_bodies_with_base_dir(loaded_procs))

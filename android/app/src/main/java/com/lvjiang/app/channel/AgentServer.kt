@@ -113,7 +113,7 @@ object AgentServer {
 
     private fun nowMs(): Long = System.currentTimeMillis()
 
-    private fun clearLeaseLocked() {
+    private fun clearLeaseLocked(closeSocket: Boolean = false) {
         val socket = pcOwnerSocket
         pcOwner = null
         pcOwnerClientId = null
@@ -121,7 +121,7 @@ object AgentServer {
         pcOwnerToken = null
         pcOwnerHeartbeatMs = 0L
         FloatService.setPcConnected(false)
-        if (socket != null) {
+        if (closeSocket && socket != null) {
             try {
                 socket.close()
             } catch (_: IOException) {
@@ -133,7 +133,7 @@ object AgentServer {
         val owner = pcOwner ?: return false
         if (now - pcOwnerHeartbeatMs <= LEASE_TTL_MS) return false
         Log.i(TAG, "执行租约超过 ${LEASE_TTL_MS}ms 无心跳，释放给新连接")
-        clearLeaseLocked()
+        clearLeaseLocked(closeSocket = true)
         return true
     }
 
@@ -318,7 +318,7 @@ object AgentServer {
             if (counted) {
                 synchronized(leaseLock) {
                     if (pcOwner == Thread.currentThread().id && pcOwnerSocket === client) {
-                        clearLeaseLocked()
+                        clearLeaseLocked(closeSocket = false)
                     }
                 }
                 val remaining = activeClients.decrementAndGet().coerceAtLeast(0)
@@ -468,7 +468,7 @@ object AgentServer {
                         || (reqToken == pcOwnerToken && (reqEpoch <= 0L || reqEpoch == pcOwnerEpoch))
                     )
                 ) {
-                    clearLeaseLocked()
+                    clearLeaseLocked(closeSocket = false)
                 }
             }
             ok()

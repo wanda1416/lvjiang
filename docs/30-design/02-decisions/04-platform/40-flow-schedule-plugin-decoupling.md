@@ -5,6 +5,9 @@
 >
 > 关联契约：[插件宿主运行接口](22-plugin-runtime.md)、[Flow 调度工作台](38-flow-schedule-workbench.md)、
 > [运行控制与作业结果](39-run-control-and-job-outcome.md)。
+>
+> 修订：调度对象已收敛为 [任务包与任务单元](41-task-package-orchestration.md)；
+> 本文的投递路由、运行属主、运行事件契约与插件边界继续有效。
 
 ## 背景与现状诊断
 

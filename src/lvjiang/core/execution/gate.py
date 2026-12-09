@@ -56,7 +56,7 @@ def resolve_target_lock_key(
 class ExecutionRequest:
     """全仓唯一自动化执行提交契约。"""
 
-    kind: Literal["task", "batch", "implementation", "auxiliary"]
+    kind: Literal["task", "batch", "implementation", "auxiliary", "hook"]
     target_id: str
     username: str = ""
     task_id: str = ""
@@ -77,6 +77,10 @@ class ExecutionRequest:
     history_params: Any = None
     prechecked_device_busy: bool = False
     lifecycle: Any = None
+    #: 生命周期 hook：直接按工作流名执行一次 DSL 工作流（不写任务历史）。
+    hook_wf: str = ""
+    #: 单任务派发附带的批量可执行性检查子过程。
+    batch_check: str = ""
     # 通用运行属主：空或 "direct" 表示左区直跑，插件派发时传插件 ID。
     owner_id: str = ""
     owner_running_label: str = ""

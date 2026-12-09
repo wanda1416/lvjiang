@@ -136,12 +136,16 @@ __all__ = [
 ]
 
 
+_YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+_YAML_DUMPER = getattr(yaml, "CSafeDumper", yaml.SafeDumper)
+
+
 def load_yaml(path: Path) -> dict[str, Any]:
     """加载 YAML 文件（不存在返回空 dict）"""
     if not path.exists():
         return {}
     with open(path, "r", encoding="utf-8") as f:
-        data = yaml.safe_load(f)
+        data = yaml.load(f, Loader=_YAML_LOADER)
     return data if data else {}
 
 
@@ -153,9 +157,13 @@ def dump_yaml(data: dict[str, Any]) -> str:
     一次就会整篇重排。需要判断「磁盘上的字节是否本仓库写的」时用它比对，
     而不是在每个调用点各写一份参数。
     """
-    return yaml.dump(data, allow_unicode=True, default_flow_style=False,
-                     sort_keys=False)
-
+    return yaml.dump(
+        data,
+        Dumper=_YAML_DUMPER,
+        allow_unicode=True,
+        default_flow_style=False,
+        sort_keys=False,
+    )
 
 def save_yaml(path: Path, data: dict[str, Any]) -> None:
     """保存 YAML 文件（自动建父目录，保序不排序键）"""

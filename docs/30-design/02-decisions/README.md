@@ -87,6 +87,7 @@
 | [38-flow-schedule-workbench.md](04-platform/38-flow-schedule-workbench.md) | PC 端 Flow 调度任务工作台：三层正交模型、条件门控与优先级队列、GUI 工作台与无头控制面同源调度 |
 | [39-run-control-and-job-outcome.md](04-platform/39-run-control-and-job-outcome.md) | 运行控制与作业结果：业务结果与用户控制事件分离、单租约生命周期并入运行实例与清理失败分级计数 |
 | [40-flow-schedule-plugin-decoupling.md](04-platform/40-flow-schedule-plugin-decoupling.md) | 任务调度迁出为外置插件：通用投递路由/运行属主/运行事件契约、控制面动作与 Lv1 静默门禁 |
+| [41-task-package-orchestration.md](04-platform/41-task-package-orchestration.md) | 任务包化调度：包/单元模型、入队冻结、运行时生命周期转场、四栏队列与历史编排，替代任务/批量二元分叉 |
 
 ## editor（编辑器域：WF 编辑器插件、任务历史、运行态与保存边界）
 

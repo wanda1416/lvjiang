@@ -1443,6 +1443,20 @@ class MainWindow(
             self._execution_targets.select(req.target_id)
             self._restore_active_target_view()
 
+        if req.kind == "hook":
+            if self._running:
+                self._last_start_denial = "busy"
+                return False
+            from ...core.execution import RunOwner
+            self._on_run_workflow_hook(
+                hook_wf=str(req.hook_wf or ""),
+                username=str(req.username or ""),
+                variables=dict(req.params_override or {}),
+                owner=RunOwner.from_request(req),
+                unattended=bool(req.unattended),
+            )
+            return bool(self._running)
+
         if req.kind == "task":
             if self._running:
                 # 后台派发不能复用按钮的"运行中即停止"语义，也不能假装成功。
@@ -1459,6 +1473,7 @@ class MainWindow(
                 owner=RunOwner.from_request(req),
                 unattended=bool(req.unattended),
                 lifecycle=req.lifecycle,
+                batch_check=str(getattr(req, "batch_check", "") or ""),
             )
             return bool(self._running)
 

@@ -395,6 +395,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             self._show_workflow_start_error(aspect_error, scope=execution_scope)
             return False
         if target is None:
+            self._last_start_denial = "target_unavailable"
             self._show_workflow_start_error(tr("当前没有可执行目标"), scope=execution_scope)
             return False
         # 设备执行占用是启动成败的硬前提：统一经无 UI ExecutionGate 按
@@ -824,6 +825,24 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
 
         return callback
 
+    def _make_unattended_ui_callback(self, run_context=None):
+        """无人值守交互：pause 直接转成 UnattendedInterrupt，其余透传正常回调。
+
+        仅靠 ``engine.unattended`` 不够：``pause()`` 走的是 ``_ui_callback``，
+        不会自动读取引擎标志。批量阶段通过这条回调把 pause 改道，调度任务与
+        生命周期 hook 也必须一致，否则登录/准备会停在等人。
+        """
+        from ...core.batch.models import UnattendedInterrupt
+
+        normal = self._create_ui_callback(run_context)
+
+        def callback(action: str, **kwargs):
+            if action == "pause":
+                raise UnattendedInterrupt(str(kwargs.get("message") or "无人值守暂停"))
+            return normal(action, **kwargs)
+
+        return callback
+
     def _run_resume_event(self, run_context=None):
         """返回某个运行实例自己的 ADB 恢复事件。
 
@@ -1229,6 +1248,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         owner: RunOwner | None = None,
         unattended: bool | None = None,
         lifecycle: Any = None,
+        batch_check: str = "",
     ):
         """执行选中的工作流（异步）；直跑模式运行中点击则作为停止按钮。"""
         router = getattr(self, "_submission_router", None)
@@ -1256,6 +1276,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
 
         # 入队不需要目标已连接：目标在派发时按车道解析。
         if not intercept and not self._backend_ready():
+            self._last_start_denial = "target_unavailable"
             target = self._current_execution_target()
             if target is None:
                 self.append_log(tr("[错误] 请先连接并选择执行目标"))
@@ -1377,7 +1398,10 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         temporary = flow_id.startswith(TRANSIENT_ID_PREFIX)
         engine.workflow_config_snapshot = (copy.deepcopy(flow_cfg.get("_saved_params", {}))
                                            if temporary else get_wf_config(flow_id))
-        engine._ui_callback = self._create_ui_callback(run_context)
+        engine._ui_callback = (
+            self._make_unattended_ui_callback(run_context)
+            if bool(unattended) else self._create_ui_callback(run_context)
+        )
         engine.window_rebind_hook = (
             lambda window, target_id=run_context.target_id:
             self._on_target_window_rebound(target_id, window)
@@ -1426,6 +1450,16 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             def _run_main():
                 return engine.execute(wf_path, initial_variables=flow_params)
 
+        if batch_check:
+            if wf_class_name:
+                raise ValueError("批量可执行性检查只支持 DSL 工作流")
+            _plain_main = _run_main
+            def _run_main():  # type: ignore[misc]
+                return self._run_batch_check_then(
+                    engine, wf_path, batch_check, flow_params, run_context,
+                    _plain_main,
+                )
+
         if lifecycle is not None:
             def _workflow_fn():
                 from ...core.execution import run_item_with_lifecycle
@@ -1455,6 +1489,127 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         )
 
     # ─── 异步工作流执行 ────────────────────────────────────
+
+    def _run_batch_check_then(
+        self,
+        engine,
+        wf_path,
+        batch_check: str,
+        flow_params: dict,
+        run_context,
+        main_fn,
+    ):
+        """先执行任务声明的批量可执行性子过程，再跑主任务。"""
+        from ...workflows.package import task_package_runtime_scope
+        from ...workflows.result_protocol import parse_workflow_return
+
+        prev_layout = engine._layout
+        with task_package_runtime_scope(wf_path, prev_layout) as active_layout:
+            engine._layout = active_layout
+            try:
+                engine.load_subcalls(wf_path)
+                value = engine.call_subcall(batch_check, [copy.deepcopy(flow_params)])
+            finally:
+                engine._layout = prev_layout
+        parsed = parse_workflow_return(value)
+        if parsed.status == "skipped":
+            run_context.metadata["unit_skipped"] = True
+            return {"status": "skipped", "message": parsed.message}
+        if parsed.status == "failed":
+            raise RuntimeError(f"批量可执行性检查失败: {parsed.message}")
+        return main_fn()
+
+    def _on_run_workflow_hook(
+        self,
+        *,
+        hook_wf: str,
+        username: str,
+        variables: dict[str, Any],
+        owner: RunOwner | None = None,
+        unattended: bool = False,
+    ) -> None:
+        """执行一次生命周期 hook（不写任务历史、不保存 session）。"""
+        from ...workflows.discovery import resolve_workflow_path
+
+        wf_path, _ = resolve_workflow_path(hook_wf, "")
+        if wf_path is None:
+            self._last_start_denial = "invalid_hook"
+            self.append_log(f"[错误] 生命周期工作流不存在: {hook_wf}")
+            return
+        if not self._backend_ready():
+            self._last_start_denial = "target_unavailable"
+            message = tr("当前没有可执行目标")
+            self.append_log(f"[错误] {message}")
+            self.statusBar().showMessage(tr("未连接 | 请先定位窗口或连接设备"))
+            return
+        if not self._begin_automation(
+            hook_wf, username=username, execution_scope="daily", owner=owner,
+        ):
+            return
+        run_context = self._current_run_context
+        assert run_context is not None
+        stop_check = run_context.stop_event.is_set
+        layout_name = self.layout_combo.currentData()
+        layout = self._layout_manager.load_layout(layout_name)
+        if not layout:
+            self._last_start_denial = "layout_unavailable"
+            self.append_log(f"[错误] 无法加载布局: {layout_name}")
+            self._end_automation(hook_wf)
+            return
+        try:
+            target_snapshot = self._running_target_snapshot
+            assert target_snapshot is not None
+            window_left, window_top = resolve_window_offset(
+                target_snapshot.kind, target_snapshot.window, target_snapshot.input_ctrl,
+            )
+            engine = build_device_engine(
+                capture=target_snapshot.capture,
+                ocr=run_context.ocr,
+                input_ctrl=target_snapshot.input_ctrl,
+                layout=layout,
+                input_sim=self._user_config.input_sim,
+                delay_params=self._user_config.delay_params,
+                android_apps=self._user_config.android_apps,
+                android_device=target_snapshot.device,
+                run_env=self._selected_run_env(),
+                window_left=window_left,
+                window_top=window_top,
+                stop_check=stop_check,
+                pause_event=self._pause_event,
+                unattended=bool(unattended),
+            )
+            if username:
+                self._bind_engine_user(engine, username)
+            else:
+                engine.session = {}
+                engine.run_username = ""
+            engine._ui_callback = (
+                self._make_unattended_ui_callback(run_context)
+                if bool(unattended) else self._create_ui_callback(run_context)
+            )
+            engine.window_rebind_hook = (
+                lambda window, target_id=run_context.target_id:
+                self._on_target_window_rebound(target_id, window)
+            )
+            self._current_engine = engine
+            run_context.metadata["hook_run"] = True
+
+            def _hook_fn():
+                result = engine.execute(wf_path, initial_variables=dict(variables or {}))
+                run_context.metadata["hook_return_value"] = copy.deepcopy(
+                    getattr(engine, "return_value", None)
+                )
+                return result
+
+            self._start_workflow(
+                hook_wf, hook_wf, _hook_fn,
+                record_history=False, username=username, params=variables,
+            )
+        except Exception as exc:  # noqa: BLE001 - 启动失败必须释放门禁与运行实例
+            logger.exception(f"生命周期 hook 启动失败: {hook_wf}: {exc}")
+            self._last_start_denial = "hook_setup_failed"
+            self.append_log(f"[错误] 生命周期 hook 启动失败: {hook_wf}: {exc}")
+            self._end_automation(hook_wf)
 
     def _start_workflow(
         self, flow_id: str, flow_name: str, workflow_fn, *,
@@ -1534,21 +1689,37 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         flow_id = worker.flow_id
         result_or_exception = worker.result_or_exception
         flow_name = getattr(worker, '_flow_name', flow_id) if worker else flow_id
+        hook_run = bool(run_context.metadata.get("hook_run"))
 
         if isinstance(result_or_exception, BaseException):
+            from ...core.batch.models import UnattendedInterrupt
+
+            unattended_hit = isinstance(result_or_exception, UnattendedInterrupt)
+            error_text = (
+                f"无人值守中断: {result_or_exception}"
+                if unattended_hit else str(result_or_exception)
+            )
             run_context.metadata["terminal_state"] = "failed"
-            run_context.metadata["terminal_error"] = str(result_or_exception)
-            self.append_log(f"[错误] {flow_name}流程异常退出: {result_or_exception}")
-            logger.error(f"{flow_name}流程异常退出: {result_or_exception}")
-            result_path = self._save_workflow_result(flow_id, {
-                "error": str(result_or_exception),
-                "exception_type": type(result_or_exception).__name__,
-            }, task_run_id=task_run_id, run_context=run_context)
+            run_context.metadata["terminal_error"] = error_text
+            if unattended_hit:
+                run_context.metadata["unattended_interrupted"] = True
+            self.append_log(f"[错误] {flow_name}流程异常退出: {error_text}")
+            logger.error(f"{flow_name}流程异常退出: {error_text}")
+            result_path = None
+            if not hook_run:
+                result_path = self._save_workflow_result(flow_id, {
+                    "error": error_text,
+                    "exception_type": type(result_or_exception).__name__,
+                }, task_run_id=task_run_id, run_context=run_context)
             self._finish_task_run(
                 worker, status="failed", result_path=result_path,
-                error_message=str(result_or_exception))
+                error_message=error_text)
             # 异常不保存 session
         else:
+            if hook_run:
+                run_context.metadata["hook_return_value"] = copy.deepcopy(
+                    getattr(run_context.engine, "return_value", None)
+                )
             result, failure = normalize_script_failure(
                 result_or_exception,
                 getattr(run_context.engine, "return_value", None),
@@ -1562,9 +1733,11 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
                 run_context.metadata["terminal_error"] = failure
                 self.append_log(f"[错误] {flow_name}: {failure}")
                 logger.error(f"工作流 {flow_id} 失败: {failure}")
-                result_path = self._save_workflow_result(
-                    flow_id, result,
-                    task_run_id=task_run_id, run_context=run_context)
+                result_path = None
+                if not hook_run:
+                    result_path = self._save_workflow_result(
+                        flow_id, result,
+                        task_run_id=task_run_id, run_context=run_context)
                 self._finish_task_run(
                     worker, status="failed", result_path=result_path,
                     error_message=failure)
@@ -1576,18 +1749,20 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
                 # 中途停止（F10）是常态（如自动调律），已收集的结果
                 # 照常落盘输出；仅不保存 session（中断点状态不完整）
                 self.append_log(f"[已停止] {flow_name}流程被用户中断")
-            else:
+            elif not hook_run:
                 # 正常结束 → 自动保存 session
                 self._auto_save_session(run_context)
-            result_path = self._save_workflow_result(
-                flow_id, result, interrupted=interrupted,
-                task_run_id=task_run_id, run_context=run_context)
+            result_path = None
+            if not hook_run:
+                result_path = self._save_workflow_result(
+                    flow_id, result, interrupted=interrupted,
+                    task_run_id=task_run_id, run_context=run_context)
             self._finish_task_run(
                 worker,
                 status="interrupted" if interrupted else "completed",
                 result_path=result_path,
             )
-            if not interrupted:
+            if not interrupted and not hook_run:
                 self.append_log(f"[完成] {flow_name} 结果已保存")
 
     @staticmethod
@@ -1988,6 +2163,7 @@ def _owner_event_fields(context: Any) -> dict[str, Any]:
     for key in (
         "has_batch_teardown", "entered_task", "failed_stage",
         "cleanup_ran", "cleanup_ok", "cleanup_error",
+        "hook_return_value", "unit_skipped", "unattended_interrupted",
     ):
         if key in metadata:
             owner_meta.setdefault(key, metadata[key])

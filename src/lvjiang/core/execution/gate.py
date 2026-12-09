@@ -5,7 +5,7 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, field
-from enum import StrEnum
+from enum import Enum
 from pathlib import Path
 from typing import Any, Callable, Literal
 
@@ -110,13 +110,16 @@ class RunOwner:
         )
 
 
-class GateDenial(StrEnum):
+class GateDenial(str, Enum):
     NONE = ""
     TARGET_BUSY = "target_busy"
     USER_BUSY = "user_busy"
     PARALLEL_DISABLED = "parallel_disabled"
     LV1_REQUIRED = "lv1_required"
     RESUME_BLOCKED = "resume_blocked"
+
+    def __str__(self) -> str:
+        return self.value
 
 
 @dataclass(frozen=True)

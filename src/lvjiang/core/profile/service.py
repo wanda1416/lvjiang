@@ -422,6 +422,13 @@ def _dispatch_event(
     ``fire_targets`` 只在调用方本身不是同步目标写入器时为真——同步适配器
     再触发一次 sync_targets 会沿链无限递归。
     """
+    from functools import partial
+
+    from .events import notify_updated
+    from .transactions import after_commit
+
+    if username:
+        after_commit(partial(notify_updated, username))
     if event is None:
         return
     from .triggers import submit_profile_trigger, trigger_context
@@ -473,6 +480,13 @@ def _write_note(
         old_value=old_text, new_value=text, delta=None,
         source=source, kd=kd, op_type="set",
     )
+    from functools import partial
+
+    from .events import notify_updated
+    from .transactions import after_commit
+
+    if username:
+        after_commit(partial(notify_updated, username))
     if event is None:
         return old_text or ""
     _submit_synchronous(event)

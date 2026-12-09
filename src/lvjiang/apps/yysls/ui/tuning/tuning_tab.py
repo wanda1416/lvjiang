@@ -529,6 +529,8 @@ class TuningTab(QWidget):
 
     def f9_run(self):
         """运行中 → 停止；否则收集配置启动自动调律"""
+        if other_task_running_label(self._host, "auto_tuning"):
+            return
         if self._host.is_running:
             self._host.request_stop()
             return

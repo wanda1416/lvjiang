@@ -13,8 +13,11 @@ from ...i18n import tr
 def execution_context_label(text: str) -> QLabel:
     """执行入口共用标签列尺寸，避免独立布局的选择框起点错位。"""
     label = QLabel(text)
-    label.setFixedWidth(max(label.fontMetrics().horizontalAdvance(tr(name))
-                            for name in ("执行用户", "当前配置")))
+    fm = label.fontMetrics()
+    label.setFixedWidth(max(
+        fm.horizontalAdvance(text),
+        *(fm.horizontalAdvance(tr(name)) for name in ("执行用户", "当前配置")),
+    ))
     return label
 
 

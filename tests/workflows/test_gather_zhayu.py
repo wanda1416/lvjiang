@@ -71,7 +71,6 @@ def test_background_guard_precedes_actions_and_desktop_uses_variable_key():
         and "关闭后台模式后重试" in node.message.value
         for node in guard.then_body
     )
-    assert any(
-        isinstance(node, Return) and node.value == -1
-        for node in guard.then_body
-    )
+    returns = [node for node in guard.then_body if isinstance(node, Return)]
+    assert returns and isinstance(returns[0].value, dict)
+    assert returns[0].value["status"].value == "failed"

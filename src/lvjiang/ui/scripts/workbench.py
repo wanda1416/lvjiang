@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import json
 import threading
-from typing import Callable
+from typing import Any, Callable
 
 from loguru import logger
 from PyQt6.QtCore import QObject, Qt, pyqtSignal
@@ -108,6 +108,9 @@ class DebugPanel(QWidget):
         highlight_line(int|None)
         set_locked(bool)       运行期间编辑器只读
     """
+
+    #: 测试脚本运行期间持有的执行租约；未运行时为 None。
+    _gate_lease: Any = None
 
     def __init__(self, main_window, editor, parent=None):
         super().__init__(parent)
@@ -461,7 +464,7 @@ class DebugPanel(QWidget):
 
             from ...core.access import authorize_held_user
             from ...workflows.runtime_source import runtime_source
-            gate_lease = getattr(self, "_gate_lease", None)
+            gate_lease = self._gate_lease
             if gate_lease is not None and gate_lease.user_lease is not None:
                 scope = gate_lease.user_lease.authorized()
             elif borrow:
@@ -484,7 +487,7 @@ class DebugPanel(QWidget):
         return True
 
     def _release_gate_lease(self) -> None:
-        gate_lease = getattr(self, "_gate_lease", None)
+        gate_lease = self._gate_lease
         if gate_lease is None:
             return
         self._gate_lease = None
@@ -492,6 +495,16 @@ class DebugPanel(QWidget):
         gate = gate_getter() if callable(gate_getter) else None
         if gate is not None:
             gate.release(gate_lease.lease_id)
+
+    def _cleanup_sink(self) -> None:
+        """移除调试面板注册的日志 sink（门禁拒绝与正常结束共用）。"""
+        if self._sink_id is None:
+            return
+        try:
+            logger.remove(self._sink_id)
+        except ValueError:
+            pass
+        self._sink_id = None
 
     def _on_worker_finished(self):
         """QThread 已真正退出后再向调试面板发布执行结果。"""
@@ -554,11 +567,7 @@ class DebugPanel(QWidget):
             self._ui_helper.deleteLater()
             self._ui_helper = None
         if self._sink_id is not None:
-            try:
-                logger.remove(self._sink_id)
-            except ValueError:
-                pass
-            self._sink_id = None
+            self._cleanup_sink()
         self._editor.set_locked(False)
         self._editor.highlight_line(None)
         if isinstance(result, BaseException):

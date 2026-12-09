@@ -21,8 +21,8 @@ class _Sink:
 class _Stub:
     def __init__(self, *, detail: bool):
         self.progress = _Sink()
-        if detail:
-            self.progress_detail = _Sink()
+        # 宿主可以不接带外通道，但属性本身始终存在（BatchScheduler 有类级默认值）。
+        self.progress_detail = _Sink() if detail else None
 
 
 def test_status_event_stays_unchanged_and_reason_travels_out_of_band():

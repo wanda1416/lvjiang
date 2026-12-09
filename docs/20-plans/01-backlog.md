@@ -74,7 +74,6 @@
 14. **可选远期增量**：
     - 袅袅之音清单批量补入账、第二块真实清单板与旧笔记懒迁移：[03-linger-checklist.md](../30-design/02-decisions/05-profile/03-linger-checklist.md#5-仍未做)
     - 主代码解耦与静态扫描恢复（阶段 2+）：[07-coupling-and-static-typing.md](07-coupling-and-static-typing.md)
-    - PC 端 Flow 调度任务工作台：[08-flow-schedule-workbench.md](08-flow-schedule-workbench.md)（前置专项：[08.1-execution-convergence-and-gate.md](08.1-execution-convergence-and-gate.md)）
 
 > 上面 14 条是当前唯一清单（覆盖 `20-plans/` 全部未完成方案及散落在其他文档层的规划项）；下方 P1/P2 是重点事项的详情，重复项只留一处指针。
 

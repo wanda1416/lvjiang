@@ -28,7 +28,7 @@
       "path": "10-domain/01-yysls/04-tuning-mechanics.md",
       "title": "调律与转律：文档边界",
       "category": "10-game",
-      "sha256": "fde3ba052568721b9d974b4f16a5b0f495e712a05bdec1fbd58d623e2768121e"
+      "sha256": "9a6b01f5a17e3fde903a96b50be2614c3510cd393063f387fd44f936fae9a277"
     },
     {
       "id": "10-domain:01-yysls:05-ui-pages-and-relations",
@@ -42,7 +42,7 @@
       "path": "10-domain/01-yysls/06-mechanics-conventions.md",
       "title": "游戏机制约定（代码内写死项登记）",
       "category": "10-game",
-      "sha256": "cddbd90203846e8dd0b90de6eb48fd7f60570aff824747fe3ef891e7844afe80"
+      "sha256": "cd88bf703bed31bf66dc1255f1a6a304ca055160f897e1225e3ed3c5b51c5c47"
     },
     {
       "id": "10-domain:01-yysls:07-nanlu-season",
@@ -161,7 +161,7 @@
       "path": "10-domain/01-yysls/20-translation/08-i18n-language-status.md",
       "title": "多语言词表现状与日文术语生成",
       "category": "10-game",
-      "sha256": "09fae355789e9a713e3ac779502bd285697e370b5f344df688170f0865380e12"
+      "sha256": "dbf03baaf0897c61ab53c629f15b81ab932eb00a7bce5dc9df9b9d3d736a293c"
     },
     {
       "id": "10-domain:01-yysls:20-translation:README",
@@ -182,14 +182,14 @@
       "path": "30-design/01-architecture/01-engine/01-screenshot-and-crop.md",
       "title": "scan / recognize 的截图-裁剪-识别数据流",
       "category": "30-architecture",
-      "sha256": "932b8527130ac2f938116570d0010515c26b7da694f423e1a3962240476efdd0"
+      "sha256": "1d946bf05dde5be349938133da193fccdf29ff473e0f971d5a4d85343d6fb83b"
     },
     {
       "id": "30-design:01-architecture:01-engine:02-static-check",
       "path": "30-design/01-architecture/01-engine/02-static-check.md",
       "title": "02-static-check — 跑脚本前的静态检查",
       "category": "30-architecture",
-      "sha256": "7c8f959d7fc773c25a92c465faff0369952a9e413583e8cd6a31e12b8a9efb91"
+      "sha256": "038c03366dbb893eca0cd840e26f6f86f70a5bfa7fbdaa9604256ba059766d92"
     },
     {
       "id": "30-design:01-architecture:01-engine:03-error-reporting",
@@ -201,9 +201,9 @@
     {
       "id": "30-design:01-architecture:01-engine:README",
       "path": "30-design/01-architecture/01-engine/README.md",
-      "title": "33-engine — 引擎内部机制",
+      "title": "01-engine — 引擎内部机制",
       "category": "30-architecture",
-      "sha256": "5c499dd2e61c8bbe36b7e02f6bd5bbdf076559dcdd4c5d06a09c0b45e0e3d9fd"
+      "sha256": "4a0ded786212536c4f0e41a1fcc1c68d193a8a0a09357ea57d9bfa1d6e6b2135"
     },
     {
       "id": "30-design:01-architecture:02-graduation:01-data-flow",
@@ -308,14 +308,14 @@
       "path": "30-design/01-architecture/03-models/03-session-and-context.md",
       "title": "Session 与 Context 数据模型",
       "category": "30-architecture",
-      "sha256": "02f855268c4e7454b9015384ef168656b3f6df9f845210c59207e2b841d4e1cc"
+      "sha256": "d4c1f6e4572c871b87f2cd64d4bc97333e572c1f88a14a4412fccdce35251267"
     },
     {
       "id": "30-design:01-architecture:03-models:04-profile",
       "path": "30-design/01-architecture/03-models/04-profile.md",
       "title": "Profile 共享模块",
       "category": "30-architecture",
-      "sha256": "0c0f8d03e40bd87c3cefe24e20d7653cab476313c2ea7e84085b38373cddfb45"
+      "sha256": "ce655b4c6bbfedae830d61ed49798cd9663c0b6059dae34cb60b7ae717e56b35"
     },
     {
       "id": "30-design:01-architecture:03-models:05-martial-arts-and-playstyles",
@@ -336,7 +336,7 @@
       "path": "30-design/01-architecture/03-models/README.md",
       "title": "数据模型",
       "category": "30-architecture",
-      "sha256": "7dd1705d113d576be896d60ad3e374bf78cfead4913cfd8da49d0e6400cfa095"
+      "sha256": "92f90bb5814bea88d0ad9414d6c8f493eab289f96629c89cf82721be64f6c60f"
     },
     {
       "id": "30-design:01-architecture:04-overview:01-main-window-state-flow",
@@ -350,7 +350,7 @@
       "path": "30-design/01-architecture/04-overview/02-plugin-system.md",
       "title": "插件系统架构与开发指南",
       "category": "30-architecture",
-      "sha256": "ca8b7b17f46e7e400438471bb5f4c86a3f3cdadad32c44cb45adb47510958033"
+      "sha256": "7bcefce1076c42544de67c2812c6c64202513758afdf10af93b2cafa142282e8"
     },
     {
       "id": "30-design:01-architecture:04-overview:03-graduation-formula-model",
@@ -385,7 +385,7 @@
       "path": "30-design/01-architecture/05-platform/03-io-backends.md",
       "title": "截图与输入后端矩阵",
       "category": "30-architecture",
-      "sha256": "c4e9e28b6b8b7c708a34ddb4e8401248ea52661b1c1beda11a7d1545725dde8d"
+      "sha256": "a873021d4387a965b3c249f869a82235939601e00d523fbd900814020719cdca"
     },
     {
       "id": "30-design:01-architecture:05-platform:04-telemetry",
@@ -406,21 +406,21 @@
       "path": "30-design/01-architecture/05-platform/07-agent-mcp.md",
       "title": "外部 Agent 本机 MCP 与智能调律",
       "category": "30-architecture",
-      "sha256": "1a9c1a462233be1696fcc786843f114cb016f1bd1e40b06ddbd38f734b7b9709"
+      "sha256": "c06c5338ba51c4e6ac4a5d17a4d3d73a1fc14b4398e7a0d79f8162bdfecd70c0"
     },
     {
       "id": "30-design:01-architecture:05-platform:08-i18n",
       "path": "30-design/01-architecture/05-platform/08-i18n.md",
       "title": "国际化模块与翻译查找契约",
       "category": "30-architecture",
-      "sha256": "126c77956d8303a0a0aa2a1e5fb31a8c40194360a28ab1ccd1a8906145a42db4"
+      "sha256": "b4f160263cbe10e587e04dbebeb766f514b2260aff66e38b8972fd57136f60b4"
     },
     {
       "id": "30-design:01-architecture:05-platform:09-android-workbench",
       "path": "30-design/01-architecture/05-platform/09-android-workbench.md",
       "title": "Android 工作台架构",
       "category": "30-architecture",
-      "sha256": "7e8e380c5a45e64596e035ca8ca8f7f4f1ea619161e6cd5fb186da35ae26889a"
+      "sha256": "b63de63b4e1960fa2c40484c0a7d3ed1a72f783151891f3206544064ac177d36"
     },
     {
       "id": "30-design:01-architecture:05-platform:10-android-batch",
@@ -441,7 +441,7 @@
       "path": "30-design/01-architecture/05-platform/README.md",
       "title": "平台与接入",
       "category": "30-architecture",
-      "sha256": "066f67a05f4b71ab384f0eaba2aa02e33887abf1fd2f65d92e121c669bafc724"
+      "sha256": "263d2c98b449e5cfee0b5868eda0ddb5c01bcccb1a820af01cc42ac3ae61beca"
     },
     {
       "id": "30-design:01-architecture:06-runtime:01-tuning-history",
@@ -455,14 +455,14 @@
       "path": "30-design/01-architecture/06-runtime/02-maps.md",
       "title": "地图定义与地图管理",
       "category": "30-architecture",
-      "sha256": "c7dff1f0078f73a06e02af99997788283ef322a65ce1570fb7df04a6d6398f29"
+      "sha256": "e7fadf68d772a9637dac1db355f8510075007058b6cc95a6f2dc1bc5b0941594"
     },
     {
       "id": "30-design:01-architecture:06-runtime:03-concurrent-execution",
       "path": "30-design/01-architecture/06-runtime/03-concurrent-execution.md",
       "title": "多目标并发执行架构",
       "category": "30-architecture",
-      "sha256": "8b35e2cd489a858d07b2df863d680fcca3dced8d72c5a4e09dc469019b4b1521"
+      "sha256": "32666722ef2ea793e18d744907b7db33e192437f7cca389827c949a4e5021973"
     },
     {
       "id": "30-design:01-architecture:06-runtime:04-build-calculator",
@@ -476,14 +476,14 @@
       "path": "30-design/01-architecture/06-runtime/05-unattended-recovery.md",
       "title": "无人值守的改道与恢复",
       "category": "30-architecture",
-      "sha256": "7a1e704348c3f4c3adf3877274903b69c0ddf7c41ed7bfd97b8be7f068893534"
+      "sha256": "8bdf0adf3667a36aea569f38a3597ab5d59ad6e81f214b6161d56bc083337036"
     },
     {
       "id": "30-design:01-architecture:06-runtime:06-batch-state-layers",
       "path": "30-design/01-architecture/06-runtime/06-batch-state-layers.md",
       "title": "批量的状态分层",
       "category": "30-architecture",
-      "sha256": "75778fd89a63f95833a1313a0fed0c069940aba4e7e3575c00b083c2d37becc0"
+      "sha256": "5574d1da08f020c609d88938aeb986f019c8def214a88d57d9592b3af315f6ed"
     },
     {
       "id": "30-design:01-architecture:06-runtime:README",
@@ -525,28 +525,28 @@
       "path": "30-design/01-architecture/07-scene/README.md",
       "title": "场景系统",
       "category": "30-architecture",
-      "sha256": "852c9f64356693d4b8a086a28f57c8232a209d503cbfabcf62a6676f697f10d0"
+      "sha256": "f1939e6b8b9370b01475e5bdac7419eb4b4f6437f125a7c434c268449c5cb7ea"
     },
     {
       "id": "30-design:01-architecture:08-vision:01-perception-channels",
       "path": "30-design/01-architecture/08-vision/01-perception-channels.md",
       "title": "01 · 四条感知通道",
       "category": "30-architecture",
-      "sha256": "1c56d51827abf5abd2f8c074c12fc681a7c459486b3b09da5ecca62a4da0c6a2"
+      "sha256": "ce80e11dffdb852ddeab7975279761329a9fdee8c01ee461818b051b72c21d98"
     },
     {
       "id": "30-design:01-architecture:08-vision:02-color-ops-internals",
       "path": "30-design/01-architecture/08-vision/02-color-ops-internals.md",
       "title": "02 · 图色原语内部算法",
       "category": "30-architecture",
-      "sha256": "8f58526e556f6d3d84871775c7b2acfe15d9bcfea0548becf2117cec36419d90"
+      "sha256": "ab1cfd7831eb1a923db4cee93024c4e8105bdf47fa9e5aa274ab0cdfbf402959"
     },
     {
       "id": "30-design:01-architecture:08-vision:03-template-matching",
       "path": "30-design/01-architecture/08-vision/03-template-matching.md",
       "title": "03 · 模板匹配算法",
       "category": "30-architecture",
-      "sha256": "0a6093afe9bf5dd5731d4a601e899ac1d7fc1f81c58df2420a84d0be101aedb2"
+      "sha256": "b82829c218cecb93b98193fd4ff994d36073288051cfce7f6b8f881fd7f65f01"
     },
     {
       "id": "30-design:01-architecture:08-vision:04-coordinate-system",
@@ -572,9 +572,9 @@
     {
       "id": "30-design:01-architecture:08-vision:README",
       "path": "30-design/01-architecture/08-vision/README.md",
-      "title": "37 · 视觉感知子系统（Vision）",
+      "title": "08 · 视觉感知子系统（Vision）",
       "category": "30-architecture",
-      "sha256": "4cbae913b4964432563f0b17b5d3b68d71f1567dc98bccc3287f362822375adf"
+      "sha256": "8522b252d9689fa68d7ad69b6b1aadc6382bb9bb4a817325baca703857e3e4a6"
     },
     {
       "id": "30-design:01-architecture:09-workflows:01-current-equip-analysis",
@@ -588,7 +588,7 @@
       "path": "30-design/01-architecture/09-workflows/02-auto-tuning.md",
       "title": "流程：自动调律（Auto Tuning）",
       "category": "30-architecture",
-      "sha256": "343eb52e7db0705ea8e92e40155761d760215a418ffeb2d5cadc1b19cb4efeda"
+      "sha256": "cbe527d2f9365d58096593ef35fd47620efb4fad4a6134c48c6b1890ad097c17"
     },
     {
       "id": "30-design:01-architecture:09-workflows:03-bag-traversal",
@@ -616,21 +616,21 @@
       "path": "30-design/01-architecture/09-workflows/06-workflow-simulation.md",
       "title": "全任务采集与离线工作流模拟（设计）",
       "category": "30-architecture",
-      "sha256": "25db929a6f8638015d6a93a804a69e98a9213f7a1deee032d177a1512819c55c"
+      "sha256": "0e1b17f9310a971fc16dca2bd4d8df10316aa38acd7ca6d5bbcfb9f066371b4c"
     },
     {
       "id": "30-design:01-architecture:09-workflows:README",
       "path": "30-design/01-architecture/09-workflows/README.md",
       "title": "流程编排（Workflows）",
       "category": "30-architecture",
-      "sha256": "851b105ea9297ba5f566b5367fc72fadcc6ff2bcc9d154fb3d537cd1ecf19266"
+      "sha256": "7a0b348757209cffcd479ead677333cac81de1ac76014b47462a721ad2f2a0dc"
     },
     {
       "id": "architecture",
       "path": "30-design/01-architecture/README.md",
       "title": "架构与设计区",
       "category": "30-architecture",
-      "sha256": "f71be1089b6657ccf8fd80d5fbccf7348e5eaa3994eaaf2e68eab2817d6c69a3"
+      "sha256": "08d2aad4294755108fd5549a73072c181d1b3f95542883974ba429209b5acc56"
     },
     {
       "id": "30-design:02-decisions:01-batch:01-batch-task-eligibility",
@@ -798,7 +798,7 @@
       "path": "30-design/02-decisions/04-platform/03-input-timeline.md",
       "title": "输入时间线 — 描述严格并发的操作序列",
       "category": "30-architecture",
-      "sha256": "12fc624c1c944acf60745b6999529a297d5a17584fbec355572c45eb1c2b0abc"
+      "sha256": "45c5a842335aacd5071fd57dcc239f3fbfd9c5b21c9bb3e69ecf48466b8f3240"
     },
     {
       "id": "30-design:02-decisions:04-platform:04-execution-targets",
@@ -812,7 +812,7 @@
       "path": "30-design/02-decisions/04-platform/05-concurrent-target-execution.md",
       "title": "多执行目标并发任务",
       "category": "30-architecture",
-      "sha256": "55938db29226224716de77fe454714a19033d92ca9724f1f100921ae280632a4"
+      "sha256": "ecf0c2ddcc4f92435301eacc4bfe91197f60a3357ada3fff7ad34d402f2e67ec"
     },
     {
       "id": "30-design:02-decisions:04-platform:06-workflow-capture-reuse",
@@ -854,14 +854,14 @@
       "path": "30-design/02-decisions/04-platform/15-android-workbench.md",
       "title": "Android 独立任务工作台（0.15.0 目标）",
       "category": "30-architecture",
-      "sha256": "44fc8860d256d2e5827dfc41c17980bbce4bc655517ca90439f371047fd8a6fb"
+      "sha256": "765fa365aa73ab5b8b86ca4a01751e62e59edcb011107d8e25477c52e909a903"
     },
     {
       "id": "30-design:02-decisions:04-platform:16-android-batch",
       "path": "30-design/02-decisions/04-platform/16-android-batch.md",
       "title": "Android 批量执行",
       "category": "30-architecture",
-      "sha256": "786f83bf810a4b33f652045424da85a04abbe91432f00fa90aaadd8714b8530e"
+      "sha256": "0a54e6a294db9037455bb236ab4287706047d27107e1a12c9fb0e6e86065f280"
     },
     {
       "id": "30-design:02-decisions:04-platform:17-prerelease",
@@ -973,14 +973,14 @@
       "path": "30-design/02-decisions/04-platform/33-feedback-diagnostics-channel.md",
       "title": "反馈通道与任务诊断包：提交、上传与后方排查",
       "category": "30-architecture",
-      "sha256": "906a571d2bdfbbf436edc2b40fa782f235de7d396d84d20cd9f051e56b82e88e"
+      "sha256": "9730c1ba9fea2aed69768fe8f125acf355e7b61073b2683b6167fd16d2a08c32"
     },
     {
       "id": "30-design:02-decisions:04-platform:34-feedback-inbox-and-agent-loop",
       "path": "30-design/02-decisions/04-platform/34-feedback-inbox-and-agent-loop.md",
       "title": "用户侧反馈查看、通知与 Agent 自动循环",
       "category": "30-architecture",
-      "sha256": "00508c37b24d77756ccc21e7dc1b5e16958c700a268ddcef85434f3edbfde578"
+      "sha256": "a9013fa37ec89d67ad8d170a4137f2a18c7ae9883d9c94a2f46cf0c94eda73ba"
     },
     {
       "id": "30-design:02-decisions:04-platform:35-i18n",
@@ -994,7 +994,35 @@
       "path": "30-design/02-decisions/04-platform/36-local-control-plane-and-thin-cli.md",
       "title": "本地控制面与纯 Python 薄壳 lvjiang-cli 架构方案",
       "category": "30-architecture",
-      "sha256": "790e9a889c36ff8e04ce7b986974f0067a84e94bb84fd52ff7f4f68c9d1d236f"
+      "sha256": "1b32cf5acb8309af7a63d11cebefeb785431209d3440ba79aad715c529e48f36"
+    },
+    {
+      "id": "30-design:02-decisions:04-platform:37-execution-convergence-and-gate",
+      "path": "30-design/02-decisions/04-platform/37-execution-convergence-and-gate.md",
+      "title": "执行入口收口与统一并发拦截层（Flow 调度前置专项）",
+      "category": "30-architecture",
+      "sha256": "46103ae808330f0c896fd17e016f23164e6c3b230ce83c169479bd7e417e5c87"
+    },
+    {
+      "id": "30-design:02-decisions:04-platform:38-flow-schedule-workbench",
+      "path": "30-design/02-decisions/04-platform/38-flow-schedule-workbench.md",
+      "title": "PC 端 Flow 调度任务工作台设计方案",
+      "category": "30-architecture",
+      "sha256": "4dd3c5e56bd2e0ea0221bdbf0296268c2709f094225327bfc5c15aed55f24f8f"
+    },
+    {
+      "id": "30-design:02-decisions:04-platform:39-run-control-and-job-outcome",
+      "path": "30-design/02-decisions/04-platform/39-run-control-and-job-outcome.md",
+      "title": "运行控制与作业结果",
+      "category": "30-architecture",
+      "sha256": "7c7ef83f1a77a0f39c1ee42f2c1a582d5e112a8ba45b4bb313ea6b92b611d8eb"
+    },
+    {
+      "id": "30-design:02-decisions:04-platform:40-flow-schedule-plugin-decoupling",
+      "path": "30-design/02-decisions/04-platform/40-flow-schedule-plugin-decoupling.md",
+      "title": "任务调度外置插件化与宿主解耦",
+      "category": "30-architecture",
+      "sha256": "2e4761c318e9fcf6e7305413b3364fb562a4d4724201f0a4774ebc28d26423ea"
     },
     {
       "id": "30-design:02-decisions:05-profile:01-graduation-rate",
@@ -1043,7 +1071,7 @@
       "path": "30-design/02-decisions/05-profile/07-set-only-v1.1.md",
       "title": "Profile 同步 v1.1：set-only 数据模型与周期裁决（历史方案）",
       "category": "30-architecture",
-      "sha256": "1e51f05348b42238a1aa32f5af0511d6b315b5c2664bd570dd1931efe8c73767"
+      "sha256": "24443e735d14a7357c7a14682d9e8f8ad4097735c6f6fb766799ec6fff96a6af"
     },
     {
       "id": "30-design:02-decisions:05-profile:08-profile-sync",
@@ -1057,7 +1085,7 @@
       "path": "30-design/02-decisions/05-profile/09-definition-versions.md",
       "title": "定义版本与冲突裁决",
       "category": "30-architecture",
-      "sha256": "37512ece2af1fbccc026a49c1b134aa1631f46b8a3d7206f7a11af587553c0d3"
+      "sha256": "930abf17da22621259a57d8163ec0dc6eb5a69eb310e1a94dfd8170a890a21b1"
     },
     {
       "id": "30-design:02-decisions:06-tuning:01-auto-tuning",
@@ -1106,7 +1134,7 @@
       "path": "30-design/02-decisions/README.md",
       "title": "决策与规格记录（已实现需求）",
       "category": "30-architecture",
-      "sha256": "7f8ab73ca830dee562ebc5437fe1c403c6eaf94a5994954f09e1e72f90603ee8"
+      "sha256": "3c16e13c09b3f64abbf22c8f2621836ba58a37fb1c58dbb88556751b362b0a8a"
     },
     {
       "id": "40-reference:01-config:01-contract",
@@ -1120,7 +1148,7 @@
       "path": "40-reference/01-config/02-config-layering.md",
       "title": "配置分层：system / local",
       "category": "30-architecture",
-      "sha256": "0f968be18f1faea6942866e414b857ca93531ccabd15f9d74b66ada53564ad50"
+      "sha256": "71efbf1c49ed76b6f3553cfc35d62d41bb876f0b59bf44746f0471d6e90c31eb"
     },
     {
       "id": "40-reference:01-config:03-content-cache",
@@ -1134,7 +1162,7 @@
       "path": "40-reference/01-config/04-session-data-map.md",
       "title": "config/session 数据划分与读写方",
       "category": "30-architecture",
-      "sha256": "ba5d2199f9509a8a51745ecfd20213ed4c83b013d701e76e422383dfa7b26acd"
+      "sha256": "16c720c9bf4e0352007c9069991ca740a77926993b26f5bfed740cd2796202ee"
     },
     {
       "id": "40-reference:02-dsl:01-basics",
@@ -1155,7 +1183,7 @@
       "path": "40-reference/02-dsl/03-interaction.md",
       "title": "DSL 交互指令概览",
       "category": "30-architecture",
-      "sha256": "43a70486237307ccc3030236b4127534ff53c2e1b9438ba6f708a6a489b78bbe"
+      "sha256": "472adfd195d1ccff75634be78862f6eacf2a38a988a8c5c7f5aa4fa11a7e96cb"
     },
     {
       "id": "40-reference:02-dsl:03.1-basic-commands",
@@ -1169,14 +1197,14 @@
       "path": "40-reference/02-dsl/03.2-interaction.md",
       "title": "DSL 时间与辅助指令",
       "category": "30-architecture",
-      "sha256": "86d2fe5d780ee9e148b4de1f040640f6f0904e81d3c78632679b971b424d1183"
+      "sha256": "4f1f2f6d8fe0c77bac9a5771ac2e82557d780b17be418fa3e9860e5c47cecd37"
     },
     {
       "id": "40-reference:02-dsl:03.3-mouse",
       "path": "40-reference/02-dsl/03.3-mouse.md",
       "title": "DSL 鼠标操作指令",
       "category": "30-architecture",
-      "sha256": "d8a0bc8bfbd6a57a970ff9cbbd59e73eb95dfcfd0d696f5faca57d2fcbf1f1e4"
+      "sha256": "cdf56172fcd9a65870e39475e0b5c526270e393f6b61bef3ca03563961b7a973"
     },
     {
       "id": "40-reference:02-dsl:03.4-keyboard",
@@ -1337,42 +1365,49 @@
       "path": "40-reference/02-dsl/README.md",
       "title": "DSL 语法速查",
       "category": "30-architecture",
-      "sha256": "2c18c09c3c5b78543aa1b61345aae76820835556a111db5b31ecaaa69f85916a"
+      "sha256": "5f3801ff486cb3163b4641cf947a493a9c55f7238ae0047a17d65e812afb7b2f"
     },
     {
-      "id": "40-reference:03-profile:01-data-model",
-      "path": "40-reference/03-profile/01-data-model.md",
+      "id": "40-reference:03-contracts:01-plugin-assembly",
+      "path": "40-reference/03-contracts/01-plugin-assembly.md",
+      "title": "契约 A：插件装配",
+      "category": "30-architecture",
+      "sha256": "f2340e18ccfba9c79d88fda5fa1f92142659f32494198699d557ee6d198a2970"
+    },
+    {
+      "id": "40-reference:03-contracts:02-profile-and-account",
+      "path": "40-reference/03-contracts/02-profile-and-account.md",
+      "title": "契约 C：Profile 与账户同步",
+      "category": "30-architecture",
+      "sha256": "aa9bf93d595ab1f1ede4a833a3c1b7dad845247527c70bf95491c0dbc00fbb4a"
+    },
+    {
+      "id": "40-reference:03-contracts:03-profile-data-model",
+      "path": "40-reference/03-contracts/03-profile-data-model.md",
       "title": "Profile 数据字段模型",
       "category": "30-architecture",
       "sha256": "11163fc2c67c0cbae12888f171ec2a81389527df08d2dd4e93a095f9a4940771"
     },
     {
-      "id": "40-reference:04-sync:01-offline-install",
-      "path": "40-reference/04-sync/01-offline-install.md",
+      "id": "40-reference:03-contracts:04-offline-install",
+      "path": "40-reference/03-contracts/04-offline-install.md",
       "title": "离线安装契约（PC → Android 配置同步）",
       "category": "30-architecture",
       "sha256": "3d2af77c78786ced6c9d65a4e1783d362635f653f56c47a396b866103110a01d"
     },
     {
-      "id": "40-reference:04-sync:02-profile-and-account",
-      "path": "40-reference/04-sync/02-profile-and-account.md",
-      "title": "契约 C：Profile 与账户同步",
+      "id": "40-reference:03-contracts:05-workflow-return-protocol",
+      "path": "40-reference/03-contracts/05-workflow-return-protocol.md",
+      "title": "工作流返回协议",
       "category": "30-architecture",
-      "sha256": "89b583b9db9813c0cbacaa5139d8bf6319ec6f4cba04674d0f5b381c1a00bab8"
-    },
-    {
-      "id": "40-reference:05-plugins:01-contract",
-      "path": "40-reference/05-plugins/01-contract.md",
-      "title": "契约 A：插件装配",
-      "category": "30-architecture",
-      "sha256": "b8fa4aad6a2901d6728141f0ee44c1cafec254bbf0201787347c441b692f4931"
+      "sha256": "93710d5a190edfd0ee436573fb0d7c989baee0bb121d48ad6e324c6970ac6372"
     },
     {
       "id": "40-reference:README",
       "path": "40-reference/README.md",
       "title": "参考资料（reference）",
       "category": "30-architecture",
-      "sha256": "8d04f78fc188122cbc84399670c5fa6719e29271d276c6756c433cb5f3ddd5da"
+      "sha256": "8ff990d937ae8b25e7c706e292a3c7f7e708678228912c2b8bf58f858eeb3870"
     },
     {
       "id": "60-guide:01-accounts:01-online-config-and-activation",
@@ -1393,7 +1428,7 @@
       "path": "60-guide/02-android/07-mobile-device.md",
       "title": "7. 移动设备（安卓）",
       "category": "60-userguide",
-      "sha256": "2b604ed8258c31816bbb9146ca657dd5c67dcf0cb7e1ebd81eee6004e037eac5"
+      "sha256": "9276994f11bf9dd50a02bfee75ea6c05bcda3d6d46eb6a45250ca55d60c3203f"
     },
     {
       "id": "60-guide:03-automation:01-preset-gallery",
@@ -1652,7 +1687,7 @@
       "path": "70-agent/20-local-authoring/03-profile-operations.md",
       "title": "Profile 读写操作",
       "category": "70-agent",
-      "sha256": "87a262f3891d10923f117eeaae65b0cf479d91d88adefa4a2c89a64a0131844d"
+      "sha256": "b0ecb568d94d47c56c661408eaa1aa430699c4a6c096c5cbe5e59d5787b8defe"
     },
     {
       "id": "tool-schema",

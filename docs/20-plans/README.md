@@ -19,5 +19,3 @@
 | [05-desktop-ui-polish.md](05-desktop-ui-polish.md) | 平台 | 桌面端高密度 UI 收口：真机巡检、文字减压、高 DPI 弹性与横幅/弹窗收敛 |
 | [06-macos-support.md](06-macos-support.md) | 平台 | macOS 平台支持计划与进度：Phase 1 真机验证、Phase 2 窗口模式、Gatekeeper 公证 |
 | [07-coupling-and-static-typing.md](07-coupling-and-static-typing.md) | 架构 | 主代码解耦与静态扫描恢复：mypy 门禁棘轮、Mixin 拆解与循环依赖清理 |
-| [08-flow-schedule-workbench.md](08-flow-schedule-workbench.md) | 平台 | PC 端 Flow 调度任务工作台：条件门控、优先级队列与 GUI/CLI 同源调度 |
-| [08.1-execution-convergence-and-gate.md](08.1-execution-convergence-and-gate.md) | 架构 | 执行入口收口与统一并发拦截层：SingleTaskExecutor 底层原语收口、失败判定与终态修复、ExecutionGate 覆盖生产与脚本/场景调试入口 |

@@ -429,3 +429,10 @@ cli:
 "持续落盘中（已写 {count} 帧 / {size}）→ {path}": "Đang ghi liên tục ({count} khung / {size}) → {path}"
 "默认关闭，重启程序后恢复关闭。内存缓存仅保留最近 N 帧用于实时预览，落盘录制支持单次任务或持续跨任务保存。关闭本窗口不会停止进行中的落盘。": "Mặc định tắt và đặt lại khi khởi động lại. Bộ nhớ đệm chỉ giữ N khung gần nhất để xem trước; ghi ra đĩa hỗ trợ tác vụ đơn hoặc liên tục. Đóng cửa sổ này không làm dừng việc ghi đang chạy."
 "该设备正在被其他实例或命令行任务占用": "Thiết bị này hiện đang được sử dụng bởi một phiên bản hoặc tác vụ CLI khác"
+ui_shared:
+  "加入队列": "Add to queue"
+  "请在任务调度页控制当前作业": "Hãy điều khiển công việc hiện tại trên trang Lập lịch tác vụ"
+  "场景脚本测试": "Scene script test"
+  "宏录制": "Macro recording"
+  "脚本调试": "Script debugging"
+  "请先结束正在运行的调试或录制任务": "Finish the running debug or recording task first"

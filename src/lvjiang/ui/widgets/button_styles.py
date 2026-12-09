@@ -41,7 +41,7 @@ DANGER_BUTTON_STYLE = (
 
 COMPACT_ACTION_BUTTON_STYLE = (
     "QPushButton { border: 1px solid palette(link); "
-    "color: palette(link); border-radius: 4px; padding: 2px 7px; "
+    "color: palette(link); border-radius: 4px; padding: 4px 10px; "
     "font-weight: 600; }"
     "QPushButton:hover { background-color: palette(midlight); }"
     "QPushButton:pressed, QPushButton:checked { background-color: palette(mid); }"
@@ -50,7 +50,7 @@ COMPACT_ACTION_BUTTON_STYLE = (
 
 COMPACT_NEUTRAL_BUTTON_STYLE = (
     "QPushButton { background-color: palette(button); color: palette(button-text); "
-    "border: 1px solid palette(mid); border-radius: 4px; padding: 2px 7px; "
+    "border: 1px solid palette(mid); border-radius: 4px; padding: 4px 10px; "
     "font-weight: 600; }"
     "QPushButton:hover { background-color: palette(midlight); }"
     "QPushButton:pressed, QPushButton:checked { background-color: palette(mid); }"
@@ -59,7 +59,7 @@ COMPACT_NEUTRAL_BUTTON_STYLE = (
 
 COMPACT_DANGER_BUTTON_STYLE = (
     f"QPushButton {{ background-color: palette(button); color: {LIGHT.danger}; "
-    f"border: 1px solid {LIGHT.danger}; border-radius: 4px; padding: 2px 7px; "
+    f"border: 1px solid {LIGHT.danger}; border-radius: 4px; padding: 4px 10px; "
     "font-weight: 600; }"
     "QPushButton:hover { background-color: rgba(198, 40, 40, 0.12); }"
     "QPushButton:pressed { background-color: rgba(198, 40, 40, 0.22); }"

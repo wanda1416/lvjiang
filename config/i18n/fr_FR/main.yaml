@@ -429,3 +429,10 @@ cli:
 "持续落盘中（已写 {count} 帧 / {size}）→ {path}": "Enregistrement continu ({count} images / {size}) → {path}"
 "默认关闭，重启程序后恢复关闭。内存缓存仅保留最近 N 帧用于实时预览，落盘录制支持单次任务或持续跨任务保存。关闭本窗口不会停止进行中的落盘。": "Désactivé par défaut et réinitialisé au redémarrage. Le cache mémoire ne garde que les N dernières images pour l'aperçu ; l'enregistrement disque gère une tâche unique ou en continu. Fermer cette fenêtre n'arrête pas l'enregistrement."
 "该设备正在被其他实例或命令行任务占用": "Cet appareil est actuellement utilisé par une autre instance ou tâche CLI"
+ui_shared:
+  "加入队列": "Add to queue"
+  "请在任务调度页控制当前作业": "Contrôlez la tâche en cours depuis la page Planification des tâches"
+  "场景脚本测试": "Scene script test"
+  "宏录制": "Macro recording"
+  "脚本调试": "Script debugging"
+  "请先结束正在运行的调试或录制任务": "Finish the running debug or recording task first"

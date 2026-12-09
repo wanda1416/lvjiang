@@ -486,7 +486,7 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
         if callable(apply_colors):
             apply_colors()
         target = self._active_execution_target()
-        preview_enabled = bool(getattr(self, "_preview_enabled", False))
+        preview_enabled = bool(self._preview_enabled)
         if target is None:
             if preview_enabled:
                 self.preview_label.clear()
@@ -667,7 +667,7 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
         self._refresh_active_target_ui()
         self._refresh_run_button()
         if (self._execution_targets.active_target_id == WINDOW_TARGET_ID
-                and getattr(self, "_preview_enabled", False)):
+                and self._preview_enabled):
             self._capture_preview()
 
     def _build_window_execution_target(self, w: dict):
@@ -1046,7 +1046,7 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
             target.last_capture = bgr
         # 隐藏预览或查看其他目标时不向 Qt 主线程投递帧。缓存仍在目标上更新，
         # 再次展开预览即可立即显示最近一帧。
-        if (getattr(self, "_preview_enabled", False)
+        if (self._preview_enabled
                 and target_id == self._execution_targets.active_target_id
                 and hasattr(self, "_scrcpy_frame_ready")):
             # 自动化和录屏仍消费原始帧率；主界面预览最多 10 FPS，避免高分辨率
@@ -1277,7 +1277,7 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
         record_connected_window(window)
         if self._execution_targets.active_target_id == target.id:
             self._sync_active_target_compat()
-            if getattr(self, "_preview_enabled", False):
+            if self._preview_enabled:
                 self._capture_preview()
         run_context = self._run_manager.run_for_target(target.id)
         self._rebind_run_window(run_context, window)
@@ -1389,6 +1389,6 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
                 logger.debug(f"停止旧截图后端时报错（忽略）: {exc}")
         if self._execution_targets.active_target_id == target_id:
             self._sync_active_target_compat()
-            if getattr(self, "_preview_enabled", False):
+            if self._preview_enabled:
                 self._capture_preview()
         self._refresh_execution_targets_ui()

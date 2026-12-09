@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 from typing import cast
 
@@ -33,6 +34,7 @@ from ..main.run_control import (
     STATE_STOPPING,
     STATE_WAITING_TARGET,
 )
+from ..main.run_worker import submission_intercepts
 from ..widgets.button_styles import (
     apply_execution_button_style,
 )
@@ -57,27 +59,47 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
     # ─── 执行控制 ─────────────────────────────────────────
 
     def f9_run(self):
-        """F9 快捷键入口：运行中 → 停止；否则启动批量"""
-        if self._host.is_running:
+        """F9 快捷键入口：直跑模式运行中 → 停止；否则启动批量"""
+        if not submission_intercepts(self._host, "batch") and self._host.is_running:
             self._host.request_stop()
             return
         self._start_batch()
 
     def _on_run_clicked(self):
-        if self._running:
+        if not submission_intercepts(self._host, "batch") and self._running:
             self._host.request_stop()
             return
         self._start_batch()
 
     def _start_batch(self):
         self._start_feedback.clear_failure()
+        # 参数防抖还没落盘时先落一次，保证快照与界面显示的是同一份值。
+        self._flush_lifecycle_params()
+        config = self._item
+        if submission_intercepts(self._host, "batch"):
+            if config is None:
+                self._show_start_error(tr("暂无配置组，请先通过「工具 → 批量配置」添加"))
+                return
+            from ...core.plugins.runtime import BatchSubmission
+            router = self._host._submission_router
+            assert router is not None
+            registry = getattr(self._host, "_execution_targets", None)
+            router.submit_batch(BatchSubmission(
+                batch_group=config.id,
+                draft_snapshot=copy.deepcopy(self._draft.to_dict()),
+                users=self._get_enabled_usernames(),
+                units=None,
+                rounds=int(self._draft.rounds),
+                target_id=getattr(registry, "active_target_id", "") if registry else "",
+            ))
+            return
+
         state = idle_start_state(self._host)
         if state != "idle":
             self._refresh_run_button(state)
             self._host.append_log(f"[批量] {self._start_feedback.text()}")
             return
-        # 参数防抖还没落盘时先落一次，保证快照与界面显示的是同一份值。
-        self._flush_lifecycle_params()
+
         usernames = self._get_enabled_usernames()
         scripts = self._checked_scripts()
 
@@ -646,6 +668,19 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
         from ..execution.hotkeys import hotkey_label
         from ..main.run_control import other_task_running_label
         hk = self._host._user_config.hotkeys
+        if submission_intercepts(self._host, "batch"):
+            # 投递路由器接管：运行控制权在插件页，左区只保留入队入口。
+            # 批量直跑运行中不计入接管，按钮保持停止语义。
+            action_fn = getattr(self._host, "execution_start_action_label", None)
+            start_label = action_fn() if callable(action_fn) else tr("加入队列")
+            apply_idle_start(self._btn_run, getattr(self, "_start_feedback", None), self._host,
+                             "idle", hotkey_label(start_label, hk.start))
+            self._btn_run.setToolTip("")
+            self._btn_pause_resume.setText(tr("暂停"))
+            self._btn_pause_resume.setEnabled(False)
+            self._btn_pause_resume.setToolTip(tr("请在任务调度页控制当前作业"))
+            apply_execution_button_style(self._btn_pause_resume, "disabled")
+            return
         if label := other_task_running_label(self._host, "batch"):
             self._btn_run.setToolTip("")
             show_running_feedback(getattr(self, "_start_feedback", None), label)
@@ -665,8 +700,10 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
             self._btn_run.setEnabled(True)
             apply_execution_button_style(self._btn_run, "stop")
         else:
+            action_fn = getattr(self._host, "execution_start_action_label", None)
+            start_label = action_fn() if callable(action_fn) else tr("开始执行")
             apply_idle_start(self._btn_run, getattr(self, "_start_feedback", None), self._host,
-                             state, hotkey_label(tr("开始执行"), hk.start), _BatchExecutionMixin._start_reason(self))
+                             state, hotkey_label(start_label, hk.start), _BatchExecutionMixin._start_reason(self))
         if state in ("running", STATE_PAUSING, "paused", STATE_STOPPING, STATE_WAITING_TARGET):
             self._btn_run.setToolTip("")
             show_running_feedback(getattr(self, "_start_feedback", None))

@@ -246,10 +246,14 @@ class _AdbDeviceOpsMixin(_MainWindowMixinBase):
     # ─── ADB 设备扫描/连接 ─────────────────────────────────
 
     _candidate_connect_worker: _DeviceWorker | None = None
+    #: 预览开关与按目标登记的设备弱引用：MainWindow 初始化时也会赋值，
+    #: 这里给类级兜底，避免混入类被单独实例化时属性缺失。
+    _preview_enabled = False
+    _adb_target_device_refs: dict[str, list[weakref.ref]] | None = None
 
     def _target_device_refs(self, target_id: str) -> list[weakref.ref]:
         """返回指定目标仍在存活的 AdbDevice 弱引用列表，并顺手清理已回收项。"""
-        by_target = getattr(self, "_adb_target_device_refs", None)
+        by_target = self._adb_target_device_refs
         if by_target is None:
             by_target = {}
             self._adb_target_device_refs = by_target
@@ -271,7 +275,7 @@ class _AdbDeviceOpsMixin(_MainWindowMixinBase):
             ref = weakref.ref(device)
         except TypeError:
             return
-        by_target = getattr(self, "_adb_target_device_refs", None)
+        by_target = self._adb_target_device_refs
         if by_target is None:
             by_target = {}
             self._adb_target_device_refs = by_target
@@ -1039,7 +1043,7 @@ class _AdbDeviceOpsMixin(_MainWindowMixinBase):
         # screencap 模式手动刷新预览；scrcpy 模式自动推帧
         if (self._execution_targets.active_target_id == target_id
                 and not streaming
-                and getattr(self, "_preview_enabled", False)):
+                and self._preview_enabled):
             self._capture_preview()
 
     def _on_connect_error(
@@ -1132,7 +1136,7 @@ class _AdbDeviceOpsMixin(_MainWindowMixinBase):
                 logger.debug(f"停止旧截图后端时报错（忽略）: {exc}")
         if self._execution_targets.active_target_id == target_id:
             self._sync_active_target_compat()
-            if not streaming and getattr(self, "_preview_enabled", False):
+            if not streaming and self._preview_enabled:
                 self._capture_preview()
             refresh_capture_state = getattr(self, "_apply_rec_state", None)
             if callable(refresh_capture_state):

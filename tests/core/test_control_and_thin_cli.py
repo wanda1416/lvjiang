@@ -459,3 +459,45 @@ def test_main_routes_real_exec_to_cli_client_and_headless_never_takes_instance_l
     l1.release()
     assert l2.acquire() is True
     l2.release()
+
+
+def test_control_action_keeps_server_busy_and_stop_cancels(tmp_path: Path, monkeypatch):
+    """同步动作执行期间阻止空闲退出，且 /control/stop 能传递停止信号。"""
+    from lvjiang.core import plugins
+
+    ctrl_path = tmp_path / "config" / "session" / "control.json"
+    started = threading.Event()
+    observed: dict[str, bool] = {}
+
+    def handler(_payload, *, stop_event=None, emit=None):
+        started.set()
+        observed["stopped"] = bool(stop_event.wait(timeout=5.0))
+        return {"ok": True, "stopped": observed["stopped"]}
+
+    monkeypatch.setattr(
+        plugins, "get_registry", lambda: {"control_action_handlers": {"slow": handler}})
+    srv = ControlServer(
+        mode="headless", control_path=ctrl_path, instance_id="action-inst", idle_exit=0.2)
+    ep = srv.start()
+    response: dict[str, Any] = {}
+
+    def call_action() -> None:
+        response["value"] = cli_client._http_json(
+            ep.port, ep.token, "POST", "/control/actions/slow", {}, timeout=10.0)
+
+    try:
+        thread = threading.Thread(target=call_action, daemon=True)
+        thread.start()
+        assert started.wait(timeout=3.0)
+        assert srv.is_busy() is True
+        time.sleep(0.5)
+        assert srv.shutdown_event.is_set() is False
+
+        status, data = cli_client._http_json(
+            ep.port, ep.token, "POST", "/control/stop", {})
+        assert status == 200 and data["cancelled"] is True
+        thread.join(timeout=3.0)
+        assert observed["stopped"] is True
+        assert response["value"][1]["ok"] is True
+    finally:
+        srv.stop()

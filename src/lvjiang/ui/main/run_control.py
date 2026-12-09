@@ -13,6 +13,7 @@ from ...core.execution import (
     ExecutionGate,
     ExecutionRequest,
     GateDenial,
+    RunOwner,
     build_device_engine,
     finish_history_safely,
     instantiate_class_workflow,
@@ -43,6 +44,7 @@ from .run_worker import (
     _to_history_snapshot,
     _UIHelper,
     other_task_running_label,
+    submission_intercepts,
 )
 from .run_worker import (
     _PauseMessageBox as _PauseMessageBox,
@@ -111,7 +113,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         target_id = registry.active_target_id if registry is not None else None
         if manager is not None and target_id:
             return manager.run_for_target(target_id) is not None
-        return getattr(self, '_run_state', 'idle') != 'idle'
+        return self._run_state != 'idle'
 
     def is_target_actively_driving(self, target_id: str | None) -> bool:
         """目标是否有非暂停状态的运行实例正在活跃驱动。"""
@@ -332,14 +334,16 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
     def _begin_automation(
         self, name: str, *, username: str | None = None,
         execution_scope: str = "daily", allow_portrait: bool = False,
-        check_device_busy: bool = True,
+        check_device_busy: bool = True, owner: RunOwner | None = None,
     ) -> bool:
         """开始自动化，返回是否成功。若已有自动化在运行则拒绝。"""
         hk = self._user_config.hotkeys
+        self._last_start_denial = ""
         if (
             self._running
             or (self._current_worker is not None and self._current_worker.isRunning())
         ):
+            self._last_start_denial = "busy"
             self.append_log(self._hotkey_status(
                 tr("[拒绝] 已有自动化在运行中，请等待结束"),
                 (hk.stop, tr("停止"))))
@@ -349,6 +353,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             return False
         has_aux = getattr(self, "has_active_auxiliary_task", None)
         if callable(has_aux) and has_aux():
+            self._last_start_denial = "busy"
             message = tr("请先结束正在运行的调试或录制任务")
             self.append_log(f"[拒绝] {message}")
             self.statusBar().showMessage(message)
@@ -426,6 +431,10 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             acquire_user_lock=bool(run_username and existing_user_lease is None),
         )
         if not gate_decision.allowed or gate_lease is None:
+            if gate_decision.denial_code in {
+                GateDenial.TARGET_BUSY, GateDenial.USER_BUSY, GateDenial.PARALLEL_DISABLED,
+            }:
+                self._last_start_denial = "busy"
             if gate_decision.denial_code == GateDenial.USER_BUSY:
                 self.append_log(f"[拒绝] {gate_decision.reason}")
                 report_start_failure(self, gate_decision.reason, execution_scope)
@@ -442,6 +451,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             return False
         device_busy = self.device_execution_busy() if check_device_busy else ""
         if device_busy:
+            self._last_start_denial = "busy"
             gate.release(gate_lease.lease_id)
             self._notify_device_busy(device_busy)
             report_start_failure(self, device_busy, execution_scope)
@@ -472,6 +482,11 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
                 configure(recovery)
         run_context.metadata["execution_scope"] = execution_scope
         run_context.metadata["launch_draft"] = copy.deepcopy(target.launch_draft)
+        owner = owner or RunOwner()
+        run_context.metadata["owner_id"] = owner.owner_id or "direct"
+        run_context.metadata["owner_running_label"] = owner.running_label
+        run_context.metadata["owner_control_hint"] = owner.control_hint
+        run_context.metadata["owner_meta"] = dict(owner.meta)
         # RapidOCR/ONNX 的同实例并发安全没有契约保证；每个运行实例持有
         # 独立的懒加载引擎，避免多设备推理互相污染。
         from ...core.ocr.engine import OCREngine
@@ -485,6 +500,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         from .execution_runs import RunState
         self._run_manager.set_state(run_context.task_run_id, RunState.RUNNING)
         self._emit_run_instance_state(run_context, RunState.RUNNING.value)
+        _emit_run_started(self, run_context)
         # 暂停事件：set=运行，clear=暂停阻塞
         signal = getattr(self, "_pause_acknowledged", None)
         notify = (lambda: signal.emit(run_context.task_run_id)) \
@@ -646,7 +662,26 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
                     except Exception:  # noqa: BLE001
                         pass
             self._emit_concurrency_changed()
-        if context is not None:
+            if is_current:
+                self._stop_requested = False
+                self._run_state = "idle"
+            flow_owner = str(context.metadata.get("owner_id", "") or "")
+            if flow_owner and flow_owner != "direct":
+                # 必须在 lease 释放之后：让插件归位车道并在需要时立即派发
+                # 下一作业，避免被当前任务的占用拒绝。
+                batch_worker = context.metadata.get("batch_worker")
+                final_user = (
+                    str(getattr(batch_worker, "final_user", "") or "")
+                    if batch_worker is not None
+                    else str(context.username or "")
+                )
+                _emit_run_finished(
+                    self,
+                    context,
+                    final_state.value,
+                    error=str(context.metadata.get("terminal_error") or ""),
+                    final_user=final_user,
+                )
             clear_recovery = getattr(self, "_clear_target_recovery_state", None)
             if callable(clear_recovery):
                 clear_recovery(context.target_id)
@@ -662,8 +697,9 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
                 refresh_targets()
             logger.info(f"后台运行实例结束: {name}")
             return
-        self._stop_requested = False
-        self._run_state = "idle"
+        if context is None:
+            self._stop_requested = False
+            self._run_state = "idle"
         # 确保 pause_event 为 set 状态，避免下次启动阻塞
         pause_event = getattr(self, '_pause_event', None)
         if pause_event is not None:
@@ -804,7 +840,9 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             return getattr(snapshot, "resume_event", None)
         return getattr(self, "_adb_resume_event", None)
 
-    def _request_stop(self, *, stop_confirmed: bool = False):
+    def _request_stop(
+        self, *, stop_confirmed: bool = False, pause_dispatch: bool = True,
+    ):
         """统一停止入口：立即进入结束中，再等工作线程收尾。"""
         # 暂停中点结束先二次确认：暂停/结束热键位置接近，容易手误
         if self._run_state == 'paused' and not stop_confirmed:
@@ -817,13 +855,15 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             return
         was_paused = self._run_state in ('paused', STATE_PAUSING)
         self._stop_requested = True
+        self._run_state = STATE_STOPPING
         run_context = getattr(self, "_current_run_context", None)
         if run_context is not None:
             run_context.stop_event.set()
             from .execution_runs import RunState
             self._run_manager.set_state(run_context.task_run_id, RunState.STOPPING)
             self._emit_run_instance_state(run_context, RunState.STOPPING.value)
-        self._run_state = STATE_STOPPING
+            if pause_dispatch:
+                _emit_stop_requested(self, run_context, pause_dispatch=True)
         # 先刷按钮再做日志、唤醒和对话框收尾，避免日志控件重排等
         # 工作让用户产生「没点到」的感觉。
         self._refresh_run_button()
@@ -876,7 +916,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
 
     def _confirm_stop_while_paused(self) -> None:
         """异步确认停止：不启动嵌套事件循环，主界面始终可操作。"""
-        if getattr(self, '_stop_confirm_pending', False):
+        if self._stop_confirm_pending:
             return
         from PyQt6.QtWidgets import QMessageBox, QWidget
 
@@ -912,9 +952,9 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         """暂停/恢复按钮点击处理（暂停热键也转发到这里）"""
         # 停止确认弹窗打开期间忽略暂停热键，避免与二次确认竞态
         # （见 _confirm_stop_while_paused 的说明）
-        if getattr(self, '_stop_confirm_pending', False):
+        if self._stop_confirm_pending:
             return
-        run_state = getattr(self, '_run_state', 'idle')
+        run_state = self._run_state
         if run_state == 'running':
             self._request_pause()
         elif run_state == 'paused':
@@ -922,7 +962,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
 
     def _request_pause(self):
         """暂停执行：阻塞工作流线程，保留调用栈"""
-        if getattr(self, '_run_state', 'idle') != 'running':
+        if self._run_state != 'running':
             return
         self._run_state = STATE_PAUSING
         run_context = getattr(self, "_current_run_context", None)
@@ -950,7 +990,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             else getattr(self, "_current_run_context", None)
         ) if hasattr(self, "_run_manager") else None
         if run_context is None:
-            if task_run_id or getattr(self, '_run_state', 'idle') != STATE_PAUSING:
+            if task_run_id or self._run_state != STATE_PAUSING:
                 return
             self._run_state = 'paused'
             self._refresh_pause_button()
@@ -979,16 +1019,23 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
 
     def _resume_execution(self):
         """恢复执行：唤醒工作流线程，从暂停点继续"""
-        if getattr(self, '_run_state', 'idle') != 'paused':
+        if self._run_state != 'paused':
             return
         run_context = getattr(self, "_current_run_context", None)
         resume_blocked_reason = ""
         if self.has_active_auxiliary_task():
             resume_blocked_reason = tr("请先结束正在运行的任务")
-        elif run_context is not None and getattr(run_context, "gate_lease", None) is not None:
-            decision = RunControlMixin._get_execution_gate(self).try_resume(run_context.gate_lease.lease_id)
-            if not decision.allowed:
-                resume_blocked_reason = decision.reason or tr("请先结束正在运行的任务")
+        else:
+            gate_lease = (
+                getattr(run_context, "gate_lease", None)
+                if run_context is not None
+                else None
+            )
+            if gate_lease is not None:
+                decision = RunControlMixin._get_execution_gate(self).try_resume(
+                    gate_lease.lease_id)
+                if not decision.allowed:
+                    resume_blocked_reason = decision.reason or tr("请先结束正在运行的任务")
         if resume_blocked_reason:
             self.append_log(f"[{tr('提示')}] {resume_blocked_reason}")
             status_bar = getattr(self, "statusBar", lambda: None)()
@@ -1039,10 +1086,29 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
 
     def _refresh_pause_button(self):
         """刷新暂停/恢复按钮状态"""
+        # 插件页的运行级按钮跟随同一套运行层状态，在每次状态迁移点同步
+        _emit_run_control_changed(self)
+        running_ctx = self._current_run_context
+        running_meta = (
+            getattr(running_ctx, "metadata", None) or {}
+            if running_ctx is not None else {})
+        owner_id = str(running_meta.get("owner_id", "") or "")
+        if owner_id and owner_id != "direct":
+            # 插件派发的作业控制权在插件页（与当前模式无关），
+            # 左区暂停按钮只作指引。
+            btn = getattr(self, 'btn_pause_resume', None)
+            if btn is not None:
+                btn.setText(tr("暂停"))
+                btn.setEnabled(False)
+                btn.setToolTip(
+                    str(running_meta.get("owner_control_hint") or "")
+                    or tr("请在任务调度页控制当前作业"))
+                apply_execution_button_style(btn, "disabled")
+            return
         btn = getattr(self, 'btn_pause_resume', None)
         if btn is None:
             return
-        run_state = getattr(self, '_run_state', 'idle')
+        run_state = self._run_state
         hk = self._user_config.hotkeys
         if other_task_running_label(self, "daily"):
             btn.setText(tr("暂停"))
@@ -1157,10 +1223,18 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
 
     # ─── 通用工作流执行 ────────────────────────────────────
 
-    def _on_run_workflow(self, *, flow_config=None, execution_username=None, parameter_overrides=None):
-        """执行选中的工作流（异步）；运行中点击则作为停止按钮。"""
-        # 运行中时该按钮文字为“停止 (F10)”，点击应触发停止而非重复启动
-        if self._running:
+    def _on_run_workflow(
+        self, *, flow_config=None, execution_username=None,
+        parameter_overrides=None,
+        owner: RunOwner | None = None,
+        unattended: bool | None = None,
+        lifecycle: Any = None,
+    ):
+        """执行选中的工作流（异步）；直跑模式运行中点击则作为停止按钮。"""
+        router = getattr(self, "_submission_router", None)
+        intercept = owner is None and router is not None and router.is_intercepting()
+        # 直跑模式运行中按钮语义是停止；插件派发运行中入口只保留入队。
+        if not intercept and self._running:
             self._request_stop()
             return
 
@@ -1180,7 +1254,8 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         if feedback is not None:
             feedback.clear_failure()
 
-        if not self._backend_ready():
+        # 入队不需要目标已连接：目标在派发时按车道解析。
+        if not intercept and not self._backend_ready():
             target = self._current_execution_target()
             if target is None:
                 self.append_log(tr("[错误] 请先连接并选择执行目标"))
@@ -1194,7 +1269,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             return
 
         # 连接方式确定之后才谈得上方案支不支持。
-        if not self._plan_allows_backend():
+        if not intercept and not self._plan_allows_backend():
             self._notify_plan_unsupported()
             return
 
@@ -1236,7 +1311,23 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
                 feedback.show_failure(tr("请选择有效的执行用户"))
             return
 
-        if not self._begin_automation(flow_name, username=username):
+        if flow_config is None and hasattr(self, '_save_daily_config'):
+            self._save_daily_config()
+
+        if intercept:
+            from ...core.plugins.runtime import DailySubmission
+            assert router is not None
+            registry = getattr(self, "_execution_targets", None)
+            router.submit_daily(DailySubmission(
+                task_id=flow_id,
+                workflow_config=flow_cfg,
+                username=username,
+                params_override=dict(parameter_overrides or {}),
+                target_id=getattr(registry, "active_target_id", "") if registry else "",
+            ))
+            return
+
+        if not self._begin_automation(flow_name, username=username, owner=owner):
             return
 
         run_context = self._current_run_context
@@ -1278,6 +1369,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             window_top=window_top,
             stop_check=stop_check,
             pause_event=self._pause_event,
+            unattended=bool(unattended),
         )
         # session/context 初始化：启动时快照执行用户，全程只依赖此绑定值
         self._bind_engine_user(engine, username)
@@ -1326,22 +1418,41 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
                 stop_check=stop_check,
                 pause_event=self._pause_event,
             )
-            self._start_workflow(
-                flow_id, flow_name,
-                lambda: engine.execute(
-                    wf_instance, initial_variables=flow_params),
-                record_history=True, username=username, params=flow_params,
-                task_scope=flow_cfg.get("scope", "daily"),
-            )
+            def _run_main():
+                return engine.execute(wf_instance, initial_variables=flow_params)
         else:
             # DSL 路径已在进入运行态之前完成校验。
             assert wf_path is not None
-            self._start_workflow(
-                flow_id, flow_name,
-                lambda: engine.execute(wf_path, initial_variables=flow_params),
-                record_history=True, username=username, params=flow_params,
-                task_scope=flow_cfg.get("scope", "daily"),
-            )
+            def _run_main():
+                return engine.execute(wf_path, initial_variables=flow_params)
+
+        if lifecycle is not None:
+            def _workflow_fn():
+                from ...core.execution import run_item_with_lifecycle
+                lc_out = run_item_with_lifecycle(
+                    engine,
+                    _run_main,
+                    username=username,
+                    lifecycle=lifecycle,
+                    stop_check=stop_check,
+                )
+                run_context.metadata["entered_task"] = lc_out.entered_task
+                run_context.metadata["failed_stage"] = lc_out.failed_stage
+                run_context.metadata["cleanup_ran"] = lc_out.cleanup_ran
+                run_context.metadata["cleanup_ok"] = lc_out.cleanup_ok
+                run_context.metadata["cleanup_error"] = lc_out.cleanup_error
+                if lc_out.main_exception is not None:
+                    raise lc_out.main_exception
+                return lc_out.main_result
+        else:
+            _workflow_fn = _run_main
+
+        self._start_workflow(
+            flow_id, flow_name,
+            _workflow_fn,
+            record_history=True, username=username, params=flow_params,
+            task_scope=flow_cfg.get("scope", "daily"),
+        )
 
     # ─── 异步工作流执行 ────────────────────────────────────
 
@@ -1426,6 +1537,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
 
         if isinstance(result_or_exception, BaseException):
             run_context.metadata["terminal_state"] = "failed"
+            run_context.metadata["terminal_error"] = str(result_or_exception)
             self.append_log(f"[错误] {flow_name}流程异常退出: {result_or_exception}")
             logger.error(f"{flow_name}流程异常退出: {result_or_exception}")
             result_path = self._save_workflow_result(flow_id, {
@@ -1447,6 +1559,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             # 预检拒绝（{"error": ...}）与脚本返回失败：都不按正常完成处理
             if failure is not None:
                 run_context.metadata["terminal_state"] = "failed"
+                run_context.metadata["terminal_error"] = failure
                 self.append_log(f"[错误] {flow_name}: {failure}")
                 logger.error(f"工作流 {flow_id} 失败: {failure}")
                 result_path = self._save_workflow_result(
@@ -1532,6 +1645,8 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         self.append_log(f"[保存] {flow_id} → logs/output/{save_path.relative_to(OUTPUT_DIR)}")
         return save_path
 
+    # ─── 运行事件广播（插件订阅） ──────────────────────────
+
     # ─── 运行按钮 ──────────────────────────────────────────
 
     def _emit_run_instance_state(self, context, state: str) -> None:
@@ -1613,15 +1728,26 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         feedback = getattr(self, "_daily_start_feedback", None)
         if feedback is not None:
             feedback.clear_failure()
+        action_fn = getattr(self, "execution_start_action_label", None)
+        start_label = action_fn() if callable(action_fn) else tr("开始执行")
         apply_idle_start(self.btn_run_workflow, feedback, self, idle_start_state(self),
-                         self._hotkey_label(tr("开始执行"), self._user_config.hotkeys.start),
+                         self._hotkey_label(start_label, self._user_config.hotkeys.start),
                          self._daily_start_reason())
 
     def _refresh_run_button(self):
         """根据运行状态和定位状态刷新运行按钮，并广播状态给插件页面。"""
-        run_state = getattr(self, '_run_state', 'idle')
+        run_state = self._run_state
         hk = self._user_config.hotkeys
-        if label := other_task_running_label(self, "daily"):
+        if submission_intercepts(self, "daily"):
+            # 投递路由器接管：运行控制权在插件页，左区只保留入队入口。
+            # 直跑作业运行中不计入接管，按钮保持停止语义。
+            state = run_state if self._running else "idle"
+            action_fn = getattr(self, "execution_start_action_label", None)
+            start_label = action_fn() if callable(action_fn) else tr("加入队列")
+            apply_idle_start(self.btn_run_workflow, getattr(self, "_daily_start_feedback", None),
+                             self, "idle", self._hotkey_label(start_label, hk.start))
+            self.btn_run_workflow.setToolTip("")
+        elif label := other_task_running_label(self, "daily"):
             state = run_state
             self.btn_run_workflow.setText(label)
             self.btn_run_workflow.setEnabled(False)
@@ -1638,8 +1764,10 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             apply_execution_button_style(self.btn_run_workflow, "stop")
         else:
             state = idle_start_state(self)
+            action_fn = getattr(self, "execution_start_action_label", None)
+            start_label = action_fn() if callable(action_fn) else tr("开始执行")
             apply_idle_start(self.btn_run_workflow, getattr(self, "_daily_start_feedback", None),
-                             self, state, self._hotkey_label(tr("开始执行"), hk.start),
+                             self, state, self._hotkey_label(start_label, hk.start),
                              RunControlMixin._daily_start_reason(self))
         if self._running or other_task_running_label(self, "daily"):
             show_running_feedback(getattr(self, "_daily_start_feedback", None),
@@ -1677,15 +1805,18 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
     def _on_start(self):
         """开始执行（F9 快捷键转发）按当前左侧 Tab 分发：
         插件 Tab 实现 ``f9_run()`` 则交由其处理，否则走通用工作流。"""
-        if self._running:
+        intercepting = submission_intercepts(self, "daily")
+        # 投递路由器接管时 F9 也是入队：运行控制权在插件页，运行中不短路
+        if not intercepting and self._running:
             return
-        # F9 与托盘「开始」都走这里；不拦这一层，灰按钮就形同虚设。
-        if not self._plan_allows_backend():
-            self._notify_plan_unsupported()
-            return
-        if self._start_denial() is not None:
-            self._notify_start_denied()
-            return
+        # 入队只写调度队列，不要求目标已连接/空闲；仅直跑才拦这一层。
+        if not intercepting:
+            if not self._plan_allows_backend():
+                self._notify_plan_unsupported()
+                return
+            if self._start_denial() is not None:
+                self._notify_start_denied()
+                return
         tabs = self._left_tabs
         widget = tabs.currentWidget() if tabs is not None else None
         runner = getattr(widget, 'f9_run', None)
@@ -1835,3 +1966,79 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         # context 由 execute() 自动初始化为空 dict。
         engine._save_callback = self._session_manager.save_fn(
             username, engine.session)
+
+
+# ─── 运行事件广播（模块级：不依赖宿主一定实现这些辅助方法） ─────────
+
+def _iter_run_event_listeners(host: Any) -> tuple[Any, ...]:
+    return tuple(getattr(host, "_run_event_listeners", ()) or ())
+
+
+def _emit_run_event(host: Any, method: str, event: Any) -> None:
+    for listener in _iter_run_event_listeners(host):
+        try:
+            getattr(listener, method)(event)
+        except Exception:  # noqa: BLE001
+            logger.exception("运行事件监听器回调失败: {}", method)
+
+
+def _owner_event_fields(context: Any) -> dict[str, Any]:
+    metadata = getattr(context, "metadata", None) or {}
+    owner_meta = dict(metadata.get("owner_meta") or {})
+    for key in (
+        "has_batch_teardown", "entered_task", "failed_stage",
+        "cleanup_ran", "cleanup_ok", "cleanup_error",
+    ):
+        if key in metadata:
+            owner_meta.setdefault(key, metadata[key])
+    return {
+        "owner_id": str(metadata.get("owner_id", "") or "") or "direct",
+        "task_run_id": str(getattr(context, "task_run_id", "") or ""),
+        "target_id": str(getattr(context, "target_id", "") or ""),
+        "username": str(getattr(context, "username", "") or ""),
+        "owner_meta": owner_meta,
+    }
+
+
+def _emit_run_started(host: Any, context: Any) -> None:
+    from ...core.plugins.runtime import RunStartedEvent
+    _emit_run_event(host, "on_run_started", RunStartedEvent(
+        **_owner_event_fields(context)))
+
+
+def _emit_run_finished(
+    host: Any, context: Any, status: str, *,
+    error: str = "", final_user: str = "",
+) -> None:
+    from ...core.plugins.runtime import RunFinishedEvent
+    _emit_run_event(host, "on_run_finished", RunFinishedEvent(
+        **_owner_event_fields(context),
+        status=status, error=error, final_user=final_user,
+    ))
+
+
+def _emit_stop_requested(host: Any, context: Any, *, pause_dispatch: bool) -> None:
+    from ...core.plugins.runtime import StopRequestedEvent
+    fields = _owner_event_fields(context)
+    _emit_run_event(host, "on_stop_requested", StopRequestedEvent(
+        owner_id=fields["owner_id"],
+        task_run_id=fields["task_run_id"],
+        pause_dispatch=pause_dispatch,
+        owner_meta=fields["owner_meta"],
+    ))
+
+
+def _emit_run_control_changed(host: Any) -> None:
+    from ...core.plugins.runtime import RunControlChangedEvent
+    context = getattr(host, "_current_run_context", None)
+    run_state = str(getattr(host, "_run_state", "idle"))
+    lifecycle_active = (
+        context is None and run_state in ("running", STATE_PAUSING, "paused"))
+    metadata = (getattr(context, "metadata", None) or {}) if context is not None else {}
+    _emit_run_event(host, "on_run_control_changed", RunControlChangedEvent(
+        owner_id=str(metadata.get("owner_id", "") or "") or "direct",
+        task_run_id=str(getattr(context, "task_run_id", "") or "") if context else "",
+        run_state=run_state,
+        lifecycle_active=lifecycle_active,
+        owner_meta=dict(metadata.get("owner_meta") or {}),
+    ))

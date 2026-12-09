@@ -133,6 +133,7 @@ class ControlServer:
         self._lock = threading.Lock()
         self._lanes: dict[str, _Lane] = {}
         self._jobs: dict[str, _JobRecord] = {}
+        self._action_stop_events: set[threading.Event] = set()
         self._finished_job_order: list[str] = []
         self._has_run_any_job = False
         self._last_job: _JobRecord | None = None
@@ -173,6 +174,10 @@ class ControlServer:
     def is_busy(self) -> bool:
         if self.has_active_job():
             return True
+        with self._lock:
+            # 同步动作（如插件 flow_run）期间不能让空闲退出把进程收掉。
+            if self._action_stop_events:
+                return True
         if self._external_busy_check is not None:
             try:
                 if self._external_busy_check():
@@ -259,6 +264,8 @@ class ControlServer:
                     queued = lane.queue.popleft()
                     queued.stop_event.set()
                     self._finish_queued_cancelled(queued, error="控制面已停止")
+            for stop_event in self._action_stop_events:
+                stop_event.set()
         httpd = self._httpd
         self._httpd = None
         if httpd is not None:
@@ -572,6 +579,9 @@ class ControlServer:
 
             cancelled_any = False
             first_job_id = ""
+            for stop_event in self._action_stop_events:
+                stop_event.set()
+                cancelled_any = True
             for lane in self._lanes.values():
                 if lane.active is not None and not lane.active.done_event.is_set():
                     lane.active.stop_event.set()
@@ -696,6 +706,49 @@ def _make_handler(server: ControlServer) -> type[BaseHTTPRequestHandler]:
                 return
             parsed = urlparse(self.path)
             path = parsed.path.rstrip("/") or "/"
+
+            if path.startswith("/control/actions/"):
+                action = path[len("/control/actions/"):].strip("/")
+                if not action:
+                    self._send_json(HTTPStatus.BAD_REQUEST,
+                                    {"ok": False, "error": "缺少动作名"})
+                    return
+                from ..plugins import get_registry
+
+                handler = get_registry().get(
+                    "control_action_handlers", {}).get(action)
+                if handler is None:
+                    self._send_json(HTTPStatus.NOT_FOUND,
+                                    {"ok": False, "error": f"未知动作: {action}"})
+                    return
+                payload = self._read_json() or {}
+                stop_event = threading.Event()
+                server._touch()
+                with server._lock:
+                    server._action_stop_events.add(stop_event)
+                try:
+                    result = handler(
+                        payload,
+                        stop_event=stop_event,
+                        emit=lambda *_args, **_kwargs: None,
+                    )
+                except CliError as exc:
+                    self._send_json(HTTPStatus.OK,
+                                    {"ok": False, "error": str(exc)})
+                    return
+                except Exception as exc:  # noqa: BLE001
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR,
+                                    {"ok": False, "error": str(exc)})
+                    return
+                finally:
+                    with server._lock:
+                        server._action_stop_events.discard(stop_event)
+                    server._touch()
+                self._send_json(
+                    HTTPStatus.OK,
+                    result if isinstance(result, dict) else {"ok": True, "result": result},
+                )
+                return
 
             if path == "/control/jobs":
                 body = self._read_json()

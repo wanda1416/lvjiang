@@ -1,11 +1,21 @@
 """主窗口内部状态到插件公开运行接口的适配器。"""
 from __future__ import annotations
 
+from collections.abc import Callable
 from copy import deepcopy
+from pathlib import Path
 from typing import Any, Literal
 
 from ...core.config.models import HotkeyConfig
-from ...core.plugins.runtime import RuntimeRun, RuntimeTarget
+from ...core.plugins.runtime import (
+    BatchDraftSnapshot,
+    RunEventListener,
+    RunSnapshot,
+    RuntimeRun,
+    RuntimeTarget,
+    SubmissionRouter,
+)
+from .run_constants import STATE_PAUSING
 
 
 class PluginRuntime:
@@ -97,6 +107,83 @@ class PluginRuntime:
             return
         self._host._on_run_workflow(flow_config=config, execution_username=username,
                                     parameter_overrides=overrides)
+
+    def submit_execution_ex(self, req: Any) -> tuple[bool, str]:
+        return self._host.submit_execution_ex(req)
+
+    def set_submission_router(self, router: SubmissionRouter | None) -> None:
+        self._host._submission_router = router
+        self._host.notify_submission_router_changed()
+
+    def subscribe_run_events(self, listener: RunEventListener) -> Callable[[], None]:
+        listeners = self._host._run_event_listeners
+        listeners.append(listener)
+
+        def unsubscribe() -> None:
+            if listener in listeners:
+                listeners.remove(listener)
+
+        return unsubscribe
+
+    def find_workflow_config(self, task_id: str) -> dict[str, Any] | None:
+        return self._host._find_workflow_config(task_id)
+
+    def users_dir(self) -> Path:
+        return Path(self._host._session_manager._users_dir)
+
+    def current_batch_draft(self) -> BatchDraftSnapshot | None:
+        tab = getattr(self._host, "_batch_tab", None)
+        if tab is None:
+            return None
+        return BatchDraftSnapshot(
+            group_id=str(getattr(tab, "_group_id", "") or ""),
+            group=getattr(tab, "_item", None),
+            draft=deepcopy(getattr(tab, "_draft", None)),
+        )
+
+    def show_status_message(self, text: str, timeout_ms: int = 4000) -> None:
+        bar = self._host.statusBar()
+        if bar is not None:
+            bar.showMessage(text, timeout_ms)
+
+    def current_run_snapshot(self) -> RunSnapshot | None:
+        host = self._host
+        run = host._current_run_context
+        run_state = str(getattr(host, "_run_state", "idle"))
+        lifecycle_active = run is None and run_state in ("running", STATE_PAUSING, "paused")
+        if run is None and not lifecycle_active:
+            return None
+        metadata = dict(getattr(run, "metadata", {}) or {}) if run is not None else {}
+        return RunSnapshot(
+            owner_id=str(metadata.get("owner_id", "") or ""),
+            task_run_id=str(getattr(run, "task_run_id", "") or ""),
+            target_id=str(getattr(run, "target_id", "") or ""),
+            username=str(getattr(run, "username", "") or ""),
+            run_state=run_state,
+            lifecycle_active=lifecycle_active,
+            metadata=metadata,
+        )
+
+    def control_current(
+        self, action: Literal["stop", "pause", "resume"], *, pause_dispatch: bool = True,
+    ) -> None:
+        host = self._host
+        if action == "stop":
+            host._request_stop(stop_confirmed=True, pause_dispatch=pause_dispatch)
+        elif action == "pause":
+            host._request_pause()
+        elif action == "resume":
+            if str(getattr(host, "_run_state", "idle")) != "paused":
+                raise ValueError("任务当前未暂停")
+            host._on_pause_resume()
+        else:
+            raise ValueError("不支持的任务控制操作")
+
+    def resolve_lane_target(self, preferred: str) -> str:
+        target = str(preferred or "").strip()
+        if target in {"", "window", "auto", "default"}:
+            return self.current_target_id or "window"
+        return target
 
     def pages(self) -> tuple[Any, ...]:
         tabs = self._host._left_tabs

@@ -265,6 +265,16 @@ def register_hooks(hooks: AppHooks, registry: dict[str, Any] | None = None) -> N
         registry.setdefault("right_tab_builders", []).extend(hooks.right_tab_builders)
         logger.info("[plugin]   right tabs: {}", [label for label, _ in hooks.right_tab_builders])
 
+    if hooks.batch_action_builders:
+        registry.setdefault("batch_action_builders", []).extend(hooks.batch_action_builders)
+        logger.info("[plugin]   batch actions: {}", len(hooks.batch_action_builders))
+
+    if hooks.control_action_handlers:
+        registry.setdefault("control_action_handlers", {}).update(
+            hooks.control_action_handlers)
+        logger.info("[plugin]   control actions: {}",
+                    sorted(hooks.control_action_handlers))
+
     if hooks.menu_builders:
         registry.setdefault("menu_builders", []).extend(hooks.menu_builders)
         logger.info("[plugin]   menu builders: {}", len(hooks.menu_builders))

@@ -33,6 +33,16 @@ from ._host import _MainWindowMixinBase
 _PARAM_SAVE_DELAY_MS = 250
 
 
+def _tab_page_key(widget) -> str:
+    """页签的稳定标识：插件优先声明 ``ui_page_key``，内置页退回 objectName/类名。"""
+    if widget is None:
+        return ""
+    key = str(getattr(widget, "ui_page_key", "") or "")
+    if key:
+        return key
+    return str(widget.objectName() or type(widget).__name__)
+
+
 class UiStateMixin(_MainWindowMixinBase):
     """UI 状态与日常页配置持久化混入类"""
 
@@ -74,13 +84,22 @@ class UiStateMixin(_MainWindowMixinBase):
         if isinstance(connection_sizes, list) and len(connection_sizes) == 2 \
                 and all(s > 0 for s in connection_sizes):
             self._connection_splitter.setSizes([int(s) for s in connection_sizes])
-        # 恢复左右 Tab 页签
+        # 恢复左右 Tab 页签：右区优先按稳定 key，插件页签增删后索引会漂移。
         left_idx = page.get("left_tab_index", 0)
-        right_idx = page.get("right_tab_index", 0)
+        right_key = str(page.get("right_tab_key") or "")
         if 0 <= left_idx < self._left_tabs.count():
             self._left_tabs.setCurrentIndex(left_idx)
-        if 0 <= right_idx < self.tabs.count():
-            self.tabs.setCurrentIndex(right_idx)
+        restored_right = False
+        if right_key:
+            for index in range(self.tabs.count()):
+                if _tab_page_key(self.tabs.widget(index)) == right_key:
+                    self.tabs.setCurrentIndex(index)
+                    restored_right = True
+                    break
+        if not restored_right:
+            right_idx = page.get("right_tab_index", 0)
+            if 0 <= right_idx < self.tabs.count():
+                self.tabs.setCurrentIndex(right_idx)
 
     def _save_ui_state(self):
         """退出时安全合并 ui_state.main_page。"""
@@ -93,6 +112,7 @@ class UiStateMixin(_MainWindowMixinBase):
                 "splitter_sizes": self._main_splitter.sizes(),
                 "left_tab_index": self._left_tabs.currentIndex(),
                 "right_tab_index": self.tabs.currentIndex(),
+                "right_tab_key": _tab_page_key(self.tabs.currentWidget()),
             }
             connection_splitter = getattr(self, "_connection_splitter", None)
             if connection_splitter is not None:
@@ -108,6 +128,7 @@ class UiStateMixin(_MainWindowMixinBase):
             update_ui_page_state("main_page", {
                 "left_tab_index": self._left_tabs.currentIndex(),
                 "right_tab_index": self.tabs.currentIndex(),
+                "right_tab_key": _tab_page_key(self.tabs.currentWidget()),
             })
         except Exception as e:
             logger.warning(f"保存 Tab 页签失败: {e}")

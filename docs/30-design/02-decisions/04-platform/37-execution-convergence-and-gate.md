@@ -5,7 +5,7 @@ status: active
 
 # 执行入口收口与统一并发拦截层（Flow 调度前置专项）
 
-状态：方案修订完成，作为 [PC 端 Flow 调度任务工作台设计方案](08-flow-schedule-workbench.md) 的前置基础设施专项。
+状态：已实现，作为 [PC 端 Flow 调度任务工作台设计方案](38-flow-schedule-workbench.md) 的前置基础设施专项。
 
 ## 一、立项背景与现状问题
 
@@ -82,7 +82,7 @@ status: active
 ```python
 @dataclass(frozen=True)
 class ExecutionRequest:
-    kind: Literal["task", "batch"]
+    kind: Literal["task", "batch", "implementation", "auxiliary"]
     target_id: str
     username: str = ""
     task_id: str = ""
@@ -90,18 +90,33 @@ class ExecutionRequest:
     params_override: dict[str, Any] = field(default_factory=dict)
     unattended: bool = False
     mode: Literal["production", "debug_test"] = "production"
-    source: Literal["direct", "flow", "cli", "debug"] = "direct"
+    source: Literal["direct", "flow", "cli", "debug", "mcp"] = "direct"
     busy_policy: Literal["reject", "wait"] = "reject"
     flow_id: str = ""
     job_instance_id: str = ""
+    flow_has_batch_teardown: bool = False
+    target_kind: str = ""
+    target_label: str = ""
+    target_lock_key: str = ""
+    users_dir: Path | None = None
+    label: str = ""
+    flow_config: Any = None
+    impl_name: str = ""
+    configure: Any = None
+    history_params: Any = None
+    prechecked_device_busy: bool = False
 ```
+
+`kind` 中的 `implementation` 供插件工作流入口复用同一契约，`auxiliary` 供调试/录制入口
+占槽；目标相关字段（`target_kind` / `target_label` / `target_lock_key`）由调用方在提交前
+解析，`users_dir` 用于把用户锁限定到正确的用户目录。
 
 - **门禁检测与忙时策略分离**：`ExecutionGate` 放在无 UI 的 `src/lvjiang/core/execution/gate.py`，负责原子化的冲突检测与锁获取（统一无死锁加锁顺序 `target_lease → user_lease` + 进程内目标/用户槽位），返回结构化判定（`allowed` / `denial_code` / 冲突来源）：
   - **Windows 跨进程 `target_lease` 粒度**：**后台模式**（`background_mode=True`）按进程加锁（`windows:pid:<pid>`，客户端重启触发 `_on_target_window_rebound` 时同步迁移锁）；**前台模式**（`background_mode=False`）锁整机桌面（`windows:desktop`），防止多任务抢占键鼠焦点。
   - **暂停放行与恢复前抢占检查**：主任务处于 `PAUSED`（F11）状态时，`ExecutionGate` **允许**其他任务、调试或录制请求通过；F11 恢复前必须先经 `ExecutionGate.try_resume()` 复检——若暂停期间启动的新任务或辅助操作仍在占用该目标或用户，阻断恢复并提示当前占用方。空闲态下辅助任务占槽并阻断 `_begin_automation()` 新启动。
   - **作用域与边界**：不引入跨进程 target epoch 过度探测；Lv1 多目标门禁作为 GUI 侧策略注入 `ExecutionGate`，不强加于无头 `ControlServer`。
   - **GUI 直跑 / 调律 / 调试测试 / 采集录制（`busy_policy="reject"`）**：冲突时立即拒绝并明确提示占用来源；
-  - **CLI 控制面 / Flow 调度中心（`busy_policy="wait"`）**：冲突时按各自车道等待目标释放后自动派发，**绝不破坏 CLI 既有的 `--on-busy wait` 语义**。
+  - **CLI 控制面 / Flow 调度中心（`busy_policy="wait"`）**：冲突时等待目标释放后自动派发，**绝不破坏 CLI 既有的 `--on-busy wait` 语义**；CLI 在请求内等待，GUI 的 Flow 调度中心不阻塞 UI 线程，由协调器在作业边界按固定间隔（5 秒）重试并保留作业。
 - **模式隔离**：
 
 | 模式 | 调用来源 | 过 `ExecutionGate` | 忙时策略 | 进 Flow 队列 | 写生产历史 | 占用期间阻塞其他任务 |

@@ -49,12 +49,12 @@ default $read_count = false
 # 返回：-1=参数不合法或处于后台模式；否则继续往下执行。
 if not $skill_key in ["1", "2", "3", "4"]
    log error "太极炸鱼：技能按键只允许配置 1-4"
-   return -1
+   return {"status": "failed", "message": "太极炸鱼：技能按键只允许配置 1-4"}
 end
 
 if is_post()
    log error "太极炸鱼：技能按键不支持后台模式，请关闭后台模式后重试"
-   return -1
+   return {"status": "failed", "message": "太极炸鱼：技能按键不支持后台模式，请关闭后台模式后重试"}
 end
 
 eval $loop_count = 0

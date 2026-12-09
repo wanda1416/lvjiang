@@ -515,6 +515,7 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
             # Git 拉取和外部改文件要刷新或重启后才进入场景注册表等单例。
             get_resolver().clear_read_cache()
             self.context = {}
+            self.return_value = None
             self.clear_capture_snapshot()
             # Panel 对齐依赖当前画面，只属于单次顶层运行。
             # DSL 与 Python 业务流共用引擎缓存后，必须在统一

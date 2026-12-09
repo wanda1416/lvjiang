@@ -99,7 +99,6 @@ batch_scheduler:
   "批次收尾": "Batch Wrap-up"
   "批量可执行性子过程必须返回 dict": "The batch executability subroutine must return a dict"
   "批量可执行性检查只支持 DSL 工作流": "Batch executability checks support DSL workflows only"
-  "生命周期 wf 必须返回 dict 或 null": "Lifecycle wf must return a dict or null"
   "生命周期 wf 的 state 必须是 dict": "The lifecycle wf's state must be a dict"
   "生命周期 wf 返回了无效角色": "The lifecycle workflow returned an invalid role"
   "用户结束当前任务，继续下一项": "User ended the current task; continue with the next one"

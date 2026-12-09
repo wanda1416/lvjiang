@@ -95,6 +95,32 @@ def test_window_size_is_fallback_when_geometry_missing(isolated_page, qtbot):
     assert (host.width(), host.height()) == (1100, 720)
 
 
+def test_right_tab_restored_by_stable_key_when_plugin_tab_moves(isolated_page, qtbot):
+    """插件页签增删会让索引漂移：保存了稳定 key 时必须按 key 恢复。"""
+    from lvjiang.core.config import update_ui_page_state
+
+    update_ui_page_state("main_page", {
+        "right_tab_index": 1,
+        "right_tab_key": "flow_schedule",
+    })
+    host = _Host()
+    plugin_page = QWidget()
+    plugin_page.ui_page_key = "flow_schedule"
+    host.tabs.addTab(plugin_page, "任务调度")
+    host._restore_ui_state()
+    assert host.tabs.currentWidget() is plugin_page
+
+
+def test_right_tab_falls_back_to_index_for_old_state(isolated_page, qtbot):
+    """旧配置没有 right_tab_key 时仍按索引恢复。"""
+    from lvjiang.core.config import update_ui_page_state
+
+    update_ui_page_state("main_page", {"right_tab_index": 1})
+    host = _Host()
+    host._restore_ui_state()
+    assert host.tabs.currentIndex() == 1
+
+
 def test_broken_geometry_falls_back_to_window_size(isolated_page, qtbot):
     from lvjiang.core.config import update_ui_page_state
 

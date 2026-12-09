@@ -118,7 +118,7 @@ def test_preflight_does_not_require_or_initialize_result():
     assert engine.output == {}
 
 
-def test_xinfa_normal_finish_preserves_negative_return_and_stock_observations(monkeypatch):
+def test_xinfa_normal_finish_preserves_success_return_and_stock_observations(monkeypatch):
     engine, program = prepare("purchase_xinfa")
     engine._procs.update(parse_text('def declare_profiles($keys)\nreturn 1\nend\ndef nav_main_to_menu()\nreturn 0\nend\ndef sync_weekly_remaining($raw, $key, $fallback, $cap, $label, $source)\nreturn 20\nend\n').procs)
     monkeypatch.setitem(_FUNCTION_REGISTRY, "profile_get", lambda key: 0)
@@ -135,7 +135,7 @@ def test_xinfa_normal_finish_preserves_negative_return_and_stock_observations(mo
     monkeypatch.setattr(engine, "_exec_scan", scan)
     with pytest.raises(_ReturnSignal) as returned:
         engine._exec_body(program.body)
-    assert returned.value.value == -1
+    assert returned.value.value == 0
     result = engine.output["purchase_xinfa"]
     assert result["status"] == "processed"
     assert result["values"]["xinfa_of_week"] == 20

@@ -50,7 +50,11 @@ from lvjiang.ui.widgets.combo_box import AutoWidthComboBox
 from ...core.config import load_available_envs, load_env, load_user_config
 from ...core.config.users import SessionManager
 from ...core.layout.manager import LayoutConfigManager
-from ...core.plugins.runtime import PluginRuntimePort
+from ...core.plugins.runtime import (
+    PluginRuntimePort,
+    RunEventListener,
+    SubmissionRouter,
+)
 from ...core.reference_db import ReferenceDatabase
 from ...core.users.document import UserConfigManager
 from ...i18n import tr
@@ -374,6 +378,9 @@ class MainWindow(
         )
         self._backend = None
         self._cleanup_callbacks: list = []  # 插件注册的关闭时清理回调
+        # 插件的统一投递路由器与运行事件监听器；宿主只做转发，不解析内部结构。
+        self._submission_router: SubmissionRouter | None = None
+        self._run_event_listeners: list[RunEventListener] = []
         # 左侧批量页早于右侧日志页构建；脚本配置告警可能在此期间产生。
         from .run_logs import RunLogEvent
         self._log_buffer: list[RunLogEvent] = []
@@ -390,6 +397,7 @@ class MainWindow(
         from ...core.platforms import create_desktop_input
         self._win_input = create_desktop_input(input_sim=self._user_config.input_sim)
         self._input = self._win_input
+        self._workflow_configs: list[dict[str, Any]] = []
 
         # ── 构建 UI ──
         self._setup_menu()
@@ -961,11 +969,17 @@ class MainWindow(
         # === 中部：左右分栏 ===
         splitter = QSplitter(Qt.Orientation.Horizontal)
 
-        # 左侧 Tab
+        # 顶部调度模式条 + 左侧 Tab
+        left_panel = QWidget()
+        left_layout = QVBoxLayout(left_panel)
+        left_layout.setContentsMargins(0, 0, 0, 0)
+        left_layout.setSpacing(4)
+
         self._left_tabs = QTabWidget()
         self._left_tabs.setMinimumWidth(240)
         self._build_left_tabs()
-        splitter.addWidget(self._left_tabs)
+        left_layout.addWidget(self._left_tabs, 1)
+        splitter.addWidget(left_panel)
 
         # 右侧 Tab（与左侧结构一致，直接添加 QTabWidget）
         self.tabs = QTabWidget()
@@ -1069,13 +1083,6 @@ class MainWindow(
 
         wf_group = QGroupBox(tr("脚本"))
         wf_layout = QVBoxLayout(wf_group)
-        self.workflow_combo = AutoWidthComboBox()
-        self.workflow_combo.setFixedHeight(34)
-        # 脚本名可以很长，下拉框随左侧分栏一起变宽
-        _set_combo_character_capacity(
-            self.workflow_combo, 10, expanding=True)
-        self.workflow_combo.currentIndexChanged.connect(self._on_workflow_combo_changed)
-        wf_layout.addWidget(self.workflow_combo)
         from ..widgets.combo_box import ComboWidthMode
         wf_actions = QHBoxLayout()
         wf_actions.setSpacing(max(8, self.fontMetrics().horizontalAdvance("测")))
@@ -1103,6 +1110,14 @@ class MainWindow(
             button.setMinimumWidth(action_width)
         wf_actions.addWidget(self.btn_load_workflow)
         wf_layout.addLayout(wf_actions)
+
+        self.workflow_combo = AutoWidthComboBox()
+        self.workflow_combo.setFixedHeight(34)
+        # 脚本名可以很长，下拉框随左侧分栏一起变宽
+        _set_combo_character_capacity(
+            self.workflow_combo, 10, expanding=True)
+        self.workflow_combo.currentIndexChanged.connect(self._on_workflow_combo_changed)
+        wf_layout.addWidget(self.workflow_combo)
         daily_layout.addWidget(wf_group)
 
         # 元数据出错的 .wf 不会注册成脚本；不提示的话用户看到的现象就是
@@ -1243,12 +1258,24 @@ class MainWindow(
         self.tabs.currentChanged.connect(self._save_tab_indices)
 
     def _add_plugin_tabs(self, tab_widget: QTabWidget, registry_key: str):
-        """消费注册表中的插件 Tab builder；单个失败只记日志不中断。"""
+        """消费注册表中的插件 Tab builder；单个失败只记日志不中断。
+
+        builder 允许返回 ``None``：插件在自身条件不满足时可静默跳过建页签，
+        宿主不再添加空页签。
+        """
+        added = set(getattr(tab_widget, "_plugin_tab_builders", ()))
         for label, builder in get_registry().get(registry_key, []):
+            if builder in added:
+                continue
             try:
-                tab_widget.addTab(builder(self), tr(label))
+                widget = builder(self)
             except Exception:  # noqa: BLE001
                 logger.exception(f"插件 Tab「{label}」构建失败")
+                continue
+            if widget is not None:
+                tab_widget.addTab(widget, tr(label))
+                added.add(builder)
+        tab_widget._plugin_tab_builders = added  # type: ignore[attr-defined]
 
     # ─── 宿主 API（供插件页面使用）──────────────────────
 
@@ -1282,6 +1309,13 @@ class MainWindow(
         if not hasattr(self, "_plugin_runtime"):
             self._plugin_runtime = PluginRuntime(self)
         return self._plugin_runtime
+
+    def notify_submission_router_changed(self) -> None:
+        """插件切换投递路由器后，统一刷新日常与批量入口的按钮语义。"""
+        self._refresh_run_button()
+        batch_tab = getattr(self, "_batch_tab", None)
+        if batch_tab is not None:
+            batch_tab._refresh_start_feedback()
 
     @property
     def is_running(self) -> bool:
@@ -1373,40 +1407,69 @@ class MainWindow(
         sink = QtSink(self._log_bridge)
         logger.add(sink, level="DEBUG", format="{time:HH:mm:ss} | {level:<7} | {message}")
 
+    # ─── 投递路由 ─────────────────────────────────────────
+
+    def execution_start_action_label(self) -> str:
+        router = getattr(self, "_submission_router", None)
+        if router is not None and router.is_intercepting():
+            return router.start_action_label()
+        return tr("开始执行")
+
+    def _find_workflow_config(self, task_id: str) -> dict[str, Any] | None:
+        """按脚本 ID 解析工作流配置（先查主窗口已加载列表，缺失时回退全量发现）。"""
+        if not task_id:
+            return None
+        for cfg in self._workflow_configs:
+            if cfg.get("id") == task_id:
+                return cfg
+        from ...workflows.discovery import discover_scripts
+
+        for cfg in discover_scripts():
+            if cfg.get("id") == task_id:
+                return cfg
+        return None
+
     # ─── 统一执行提交入口（08.1 ExecutionRequest） ──────────
 
     def submit_execution(self, req: Any) -> bool:
         """GUI 侧唯一自动化执行提交入口，按 ``ExecutionRequest.kind`` 分派。"""
         if req.target_id and self._execution_targets.active_target_id != req.target_id:
             target = self._execution_targets.get(req.target_id)
-            if target is not None:
-                self._capture_launch_draft(self._execution_targets.active_target_id)
-                self._execution_targets.select(req.target_id)
-                self._restore_active_target_view()
+            if target is None:
+                logger.error(f"执行目标不存在: {req.target_id}")
+                self._last_start_denial = "target_unavailable"
+                return False
+            self._capture_launch_draft(self._execution_targets.active_target_id)
+            self._execution_targets.select(req.target_id)
+            self._restore_active_target_view()
 
         if req.kind == "task":
+            if self._running:
+                # 后台派发不能复用按钮的"运行中即停止"语义，也不能假装成功。
+                self._last_start_denial = "busy"
+                return False
+            from ...core.execution import RunOwner
             flow_cfg = req.flow_config
             if flow_cfg is None and req.task_id:
-                flow_cfg = next(
-                    (
-                        cfg for cfg in getattr(self, "_flow_configs", [])
-                        if cfg.get("id") == req.task_id
-                    ),
-                    None,
-                )
+                flow_cfg = self._find_workflow_config(req.task_id)
             self._on_run_workflow(
                 flow_config=flow_cfg,
                 execution_username=req.username or None,
                 parameter_overrides=dict(req.params_override) if req.params_override else None,
+                owner=RunOwner.from_request(req),
+                unattended=bool(req.unattended),
+                lifecycle=req.lifecycle,
             )
             return bool(self._running)
 
         if req.kind == "batch":
             if req.batch_spec is None:
                 raise ValueError("kind='batch' 的 ExecutionRequest 缺少 batch_spec")
+            from ...core.execution import RunOwner
             return self.run_batch(
                 req.batch_spec,
                 prechecked_device_busy=bool(req.prechecked_device_busy),
+                owner=RunOwner.from_request(req),
             )
 
         if req.kind == "implementation":
@@ -1421,9 +1484,22 @@ class MainWindow(
 
         raise ValueError(f"不支持的 ExecutionRequest.kind: {req.kind}")
 
+    def submit_execution_ex(self, req: Any) -> tuple[bool, str]:
+        """执行提交并返回 ``(是否成功, 拒绝类别)``；类别用于调度器的忙时重试。"""
+        self._last_start_denial = ""
+        try:
+            ok = self.submit_execution(req)
+        except Exception:
+            self._last_start_denial = ""
+            raise
+        return bool(ok), self._last_start_denial
+
     # ─── 批处理执行 ───────────────────────────────────────
 
-    def run_batch(self, spec, *, prechecked_device_busy: bool = False) -> bool:
+    def run_batch(
+        self, spec, *, prechecked_device_busy: bool = False,
+        owner: Any = None,
+    ) -> bool:
         """启动批量执行，返回是否成功
 
         spec: 批量页已经冻结好的 `BatchRunSpec`——配置组定义与本次运行草稿在
@@ -1465,6 +1541,7 @@ class MainWindow(
             tr("批量执行"), username="", execution_scope="batch",
             allow_portrait=spec.allow_portrait,
             check_device_busy=not prechecked_device_busy,
+            owner=owner,
         ):
             return False
 
@@ -1539,6 +1616,7 @@ class MainWindow(
             task_stop_clear=task_stop_clear,
         )
         run_context.worker = worker
+        run_context.metadata["batch_worker"] = worker
         batch_tab = self._batch_tab
         assert batch_tab is not None
         batch_tab.bind_run(run_context.task_run_id)

@@ -66,8 +66,6 @@ class ExecutionRequest:
     mode: Literal["production", "debug_test"] = "production"
     source: Literal["direct", "flow", "cli", "debug", "mcp"] = "direct"
     busy_policy: Literal["reject", "wait"] = "reject"
-    flow_id: str = ""
-    job_instance_id: str = ""
     target_kind: str = ""
     target_label: str = ""
     target_lock_key: str = ""
@@ -78,6 +76,35 @@ class ExecutionRequest:
     configure: Any = None
     history_params: Any = None
     prechecked_device_busy: bool = False
+    lifecycle: Any = None
+    # 通用运行属主：空或 "direct" 表示左区直跑，插件派发时传插件 ID。
+    owner_id: str = ""
+    owner_running_label: str = ""
+    owner_control_hint: str = ""
+    owner_meta: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class RunOwner:
+    """通用运行属主：宿主只搬运，不解析插件内部结构。"""
+
+    owner_id: str = ""
+    running_label: str = ""
+    control_hint: str = ""
+    meta: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def is_direct(self) -> bool:
+        return not self.owner_id or self.owner_id == "direct"
+
+    @classmethod
+    def from_request(cls, req: ExecutionRequest) -> "RunOwner":
+        return cls(
+            owner_id=str(getattr(req, "owner_id", "") or ""),
+            running_label=str(getattr(req, "owner_running_label", "") or ""),
+            control_hint=str(getattr(req, "owner_control_hint", "") or ""),
+            meta=dict(getattr(req, "owner_meta", {}) or {}),
+        )
 
 
 class GateDenial(StrEnum):

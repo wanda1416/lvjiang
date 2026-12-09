@@ -33,6 +33,7 @@ def controls():
     host._refresh_pause_button = lambda: RunControlMixin._refresh_pause_button(host)
     batch = SimpleNamespace(
         _host=host, _btn_run=QPushButton(), _btn_pause_resume=QPushButton(),
+        _running=False,
         _start_feedback=ExecutionFeedback(), _item=BatchConfigItem(name="测试配置"),
         _script_order=["example"], _user_order=["example"],
         # 真实 BatchTab 开始前会把防抖中的生命周期参数落盘；本用例只验提示文案，

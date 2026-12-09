@@ -8,7 +8,8 @@ from datetime import date
 from .code import Entitlement, License, LicenseError, evaluate, verify_code
 from .hardware import current_serial, serial_is_wellformed
 from .levels import Level, level_label, load_levels
-from .store import clear_code, license_path, load_code, save_code
+from .store import clear_code as _store_clear_code
+from .store import license_path, load_code, save_code
 
 #: 授权按**等级**划分，等级表见 ``levels.json``（``load_levels()`` 读取）。
 #: 激活码正文里写的是 ``lv1`` 这样的等级名，门禁处问的也是等级：功能会增删改名，
@@ -62,6 +63,11 @@ def refresh_entitlement() -> Entitlement:
     global _cached
     _cached = None
     return current_entitlement()
+
+
+def clear_code() -> bool:
+    """清除本地激活码。"""
+    return _store_clear_code()
 
 
 def has_feature(feature: str) -> bool:

@@ -8,7 +8,6 @@ from PyQt6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
     QDialog,
-    QFileDialog,
     QHBoxLayout,
     QHeaderView,
     QInputDialog,
@@ -38,6 +37,7 @@ from ..widgets.button_styles import apply_button_style
 from ..widgets.layout_helpers import fit_combo_popup_to_contents
 from ..widgets.theme import get_theme_manager
 from .compact_fields import CompactFields
+from .workflow_selector import browse_workflow_file, create_workflow_selector
 
 
 class BatchConfigDialog(QDialog):
@@ -176,10 +176,8 @@ class BatchConfigDialog(QDialog):
             ("prepare_item", tr_label('条目准备工作流')),
             ("finish_item", tr_label('条目收尾工作流')),
         ):
-            row, combo = self._create_wf_selector()
+            selector, combo = create_workflow_selector(self, populate_candidates=False)
             self._selectors[key] = combo
-            selector = QWidget()
-            selector.setLayout(row)
             wf_form.add_field(label, selector, new_row=key in ("batch_setup", "prepare_item"))
         self._skip_single_lifecycle = QCheckBox(
             tr("单个执行单元时跳过上述生命周期工作流")
@@ -187,13 +185,11 @@ class BatchConfigDialog(QDialog):
         self._skip_single_lifecycle.setToolTip(
             tr("实际只选择一个用户单元时，直接执行任务；属性单元始终运行准备工作流")
         )
-        recover_row, recover_combo = self._create_wf_selector()
+        recover_widget, recover_combo = create_workflow_selector(self, populate_candidates=False)
         self._selectors["recover_unattended"] = recover_combo
         recover_combo.setToolTip(tr(
             "无人值守撞上异常暂停后，用它把游戏收回登录主页。"
             "主页面的「无人值守」要等这里配好才能勾选"))
-        recover_widget = QWidget()
-        recover_widget.setLayout(recover_row)
         wf_form.add_field(tr_label('异常恢复工作流'), recover_widget, new_row=True)
         wf_form.add_field(None, self._skip_single_lifecycle)
         # 生命周期参数属于本次执行，在主页面「批量 - 参数」里随时调整；这里只
@@ -233,16 +229,8 @@ class BatchConfigDialog(QDialog):
         layout.addLayout(buttons)
 
     def _create_wf_selector(self):
-        row = QHBoxLayout()
-        row.setContentsMargins(0, 0, 0, 0)
-        combo = AutoWidthComboBox()
-        combo.setEditable(True)
-        row.addWidget(combo, 1)
-        browse = QPushButton(tr("浏览..."))
-        browse.clicked.connect(lambda: self._browse_wf(combo))
-        apply_button_style(browse, variant="neutral")
-        row.addWidget(browse)
-        return row, combo
+        widget, combo = create_workflow_selector(self, populate_candidates=False)
+        return widget.layout(), combo
 
     # ─── 两列选择树：可见 / 默认执行 ───────────────────────
 
@@ -349,30 +337,7 @@ class BatchConfigDialog(QDialog):
             self._updating_choices = False
 
     def _browse_wf(self, combo: AutoWidthComboBox) -> None:
-        from pathlib import Path
-
-        from ...core.config import get_resolver
-        resolver = get_resolver()
-        root = resolver.system_dir / "workflows"
-        path, _ = QFileDialog.getOpenFileName(
-            self, tr("选择工作流文件"), str(root), tr("工作流文件 (*.wf)"))
-        if not path:
-            return
-        # 槽位存的是「相对 workflows 根」的路径，执行侧拿它拼
-        # workflows/{value} 再 resolve_read。三层根目录都可能被选中，逐个
-        # 试；都不匹配就拒绝——存下绝对路径的话拼进去必然解析失败。
-        chosen = Path(path).resolve()
-        for layer_root in (resolver.local_dir, resolver.system_dir):
-            base = (layer_root / "workflows").resolve()
-            try:
-                value = chosen.relative_to(base).as_posix()
-            except ValueError:
-                continue
-            combo.setCurrentText(value)
-            return
-        QMessageBox.warning(
-            self, tr("选择工作流文件"),
-            tr("请选择 workflows 目录下的 .wf 文件"))
+        browse_workflow_file(self, combo)
 
     def _refresh_config_list(self) -> None:
         self._config_combo.blockSignals(True)

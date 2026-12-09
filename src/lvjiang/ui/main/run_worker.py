@@ -15,12 +15,50 @@ from ...errors import log_failure
 from ...i18n import tr
 
 
-def other_task_running_label(host: Any, scope: str) -> str:
-    """只读当前查看目标的运行快照，非所属页面仅展示占用状态。"""
+def _run_owner_metadata(host: Any) -> dict[str, Any]:
     context = getattr(host, "_current_run_context", None)
+    return getattr(context, "metadata", None) or {}
+
+
+def submission_intercepts(host: Any, scope: str) -> bool:
+    """当前入口是否由投递路由器接管（入队而非直跑）。
+
+    直跑作业的运行控制权仍在它自己的页面：只有「不是本页直跑」的运行
+    才算被接管。插件派发的作业无论哪个页面都由插件接管。
+    """
+    router = getattr(host, "_submission_router", None)
+    if router is None or not router.is_intercepting():
+        return False
+    if not getattr(host, "_running", False):
+        return True
+    metadata = _run_owner_metadata(host)
+    owner_id = str(metadata.get("owner_id", "") or "")
+    if owner_id and owner_id != "direct":
+        return True
+    return str(metadata.get("execution_scope", "daily")) != scope
+
+
+def other_task_running_label(host: Any, scope: str) -> str:
+    """只读当前查看目标的运行快照，非所属页面仅展示占用状态。
+
+    占用文案按「谁提交」划分而不是按当前模式：插件派发的作业（运行实例
+    的 ``owner_id`` 非 ``direct``）的控制权永久在插件页，无论之后模式
+    开关如何，左区都不会把它显示成「日常/批量任务运行中」或当成停止对象；
+    直跑作业的占用显示维持原样，与投递路由器开关无关。
+    """
+    context = host._current_run_context
     if context is None:
         return ""
-    execution_scope = context.metadata.get("execution_scope", "daily")
+    metadata = context.metadata
+    owner_id = str(metadata.get("owner_id", "") or "")
+    if owner_id and owner_id != "direct":
+        router = getattr(host, "_submission_router", None)
+        if (router is not None and router.is_intercepting()
+                and scope in ("daily", "batch")):
+            # 路由器接管：左区日常/批量只保留入队入口，插件作业的占用不拦入队
+            return ""
+        return str(metadata.get("owner_running_label") or tr("任务运行中"))
+    execution_scope = metadata.get("execution_scope", "daily")
     if execution_scope == scope:
         return ""
     if execution_scope == "daily":

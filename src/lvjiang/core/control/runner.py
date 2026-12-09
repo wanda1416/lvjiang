@@ -174,6 +174,7 @@ def _execute_class_workflow(
     wait_timeout: float,
     stop_event: threading.Event,
     emit: Callable[[str, dict[str, Any]], None],
+    lifecycle: Any = None,
 ) -> dict[str, Any]:
     """执行插件注册的 Python class 工作流（如自动调律/采集等）。"""
     from ...workflows.implementations import get_workflow_class
@@ -183,6 +184,7 @@ def _execute_class_workflow(
         finish_history_safely,
         instantiate_class_workflow,
         normalize_script_failure,
+        run_item_with_lifecycle,
     )
     from ..layout.storage import load_layout_by_key
 
@@ -272,14 +274,38 @@ def _execute_class_workflow(
             target=target, layout=eff_layout, started=started,
             record_history=not no_history,
         )
+        lifecycle_meta: dict[str, Any] | None = None
+
+        def _exec_main() -> Any:
+            if lifecycle is None:
+                return engine.execute(wf_instance, initial_variables=params)
+            nonlocal lifecycle_meta
+            lc_out = run_item_with_lifecycle(
+                engine,
+                lambda: engine.execute(wf_instance, initial_variables=params),
+                username=username,
+                lifecycle=lifecycle,
+                stop_check=stop_event.is_set,
+            )
+            lifecycle_meta = {
+                "entered_task": lc_out.entered_task,
+                "failed_stage": lc_out.failed_stage,
+                "cleanup_ran": lc_out.cleanup_ran,
+                "cleanup_ok": lc_out.cleanup_ok,
+                "cleanup_error": lc_out.cleanup_error,
+            }
+            if lc_out.main_exception is not None:
+                raise lc_out.main_exception
+            return lc_out.main_result
+
         try:
             capture_ctx = task_run.capture_logs() if task_run is not None else None
             if capture_ctx is not None:
                 with capture_ctx, u_lease.authorized():
-                    result = engine.execute(wf_instance, initial_variables=params)
+                    result = _exec_main()
             else:
                 with u_lease.authorized():
-                    result = engine.execute(wf_instance, initial_variables=params)
+                    result = _exec_main()
         except BaseException:
             _finish_history(task_run, "failed", result_path=None)
             raise
@@ -302,29 +328,36 @@ def _execute_class_workflow(
                 result_path=result_path,
                 error_message=failure_msg,
             )
-            return _outcome(
+            out = _outcome(
                 ok=False, config=config, username=username,
                 target=target.serial, layout=eff_layout, started=started,
                 result=result, result_path=result_path,
                 error=failure_msg, code=EXIT_RUNTIME,
             )
+            if lifecycle_meta is not None:
+                out["lifecycle_meta"] = lifecycle_meta
+            return out
         _finish_history(
             task_run,
             "interrupted" if interrupted else "success",
             result_path=result_path,
         )
         if interrupted:
-            return _outcome(
+            out = _outcome(
                 ok=False, config=config, username=username,
                 target=target.serial, layout=eff_layout, started=started,
                 result=result, result_path=result_path,
                 error="运行已中断", code=EXIT_INTERRUPTED,
             )
-        return _outcome(
-            ok=True, config=config, username=username,
-            target=target.serial, layout=eff_layout, started=started,
-            result=result, result_path=result_path,
-        )
+        else:
+            out = _outcome(
+                ok=True, config=config, username=username,
+                target=target.serial, layout=eff_layout, started=started,
+                result=result, result_path=result_path,
+            )
+        if lifecycle_meta is not None:
+            out["lifecycle_meta"] = lifecycle_meta
+        return out
     except HeadlessPause as error:
         raise CliError(f"工作流要求人工介入: {error}", EXIT_RUNTIME) from error
     finally:
@@ -347,6 +380,7 @@ def _execute_batch(
     from ..batch.config import load_batch_config
     from ..batch.exclusions import collect_exclusions
     from ..batch.models import BatchContext, BatchRunSpec, BatchScript
+    from ..batch.preflight import build_batch_run_spec_prune_only
     from ..batch.run import load_draft
     from ..batch.scheduler import BatchScheduler
     from ..config import load_user_config
@@ -377,86 +411,101 @@ def _execute_batch(
 
     catalog = {str(s["id"]): s for s in discover_scripts() if s.get("id")}
     available_users = set(list_user_names())
-    all_users = [name for name in item.usernames if name in available_users] or sorted(available_users)
-    if item.execution_unit_key == "user":
-        entry_candidates = all_users
-        entry_defaults = item.default_usernames
-    else:
-        members: dict[str, list[str]] = {}
-        for name in all_users:
-            metadata = load_user_metadata(name)
-            val = str(metadata.attributes.get(item.execution_unit_key, "")).strip() if metadata else ""
-            if val:
-                members.setdefault(val, []).append(name)
-        entry_candidates = list(members)
-        entry_defaults = item.default_units.get(item.execution_unit_key, entry_candidates)
-
-    draft = load_draft(item.id)
-    draft.reconcile(
-        task_candidates=[tid for tid in item.task_ids if tid in catalog],
-        task_defaults=item.default_task_ids,
-        entry_candidates=entry_candidates,
-        entry_defaults=entry_defaults,
-        unit_key=item.execution_unit_key,
-    )
-
-    # CLI 覆盖：users / tasks / rounds / unattended
-    override_users = payload.get("users")
-    if isinstance(override_users, list) and override_users:
-        entries = [str(u).strip() for u in override_users if str(u).strip()]
-    else:
-        entries = draft.entry_selection(item.execution_unit_key).execution_order()
-
-    override_tasks = payload.get("tasks")
-    if isinstance(override_tasks, list) and override_tasks:
-        selected_task_ids = [str(t).strip() for t in override_tasks if str(t).strip()]
-    else:
-        selected_task_ids = draft.tasks.execution_order()
-
-    if not entries or not selected_task_ids:
-        raise CliError(
-            f"批量配置组「{item.name}」没有可执行的条目或任务",
-            EXIT_USAGE,
-        )
-
-    missing_tasks = [tid for tid in selected_task_ids if tid not in catalog]
-    if missing_tasks:
-        raise CliError(f"批量配置组包含未知任务: {', '.join(missing_tasks)}", EXIT_NOT_FOUND)
-
-    if "rounds" in payload and payload["rounds"] is not None:
+    batch_draft = payload.get("batch_draft")
+    if isinstance(batch_draft, dict) and batch_draft:
         try:
-            draft.rounds = max(1, int(payload["rounds"]))
-        except (TypeError, ValueError) as exc:
-            raise CliError(f"无效轮次 rounds={payload['rounds']!r}", EXIT_USAGE) from exc
-    if "unattended" in payload and payload["unattended"] is not None:
-        draft.unattended = bool(payload["unattended"])
+            spec, warnings = build_batch_run_spec_prune_only(
+                item.id,
+                batch_draft,
+                users_dir=constants.USERS_DIR,
+                script_catalog=catalog,
+                available_users=available_users,
+            )
+        except ValueError as exc:
+            raise CliError(str(exc), EXIT_USAGE) from exc
+        for warning in warnings:
+            emit("log", {"level": "WARNING", "message": warning})
+    else:
+        all_users = [name for name in item.usernames if name in available_users] or sorted(available_users)
+        if item.execution_unit_key == "user":
+            entry_candidates = all_users
+            entry_defaults = item.default_usernames
+        else:
+            members: dict[str, list[str]] = {}
+            for name in all_users:
+                metadata = load_user_metadata(name)
+                val = str(metadata.attributes.get(item.execution_unit_key, "")).strip() if metadata else ""
+                if val:
+                    members.setdefault(val, []).append(name)
+            entry_candidates = list(members)
+            entry_defaults = item.default_units.get(item.execution_unit_key, entry_candidates)
 
-    scripts = [
-        BatchScript(
-            id=tid,
-            name=script_display_name(catalog[tid]),
-            wf_file=str(catalog[tid].get("wf_file") or ""),
-            class_name=str(catalog[tid].get("class") or ""),
-            scope=str(catalog[tid].get("scope") or "daily"),
-            parameters=catalog[tid].get("parameters"),
-            env=catalog[tid].get("env"),
-            batch_check=str(catalog[tid].get("batch_check") or ""),
-            unit_profile_keys=tuple(
-                str(key) for key in (
-                    catalog[tid].get("batch_unit_profile_keys") or [])),
+        draft = load_draft(item.id)
+        draft.reconcile(
+            task_candidates=[tid for tid in item.task_ids if tid in catalog],
+            task_defaults=item.default_task_ids,
+            entry_candidates=entry_candidates,
+            entry_defaults=entry_defaults,
+            unit_key=item.execution_unit_key,
         )
-        for tid in selected_task_ids
-    ]
-    candidates = entries if item.execution_unit_key == "user" else all_users
-    excluded = collect_exclusions(candidates, selected_task_ids, constants.USERS_DIR)
-    spec = BatchRunSpec.build(
-        item,
-        draft,
-        entries=entries,
-        scripts=scripts,
-        candidate_usernames=candidates,
-        excluded=excluded,
-    )
+
+        # CLI 覆盖：users / tasks / rounds / unattended
+        override_users = payload.get("users")
+        if isinstance(override_users, list) and override_users:
+            entries = [str(u).strip() for u in override_users if str(u).strip()]
+        else:
+            entries = draft.entry_selection(item.execution_unit_key).execution_order()
+
+        override_tasks = payload.get("tasks")
+        if isinstance(override_tasks, list) and override_tasks:
+            selected_task_ids = [str(t).strip() for t in override_tasks if str(t).strip()]
+        else:
+            selected_task_ids = draft.tasks.execution_order()
+
+        if not entries or not selected_task_ids:
+            raise CliError(
+                f"批量配置组「{item.name}」没有可执行的条目或任务",
+                EXIT_USAGE,
+            )
+
+        missing_tasks = [tid for tid in selected_task_ids if tid not in catalog]
+        if missing_tasks:
+            raise CliError(f"批量配置组包含未知任务: {', '.join(missing_tasks)}", EXIT_NOT_FOUND)
+
+        if "rounds" in payload and payload["rounds"] is not None:
+            try:
+                draft.rounds = max(1, int(payload["rounds"]))
+            except (TypeError, ValueError) as exc:
+                raise CliError(f"无效轮次 rounds={payload['rounds']!r}", EXIT_USAGE) from exc
+        if "unattended" in payload and payload["unattended"] is not None:
+            draft.unattended = bool(payload["unattended"])
+
+        scripts = [
+            BatchScript(
+                id=tid,
+                name=script_display_name(catalog[tid]),
+                wf_file=str(catalog[tid].get("wf_file") or ""),
+                class_name=str(catalog[tid].get("class") or ""),
+                scope=str(catalog[tid].get("scope") or "daily"),
+                parameters=catalog[tid].get("parameters"),
+                env=catalog[tid].get("env"),
+                batch_check=str(catalog[tid].get("batch_check") or ""),
+                unit_profile_keys=tuple(
+                    str(key) for key in (
+                        catalog[tid].get("batch_unit_profile_keys") or [])),
+            )
+            for tid in selected_task_ids
+        ]
+        candidates = entries if item.execution_unit_key == "user" else all_users
+        excluded = collect_exclusions(candidates, selected_task_ids, constants.USERS_DIR)
+        spec = BatchRunSpec.build(
+            item,
+            draft,
+            entries=entries,
+            scripts=scripts,
+            candidate_usernames=candidates,
+            excluded=excluded,
+        )
 
     dry_run = bool(payload.get("dry_run", False))
     if dry_run:
@@ -582,6 +631,7 @@ def _execute_batch(
     }
 
 
+
 def run_job(
     payload: dict[str, Any],
     *,
@@ -606,6 +656,7 @@ def run_job(
     on_busy = str(payload.get("on_busy") or "wait").strip().lower() or "wait"
     wait_timeout = float(payload.get("wait_timeout") or 0.0)
     timeout = float(payload.get("timeout") or 0.0)
+    lifecycle = payload.get("lifecycle")
 
     # 临时 .wf 文件直接走 task_cli.execute
     if script_file:
@@ -622,6 +673,7 @@ def run_job(
             on_busy=on_busy,
             wait_timeout=wait_timeout,
             stop_event=stop_event,
+            lifecycle=lifecycle,
         )
         return execute_wf_request(req)
 
@@ -640,6 +692,7 @@ def run_job(
             wait_timeout=wait_timeout,
             stop_event=stop_event,
             emit=emit,
+            lifecycle=lifecycle,
         )
 
     req = RunRequest(
@@ -655,5 +708,6 @@ def run_job(
         on_busy=on_busy,
         wait_timeout=wait_timeout,
         stop_event=stop_event,
+        lifecycle=lifecycle,
     )
     return execute_wf_request(req)

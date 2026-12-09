@@ -28,7 +28,7 @@
 #   main_art、sub_art — 目标方案的两门武学；留空时从游戏方案读取
 # 前置：游戏已使用目标方案且当前在主页。
 # 后置：成功时已回到主页，八个槽位已写入该方案；写入目标不安全时整段跳过。
-# 返回：成功写入的槽位数；-1=导航或页面不确定，调用方按失败处理。
+# 返回：0=成功；-1=导航或页面不确定，调用方按失败处理。
 #
 # 直接运行只负责解析参数；可复用逻辑位于 scan_equipped_plan 子过程。
 default $plan_name = ""
@@ -40,4 +40,4 @@ eval $target = loadout_scan_target($plan_name, $main_art, $sub_art)
 call $written = scan_equipped_plan($target.name, $target.main_art, $target.sub_art)
 if $written < 0 -> return -1
 log info "备战方案装备扫描完成: " + $target.name + "，成功写入 " + $written + "/8 件"
-return $written
+return 0

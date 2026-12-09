@@ -83,6 +83,10 @@
 | [34-feedback-inbox-and-agent-loop.md](04-platform/34-feedback-inbox-and-agent-loop.md) | 用户侧反馈查阅与启动未读检查、原工单补传与防注入 Agent 自动循环 |
 | [35-i18n.md](04-platform/35-i18n.md) | 国际化支持框架：`tr()` 词表、随包 12 语种与配置显示名多语言载体 |
 | [36-local-control-plane-and-thin-cli.md](04-platform/36-local-control-plane-and-thin-cli.md) | 本地控制面与纯 Python 薄壳 `lvjiang-cli`：跨进程目标锁、按目标排队与瘦身打包 |
+| [37-execution-convergence-and-gate.md](04-platform/37-execution-convergence-and-gate.md) | 执行入口收口与统一并发拦截层：SingleTaskExecutor 底层原语、批量失败/终态修复与无 UI ExecutionGate |
+| [38-flow-schedule-workbench.md](04-platform/38-flow-schedule-workbench.md) | PC 端 Flow 调度任务工作台：三层正交模型、条件门控与优先级队列、GUI 工作台与无头控制面同源调度 |
+| [39-run-control-and-job-outcome.md](04-platform/39-run-control-and-job-outcome.md) | 运行控制与作业结果：业务结果与用户控制事件分离、单租约生命周期并入运行实例与清理失败分级计数 |
+| [40-flow-schedule-plugin-decoupling.md](04-platform/40-flow-schedule-plugin-decoupling.md) | 任务调度迁出为外置插件：通用投递路由/运行属主/运行事件契约、控制面动作与 Lv1 静默门禁 |
 
 ## editor（编辑器域：WF 编辑器插件、任务历史、运行态与保存边界）
 

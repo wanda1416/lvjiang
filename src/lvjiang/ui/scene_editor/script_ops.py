@@ -95,6 +95,9 @@ class ScriptOpsMixin(_SceneEditorMixinBase):
         _get_current_scene_key()
     """
 
+    #: 本次脚本测试是否已被要求结束；未运行时为 False。
+    _script_stop_requested = False
+
     # ─── 脚本文件 ────────────────────────────────────────
 
     def _auto_load_script(self):
@@ -303,7 +306,7 @@ class ScriptOpsMixin(_SceneEditorMixinBase):
                 run_env=main_win._selected_run_env(),
                 window_left=window_left,
                 window_top=window_top,
-                stop_check=lambda: getattr(self, "_script_stop_requested", False),
+                stop_check=lambda: self._script_stop_requested,
             )
             # session/context 装配（与主入口一致）
             # 使用下拉列表选中的用户，而非主页面的 active user
@@ -421,7 +424,7 @@ class ScriptOpsMixin(_SceneEditorMixinBase):
         self._release_script_gate_lease()
         worker = getattr(self, "_script_worker", None)
         self._script_worker = None
-        stopped = getattr(self, "_script_stop_requested", False)
+        stopped = self._script_stop_requested
         self._script_stop_requested = False
         self._set_script_running_ui(False)
         if worker is None:

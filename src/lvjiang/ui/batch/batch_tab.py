@@ -174,6 +174,16 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         config_row.addWidget(self._config_combo, stretch=1)
         layout.addLayout(config_row)
 
+        # 插件动作行：无可见控件时整行不渲染（宿主只认构建器返回值）。
+        self._plugin_batch_builders: set = set()
+        self._batch_action_row = QWidget()
+        self._batch_action_layout = QHBoxLayout(self._batch_action_row)
+        self._batch_action_layout.setContentsMargins(0, 0, 0, 0)
+        self._batch_action_layout.setSpacing(8)
+        self._batch_action_layout.addStretch(1)
+        layout.addWidget(self._batch_action_row)
+        self._add_plugin_batch_actions()
+
         # ── 五页子 Tab ──
         self._sub_tabs = QTabWidget()
         self._sub_tabs.addTab(self._build_script_page(), tr("脚本"))
@@ -182,6 +192,27 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         self._sub_tabs.addTab(self._build_params_page(), tr("参数"))
         self._sub_tabs.addTab(self._build_task_page(), tr("任务"))
         layout.addWidget(self._sub_tabs)
+
+    def _add_plugin_batch_actions(self) -> None:
+        """把注册表中的批量动作构建器放进统一动作行；无控件时整行隐藏。"""
+        from ...core.plugins import get_registry
+        row = self._batch_action_row
+        if row is None:
+            return
+        added = set(self._plugin_batch_builders)
+        for builder in get_registry().get("batch_action_builders", []):
+            if builder in added:
+                continue
+            try:
+                widget = builder(self._host, self)
+            except Exception:  # noqa: BLE001
+                logger.exception("批量页插件动作构建失败")
+                continue
+            if widget is not None:
+                self._batch_action_layout.addWidget(widget)
+                added.add(builder)
+        self._plugin_batch_builders = added
+        row.setVisible(self._batch_action_layout.count() > 1)
 
     def _build_task_page(self) -> QWidget:
         """任务页：按全局/用户快速编辑勾选脚本的任务参数。"""
@@ -640,9 +671,7 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         任务参数与日常共用 wf_configs / 用户元数据，这里只决定画哪些脚本、
         可以切到哪些用户，不持有任何独立副本。
         """
-        page = getattr(self, "_task_params_page", None)
-        if page is None:
-            return
+        page = self._task_params_page
         manager = getattr(self._host, "_user_manager", None)
         users_dir = getattr(manager, "_users_dir", None)
         run_env_getter = getattr(self._host, "_selected_run_env", None)

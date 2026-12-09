@@ -1,23 +1,31 @@
 """Profile 更新通知；服务不认识 Qt 消费者。"""
+from __future__ import annotations
+
+import threading
 from collections.abc import Callable
 
 from loguru import logger
 
+_lock = threading.RLock()
 _observers: list[Callable[[str], None]] = []
 
 
 def observe_updates(callback: Callable[[str], None]) -> Callable[[], None]:
-    _observers.append(callback)
+    with _lock:
+        _observers.append(callback)
 
     def remove() -> None:
-        if callback in _observers:
-            _observers.remove(callback)
+        with _lock:
+            if callback in _observers:
+                _observers.remove(callback)
 
     return remove
 
 
 def notify_updated(username: str) -> None:
-    for callback in _observers.copy():
+    with _lock:
+        callbacks = _observers.copy()
+    for callback in callbacks:
         try:
             callback(username)
         except Exception as error:

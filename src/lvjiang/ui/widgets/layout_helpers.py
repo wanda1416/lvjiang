@@ -38,6 +38,7 @@ __all__ = [
     "fit_combo_popup_to_contents",
     "fit_combo_to_contents",
     "mark_navigation_list",
+    "mark_preset_list",
     "configure_navigation_list",
     "config_field_card",
     "navigation_width_for_chars",
@@ -57,6 +58,16 @@ def mark_navigation_list(nav: QListWidget) -> None:
     """
     nav.setProperty("navigation", True)
     nav.ensurePolished()
+
+
+def mark_preset_list(presets: QListWidget) -> None:
+    """打上 presetList 标记并立即抛光，让主题里的条目行高规则生效。
+
+    没有这条规则时列表项只有纯文字高度（实测 12px），上下零留白；规则要等
+    ``presetList`` 属性已设且控件已 polish 才落到控件上。
+    """
+    presets.setProperty("presetList", True)
+    presets.ensurePolished()
 
 
 def configure_navigation_list(

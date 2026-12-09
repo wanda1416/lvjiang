@@ -114,16 +114,16 @@ def test_batch_real_dispatch_uses_history_task_and_batch_ids(
         diagnostics=diagnostics.freeze(),
     )
     # A real builder still runs, with the simulated clock supplied at its seam.
-    from lvjiang.core.batch import scheduler as scheduler_module
+    from lvjiang.workflows.engine.builders import DeviceWorkflowEngineBuilder
 
-    real_build = scheduler_module.DeviceWorkflowEngineBuilder.build
+    real_build = DeviceWorkflowEngineBuilder.build
 
     def build(builder):
         engine = real_build(builder)
         engine.runtime_clock = device
         return engine
 
-    monkeypatch.setattr(scheduler_module.DeviceWorkflowEngineBuilder, "build", build)
+    monkeypatch.setattr(DeviceWorkflowEngineBuilder, "build", build)
     diagnostics.options = DiagnosticOptions()  # Batch launch snapshot must not change.
     spec = BatchRunSpec(
         name="synthetic",

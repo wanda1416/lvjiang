@@ -618,12 +618,60 @@ def _cmd_stop(args: argparse.Namespace, root: Path) -> int:
     return EXIT_OK if status == 200 else EXIT_RUNTIME
 
 
+def _cmd_action(args: argparse.Namespace, root: Path) -> int:
+    """通用插件动作透传：POST /control/actions/<action>。"""
+    ctrl = _ensure_control(
+        root,
+        autostart=True,
+        idle_exit=args.idle_exit,
+        start_timeout=args.start_timeout,
+        quiet=args.quiet,
+        adb_server_port=getattr(args, "adb_server_port", None),
+    )
+    if ctrl is None:
+        return EXIT_RUNTIME
+    try:
+        payload = json.loads(args.payload) if args.payload else {}
+    except json.JSONDecodeError as exc:
+        sys.stderr.write(f"[错误] --payload 不是合法 JSON: {exc}\n")
+        return EXIT_USAGE
+    if not isinstance(payload, dict):
+        sys.stderr.write("[错误] --payload 必须是 JSON 对象\n")
+        return EXIT_USAGE
+    status, data = _http_json(
+        int(ctrl["port"]),
+        str(ctrl["token"]),
+        "POST",
+        f"/control/actions/{args.action}",
+        payload,
+        timeout=3600.0,
+    )
+    ok = status == 200 and bool(data.get("ok"))
+    if args.json:
+        _emit_json(data)
+    elif ok:
+        lines = data.get("lines") or []
+        if isinstance(lines, list) and lines:
+            for line in lines:
+                sys.stdout.write(f"{line}\n")
+        elif data.get("message"):
+            sys.stdout.write(f"{data.get('message')}\n")
+        else:
+            sys.stdout.write(
+                json.dumps(data, ensure_ascii=False) + "\n")
+    else:
+        errors = data.get("errors") or [data.get("error", "动作执行失败")]
+        for err in errors:
+            sys.stderr.write(f"[错误] {err}\n")
+    return EXIT_OK if ok else EXIT_RUNTIME
+
+
 def _normalize_legacy_argv(argv: Sequence[str]) -> list[str]:
     """兼容旧版扁平参数：--list -> list，--exec -> run。"""
     args = list(argv)
     if not args:
         return args
-    if args[0] in {"list", "run", "batch", "status", "stop"}:
+    if args[0] in {"list", "run", "batch", "status", "stop", "control"}:
         return args
     if "--list" in args:
         return ["list", *[a for a in args if a != "--list"]]
@@ -711,6 +759,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_stop = sub.add_parser("stop", help="优雅中止当前正在运行的自动化任务")
     _add_common_flags(p_stop)
     p_stop.add_argument("--job", default="", help="指定任务 ID（默认停止当前活跃任务）")
+
+    p_control = sub.add_parser("control", help="调用控制面注册的插件动作")
+    _add_common_flags(p_control)
+    p_control.add_argument("action", help="插件注册的动作名")
+    p_control.add_argument("--payload", default="{}", help="JSON 对象参数")
 
     return parser
 
@@ -807,6 +860,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             result_path=str(getattr(args, "result", "") or ""),
             adb_server_port=getattr(args, "adb_server_port", None),
         )
+    if args.command == "control":
+        return _cmd_action(args, root)
     parser.print_help()
     return EXIT_USAGE
 

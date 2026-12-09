@@ -102,6 +102,7 @@ class RunRequest:
     wait_timeout: float = 0.0
     stop_event: threading.Event = field(
         default_factory=threading.Event, repr=False, compare=False)
+    lifecycle: Any = None
 
 
 @dataclass
@@ -673,6 +674,12 @@ def execute(request: RunRequest) -> dict[str, Any]:
             username=username, config=config, params=params,
             target=target, layout=layout_name, started=started,
             record_history=not request.no_history)
+        from .execution import (
+            finish_history_safely,
+            normalize_script_failure,
+            run_item_with_lifecycle,
+        )
+        lifecycle_meta: dict[str, Any] | None = None
         try:
             capture = (task_run.capture_logs() if task_run is not None
                        else nullcontext())
@@ -680,7 +687,26 @@ def execute(request: RunRequest) -> dict[str, Any]:
                 if task_run is not None:
                     logger.info("任务开始: task_run_id={}, task_id={}",
                                 task_run.task_run_id, script_id)
-                result = engine.execute(path, initial_variables=params)
+                if request.lifecycle is not None:
+                    lc_out = run_item_with_lifecycle(
+                        engine,
+                        lambda: engine.execute(path, initial_variables=params),
+                        username=username,
+                        lifecycle=request.lifecycle,
+                        stop_check=request.stop_event.is_set,
+                    )
+                    lifecycle_meta = {
+                        "entered_task": lc_out.entered_task,
+                        "failed_stage": lc_out.failed_stage,
+                        "cleanup_ran": lc_out.cleanup_ran,
+                        "cleanup_ok": lc_out.cleanup_ok,
+                        "cleanup_error": lc_out.cleanup_error,
+                    }
+                    if lc_out.main_exception is not None:
+                        raise lc_out.main_exception
+                    result = lc_out.main_result
+                else:
+                    result = engine.execute(path, initial_variables=params)
                 if task_run is not None:
                     logger.info("任务结束: task_run_id={}, task_id={}",
                                 task_run.task_run_id, script_id)
@@ -688,19 +714,43 @@ def execute(request: RunRequest) -> dict[str, Any]:
             _finish_history(task_run, "failed", result_path=None)
             raise
         interrupted = request.stop_event.is_set()
+        result, failure_msg = normalize_script_failure(
+            result,
+            getattr(engine, "return_value", None),
+            stopped=interrupted,
+        )
         result_path = _save_result(
             username, script_id, started, result,
             getattr(task_run, "task_run_id", ""), interrupted)
+        if not interrupted and failure_msg is not None:
+            finish_history_safely(
+                task_run,
+                context="控制面",
+                status="failed",
+                result_path=result_path,
+                error_message=failure_msg,
+            )
+            out = _outcome(ok=False, config=config, username=username,
+                           target=target.serial, layout=layout_name, started=started,
+                           result=result, result_path=result_path,
+                           error=failure_msg, code=EXIT_RUNTIME)
+            if lifecycle_meta is not None:
+                out["lifecycle_meta"] = lifecycle_meta
+            return out
         _finish_history(task_run, "interrupted" if interrupted else "success",
                         result_path=result_path)
         if interrupted:
-            return _outcome(ok=False, config=config, username=username,
-                            target=target.serial, layout=layout_name, started=started,
-                            result=result, result_path=result_path,
-                            error="运行已中断", code=EXIT_INTERRUPTED)
-        return _outcome(ok=True, config=config, username=username,
-                        target=target.serial, layout=layout_name, started=started,
-                        result=result, result_path=result_path)
+            out = _outcome(ok=False, config=config, username=username,
+                           target=target.serial, layout=layout_name, started=started,
+                           result=result, result_path=result_path,
+                           error="运行已中断", code=EXIT_INTERRUPTED)
+        else:
+            out = _outcome(ok=True, config=config, username=username,
+                           target=target.serial, layout=layout_name, started=started,
+                           result=result, result_path=result_path)
+        if lifecycle_meta is not None:
+            out["lifecycle_meta"] = lifecycle_meta
+        return out
     except HeadlessPause as error:
         raise CliError(f"工作流要求人工介入: {error}", EXIT_RUNTIME) from error
     finally:

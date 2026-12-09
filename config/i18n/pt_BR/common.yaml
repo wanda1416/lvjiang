@@ -317,7 +317,6 @@ batch_scheduler:
   批次收尾: Finalização do lote
   批量可执行性子过程必须返回 dict: O subprocedimento de executabilidade em lote deve retornar um dict
   批量可执行性检查只支持 DSL 工作流: A verificação de executabilidade em lote suporta apenas fluxos DSL
-  生命周期 wf 必须返回 dict 或 null: O fluxo de ciclo de vida deve retornar dict ou null
   生命周期 wf 的 state 必须是 dict: O campo state do fluxo de ciclo de vida deve ser um dict
   生命周期 wf 返回了无效角色: O fluxo de ciclo de vida retornou um papel inválido
   用户结束当前任务，继续下一项: Usuário encerrou a tarefa atual; continuar com a próxima

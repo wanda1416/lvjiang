@@ -327,7 +327,7 @@ QPushButton[btnVariant="danger"]:disabled {{
 }}
 QPushButton[btnDensity="compact"] {{
     border-radius: 4px;
-    padding: 2px 7px;
+    padding: 4px 10px;
 }}
 /* 上面的 QWidget 规则给所有控件写死了 color，它会盖掉调色板里的 Disabled 分组，
    于是禁用的勾选框、单选和说明文字仍是常态色——看起来像「点不到」而不是「不可用」。
@@ -349,6 +349,20 @@ QListWidget[navigation="true"]::item:hover {{
     background-color: {t.surface_hover};
 }}
 QListWidget[navigation="true"]::item:selected {{
+    background-color: {t.selection_bg};
+    color: {t.selection_text};
+}}
+/* 预设列表：没有这条规则时条目只有纯文字高度（实测 12px），上下零留白，
+   一屏十几条挤成一团。行高与队列表格对齐，勾选框也才有地方落。 */
+QListWidget[presetList="true"]::item {{
+    min-height: 22px;
+    padding: 3px 8px;
+    border-radius: 4px;
+}}
+QListWidget[presetList="true"]::item:hover {{
+    background-color: {t.surface_hover};
+}}
+QListWidget[presetList="true"]::item:selected {{
     background-color: {t.selection_bg};
     color: {t.selection_text};
 }}

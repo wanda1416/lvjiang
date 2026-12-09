@@ -293,7 +293,7 @@ def _dry_run_bootstrap(
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    if argv and argv[0] in {"list", "run", "batch", "status", "stop"}:
+    if argv and argv[0] in {"list", "run", "batch", "status", "stop", "flow"}:
         from . import cli_client
         return cli_client.main(argv)
 

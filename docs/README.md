@@ -30,6 +30,7 @@
 | 配置与迁移 | [契约 B：配置与迁移](40-reference/01-config/01-contract.md)；配套[配置迁移恢复指南](60-guide/05-recovery/01-config-migration.md) |
 | Profile 与账户同步 | [契约 C：Profile 与账户同步](40-reference/03-contracts/02-profile-and-account.md)；配套[Profile 数据字段模型](40-reference/03-contracts/03-profile-data-model.md) |
 | 离线安装（PC → Android） | [契约 D：离线安装](40-reference/03-contracts/04-offline-install.md) |
+| 工作流返回协议 | [契约 E：工作流返回协议](40-reference/03-contracts/05-workflow-return-protocol.md) |
 
 ## 常用入口
 

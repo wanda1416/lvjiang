@@ -103,6 +103,8 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
     selected_task_plan: Any
     log: Any
     finished_all: Any
+    #: 可选的带外进度通道；宿主不接时为 None，不影响既有语义。
+    progress_detail: Any = None
     _active_engine: WorkflowEngine | None = None
     def __init__(
         self,
@@ -151,9 +153,17 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
         #: 最近一次无人值守中止的弹窗文本；恢复后清空（见 _recover_unattended）。
         self._unattended_hit = ""
         self._last_script_return_value: Any = None
+        self._diagnostic_task_id = ""
+        self._diagnostic_batch_id = ""
         self._last_summary: dict[str, Any] = {}
         self._terminal_status: str = ""
+        self._final_user: str = ""
         self._build_execution_plan()
+
+    @property
+    def final_user(self) -> str:
+        """用户模式正常完成且未配置 ``batch_teardown`` 时最后停留的角色。"""
+        return self._final_user
 
 
     def _abort_channel_fault(self, fault, *, report, label: str, script, run_idx: int,
@@ -206,7 +216,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
         愿意展示就接 ``progress_detail``，不接也不影响任何既有语义。
         """
         self.progress.emit(round_number, run_idx, label, script_id, status)
-        detail = getattr(self, "progress_detail", None)
+        detail = self.progress_detail
         if detail is not None and reason:
             detail.emit(round_number, run_idx, label, script_id, status, reason)
 
@@ -372,8 +382,10 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
             )
             summary["failed"] = failed_count
             summary["status"] = terminal_status
+            summary["final_user"] = ""
             self._last_summary = summary
             self._terminal_status = terminal_status
+            self._final_user = ""
             self.finished_all.emit(summary)
         finally:
             self._active_engine = None
@@ -415,6 +427,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
             "batch_run_id": batch_run_id,
             "entries": {}, "stopped": False, "lifecycle": {},
         }
+        last_completed_user = ""
         rounds = self._spec.rounds
         visits = [
             (round_number, run_idx, username)
@@ -723,7 +736,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                             task_stopped = self._task_was_stopped()
                             result, failure_msg = normalize_script_failure(
                                 result,
-                                getattr(self, "_last_script_return_value", None),
+                                self._last_script_return_value,
                                 stopped=(batch_stopped or task_stopped),
                             )
                             if failure_msg is None and username and not batch_stopped:
@@ -874,6 +887,9 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
 
             report.end_entry()
 
+            if not self._stopped and not self._aborted and not entry_result.get("error"):
+                last_completed_user = username
+
             if self._stopped or self._aborted:
                 break
 
@@ -912,8 +928,17 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
         terminal_status, failed_count = self._compute_batch_outcome(
             summary, aborted=self._aborted, stopped=self._stopped,
         )
+        has_teardown = bool(
+            use_lifecycle and can_run and self._spec.workflows.batch_teardown
+        )
+        self._final_user = (
+            last_completed_user
+            if terminal_status == "completed" and not has_teardown
+            else ""
+        )
         summary["failed"] = failed_count
         summary["status"] = terminal_status
+        summary["final_user"] = self._final_user
         self._last_summary = summary
         self._terminal_status = terminal_status
 
@@ -1224,7 +1249,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                                 task_stopped = self._task_was_stopped()
                                 result, failure_msg = normalize_script_failure(
                                     result,
-                                    getattr(self, "_last_script_return_value", None),
+                                    self._last_script_return_value,
                                     stopped=(batch_stopped or task_stopped),
                                 )
                                 if failure_msg is None and not batch_stopped:
@@ -1409,8 +1434,10 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
         terminal_status, failed_count = self._compute_batch_outcome(
             summary, aborted=self._aborted, stopped=self._stopped,
         )
+        self._final_user = ""
         summary["failed"] = failed_count
         summary["status"] = terminal_status
+        summary["final_user"] = ""
         self._last_summary = summary
         self._terminal_status = terminal_status
         finish_history_safely(
@@ -1473,8 +1500,8 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
         engine.window_rebind_hook = ctx.window_rebind_hook
         if ctx.diagnostics is not None:
             engine.execution_scope = ctx.diagnostics.scope(
-                task_run_id=getattr(self, "_diagnostic_task_id", "") or ctx.task_run_id,
-                batch_run_id=getattr(self, "_diagnostic_batch_id", ""),
+                task_run_id=self._diagnostic_task_id or ctx.task_run_id,
+                batch_run_id=self._diagnostic_batch_id,
                 target_scope=ctx.target_id,
                 username=username,
                 task_id=task_id,

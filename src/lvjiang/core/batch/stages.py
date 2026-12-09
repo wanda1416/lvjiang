@@ -23,12 +23,12 @@ from ...workflows.result_protocol import (
     RESULT_SKIPPED,
     RESULT_STOPPED,
     RESULT_SUCCESS,
+    parse_workflow_return,
 )
 from ..android.recovery import ChannelFaultError
 from ..config.resolver import get_root_resolver
 from ._host import _BatchMixinBase
 from .models import (
-    _RESULT_STATUSES,
     ST_FAILED,
     ST_PENDING,
     ST_RUNNING,
@@ -69,27 +69,24 @@ class StageExecutionMixin(_BatchMixinBase):
 
     @staticmethod
     def _normalize_stage_result(value, current_state: dict) -> BatchStageResult:
-        """校验 wf 返回协议；不解析 state 内任何业务字段。"""
-        if value is None:
+        """经统一协议校验 wf 返回值；不解析 state 内任何业务字段。"""
+        parsed = parse_workflow_return(value)
+        if not parsed.returned:
             return BatchStageResult(state=current_state, returned=False)
-        if not isinstance(value, dict):
+        if parsed.protocol_error:
             return BatchStageResult(
                 status=RESULT_FAILED,
-                message=tr("生命周期 wf 必须返回 dict 或 null"),
+                message=parsed.message,
                 state=current_state,
             )
-        status = value.get("status", RESULT_SUCCESS)
-        message = value.get("message", "")
-        state = value.get("state", current_state)
-        username = value.get("username", "")
-        if status not in _RESULT_STATUSES:
+        if parsed.data is None:
             return BatchStageResult(
-                status=RESULT_FAILED,
-                message=f"生命周期 wf 返回了未知 status: {status!r}",
+                status=parsed.status,
+                message=parsed.message,
                 state=current_state,
             )
-        if not isinstance(message, str):
-            message = str(message)
+        state = parsed.data.get("state", current_state)
+        username = parsed.data.get("username", "")
         if not isinstance(state, dict):
             return BatchStageResult(
                 status=RESULT_FAILED,
@@ -101,7 +98,7 @@ class StageExecutionMixin(_BatchMixinBase):
                 status=RESULT_FAILED, message=tr("生命周期 wf 返回了无效角色"),
                 state=current_state)
         return BatchStageResult(
-            status=status, message=message, state=state,
+            status=parsed.status, message=parsed.message, state=state,
             username=username)
 
 

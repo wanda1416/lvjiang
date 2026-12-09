@@ -10,6 +10,7 @@ F9/F10/F11 是主窗口常驻全局热键，录制热键是本对话框打开期
 
 import os
 from pathlib import Path
+from typing import Any
 
 from loguru import logger
 from PyQt6.QtCore import Qt, pyqtSignal
@@ -59,6 +60,8 @@ class ScriptRecordDialog(EscapeCloseConfirmationMixin, QDialog):
 
     line_captured = pyqtSignal(str)
     f12_pressed = pyqtSignal()
+    #: 录制期间持有的执行租约；未开始录制时为 None。
+    _gate_lease: Any = None
 
     def __init__(self, main_window, *, editor_host=None):
         super().__init__(main_window)
@@ -394,7 +397,7 @@ class ScriptRecordDialog(EscapeCloseConfirmationMixin, QDialog):
         self._refresh_buttons()
 
     def _release_gate_lease(self) -> None:
-        gate_lease = getattr(self, "_gate_lease", None)
+        gate_lease = self._gate_lease
         if gate_lease is None:
             return
         self._gate_lease = None

@@ -98,7 +98,7 @@ def test_bag_xinfa_limit_stops_repeated_item_and_continues_purchase(monkeypatch)
     monkeypatch.setattr(engine, "_exec_drag", lambda node: None)
     with pytest.raises(_ReturnSignal) as returned:
         engine._exec_body(program.body)
-    assert returned.value.value == -1  # 保留原正常收尾返回值
+    assert returned.value.value == 0  # 正常收尾按统一协议返回成功
     result = engine.output["purchase_xinfa"]
     assert result["counts"]["box_open_attempts"] == 1
     assert result["status"] == "processed"

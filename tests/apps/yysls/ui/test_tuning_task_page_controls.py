@@ -42,7 +42,8 @@ def test_task_pages_disable_foreign_run_controls_and_restore_after_finish(qapp, 
         findChildren=lambda cls: [],
     )
     batch = SimpleNamespace(
-        _host=host, _btn_run=QPushButton(), _btn_pause_resume=QPushButton())
+        _host=host, _btn_run=QPushButton(), _btn_pause_resume=QPushButton(),
+        _running=False)
     tuning = SimpleNamespace(
         _host=host, btn_run_tuning=QPushButton(),
         btn_pause_resume=QPushButton(), _find_progress_widget=lambda: None)

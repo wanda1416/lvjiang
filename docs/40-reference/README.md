@@ -8,6 +8,6 @@
 |------|------|
 | [dsl/](02-dsl/README.md) | 工作流 DSL 语法、命令、函数与数据通道的接口参考（原 `30-architecture/32-grammar/`） |
 | [config/](01-config/01-contract.md) | 契约 B：配置与迁移、配置分层、修订缓存与 `config/session` 数据地图 |
-| [contracts/](03-contracts/01-plugin-assembly.md) | 契约 A 插件装配、契约 C Profile 与账户同步、契约 D 离线安装、Profile 数据字段模型 |
+| [contracts/](03-contracts/01-plugin-assembly.md) | 契约 A 插件装配、契约 C Profile 与账户同步、契约 D 离线安装、契约 E [工作流返回协议](03-contracts/05-workflow-return-protocol.md)、Profile 数据字段模型 |
 
 相关契约总览见 [docs/README.md](../README.md)（仅源码检出） 的「核心契约」表。

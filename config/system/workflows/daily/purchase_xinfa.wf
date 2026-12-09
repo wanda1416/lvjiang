@@ -263,8 +263,8 @@ loop while 1 == 1
             call record_item("xinfa", "心法心得", "password_dialog", "检测到二级密码弹窗，无人值守自动返回", {})
             click [general_control].[safe_cancel] after wait @step_interval
             call go_back()
-            call record_finish("processed", "检测到二级密码弹窗，无人值守自动返回；回收与购买未完成")
-            return -1
+            call record_finish("failed", "检测到二级密码弹窗，无人值守自动返回；回收与购买未完成")
+            return {"status": "failed", "message": "检测到二级密码弹窗，无人值守自动返回；回收与购买未完成"}
         else
             eval pause("检测到二级密码弹窗：请输入二级密码并点击游戏内「确认」关闭弹窗，然后点击本提示的「确定」继续")
         end
@@ -294,8 +294,8 @@ scan [training_xinfa].[stock_of_week] as $weekly_stock
 call $xinfa_of_week = sync_weekly_remaining($weekly_stock.stock_of_week, "xinfa_of_week", $xinfa_of_week, 600, "本周心法心得购买", "日常")
 call record_observation("xinfa_of_week", $weekly_stock.stock_of_week, $xinfa_of_week)
 call go_back()
-call record_finish("processed", "购买循环已结束；保留原返回值，成交数量以已读库存为依据")
-return -1
+call record_finish("processed", "")
+return 0
 
 # ─── check_xinfa_batch ────────────────────────────────────
 # 批量执行前置判定：本周心得已兑换满就不必为它登录。

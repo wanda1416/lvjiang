@@ -98,7 +98,6 @@ batch_scheduler:
   批次收尾: Stapelabschluss
   "批量可执行性子过程必须返回 dict": "Das Unterprogramm zur Stapel-Ausführbarkeitsprüfung muss ein dict zurückgeben"
   批量可执行性检查只支持 DSL 工作流: Stapel-Ausführbarkeitsprüfungen unterstützen nur DSL-Workflows
-  生命周期 wf 必须返回 dict 或 null: Lebenszyklus-Workflow muss ein dict oder null zurückgeben
   "生命周期 wf 的 state 必须是 dict": "Das Feld state des Lebenszyklus-Workflows muss ein dict sein"
   生命周期 wf 返回了无效角色: Der Lebenszyklus-Workflow hat eine ungültige Rolle zurückgegeben
   用户结束当前任务，继续下一项: Benutzer hat die aktuelle Aufgabe beendet; weiter mit der nächsten

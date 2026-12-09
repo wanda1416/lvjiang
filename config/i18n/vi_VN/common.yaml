@@ -317,7 +317,6 @@ batch_scheduler:
   批次收尾: Hoàn tất lô
   批量可执行性子过程必须返回 dict: Quy trình con kiểm tra khả năng chạy hàng loạt phải trả về dict
   批量可执行性检查只支持 DSL 工作流: Kiểm tra khả năng chạy hàng loạt chỉ hỗ trợ quy trình DSL
-  生命周期 wf 必须返回 dict 或 null: wf vòng đời phải trả về dict hoặc null
   生命周期 wf 的 state 必须是 dict: state của wf vòng đời phải là dict
   生命周期 wf 返回了无效角色: wf vòng đời đã trả về nhân vật không hợp lệ
   用户结束当前任务，继续下一项: Người dùng đã kết thúc tác vụ hiện tại, chuyển sang mục tiếp theo

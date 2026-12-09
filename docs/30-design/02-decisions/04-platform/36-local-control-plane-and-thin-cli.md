@@ -9,7 +9,7 @@ status: active
 
 1. **发行版体积翻倍**：旧版 `packaging/lvjiang.spec` 将同一份 `pyz = PYZ(a.pure)` 同时内嵌进 `lvjiang.exe` 与 `lvjiang-cli.exe`，导致 `lvjiang-cli.exe` 与主程序体积几乎相同。
 2. **多进程抢锁与割裂**：旧版 `lvjiang-cli` 独立执行完整 `_bootstrap()` 并抢占实例锁与设备通道，无法与运行中的 GUI 主实例共享执行通道，也不支持调度插件 `class` 工作流与 `BatchScheduler` 批量配置组。
-3. **外部计划任务串联诉求**：用户希望通过 Windows 计划任务 / PowerShell / `cron` 在固定时间（如 05:01）依次串联日常与周常批量任务，不在 `lvjiang` 内部引入重型流水线工作台。
+3. **外部计划任务串联诉求**：用户希望通过 Windows 计划任务 / PowerShell / `cron` 在固定时间（如 05:01）依次串联日常与周常批量任务，不在 `lvjiang` 内部引入重型流水线工作台。后续以 Flow 调度工作台的无头入口承接同一诉求（见核心设计决策第 7 条），不再依赖外部脚本自行编排。
 
 ## 核心设计决策
 
@@ -30,3 +30,9 @@ status: active
 6. **纯 Python 标准库薄壳打包（零新增语言工具链）**：
    - `src/lvjiang/cli_client.py` 仅使用 Python 标准库（由单元测试 AST 守卫强制校验）。
    - `packaging/lvjiang.spec` 为 `packaging/cli_launcher.py` 建立独立最小 `cli_a = Analysis(...)`，排除 `lvjiang`、PyQt6、OCR、OpenCV、numpy 等全部重依赖，与主程序共享 `_internal/` 运行时。
+7. **插件动作接入**：
+   - 控制面新增 `POST /control/actions/<action>`，由插件通过 `AppHooks.control_action_handlers` 注册；
+     `lvjiang-cli` 提供 `control <action> --payload JSON` 通用透传（严守 `cli_client.py` 纯标准库约束）。
+   - Flow 调度动作（`flow_list` / `flow_validate` / `flow_run`）由外置 `flow_schedule` 插件注册；
+     同步动作执行期间保持 `ControlServer.is_busy() == True`，避免默认 30 秒空闲退出定时器提前终止
+     无头服务，且 `/control/stop` 会向运行中的动作传递停止信号。

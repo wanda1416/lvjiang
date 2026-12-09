@@ -53,6 +53,15 @@ class AppHooks:
     # 右侧 Tab 构建器：[(label, builder), ...]，签名同上
     right_tab_builders: list[tuple[str, Callable[..., Any]]] = field(default_factory=list)
 
+    # 批量页动作构建器：builder(host, batch_tab) -> QWidget | None。
+    # 返回 None 表示当前不展示；宿主把非空控件放进统一的动作行，无控件时整行隐藏。
+    batch_action_builders: list[Callable[..., Any]] = field(default_factory=list)
+
+    # 控制面插件动作：{action_name: handler(payload, *, stop_event, emit) -> dict}。
+    # 宿主控制面通过通用 /control/actions/<name> 透传，CLI 不再认识具体领域子命令。
+    control_action_handlers: dict[str, Callable[..., dict[str, Any]]] = field(
+        default_factory=dict)
+
     # 菜单栏扩展：[fn(host: MainWindow, menubar: QMenuBar) -> None, ...]
     # 插入位置在「帮助」菜单之前；弹对话框用 host 作 parent
     menu_builders: list[Callable[..., None]] = field(default_factory=list)

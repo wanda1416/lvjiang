@@ -1454,6 +1454,7 @@ class MainWindow(
                 variables=dict(req.params_override or {}),
                 owner=RunOwner.from_request(req),
                 unattended=bool(req.unattended),
+                allow_portrait=bool(req.allow_portrait),
             )
             return bool(self._running)
 
@@ -1472,8 +1473,8 @@ class MainWindow(
                 parameter_overrides=dict(req.params_override) if req.params_override else None,
                 owner=RunOwner.from_request(req),
                 unattended=bool(req.unattended),
+                allow_portrait=bool(req.allow_portrait),
                 lifecycle=req.lifecycle,
-                batch_check=str(getattr(req, "batch_check", "") or ""),
             )
             return bool(self._running)
 

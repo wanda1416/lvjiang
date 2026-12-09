@@ -63,6 +63,7 @@ class ExecutionRequest:
     batch_spec: Any = None
     params_override: dict[str, Any] = field(default_factory=dict)
     unattended: bool = False
+    allow_portrait: bool = False
     mode: Literal["production", "debug_test"] = "production"
     source: Literal["direct", "flow", "cli", "debug", "mcp"] = "direct"
     busy_policy: Literal["reject", "wait"] = "reject"
@@ -79,8 +80,6 @@ class ExecutionRequest:
     lifecycle: Any = None
     #: 生命周期 hook：直接按工作流名执行一次 DSL 工作流（不写任务历史）。
     hook_wf: str = ""
-    #: 单任务派发附带的批量可执行性检查子过程。
-    batch_check: str = ""
     # 通用运行属主：空或 "direct" 表示左区直跑，插件派发时传插件 ID。
     owner_id: str = ""
     owner_running_label: str = ""

@@ -119,6 +119,7 @@ class BatchRunSpec:
     workflows: BatchWorkflows = field(default_factory=BatchWorkflows)
     workflow_params: dict[str, dict] = field(default_factory=dict)
     skip_lifecycle_for_single_item: bool = True
+    switch_mode: str = "auto"
     unattended: bool = False
     allow_portrait: bool = False
     #: 用户声明跳过的「用户 × 任务」：{用户名: 排好序的 task id 元组}。
@@ -147,6 +148,7 @@ class BatchRunSpec:
             workflows=copy.deepcopy(item.workflows),
             workflow_params=copy.deepcopy(draft.workflow_params),
             skip_lifecycle_for_single_item=item.skip_lifecycle_for_single_item,
+            switch_mode=draft.switch_mode,
             # 无人值守必须配套恢复 wf，否则改道弹窗只会让整批在错误页面上连环失败
             unattended=bool(
                 draft.unattended and item.workflows.recover_unattended),
@@ -155,6 +157,7 @@ class BatchRunSpec:
             # 少了它整批会在登录页上逐条失败。
             allow_portrait=bool(
                 draft.allow_portrait
+                and draft.switch_mode != "never"
                 and item.workflows.recover_unattended
                 and item.workflows.prepare_item),
             # 排序后存元组：快照会整体写进执行历史（asdict → JSON），set 既不能

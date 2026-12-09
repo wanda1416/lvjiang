@@ -247,6 +247,18 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         self._profile_sort_label = QLabel(tr_label('指定排序'))
         self._summary_form = summary_form
         summary_form.addRow(self._profile_sort_label, self._profile_sort_value)
+        self._switch_mode_combo = AutoWidthComboBox()
+        self._switch_mode_combo.addItem(tr("同角色免切"), "auto")
+        self._switch_mode_combo.addItem(tr("每次必切"), "always")
+        self._switch_mode_combo.addItem(tr("不切号直跑"), "never")
+        self._switch_mode_combo.setToolTip(tr(
+            "同角色免切：同组同角色且条目准备/收尾及参数一致时跳过切号；"
+            "每次必切：每个单元都重新执行条目准备/收尾；"
+            "不切号直跑：保留已选工作流和参数，运行时屏蔽条目准备与条目收尾"
+        ))
+        self._switch_mode_combo.currentIndexChanged.connect(
+            self._on_switch_mode_changed)
+        summary_form.addRow(tr_label('切号模式'), self._switch_mode_combo)
         self._unattended_check = QCheckBox()
         self._unattended_check.toggled.connect(self._on_unattended_toggled)
         summary_form.addRow(tr_label('无人值守'), self._unattended_check)
@@ -733,6 +745,10 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         recover_wf = (item.workflows.recover_unattended
                       if item is not None else "")
         prepare_wf = (item.workflows.prepare_item if item is not None else "")
+        self._switch_mode_combo.blockSignals(True)
+        mode_idx = self._switch_mode_combo.findData(self._draft.switch_mode)
+        self._switch_mode_combo.setCurrentIndex(mode_idx if mode_idx >= 0 else 0)
+        self._switch_mode_combo.blockSignals(False)
         self._unattended_check.blockSignals(True)
         self._unattended_check.setChecked(
             self._draft.unattended and bool(recover_wf))
@@ -746,7 +762,9 @@ class BatchTab(_BatchExecutionMixin, QWidget):
             "需要先在「工具 → 批量配置」为本配置组配置「异常恢复 wf」：无人值守"
             "撞上异常暂停后要靠它把游戏收回登录主页"))
         # 允许竖屏必然先把客户端收回登录页，所以还要有条目准备把它送进游戏。
-        portrait_ready = bool(recover_wf and prepare_wf)
+        portrait_ready = bool(
+            recover_wf and prepare_wf and self._draft.switch_mode != "never"
+        )
         self._allow_portrait_check.blockSignals(True)
         self._allow_portrait_check.setChecked(
             self._draft.allow_portrait and portrait_ready)
@@ -844,6 +862,24 @@ class BatchTab(_BatchExecutionMixin, QWidget):
     def _on_rounds_changed(self, rounds: int) -> None:
         self._draft.rounds = int(rounds)
         self._save_draft()
+
+    def _on_switch_mode_changed(self, _index: int = 0) -> None:
+        mode = str(self._switch_mode_combo.currentData() or "auto")
+        self._draft.switch_mode = (
+            mode if mode in {"auto", "always", "never"} else "auto"
+        )
+        self._save_draft()
+        if self._item is not None:
+            recover_wf = self._item.workflows.recover_unattended
+            prepare_wf = self._item.workflows.prepare_item
+            portrait_ready = bool(
+                recover_wf and prepare_wf and self._draft.switch_mode != "never"
+            )
+            self._allow_portrait_check.blockSignals(True)
+            self._allow_portrait_check.setChecked(
+                self._draft.allow_portrait and portrait_ready)
+            self._allow_portrait_check.blockSignals(False)
+            self._allow_portrait_check.setEnabled(portrait_ready)
 
     def _on_unattended_toggled(self, checked: bool) -> None:
         self._draft.unattended = bool(checked)

@@ -663,19 +663,22 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
                     except Exception:  # noqa: BLE001
                         pass
             self._emit_concurrency_changed()
+            flow_owner = str(context.metadata.get("owner_id", "") or "")
+            batch_worker = context.metadata.get("batch_worker")
+            final_user = (
+                str(getattr(batch_worker, "final_user", "") or "")
+                if batch_worker is not None
+                else str(context.username or "")
+            )
             if is_current:
                 self._stop_requested = False
                 self._run_state = "idle"
-            flow_owner = str(context.metadata.get("owner_id", "") or "")
+                self._current_worker = None
+                self._current_run_context = None
+                self._running_target_id = None
+                self._running_target_snapshot = None
             if flow_owner and flow_owner != "direct":
-                # 必须在 lease 释放之后：让插件归位车道并在需要时立即派发
-                # 下一作业，避免被当前任务的占用拒绝。
-                batch_worker = context.metadata.get("batch_worker")
-                final_user = (
-                    str(getattr(batch_worker, "final_user", "") or "")
-                    if batch_worker is not None
-                    else str(context.username or "")
-                )
+                # 必须在 lease 释放与当前运行上下文清空之后：让插件归位车道并同步读取到空闲快照。
                 _emit_run_finished(
                     self,
                     context,
@@ -1247,8 +1250,8 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         parameter_overrides=None,
         owner: RunOwner | None = None,
         unattended: bool | None = None,
+        allow_portrait: bool = False,
         lifecycle: Any = None,
-        batch_check: str = "",
     ):
         """执行选中的工作流（异步）；直跑模式运行中点击则作为停止按钮。"""
         router = getattr(self, "_submission_router", None)
@@ -1348,7 +1351,9 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             ))
             return
 
-        if not self._begin_automation(flow_name, username=username, owner=owner):
+        if not self._begin_automation(
+            flow_name, username=username, allow_portrait=allow_portrait, owner=owner,
+        ):
             return
 
         run_context = self._current_run_context
@@ -1450,16 +1455,6 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             def _run_main():
                 return engine.execute(wf_path, initial_variables=flow_params)
 
-        if batch_check:
-            if wf_class_name:
-                raise ValueError("批量可执行性检查只支持 DSL 工作流")
-            _plain_main = _run_main
-            def _run_main():  # type: ignore[misc]
-                return self._run_batch_check_then(
-                    engine, wf_path, batch_check, flow_params, run_context,
-                    _plain_main,
-                )
-
         if lifecycle is not None:
             def _workflow_fn():
                 from ...core.execution import run_item_with_lifecycle
@@ -1490,35 +1485,6 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
 
     # ─── 异步工作流执行 ────────────────────────────────────
 
-    def _run_batch_check_then(
-        self,
-        engine,
-        wf_path,
-        batch_check: str,
-        flow_params: dict,
-        run_context,
-        main_fn,
-    ):
-        """先执行任务声明的批量可执行性子过程，再跑主任务。"""
-        from ...workflows.package import task_package_runtime_scope
-        from ...workflows.result_protocol import parse_workflow_return
-
-        prev_layout = engine._layout
-        with task_package_runtime_scope(wf_path, prev_layout) as active_layout:
-            engine._layout = active_layout
-            try:
-                engine.load_subcalls(wf_path)
-                value = engine.call_subcall(batch_check, [copy.deepcopy(flow_params)])
-            finally:
-                engine._layout = prev_layout
-        parsed = parse_workflow_return(value)
-        if parsed.status == "skipped":
-            run_context.metadata["unit_skipped"] = True
-            return {"status": "skipped", "message": parsed.message}
-        if parsed.status == "failed":
-            raise RuntimeError(f"批量可执行性检查失败: {parsed.message}")
-        return main_fn()
-
     def _on_run_workflow_hook(
         self,
         *,
@@ -1527,6 +1493,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         variables: dict[str, Any],
         owner: RunOwner | None = None,
         unattended: bool = False,
+        allow_portrait: bool = False,
     ) -> None:
         """执行一次生命周期 hook（不写任务历史、不保存 session）。"""
         from ...workflows.discovery import resolve_workflow_path
@@ -1543,7 +1510,8 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             self.statusBar().showMessage(tr("未连接 | 请先定位窗口或连接设备"))
             return
         if not self._begin_automation(
-            hook_wf, username=username, execution_scope="daily", owner=owner,
+            hook_wf, username=username, execution_scope="daily",
+            allow_portrait=allow_portrait, owner=owner,
         ):
             return
         run_context = self._current_run_context

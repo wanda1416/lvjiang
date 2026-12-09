@@ -171,10 +171,10 @@ class BatchConfigDialog(QDialog):
         wf_form.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         self._selectors = {}
         for key, label in (
-            ("batch_setup", tr_label('批次准备工作流')),
-            ("batch_teardown", tr_label('批次收尾工作流')),
-            ("prepare_item", tr_label('条目准备工作流')),
-            ("finish_item", tr_label('条目收尾工作流')),
+            ("batch_setup", tr_label('批次准备')),
+            ("batch_teardown", tr_label('批次收尾')),
+            ("prepare_item", tr_label('条目准备')),
+            ("finish_item", tr_label('条目收尾')),
         ):
             selector, combo = create_workflow_selector(self, populate_candidates=False)
             self._selectors[key] = combo
@@ -190,7 +190,7 @@ class BatchConfigDialog(QDialog):
         recover_combo.setToolTip(tr(
             "无人值守撞上异常暂停后，用它把游戏收回登录主页。"
             "主页面的「无人值守」要等这里配好才能勾选"))
-        wf_form.add_field(tr_label('异常恢复工作流'), recover_widget, new_row=True)
+        wf_form.add_field(tr_label('异常恢复'), recover_widget, new_row=True)
         wf_form.add_field(None, self._skip_single_lifecycle)
         # 生命周期参数属于本次执行，在主页面「批量 - 参数」里随时调整；这里只
         # 决定工作流文件，避免同一个值出现两个编辑入口。

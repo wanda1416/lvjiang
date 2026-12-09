@@ -108,13 +108,21 @@ DispatchPolicy
 
 ```text
 LaneRuntime
-  active_package_id
+  group_open
+  group_policy            # 打开当前组上下文的策略快照（含 batch_setup/batch_teardown）
+  role_open
+  active_package_id       # 打开当前角色会话的包 ID（仅用于 UI 展示与属性单元作用域）
   active_round
+  active_entry
   active_user
-  session_open
+  role_policy             # 打开当前角色会话的策略快照（用于 finish_item）
+  client_state            # 车道共享的物理客户端状态（即传给 wf 的 $batch_state）
 ```
 
-运行态只描述“游戏里当前打开的是哪个包、哪个轮次、哪个角色的会话”，不参与队列分组。
+运行态分为两层嵌套资源状态：**外层组上下文**（`group_open` / `group_policy`）与**内层角色会话**（`role_open` / `active_user` / `role_policy`），以及车道级共享的物理客户端现场 `client_state`，不参与队列分组。
+
+- **同组判定**：两包的 `batch_setup` 与 `batch_teardown`（含合并默认值后的阶段参数）一致——或者双方均为空——即视为**同组**；仅当签名不同时才视为不同组。
+- **角色复用**：同组前提下，且两包的角色级生命周期签名（`prepare_item` 与 `finish_item`，含合并默认值后的阶段参数）一致时，同包跨轮同角色、同包同轮同角色以及不同包同角色才直接复用当前会话；若角色级生命周期配置不同（例如无 hook 与有 `prepare_item`/`finish_item`，或工作流/参数不同），即使同一角色也需先 `finish_item` 再 `prepare_item`。复用期间保留打开该会话的 `group_policy` 与 `role_policy`，不被复用包覆盖。
 
 ## 入队冻结
 
@@ -172,34 +180,49 @@ LaneRuntime
 
 ### 转场规则
 
-记当前会话为 `(package, round, user)`，下一个单元为 `(next_package, next_round, next_user)`：
+记当前车道状态为 `(group_open, group_sig, role_open, role_sig, active_user)`，下一个单元所属包为 `next_package`、目标用户为 `next_user`：
 
 | 条件 | 生成的步骤 |
 |---|---|
-| 当前没有打开会话 | `batch_setup(next_package)` → `prepare_item(next_user)` |
-| 包不同 | `finish_item(当前 user)` → `batch_teardown(当前 package)` → `batch_setup(next_package)` → `prepare_item(next_user)` |
-| 同包，轮次或用户不同 | `finish_item(当前 user)` → `prepare_item(next_user)` |
-| 同包、同轮、同用户 | 无生命周期步骤，直接执行下一个任务 |
-| 没有下一个单元 | `finish_item(当前 user)` → `batch_teardown(当前 package)` → 空闲 |
+| 当前未打开组（`not group_open`） | `batch_setup(next_package)` → `prepare_item(next_package, next_user)` |
+| 不同组（组签名不同） | `[若 role_open: finish_item(role_policy, active_user)]` → `batch_teardown(group_policy)` → `batch_setup(next_package)` → `prepare_item(next_package, next_user)` |
+| 同组，不同角色或角色级签名不同（含属性单元需重选成员） | `[若 role_open: finish_item(role_policy, active_user)]` → `prepare_item(next_package, next_user)` |
+| 同组，同角色且角色级签名一致（含同包跨轮、跨包同角色） | 无生命周期步骤，直接执行下一个任务 |
+| 没有下一个单元 | `[若 role_open: finish_item(role_policy, active_user)]` → `[若 group_open: batch_teardown(group_policy)]` → 空闲 |
 
-- hook 为空时不执行工作流，但状态机照常关闭/打开会话。
-- 跨包切换即使角色相同，也完整执行 `finish → teardown → setup → prepare`。
-- 轮次边界按角色会话处理：同包内换轮执行 `finish → prepare`，但不执行包级 teardown/setup。
+- hook 为空时不执行工作流，但状态机照常更新 `group_open` / `role_open` / `client_state`。
+- 同组判定只看 `batch_setup` 与 `batch_teardown`（含其参数）是否一致（均为空也视为一致），与 `package_id`、轮次无关。
+- 切号模式 `mode` 默认 `auto`（同角色免切）：仅当上一会话与下一包均为 `auto`，且同组、同角色、生效的 `prepare_item` / `finish_item`（含参数）一致时才免切直连；任一方为 `always`（每次必切）或角色级配置不同时需重新走 `finish_item → prepare_item`；`never`（不切号直跑）保留配置值并在调度期屏蔽 `prepare_item` / `finish_item`；属性单元在尚未为当前 `(package, round, entry)` 选定成员时仍需 `prepare_item` 选人。
 
 ### 示例：A → D → B → C
 
-任务包 P1 的角色 R1 有任务 A、B、C；执行完 A 后插入 P2 的任务 D：
+任务包 P1（无 setup/teardown）的角色 R1 有任务 A、B、C；执行完 A 后插入高优单任务包 P2（同样无 setup/teardown）：
+
+- 若 P2 的目标也是角色 R1（同组同角色插队）：
 
 ```text
-A
-→ P1 finish_item → P1 batch_teardown
-→ P2 batch_setup → P2 prepare_item → D
-→ P2 finish_item → P2 batch_teardown
-→ P1 batch_setup → P1 prepare_item → B → C
-→ 无下一个单元：P1 finish_item → P1 batch_teardown → 空闲
+P1 prepare_item(R1) → A → D → B → C → 无下一个单元：finish_item(R1) → 空闲
 ```
 
-B 到 C 属于同包、同轮、同角色，直接连跑，不插入 prepare/finish。
+- 若 P2 的目标是角色 R2（同组异角色插队）：
+
+```text
+P1 prepare_item(R1) → A
+→ P1 finish_item(R1) → P2 prepare_item(R2) → D
+→ P2 finish_item(R2) → P1 prepare_item(R1) → B → C
+→ 无下一个单元：P1 finish_item(R1) → 空闲
+```
+
+- 若 P2 配置了不同的 `batch_setup` / `batch_teardown`（不同组插队）：
+
+```text
+P1 batch_setup → P1 prepare_item(R1) → A
+→ P1 finish_item(R1) → P1 batch_teardown
+→ P2 batch_setup → P2 prepare_item(R2) → D
+→ P2 finish_item(R2) → P2 batch_teardown
+→ P1 batch_setup → P1 prepare_item(R1) → B → C
+→ 无下一个单元：P1 finish_item(R1) → P1 batch_teardown → 空闲
+```
 
 ## 四栏目
 
@@ -230,8 +253,7 @@ B 到 C 属于同包、同轮、同角色，直接连跑，不插入 prepare/fin
 - 单元失败记 `failed`，进入历史任务展示，不重跑该单元；
 - 任务包继续派发后续单元，不因单个任务失败停止；
 - 不新增失败重试、退避或熔断设计；`loop` 的失败处理留到主流程跑通后再定；
-- 应用崩溃不属于调度恢复场景，按缺陷处理；冷启动只清理运行标记、保留角色会话，
-  把遗留的 `running` 单元收敛回 `pending`，历史包因此重新可派发时移回就绪队列，避免永久阻塞。
+- 应用崩溃不属于调度恢复场景，按缺陷处理；软件重启（冷启动）**彻底清空车道运行态**（关闭 `group_open` / `role_open`、清空 `active_user` 与 `client_state`，绝不假设游戏画面停留在上次关机状态），只把遗留的 `running` 单元收敛回 `pending`，历史包因此重新可派发时移回就绪队列，避免永久阻塞。
 - 单个单元的 `batch_check` 异常只把该单元记 `failed`；调度周期自身连续异常达到阈值时
   暂停派发并留审计记录，相同异常按冷却时间去重，避免每秒刷屏空转。
 
@@ -311,8 +333,8 @@ B 到 C 属于同包、同轮、同角色，直接连跑，不插入 prepare/fin
 
 - 参数冻结后修改全局/用户参数，不影响已入队任务包；界面能查看参数来源差异。
 - 新任务包可在任意单元之间插队，顺序为包优先级、包顺序、单元顺序。
-- 同包同轮同角色任务连跑不执行 prepare/finish。
-- 跨包切换执行 `finish → teardown → setup → prepare`，即使 hook 为空。
+- 同包跨轮同角色与同组跨包同角色任务连跑不执行 prepare/finish/setup/teardown。
+- 仅当组级 `batch_setup`/`batch_teardown`（含参数）不同时才执行 `finish → teardown → setup → prepare`；同组异角色仅执行 `finish → prepare`。
 - 移除任务包不产生 `canceled` 单元或取消历史；在途单元正常结束。
 - 单元失败只记录 `failed`，不重跑，包继续。
 - 历史队列持久化包与单元结果；恢复为克隆新包。

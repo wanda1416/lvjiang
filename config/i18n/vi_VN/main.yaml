@@ -47,7 +47,7 @@ main_window:
   "【模拟器画面比例】如果目标模拟器没有 20:9 的画面比例预设，": "[Tỷ lệ màn hình giả lập] Nếu trình giả lập mục tiêu không có sẵn tùy chọn tỷ lệ 20:9,"
   "【重要】PC 端使用模拟器（如 MuMu、雷电）必须选择「安卓」，": "[Quan trọng] Khi dùng trình giả lập trên PC (như MuMu, LDPlayer) bắt buộc phải chọn \"Android\","
   "以下任务尚未安全结束，暂不关闭程序：\n{tasks}\n\n请稍后再次关闭；如任务无法结束，可从系统中强制结束律匠。": "Các tác vụ sau chưa kết thúc an toàn, tạm chưa đóng chương trình:\n{tasks}\n\nVui lòng thử đóng lại sau; nếu tác vụ không thể dừng, bạn có thể buộc đóng LvJiang từ hệ thống."
-  任务仍在收尾: Tác vụ vẫn đang hoàn tất
+  "任务仍在停止": "Tác vụ vẫn đang dừng"
   使用独立参数: Dùng tham số riêng
   恢复默认参数: Khôi phục mặc định
   "参数已与脚本预置值一致，无需恢复": "Tham số đã khớp với giá trị mặc định của kịch bản, không cần khôi phục"
@@ -72,7 +72,7 @@ main_window:
   定位窗口后自动截屏: Tự động chụp màn hình sau khi định vị cửa sổ
   展示分组，仅筛选脚本列表: Nhóm hiển thị, chỉ lọc danh sách kịch bản
   工作流运行中: Quy trình đang chạy
-  "当前有 {count} 个工作流正在运行，关闭程序将先停止并等待收尾。\n确定要退出吗？": "Hiện có {count} quy trình đang chạy, đóng chương trình sẽ dừng chúng và chờ hoàn tất.\nBạn có chắc muốn thoát không?"
+  "当前有 {count} 个工作流正在运行，关闭程序将停止任务并等待安全退出。\n确定要退出吗？": "Hiện có {count} quy trình đang chạy; đóng chương trình sẽ dừng tác vụ và chờ thoát an toàn.\nBạn có chắc muốn thoát không?"
   "当前正在使用方案，如需手动调整请先切换为「自定义」": "Đang sử dụng cấu hình mẫu; để chỉnh thủ công vui lòng chuyển sang \"Tùy chỉnh\" trước"
   当前目标: Mục tiêu hiện tại
   律匠 - 通用视觉 RPA 引擎: LvJiang - Công cụ RPA thị giác đa năng

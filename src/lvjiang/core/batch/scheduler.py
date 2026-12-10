@@ -860,7 +860,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
             if self._stopped or self._aborted:
                 report.finish_pending()
 
-            if use_lifecycle and not self._aborted:
+            if use_lifecycle and not self._stopped and not self._aborted:
                 # 条目收尾收到通用执行摘要，wf 可据此维护私有状态。
                 item_summary = {
                     "prepare": prepared.status,
@@ -901,9 +901,9 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                else tr("（用户中断）") if self._stopped else "")
         self._log(f"[批量] 全部结束{tag}", "error" if self._aborted else "info")
 
-        # setup 成功且执行通道未故障中断时才允许执行 teardown。
-        # setup 非 success 时直接终止，不启动任何后续生命周期阶段。
-        if use_lifecycle and can_run and not self._aborted:
+        # setup 成功且未被用户停止或执行通道故障中断时才执行 teardown。
+        # setup 非 success、用户停止或通道中断时直接终止，不启动后续收尾阶段。
+        if use_lifecycle and can_run and not self._stopped and not self._aborted:
             teardown = self._run_stage(
                 "batch_teardown", self._spec.workflows.batch_teardown,
                 -1, "", batch_state,
@@ -1366,7 +1366,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                                     break
                     if self._stopped or self._aborted:
                         report.finish_pending()
-                    if self._aborted:
+                    if self._stopped or self._aborted:
                         break
                     finished = self._run_stage(
                         "finish_item", self._spec.workflows.finish_item,
@@ -1417,7 +1417,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
         summary["stopped"] = self._stopped
         summary["aborted"] = self._aborted
         summary["channel_fault"] = self._channel_fault
-        if setup.status == RESULT_SUCCESS and not self._aborted:
+        if setup.status == RESULT_SUCCESS and not self._stopped and not self._aborted:
             teardown = self._run_stage(
                 "batch_teardown", self._spec.workflows.batch_teardown,
                 -1, "", batch_state,

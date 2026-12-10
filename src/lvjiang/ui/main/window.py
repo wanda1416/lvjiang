@@ -1802,7 +1802,7 @@ class MainWindow(
         if active_runs:
             reply = QMessageBox.question(
                 self, tr("工作流运行中"),
-                tr("当前有 {count} 个工作流正在运行，关闭程序将先停止并等待收尾。\n"
+                tr("当前有 {count} 个工作流正在运行，关闭程序将停止任务并等待安全退出。\n"
                    "确定要退出吗？").format(count=len(active_runs)),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
@@ -1842,7 +1842,7 @@ class MainWindow(
                     for run in unfinished
                 )
                 QMessageBox.warning(
-                    self, tr("任务仍在收尾"),
+                    self, tr("任务仍在停止"),
                     tr("以下任务尚未安全结束，暂不关闭程序：\n{tasks}\n\n"
                        "请稍后再次关闭；如任务无法结束，可从系统中强制结束律匠。")
                     .format(tasks=labels),

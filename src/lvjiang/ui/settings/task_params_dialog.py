@@ -5,7 +5,8 @@
 - **任务视图**：顶部选任务，左侧是「全局参数」+ 全部用户；
 - **用户视图**：顶部选用户，左侧是该用户的全部日常任务。
 
-右侧永远是"当前这一对"的开关与参数，顺序固定：跳过该任务 → 使用独立参数 →
+右侧永远是"当前这一对"的开关与参数，分两块独立展示：上方「任务设置」放
+跳过该任务 → 使用独立参数两个开关（它们不是任务参数），下方「任务参数」放
 参数表单。数据源与日常页完全一致，没有任何副本：
 
 - 全局参数：``session.json`` 的 ``wf_configs[task_id]``；
@@ -233,27 +234,40 @@ class TaskParamsDialog(QDialog):
         layout.addLayout(bottom_row)
 
     def _build_detail(self) -> QWidget:
-        box = QGroupBox(tr("任务参数"))
-        self._detail_box = box
-        outer = QVBoxLayout(box)
-        outer.setContentsMargins(10, 8, 10, 8)
+        detail = QWidget()
+        self._detail = detail
+        outer = QVBoxLayout(detail)
+        outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(6)
 
         self._source_label = QLabel()
         self._source_label.setObjectName("parameter_source")
         outer.addWidget(self._source_label)
 
+        # 两个开关是「该用户 / 该任务」这一对的设置，不是任务参数本身；
+        # 单独成组，避免和下面的参数表单混在同一个「任务参数」里。
+        self._settings_box = QGroupBox(tr("任务设置"))
+        settings_layout = QVBoxLayout(self._settings_box)
+        settings_layout.setContentsMargins(10, 8, 10, 8)
+        settings_layout.setSpacing(6)
+
         self._skip_check = QCheckBox(tr("当前用户跳过该任务"))
         self._skip_check.setObjectName("task_params_skip_task")
         self._skip_check.setToolTip(tr(
             "勾选后该用户在批量执行中跳过此任务，任务列仍然保留、状态记为跳过"))
         self._skip_check.toggled.connect(self._on_skip_toggled)
-        outer.addWidget(self._skip_check)
+        settings_layout.addWidget(self._skip_check)
 
         self._override_check = QCheckBox(tr("当前用户使用独立参数"))
         self._override_check.setObjectName("task_params_override")
         self._override_check.toggled.connect(self._on_override_toggled)
-        outer.addWidget(self._override_check)
+        settings_layout.addWidget(self._override_check)
+        outer.addWidget(self._settings_box)
+
+        self._params_box = QGroupBox(tr("任务参数"))
+        params_layout = QVBoxLayout(self._params_box)
+        params_layout.setContentsMargins(10, 8, 10, 8)
+        params_layout.setSpacing(6)
 
         body = QWidget()
         self._body_layout = QVBoxLayout(body)
@@ -268,8 +282,9 @@ class TaskParamsDialog(QDialog):
         scroll.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setWidget(body)
-        outer.addWidget(scroll, 1)
-        return box
+        params_layout.addWidget(scroll, 1)
+        outer.addWidget(self._params_box, 1)
+        return detail
 
     # ─── 源切换 ───────────────────────────────────────────
 
@@ -502,15 +517,20 @@ class TaskParamsDialog(QDialog):
 
     # ─── 右侧详情 ─────────────────────────────────────────
 
+    def _show_user_settings(self, visible: bool) -> None:
+        """「任务设置」只在确有"该用户"语义时出现。"""
+        self._settings_box.setVisible(visible)
+        self._skip_check.setVisible(visible)
+        self._override_check.setVisible(visible)
+
     def _render_detail(self) -> None:
         current = self._current
         enabled = current is not None
-        self._detail_box.setEnabled(enabled)
+        self._detail.setEnabled(enabled)
         if current is None:
             self._current_task_id = ""
             self._form.set_parameters([], {})
-            self._skip_check.setVisible(False)
-            self._override_check.setVisible(False)
+            self._show_user_settings(False)
             self._source_label.setText(tr("没有可编辑的任务"))
             return
         who, task_id = current
@@ -519,15 +539,13 @@ class TaskParamsDialog(QDialog):
         if cfg is None:
             self._form.set_parameters([], {})
             self._source_label.setText(tr("任务已不可用"))
-            self._skip_check.setVisible(False)
-            self._override_check.setVisible(False)
+            self._show_user_settings(False)
             return
         definitions = parameters_for_env(
             list(cfg.get("parameters") or []), self._run_env())
         is_global = who == "global"
-        # 全局伪条目没有"该用户"这层语义，两个开关都不适用。
-        self._skip_check.setVisible(not is_global)
-        self._override_check.setVisible(not is_global)
+        # 全局伪条目没有"该用户"这层语义，整个「任务设置」都不适用。
+        self._show_user_settings(not is_global)
         if is_global:
             values, _source = merge_task_params(
                 definitions, get_wf_config(task_id), None)
@@ -561,7 +579,7 @@ class TaskParamsDialog(QDialog):
         skipped = (not self._skip_check.isHidden()
                    and self._skip_check.isChecked())
         self._form.set_editable(not skipped)
-        self._detail_box.setToolTip(
+        self._params_box.setToolTip(
             tr("该用户已声明跳过此任务；取消勾选后可继续编辑参数")
             if skipped else "")
 

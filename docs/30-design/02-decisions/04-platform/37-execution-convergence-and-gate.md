@@ -5,7 +5,7 @@ status: active
 
 # 执行入口收口与统一并发拦截层（Flow 调度前置专项）
 
-状态：已实现，作为 [PC 端 Flow 调度任务工作台设计方案](38-flow-schedule-workbench.md) 的前置基础设施专项。
+状态：已实现，作为 `PC 端 Flow 调度任务工作台设计方案`（已随 `flow_schedule` 插件迁至 `plugins/docs/flow_schedule/`）的前置基础设施专项。
 
 ## 一、立项背景与现状问题
 

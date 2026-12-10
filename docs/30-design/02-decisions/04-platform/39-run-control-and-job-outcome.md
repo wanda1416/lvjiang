@@ -1,6 +1,6 @@
 # 运行控制与作业结果
 
-> 关联契约：[工作流返回协议](../../../40-reference/03-contracts/05-workflow-return-protocol.md)、[执行入口收口](37-execution-convergence-and-gate.md)、[Flow 调度工作台](38-flow-schedule-workbench.md)。
+> 关联契约：[工作流返回协议](../../../40-reference/03-contracts/05-workflow-return-protocol.md)、[执行入口收口](37-execution-convergence-and-gate.md)，以及 `Flow 调度工作台`（已随 `flow_schedule` 插件迁至 `plugins/docs/flow_schedule/`）。
 
 ## 一、两条正交线：业务结果与用户操作
 

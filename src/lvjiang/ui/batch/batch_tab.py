@@ -174,14 +174,29 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         config_row.addWidget(self._config_combo, stretch=1)
         layout.addLayout(config_row)
 
+        # 执行轮数行（与「当前配置」左缘对齐，右侧预留给插件动作如「存为预设」）。
+        # 轮数不写入配置组草稿，每次启动默认归 1。
+        rounds_row = QHBoxLayout()
+        rounds_row.setContentsMargins(0, 0, 0, 0)
+        rounds_row.setSpacing(8)
+        rounds_row.addWidget(execution_context_label(tr("执行轮数")))
+        self._rounds_spin = QSpinBox()
+        self._rounds_spin.setRange(1, 999)
+        self._rounds_spin.setValue(1)
+        self._rounds_spin.setMinimumHeight(32)
+        self._rounds_spin.setToolTip(
+            tr("本次提交的执行轮数；不写入批量配置，每次启动重置为 1"))
+        rounds_row.addWidget(self._rounds_spin)
+        rounds_row.addStretch(1)
+
         # 插件动作行：无可见控件时整行不渲染（宿主只认构建器返回值）。
         self._plugin_batch_builders: set = set()
         self._batch_action_row = QWidget()
         self._batch_action_layout = QHBoxLayout(self._batch_action_row)
         self._batch_action_layout.setContentsMargins(0, 0, 0, 0)
         self._batch_action_layout.setSpacing(8)
-        self._batch_action_layout.addStretch(1)
-        layout.addWidget(self._batch_action_row)
+        rounds_row.addWidget(self._batch_action_row)
+        layout.addLayout(rounds_row)
         self._add_plugin_batch_actions()
 
         # ── 五页子 Tab ──
@@ -230,11 +245,6 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         # 起点会错开，读起来像两张表。
         summary_form.setLabelAlignment(
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        self._rounds_spin = QSpinBox()
-        self._rounds_spin.setRange(1, 999)
-        self._rounds_spin.setValue(1)
-        self._rounds_spin.valueChanged.connect(self._on_rounds_changed)
-        summary_form.addRow(tr_label('执行轮数'), self._rounds_spin)
         # 调度单元与指定排序属于配置组定义（它们决定候选列表的内容和生命周期
         # 契约），在「批量配置」里改；这里只如实显示本次用的是什么。
         self._unit_value = QLabel()
@@ -721,9 +731,6 @@ class BatchTab(_BatchExecutionMixin, QWidget):
 
     def _refresh_params(self) -> None:
         item = self._item
-        self._rounds_spin.blockSignals(True)
-        self._rounds_spin.setValue(self._draft.rounds)
-        self._rounds_spin.blockSignals(False)
         unit_key = item.execution_unit_key if item is not None else "user"
         self._unit_value.setText(
             tr("用户名") if unit_key == "user" else unit_key)
@@ -859,9 +866,9 @@ class BatchTab(_BatchExecutionMixin, QWidget):
             self._params_save_timer.stop()
             self._save_draft()
 
-    def _on_rounds_changed(self, rounds: int) -> None:
-        self._draft.rounds = int(rounds)
-        self._save_draft()
+    def current_rounds(self) -> int:
+        """返回顶栏当前设置的执行轮数（不依赖持久化草稿）。"""
+        return max(1, int(self._rounds_spin.value()))
 
     def _on_switch_mode_changed(self, _index: int = 0) -> None:
         mode = str(self._switch_mode_combo.currentData() or "auto")

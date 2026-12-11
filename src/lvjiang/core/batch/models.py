@@ -135,7 +135,9 @@ class BatchRunSpec:
         scripts: list[BatchScript],
         candidate_usernames: list[str] | None = None,
         excluded: Mapping[str, Iterable[str]] | None = None,
+        rounds: int | None = None,
     ) -> "BatchRunSpec":
+        resolved_rounds = max(1, int(draft.rounds if rounds is None else rounds))
         return BatchRunSpec(
             group_id=item.id,
             name=item.name,
@@ -144,7 +146,7 @@ class BatchRunSpec:
                 entries if candidate_usernames is None else candidate_usernames),
             scripts=tuple(copy.deepcopy(scripts)),
             execution_unit_key=item.execution_unit_key,
-            rounds=draft.rounds,
+            rounds=resolved_rounds,
             workflows=copy.deepcopy(item.workflows),
             workflow_params=copy.deepcopy(draft.workflow_params),
             skip_lifecycle_for_single_item=item.skip_lifecycle_for_single_item,

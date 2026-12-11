@@ -58,6 +58,7 @@ def build_batch_run_spec_prune_only(
     config_loader: Callable[[], Any] | None = None,
     script_catalog: dict[str, dict[str, Any]] | None = None,
     available_users: set[str] | None = None,
+    rounds: int | None = None,
 ) -> tuple[BatchRunSpec, list[str]]:
     """根据 ``batch_group_id`` 与独立草稿构造 ``BatchRunSpec``，严格只剪不增。"""
     if not batch_group_id:
@@ -175,5 +176,6 @@ def build_batch_run_spec_prune_only(
         scripts=scripts,
         candidate_usernames=candidate_usernames,
         excluded=excluded,
+        rounds=rounds,
     )
     return spec, warnings

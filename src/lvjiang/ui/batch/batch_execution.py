@@ -58,6 +58,14 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
 
     # ─── 执行控制 ─────────────────────────────────────────
 
+    def current_rounds(self) -> int:
+        """读取本次执行的轮数；兼容无 _rounds_spin 的测试桩。"""
+        spin = getattr(self, "_rounds_spin", None)
+        if spin is not None and callable(getattr(spin, "value", None)):
+            return max(1, int(spin.value()))
+        draft = getattr(self, "_draft", None)
+        return max(1, int(getattr(draft, "rounds", 1) or 1))
+
     def f9_run(self):
         """F9 快捷键入口：直跑模式运行中 → 停止；否则启动批量"""
         if not submission_intercepts(self._host, "batch") and self._host.is_running:
@@ -84,12 +92,15 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
             router = self._host._submission_router
             assert router is not None
             registry = getattr(self._host, "_execution_targets", None)
+            rounds = _BatchExecutionMixin.current_rounds(self)
+            draft_dict = copy.deepcopy(self._draft.to_dict())
+            draft_dict.pop("rounds", None)
             router.submit_batch(BatchSubmission(
                 batch_group=config.id,
-                draft_snapshot=copy.deepcopy(self._draft.to_dict()),
+                draft_snapshot=draft_dict,
                 users=self._get_enabled_usernames(),
                 units=None,
-                rounds=int(self._draft.rounds),
+                rounds=rounds,
                 target_id=getattr(registry, "active_target_id", "") if registry else "",
             ))
             return
@@ -177,8 +188,9 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
             )
             return
 
+        rounds = _BatchExecutionMixin.current_rounds(self)
         self._build_progress_table(
-            usernames, config, scripts, rounds=self._draft.rounds)
+            usernames, config, scripts, rounds=rounds)
 
         # 定义 + 草稿 → 不可变快照。之后再改配置组、改用户资料或在本页重新勾选，
         # 都不会影响这一批：调度器只认这份快照。「用户声明跳过」在这一刻读一次
@@ -198,6 +210,7 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
                 list(config.usernames)
                 if attr_mode else None),
             excluded=excluded,
+            rounds=rounds,
         )
         if excluded:
             total = sum(len(tasks) for tasks in excluded.values())

@@ -16,7 +16,7 @@ def execution_context_label(text: str) -> QLabel:
     fm = label.fontMetrics()
     label.setFixedWidth(max(
         fm.horizontalAdvance(text),
-        *(fm.horizontalAdvance(tr(name)) for name in ("执行用户", "当前配置")),
+        *(fm.horizontalAdvance(tr(name)) for name in ("执行用户", "当前配置", "执行轮数")),
     ))
     return label
 

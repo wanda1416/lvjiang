@@ -193,3 +193,91 @@ def test_attr_mode_rounds_are_per_unit(qtbot):
     # 回看第 1 轮时两个单元都显示各自那一轮的结果
     progress._on_prev_round()
     assert [_status(progress, row) for row in (0, 1)] == [ST_SUCCESS, ST_SUCCESS]
+
+
+def test_batch_tab_rounds_lives_in_top_bar_and_does_not_persist_to_draft(
+    qtbot, tmp_path, monkeypatch,
+):
+    """执行轮数从「批量设置」提到顶栏，不写入配置组草稿，切组不丢失，重启归 1。"""
+    from types import SimpleNamespace
+
+    from PyQt6.QtWidgets import QGroupBox, QSpinBox
+
+    from lvjiang.core.batch.config import BatchConfig, BatchConfigItem
+    from lvjiang.core.batch.models import BatchRunSpec, BatchScript
+    from lvjiang.core.batch.run import BatchRunDraft, load_draft, save_draft
+    from lvjiang.core.config.interface import InterfaceStore
+    from lvjiang.core.config.models import UserConfig
+    from lvjiang.ui.batch.batch_tab import BatchTab
+
+    store = InterfaceStore(tmp_path / "interface.json")
+    monkeypatch.setattr("lvjiang.core.config.interface.get_interface_store", lambda: store)
+
+    cfg = BatchConfig(configs={
+        "g1": BatchConfigItem(id="g1", name="组一", task_ids=["t1"], usernames=["alice"]),
+        "g2": BatchConfigItem(id="g2", name="组二", task_ids=["t1"], usernames=["bob"]),
+    })
+    save_draft("g1", BatchRunDraft(rounds=7))
+    monkeypatch.setattr("lvjiang.ui.batch.batch_tab.load_batch_config", lambda: cfg)
+    monkeypatch.setattr("lvjiang.ui.batch.batch_tab.discover_scripts", lambda: [], raising=False)
+    monkeypatch.setattr(
+        "lvjiang.workflows.discovery.list_exposed_scripts",
+        lambda: [{"id": "t1", "name": "任务一", "batchable": True}],
+    )
+
+    class _FakeSignal:
+        def connect(self, _cb):
+            pass
+
+    host = SimpleNamespace(
+        _user_config=UserConfig(),
+        automation_state_changed=_FakeSignal(),
+        _user_manager=None,
+        _submission_router=None,
+        _execution_targets=None,
+        _selected_run_env=lambda: "pc",
+        _backend_ready=lambda: True,
+        _plan_allows_backend=lambda: True,
+        start_denied_label=lambda: "",
+        _current_run_context=None,
+        is_running=False,
+        append_log=lambda *_a: None,
+    )
+    tab = BatchTab(host)
+    qtbot.addWidget(tab)
+
+    # 1. 启动归 1（即使历史草稿残留 rounds=7），且「批量设置」分组框内不再有 QSpinBox
+    assert tab.current_rounds() == 1
+    params_page = tab._sub_tabs.widget(3)
+    settings_box = params_page.findChild(QGroupBox)
+    assert settings_box is not None and settings_box.title() == "批量设置"
+    assert settings_box.findChildren(QSpinBox) == []
+
+    # 2. 改轮数不写回草稿，切换配置组也不覆盖当前轮数
+    tab._rounds_spin.setValue(4)
+    assert tab.current_rounds() == 4
+    assert load_draft("g1").rounds == 7  # 未被改写
+    g2_idx = tab._config_combo.findData("g2")
+    tab._config_combo.setCurrentIndex(g2_idx)
+    assert tab.current_rounds() == 4
+
+    # 3. 调度投递与直跑快照均使用顶栏 current_rounds()
+    submitted = []
+    host._submission_router = SimpleNamespace(
+        is_intercepting=lambda: True,
+        start_action_label=lambda: "加入队列",
+        submit_batch=lambda payload: submitted.append(payload) or True,
+    )
+    tab._start_batch()
+    assert len(submitted) == 1
+    assert submitted[0].rounds == 4
+    assert "rounds" not in submitted[0].draft_snapshot
+
+    spec = BatchRunSpec.build(
+        cfg.configs["g2"],
+        tab._draft,
+        entries=["bob"],
+        scripts=[BatchScript(id="t1", name="任务一")],
+        rounds=tab.current_rounds(),
+    )
+    assert spec.rounds == 4

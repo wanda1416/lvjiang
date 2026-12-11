@@ -119,3 +119,4 @@ common:
   用户名: Tên người dùng
   调度单元: Đơn vị điều phối
   "调度": "Lập lịch"
+  "本次提交的执行轮数；不写入批量配置，每次启动重置为 1": "Số vòng chạy cho lần gửi này; không lưu vào cấu hình hàng loạt và đặt lại về 1 mỗi khi khởi động"

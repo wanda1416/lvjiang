@@ -119,3 +119,4 @@ common:
   用户名: Nombre de usuario
   调度单元: Unidad de programación
   "调度": "Programación"
+  "本次提交的执行轮数；不写入批量配置，每次启动重置为 1": "Rondas de ejecución para este envío; no se guarda en la configuración por lotes y se restablece a 1 al iniciar"

@@ -119,3 +119,4 @@ common:
   用户名: Nome de usuário
   调度单元: Unidade de agendamento
   "调度": "Agendamento"
+  "本次提交的执行轮数；不写入批量配置，每次启动重置为 1": "Rodadas de execução para este envio; não é salvo na configuração em lote e volta para 1 ao iniciar"

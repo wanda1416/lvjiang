@@ -119,3 +119,4 @@ common:
   用户名: Benutzername
   调度单元: Planungseinheit
   "调度": "Zeitplan"
+  "本次提交的执行轮数；不写入批量配置，每次启动重置为 1": "Ausführungsrunden für diese Übermittlung; wird nicht in der Batch-Konfiguration gespeichert und beim Start auf 1 zurückgesetzt"

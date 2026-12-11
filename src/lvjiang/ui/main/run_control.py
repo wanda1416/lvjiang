@@ -862,10 +862,89 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             return getattr(snapshot, "resume_event", None)
         return getattr(self, "_adb_resume_event", None)
 
+    def _resolve_target_run_context(self, target_id: str | None) -> Any:
+        """按目标定位运行实例；显式指定 ``target_id`` 时绝不回退到其他目标。"""
+        if target_id:
+            manager = getattr(self, "_run_manager", None)
+            if manager is not None:
+                return manager.run_for_target(target_id)
+        return getattr(self, "_current_run_context", None)
+
+    def _is_active_target(self, target_id: str | None) -> bool:
+        if not target_id:
+            return True
+        registry = getattr(self, "_execution_targets", None)
+        active = registry.active_target_id if registry is not None else None
+        return not active or active == target_id
+
+    def _request_soft_stop(self, *, target_id: str | None = None) -> bool:
+        """协作式软退出：只置位 ``soft_stop_event``，不触发硬打断，由脚本通过 ``is_exit()`` 主动收尾。"""
+        if target_id:
+            run_context = self._resolve_target_run_context(target_id)
+            if run_context is None or run_context.state.value == STATE_STOPPING:
+                return False
+            was_paused = run_context.state.value in ("paused", STATE_PAUSING)
+        else:
+            if not self._running or self._run_state == STATE_STOPPING:
+                return False
+            run_context = getattr(self, "_current_run_context", None)
+            if run_context is None:
+                return False
+            was_paused = self._run_state in ("paused", STATE_PAUSING)
+        run_context.soft_stop_event.set()
+        if was_paused:
+            run_context.pause_event.set()
+            if self._is_active_target(target_id):
+                pause_event = getattr(self, "_pause_event", None)
+                if pause_event is not None:
+                    pause_event.set()
+        self.append_log(tr("[操作] 收到协作退出请求，等待任务主动收尾"))
+        logger.info("收到协作退出请求，等待任务主动收尾")
+        return True
+
     def _request_stop(
-        self, *, stop_confirmed: bool = False, pause_dispatch: bool = True,
+        self,
+        *,
+        stop_confirmed: bool = False,
+        pause_dispatch: bool = True,
+        target_id: str | None = None,
     ):
         """统一停止入口：立即进入结束中，再等工作线程收尾。"""
+        is_active = self._is_active_target(target_id)
+        if target_id and not is_active:
+            run_context = self._resolve_target_run_context(target_id)
+            if run_context is None:
+                self.append_log(tr("[提示] 当前没有正在运行的自动化"))
+                return
+            if run_context.state.value == STATE_STOPPING:
+                return
+            was_paused = run_context.state.value in ("paused", STATE_PAUSING)
+            run_context.stop_event.set()
+            from .execution_runs import RunState
+            self._run_manager.set_state(run_context.task_run_id, RunState.STOPPING)
+            self._emit_run_instance_state(run_context, RunState.STOPPING.value)
+            if pause_dispatch:
+                _emit_stop_requested(self, run_context, pause_dispatch=True)
+            if was_paused:
+                run_context.pause_event.set()
+            self.append_log(tr("[操作] 收到停止请求"))
+            logger.info("收到停止请求")
+            helper: Any = run_context.ui_helper
+            if helper is not None:
+                helper.close_active_dialog()
+            resume_event = self._run_resume_event(run_context)
+            if resume_event is not None:
+                resume_event.set()
+            clear_recovery = getattr(self, "_clear_target_recovery_state", None)
+            if callable(clear_recovery):
+                clear_recovery(run_context.target_id)
+            dismiss = getattr(self, "_dismiss_connection_recovery_question", None)
+            if callable(dismiss):
+                dismiss(run_context.target_id)
+            hide_banner = getattr(self, "_hide_channel_banner", None)
+            if callable(hide_banner):
+                hide_banner(run_context.target_id)
+            return
         # 暂停中点结束先二次确认：暂停/结束热键位置接近，容易手误
         if self._run_state == 'paused' and not stop_confirmed:
             self._confirm_stop_while_paused()
@@ -878,7 +957,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         was_paused = self._run_state in ('paused', STATE_PAUSING)
         self._stop_requested = True
         self._run_state = STATE_STOPPING
-        run_context = getattr(self, "_current_run_context", None)
+        run_context = self._resolve_target_run_context(target_id)
         if run_context is not None:
             run_context.stop_event.set()
             from .execution_runs import RunState
@@ -1394,6 +1473,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             window_left=window_left,
             window_top=window_top,
             stop_check=stop_check,
+            soft_stop_check=run_context.soft_stop_event.is_set,
             pause_event=self._pause_event,
             unattended=bool(unattended),
         )
@@ -1543,6 +1623,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
                 window_left=window_left,
                 window_top=window_top,
                 stop_check=stop_check,
+                soft_stop_check=run_context.soft_stop_event.is_set,
                 pause_event=self._pause_event,
                 unattended=bool(unattended),
             )
@@ -2052,6 +2133,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             window_left=window_left,
             window_top=window_top,
             stop_check=stop_check,
+            soft_stop_check=run_context.soft_stop_event.is_set,
             pause_event=self._pause_event,
         )
         engine.window_rebind_hook = (

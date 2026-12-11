@@ -47,6 +47,7 @@ def build_device_engine(
     window_left: int = 0,
     window_top: int = 0,
     stop_check: Callable[[], bool] | None = None,
+    soft_stop_check: Callable[[], bool] | None = None,
     pause_event: Any = None,
     unattended: bool = False,
 ) -> Any:
@@ -66,6 +67,7 @@ def build_device_engine(
         window_left=window_left,
         window_top=window_top,
         stop_check=stop_check,
+        soft_stop_check=soft_stop_check,
         pause_event=pause_event,
         unattended=unattended,
     ).build()

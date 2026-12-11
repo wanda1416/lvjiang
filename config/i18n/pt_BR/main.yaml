@@ -157,6 +157,7 @@ run_control:
   '[操作] 已停止': '[Ação] Parado'
   '[操作] 已恢复，继续执行...': '[Ação] Recuperado; continuando execução...'
   '[操作] 收到停止请求': '[Ação] Solicitação de parada recebida'
+  '[操作] 收到协作退出请求，等待任务主动收尾': '[Ação] Solicitação de saída cooperativa recebida, aguardando conclusão'
   '[操作] 重新检查执行通道': '[Ação] Verificando novamente o canal de execução'
   '[操作] 重新检查设备执行通道': '[Ação] Verificando novamente o canal de execução do dispositivo'
   "[警告] {name} 画面流中断：{reason}": "[Aviso] Transmissão de tela de {name} interrompida: {reason}"

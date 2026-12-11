@@ -63,6 +63,7 @@ eval $loop_count = 0
 # 前置：技能按键合法且处于前台模式，角色已在炸鱼点。
 # 后置：跑满 $max_loops 轮后结束，不校验页面也不回收现场。
 loop $max_loops
+   if is_exit() -> break
    if env("android")
       click [general_combat].[qingji] after wait @step_interval
       click [general_combat].[qishu]
@@ -73,6 +74,7 @@ loop $max_loops
    eval $loop_count = $loop_count + 1
    if $loop_count < $max_loops
       loop 20
+         if is_exit() -> break
          wait (1.10,1.15)
       end
    end

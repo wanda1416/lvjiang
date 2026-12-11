@@ -58,6 +58,8 @@ class ExecutionRunContext:
     stop_event: threading.Event = field(default_factory=threading.Event)
     # 批量里「弹窗停止任务」只结束当前这一条，不置 stop_event；整批停止仍走 stop_event。
     task_stop_event: threading.Event = field(default_factory=threading.Event)
+    # 协作式软退出信号（如调度器「跳过当前」）：置位后不触发硬中断，由脚本通过 is_exit() 主动收尾退出。
+    soft_stop_event: threading.Event = field(default_factory=threading.Event)
     metadata: dict[str, object] = field(default_factory=dict)
 
 

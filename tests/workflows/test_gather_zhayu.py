@@ -54,7 +54,12 @@ def test_background_guard_precedes_actions_and_desktop_uses_variable_key():
         index for index, node in enumerate(program.body)
         if isinstance(node, Loop) and node.count == VarRef("max_loops")
     )
-    action = next(node for node in program.body[action_index].body if isinstance(node, If))
+    action = next(
+        node for node in program.body[action_index].body
+        if isinstance(node, If)
+        and isinstance(node.condition, FuncCall)
+        and node.condition.func_name == "env"
+    )
     press = next(
         child
         for child in action.else_body[0].then_body

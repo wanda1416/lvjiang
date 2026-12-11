@@ -157,6 +157,7 @@ run_control:
   '[操作] 已停止': '[Action] Stopped'
   '[操作] 已恢复，继续执行...': '[Action] Recovered; continuing...'
   '[操作] 收到停止请求': '[Action] Stop request received'
+  '[操作] 收到协作退出请求，等待任务主动收尾': '[Action] Cooperative exit request received, waiting for task to finish'
   '[操作] 重新检查执行通道': '[Action] Re-checking the execution channel'
   '[操作] 重新检查设备执行通道': '[Action] Re-checking the device execution channel'
   '[警告] {name} 画面流中断：{reason}': '[Warning] {name} screen stream interrupted: {reason}'

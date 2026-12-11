@@ -382,6 +382,30 @@ def _is_device(_engine=None) -> bool:
     return _backend_kind(_engine).is_device
 
 
+
+@builtin_func(
+    "is_exit",
+    group="运行环境与后端",
+    returns="bool",
+)
+def _is_exit(_engine=None) -> bool:
+    """判断当前是否收到退出请求（含协作式软退出与硬停止）。
+
+    协作式软退出（例如任务调度点击「跳过当前」）触发时，引擎不会立刻中断脚本，
+    脚本可借此跳出循环、完成收尾并退回游戏主页后正常结束，以便调度器保留当前
+    角色会话继续下一项任务；硬停止触发时同样返回 True，但引擎会在语句边界中止
+    执行，不保证后续收尾步骤全部完成。
+
+    .wf 用法:
+        if is_exit()
+            break
+        end
+    """
+    if _engine is None:
+        return False
+    fn = getattr(_engine, "is_exit", None)
+    return bool(fn()) if callable(fn) else False
+
 # ─── 注册应用生命周期 ─────────────────────────────────────
 
 def _apps(_engine):

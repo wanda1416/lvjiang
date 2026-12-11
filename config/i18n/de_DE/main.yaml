@@ -157,6 +157,7 @@ run_control:
   '[操作] 已停止': '[Aktion] Gestoppt'
   '[操作] 已恢复，继续执行...': '[Aktion] Wiederhergestellt; Ausführung wird fortgesetzt...'
   '[操作] 收到停止请求': '[Aktion] Stopp-Anforderung erhalten'
+  '[操作] 收到协作退出请求，等待任务主动收尾': '[Aktion] Kooperative Beendigungsanforderung erhalten, warte auf Abschluss'
   '[操作] 重新检查执行通道': '[Aktion] Ausführungskanal wird erneut geprüft'
   '[操作] 重新检查设备执行通道': '[Aktion] Geräte-Ausführungskanal wird erneut geprüft'
   '[警告] {name} 画面流中断：{reason}': '[Warnung] Bildstream von {name} unterbrochen: {reason}'

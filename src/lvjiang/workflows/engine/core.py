@@ -173,6 +173,7 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
         window_left: int = 0,
         window_top: int = 0,
         stop_check: Callable[[], bool] | None = None,
+        soft_stop_check: Callable[[], bool] | None = None,
         pause_event: threading.Event | None = None,
         unattended: bool = False,
         capture_observer: Callable | None = None,
@@ -211,6 +212,7 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
         # 宿主不认识注册方的任何概念。
         self.run_finished_callbacks: list[Callable[[str, str], None]] = []
         self._stop_check = stop_check or (lambda: False)
+        self._soft_stop_check = soft_stop_check or (lambda: False)
         # 条件循环的迭代上限。脚本在文件头声明 ``#% requires: [unbounded_loops]``
         # 时置 0（不设上限），加载期由 _load_and_validate 按元数据重设。
         self._loop_limit = control_flow._MAX_LOOP_ITERATIONS
@@ -418,6 +420,10 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
         耗时循环里调用它，F10 才来得及生效。
         """
         return self._stop_check()
+    def is_exit(self) -> bool:
+        """当前是否收到协作式退出请求（或已请求硬停止）。"""
+        return bool(self._soft_stop_check() or self._stop_check())
+
 
     def get_script_function(self, name: str) -> Callable | None:
         """本次 import 的外置脚本注册的函数，不存在返回 None"""

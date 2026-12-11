@@ -165,17 +165,30 @@ class PluginRuntime:
         )
 
     def control_current(
-        self, action: Literal["stop", "pause", "resume"], *, pause_dispatch: bool = True,
-    ) -> None:
+        self,
+        action: Literal["stop", "soft_stop", "pause", "resume"],
+        *,
+        pause_dispatch: bool = True,
+        target_id: str | None = None,
+    ) -> bool | None:
         host = self._host
         if action == "stop":
-            host._request_stop(stop_confirmed=True, pause_dispatch=pause_dispatch)
+            host._request_stop(
+                stop_confirmed=True,
+                pause_dispatch=pause_dispatch,
+                target_id=target_id,
+            )
+            return True
+        elif action == "soft_stop":
+            return bool(host._request_soft_stop(target_id=target_id))
         elif action == "pause":
             host._request_pause()
+            return True
         elif action == "resume":
             if str(getattr(host, "_run_state", "idle")) != "paused":
                 raise ValueError("任务当前未暂停")
             host._on_pause_resume()
+            return True
         else:
             raise ValueError("不支持的任务控制操作")
 

@@ -47,6 +47,23 @@ class TestUnattended:
         assert _fn("is_unattended")(None) is False
 
 
+class TestIsExit:
+    """协作式退出与硬停止查询。"""
+
+    def test_is_exit_false_by_default(self):
+        engine = make_engine()
+        assert _fn("is_exit")(engine) is False
+
+    def test_is_exit_true_on_soft_or_hard_stop(self):
+        soft = make_engine(soft_stop_check=lambda: True)
+        hard = make_engine(stop_check=lambda: True)
+        assert _fn("is_exit")(soft) is True
+        assert _fn("is_exit")(hard) is True
+
+    def test_is_exit_no_engine(self):
+        assert _fn("is_exit")(None) is False
+
+
 class TestBuildText:
     """测试消息拼接辅助函数（通过 confirm 等间接测试，但 _build_text 是模块私有的）
 

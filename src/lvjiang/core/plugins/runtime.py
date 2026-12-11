@@ -158,9 +158,13 @@ class PluginRuntimePort(Protocol):
     def show_status_message(self, text: str, timeout_ms: int = 4000) -> None: ...
     def current_run_snapshot(self) -> RunSnapshot | None: ...
     def control_current(
-        self, action: Literal["stop", "pause", "resume"], *, pause_dispatch: bool = True,
-    ) -> None:
-        """控制当前运行；``stop`` 时由调用方决定是否同时暂停投递派发。"""
+        self,
+        action: Literal["stop", "soft_stop", "pause", "resume"],
+        *,
+        pause_dispatch: bool = True,
+        target_id: str | None = None,
+    ) -> bool | None:
+        """控制当前或指定目标运行；``stop`` 时由调用方决定是否同时暂停投递派发。"""
         ...
     def resolve_lane_target(self, preferred: str) -> str: ...
     def pages(self) -> tuple[Any, ...]:

@@ -157,6 +157,7 @@ run_control:
   '[操作] 已停止': '[Thao tác] Đã dừng'
   '[操作] 已恢复，继续执行...': '[Thao tác] Đã khôi phục, tiếp tục thực thi...'
   '[操作] 收到停止请求': '[Thao tác] Đã nhận yêu cầu dừng'
+  '[操作] 收到协作退出请求，等待任务主动收尾': '[Thao tác] Đã nhận yêu cầu thoát mềm, đang chờ tác vụ hoàn tất'
   '[操作] 重新检查执行通道': '[Thao tác] Kiểm tra lại kênh thực thi'
   '[操作] 重新检查设备执行通道': '[Thao tác] Kiểm tra lại kênh thực thi thiết bị'
   "[警告] {name} 画面流中断：{reason}": "[Cảnh báo] Luồng màn hình của {name} bị gián đoạn: {reason}"

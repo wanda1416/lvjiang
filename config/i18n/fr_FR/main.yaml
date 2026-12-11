@@ -349,6 +349,7 @@ alert_panel:
 pressable_combo:
   不绑定（使用坐标点击）: Non lié (clic par coordonnées)
 task_params_dialog:
+  任务设置: "Paramètres de la tâche"
   用户视图: Vue utilisateur
   任务视图: Vue tâche
   当前用户跳过该任务: Cet utilisateur ignore cette tâche

@@ -348,6 +348,7 @@ alert_panel:
 pressable_combo:
   不绑定（使用坐标点击）: Unbound (use coordinate tap)
 task_params_dialog:
+  任务设置: Task settings
   用户视图: User view
   任务视图: Task view
   当前用户跳过该任务: This user skips this task

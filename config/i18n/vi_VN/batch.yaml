@@ -49,6 +49,11 @@ batch:
   暂无配置组，请先通过「工具 → 批量配置」添加: "Chưa có nhóm cấu hình nào, vui lòng thêm qua \"Công cụ → Cấu hình hàng loạt\" trước"
   本次长时间无人看守时勾选：任务遇到异常暂停时不再等人，该任务按失败记录并跳过，随后由配置组的「异常恢复 wf」把游戏收回登录主页，再继续下一个任务。确认、输入和选择仍等待用户交互: "Đánh dấu khi để máy chạy lâu không người trông: khi tác vụ gặp tạm dừng bất thường sẽ không chờ người dùng mà ghi nhận thất bại và bỏ qua, sau đó \"quy trình khôi phục sự cố\" của nhóm cấu hình sẽ đưa trò chơi về màn hình đăng nhập rồi chạy tác vụ tiếp theo. Các hộp thoại xác nhận, nhập liệu và lựa chọn vẫn chờ người dùng tương tác"
   条目准备: Chuẩn bị mục
+  "同角色免切": "Bỏ chuyển (cùng nhân vật)"
+  "每次必切": "Luôn chuyển"
+  "不切号直跑": "Chạy không chuyển"
+  "切号模式": "Chế độ chuyển tài khoản"
+  "同角色免切：同组同角色且条目准备/收尾及参数一致时跳过切号；每次必切：每个单元都重新执行条目准备/收尾；不切号直跑：保留已选工作流和参数，运行时屏蔽条目准备与条目收尾": "Bỏ chuyển (cùng nhân vật): bỏ qua chuyển tài khoản khi cùng nhóm và nhân vật có chuẩn bị/kết thúc mục và tham số giống nhau; Luôn chuyển: chạy lại chuẩn bị/kết thúc mục cho mọi đơn vị; Chạy không chuyển: giữ workflow và tham số đã chọn, và tắt chuẩn bị mục cùng kết thúc mục khi chạy"
   条目准备工作流不支持当前属性调度，请到批量配置中修改: "Quy trình chuẩn bị mục không hỗ trợ kiểu điều phối thuộc tính hiện tại, vui lòng chỉnh sửa trong Cấu hình hàng loạt"
   条目收尾: Kết thúc mục
   浏览...: Duyệt...
@@ -106,16 +111,11 @@ batch_scheduler:
 common:
   停止中: Đang dừng
   全不选: Bỏ chọn tất cả
-  异常恢复工作流: Quy trình khôi phục sự cố
   执行轮数: Số lượt chạy
-  批次准备工作流: Quy trình chuẩn bị lô
-  批次收尾工作流: Quy trình kết thúc lô
   指定排序: Sắp xếp theo
   无人值守: Không giám sát
   允许竖屏: Cho phép màn hình dọc
   未配置: Chưa cấu hình
-  条目准备工作流: Quy trình chuẩn bị mục
-  条目收尾工作流: Quy trình kết thúc mục
   用户名: Tên người dùng
   调度单元: Đơn vị điều phối
   "调度": "Lập lịch"

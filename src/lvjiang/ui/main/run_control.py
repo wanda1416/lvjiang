@@ -865,16 +865,13 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
     def _resolve_target_run_context(self, target_id: str | None) -> Any:
         """按目标定位运行实例；显式指定 ``target_id`` 时绝不回退到其他目标。"""
         if target_id:
-            manager = getattr(self, "_run_manager", None)
-            if manager is not None:
-                return manager.run_for_target(target_id)
-        return getattr(self, "_current_run_context", None)
+            return self._run_manager.run_for_target(target_id)
+        return self._current_run_context
 
     def _is_active_target(self, target_id: str | None) -> bool:
         if not target_id:
             return True
-        registry = getattr(self, "_execution_targets", None)
-        active = registry.active_target_id if registry is not None else None
+        active = self._execution_targets.active_target_id
         return not active or active == target_id
 
     def _request_soft_stop(self, *, target_id: str | None = None) -> bool:
@@ -887,7 +884,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         else:
             if not self._running or self._run_state == STATE_STOPPING:
                 return False
-            run_context = getattr(self, "_current_run_context", None)
+            run_context = self._current_run_context
             if run_context is None:
                 return False
             was_paused = self._run_state in ("paused", STATE_PAUSING)
@@ -895,7 +892,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         if was_paused:
             run_context.pause_event.set()
             if self._is_active_target(target_id):
-                pause_event = getattr(self, "_pause_event", None)
+                pause_event = self._pause_event
                 if pause_event is not None:
                     pause_event.set()
         self.append_log(tr("[操作] 收到协作退出请求，等待任务主动收尾"))
@@ -935,15 +932,9 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             resume_event = self._run_resume_event(run_context)
             if resume_event is not None:
                 resume_event.set()
-            clear_recovery = getattr(self, "_clear_target_recovery_state", None)
-            if callable(clear_recovery):
-                clear_recovery(run_context.target_id)
-            dismiss = getattr(self, "_dismiss_connection_recovery_question", None)
-            if callable(dismiss):
-                dismiss(run_context.target_id)
-            hide_banner = getattr(self, "_hide_channel_banner", None)
-            if callable(hide_banner):
-                hide_banner(run_context.target_id)
+            self._clear_target_recovery_state(run_context.target_id)
+            self._dismiss_connection_recovery_question(run_context.target_id)
+            self._hide_channel_banner(run_context.target_id)
             return
         # 暂停中点结束先二次确认：暂停/结束热键位置接近，容易手误
         if self._run_state == 'paused' and not stop_confirmed:

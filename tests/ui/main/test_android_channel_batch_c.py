@@ -151,7 +151,7 @@ def test_channel_banner_single_restore_background_register_and_stop_cleanup(qapp
         task_run_id="rA", target_id="adb:A", state=RunState.RUNNING,
         stop_event=threading.Event(), pause_event=threading.Event(),
         ui_helper=None, engine=SimpleNamespace(run_finished_callbacks=()),
-        metadata={},
+        metadata={}, username="",
     )
     run_a.pause_event.set()
     host._runs["adb:A"] = run_a

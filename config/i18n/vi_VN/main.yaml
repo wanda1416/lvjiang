@@ -349,6 +349,7 @@ alert_panel:
 pressable_combo:
   不绑定（使用坐标点击）: Không liên kết (chạm theo tọa độ)
 task_params_dialog:
+  任务设置: "Cài đặt tác vụ"
   用户视图: Chế độ người dùng
   任务视图: Chế độ tác vụ
   当前用户跳过该任务: Người dùng này bỏ qua tác vụ

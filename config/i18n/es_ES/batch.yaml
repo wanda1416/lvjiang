@@ -49,6 +49,11 @@ batch:
   暂无配置组，请先通过「工具 → 批量配置」添加: No hay grupos de configuración; añade uno en «Herramientas → Configuración de lotes»
   本次长时间无人看守时勾选：任务遇到异常暂停时不再等人，该任务按失败记录并跳过，随后由配置组的「异常恢复 wf」把游戏收回登录主页，再继续下一个任务。确认、输入和选择仍等待用户交互: 'Márcalo cuando vayas a dejar el equipo desatendido durante mucho tiempo: si una tarea se pausa por una anomalía, no esperará, se registrará como fallida y se omitirá; después, el «flujo de recuperación» del grupo devolverá el juego a la pantalla de inicio de sesión y continuará con la siguiente tarea. Las confirmaciones, entradas y selecciones seguirán esperando interacción del usuario'
   条目准备: Preparación de elemento
+  "同角色免切": "Sin cambio (mismo personaje)"
+  "每次必切": "Cambiar siempre"
+  "不切号直跑": "Ejecutar sin cambiar"
+  "切号模式": "Modo de cambio de cuenta"
+  "同角色免切：同组同角色且条目准备/收尾及参数一致时跳过切号；每次必切：每个单元都重新执行条目准备/收尾；不切号直跑：保留已选工作流和参数，运行时屏蔽条目准备与条目收尾": "Sin cambio (mismo personaje): omitir el cambio de cuenta si el mismo grupo y personaje comparten la misma preparación/cierre de elemento y parámetros; Cambiar siempre: volver a ejecutar la preparación/cierre de elemento en cada unidad; Ejecutar sin cambiar: conservar los flujos y parámetros elegidos y desactivar en tiempo de ejecución la preparación y el cierre de elemento"
   条目准备工作流不支持当前属性调度，请到批量配置中修改: El flujo de preparación de elemento no admite la programación por atributo actual; cámbialo en Configuración de lotes
   条目收尾: Cierre de elemento
   浏览...: Examinar...
@@ -106,16 +111,11 @@ batch_scheduler:
 common:
   停止中: Deteniendo
   全不选: Deseleccionar todo
-  异常恢复工作流: Flujo de recuperación
   执行轮数: Rondas
-  批次准备工作流: Flujo de preparación de lote
-  批次收尾工作流: Flujo de cierre de lote
   指定排序: Ordenar por
   无人值守: Desatendido
   允许竖屏: Permitir vertical
   未配置: sin configurar
-  条目准备工作流: Flujo de preparación de elemento
-  条目收尾工作流: Flujo de cierre de elemento
   用户名: Nombre de usuario
   调度单元: Unidad de programación
   "调度": "Programación"

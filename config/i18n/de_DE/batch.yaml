@@ -49,6 +49,11 @@ batch:
   "暂无配置组，请先通过「工具 → 批量配置」添加": "Keine Konfigurationsgruppen vorhanden; fügen Sie zuerst eine unter „Werkzeuge → Stapelkonfiguration“ hinzu"
   "本次长时间无人看守时勾选：任务遇到异常暂停时不再等人，该任务按失败记录并跳过，随后由配置组的「异常恢复 wf」把游戏收回登录主页，再继续下一个任务。确认、输入和选择仍等待用户交互": "Aktivieren, wenn das Gerät längere Zeit unbeaufsichtigt läuft: Bei einer unerwarteten Pause wartet die Aufgabe nicht mehr, sondern wird als fehlgeschlagen erfasst und übersprungen; anschließend bringt der Wiederherstellungs-Workflow der Gruppe das Spiel zum Anmeldebildschirm zurück und die nächste Aufgabe startet. Bestätigungen, Eingaben und Auswahlen warten weiterhin auf Benutzereingaben"
   条目准备: Eintragsvorbereitung
+  "同角色免切": "Wechsel überspringen (gleicher Charakter)"
+  "每次必切": "Immer wechseln"
+  "不切号直跑": "Ohne Wechsel starten"
+  "切号模式": "Kontowechsel-Modus"
+  "同角色免切：同组同角色且条目准备/收尾及参数一致时跳过切号；每次必切：每个单元都重新执行条目准备/收尾；不切号直跑：保留已选工作流和参数，运行时屏蔽条目准备与条目收尾": "Wechsel überspringen (gleicher Charakter): Kontowechsel überspringen, wenn dieselbe Gruppe und derselbe Charakter identische Eintragsvorbereitung/-abschluss und Parameter teilen; Immer wechseln: Eintragsvorbereitung/-abschluss für jede Einheit erneut ausführen; Ohne Wechsel starten: gewählte Workflows und Parameter behalten und Eintragsvorbereitung sowie Eintragsabschluss zur Laufzeit deaktivieren"
   "条目准备工作流不支持当前属性调度，请到批量配置中修改": "Der Eintragsvorbereitungs-Workflow unterstützt die aktuelle Attributplanung nicht; bitte in der Stapelkonfiguration ändern"
   条目收尾: Eintragsabschluss
   浏览...: Durchsuchen...
@@ -106,16 +111,11 @@ batch_scheduler:
 common:
   停止中: Wird gestoppt
   全不选: Alle abwählen
-  异常恢复工作流: Wiederherstellungs-Workflow
   执行轮数: Runden
-  批次准备工作流: Stapelvorbereitungs-Workflow
-  批次收尾工作流: Stapelabschluss-Workflow
   指定排序: Sortieren nach
   无人值守: Unbeaufsichtigt
   允许竖屏: Hochformat erlauben
   未配置: nicht konfiguriert
-  条目准备工作流: Eintragsvorbereitungs-Workflow
-  条目收尾工作流: Eintragsabschluss-Workflow
   用户名: Benutzername
   调度单元: Planungseinheit
   "调度": "Zeitplan"

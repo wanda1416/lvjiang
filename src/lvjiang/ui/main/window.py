@@ -323,6 +323,7 @@ class MainWindow(
             lv1_check=lambda: has_feature("lv1"),
         )
         self._current_run_context = None
+        self._pause_event = None
         self._candidate_backend = "windows"
         self._running_target_id = None
         self._running_target_snapshot = None
@@ -1289,7 +1290,7 @@ class MainWindow(
         self._close_guards.append(callback)
 
     def _collect_close_guard_prompt(self) -> tuple[str, str] | None:
-        for guard in getattr(self, "_close_guards", ()):
+        for guard in self._close_guards:
             try:
                 result = guard()
             except Exception:  # noqa: BLE001 - 守卫异常不得阻断关闭

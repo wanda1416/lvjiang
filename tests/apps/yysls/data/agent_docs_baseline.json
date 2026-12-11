@@ -1001,28 +1001,14 @@
       "path": "30-design/02-decisions/04-platform/37-execution-convergence-and-gate.md",
       "title": "执行入口收口与统一并发拦截层（Flow 调度前置专项）",
       "category": "30-architecture",
-      "sha256": "46103ae808330f0c896fd17e016f23164e6c3b230ce83c169479bd7e417e5c87"
-    },
-    {
-      "id": "30-design:02-decisions:04-platform:38-flow-schedule-workbench",
-      "path": "30-design/02-decisions/04-platform/38-flow-schedule-workbench.md",
-      "title": "PC 端 Flow 调度任务工作台设计方案",
-      "category": "30-architecture",
-      "sha256": "4dd3c5e56bd2e0ea0221bdbf0296268c2709f094225327bfc5c15aed55f24f8f"
+      "sha256": "7060c55d3b33c2eff804122eba6f5076597e2b5e31654fc6d1ff7b5ecd00468b"
     },
     {
       "id": "30-design:02-decisions:04-platform:39-run-control-and-job-outcome",
       "path": "30-design/02-decisions/04-platform/39-run-control-and-job-outcome.md",
       "title": "运行控制与作业结果",
       "category": "30-architecture",
-      "sha256": "7c7ef83f1a77a0f39c1ee42f2c1a582d5e112a8ba45b4bb313ea6b92b611d8eb"
-    },
-    {
-      "id": "30-design:02-decisions:04-platform:40-flow-schedule-plugin-decoupling",
-      "path": "30-design/02-decisions/04-platform/40-flow-schedule-plugin-decoupling.md",
-      "title": "任务调度外置插件化与宿主解耦",
-      "category": "30-architecture",
-      "sha256": "2e4761c318e9fcf6e7305413b3364fb562a4d4724201f0a4774ebc28d26423ea"
+      "sha256": "a14eec011782c8e578676cffbe5504069b8a65ed9b9fb1ec41e9a749311d83ae"
     },
     {
       "id": "30-design:02-decisions:05-profile:01-graduation-rate",
@@ -1134,7 +1120,7 @@
       "path": "30-design/02-decisions/README.md",
       "title": "决策与规格记录（已实现需求）",
       "category": "30-architecture",
-      "sha256": "3c16e13c09b3f64abbf22c8f2621836ba58a37fb1c58dbb88556751b362b0a8a"
+      "sha256": "b3da1c7676cbc3758dad94d7888d06d93ef8afb439bac83fc9362cfdae7a8aa4"
     },
     {
       "id": "40-reference:01-config:01-contract",
@@ -1302,7 +1288,7 @@
       "path": "40-reference/02-dsl/06-functions.md",
       "title": "DSL 内置函数",
       "category": "30-architecture",
-      "sha256": "3fa54169df241d2252381c115985379df91c0736c9175124721ce8235356b282"
+      "sha256": "e69ae6ea4c9021a655f15e007b79c2ea3399296685cf1549b46b8dabb743df8d"
     },
     {
       "id": "40-reference:02-dsl:06.1-basic-functions",

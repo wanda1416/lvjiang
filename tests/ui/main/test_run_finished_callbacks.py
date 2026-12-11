@@ -11,7 +11,7 @@ def _end(engine, *, metadata=None, stopped=False):
         stop.set()
     context = SimpleNamespace(
         stop_event=stop, ui_helper=None, metadata=metadata or {},
-        engine=engine, task_run_id="run-1",
+        engine=engine, task_run_id="run-1", username="",
     )
     finished = []
     host = SimpleNamespace(

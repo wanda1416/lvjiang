@@ -21,6 +21,16 @@ class _Host(SimpleNamespace):
     def _emit_run_instance_state(self, context, state: str) -> None:
         self.instance_states.append((context.task_run_id, state))
 
+    # RunControlMixin 经 MRO 必有这些方法；本替身只借了定位/停止实现，补空实现。
+    def _clear_target_recovery_state(self, target_id: str) -> None:
+        return None
+
+    def _dismiss_connection_recovery_question(self, target_id: str) -> None:
+        return None
+
+    def _hide_channel_banner(self, target_id: str) -> None:
+        return None
+
 
 class _RunManager:
     """只实现按目标取实例与状态写入，避免把真实线程与目标注册表拖进用例。"""

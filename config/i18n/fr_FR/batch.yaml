@@ -49,6 +49,11 @@ batch:
   暂无配置组，请先通过「工具 → 批量配置」添加: Aucun groupe de configuration ; ajoutez-en un via « Outils → Configuration par lots »
   本次长时间无人看守时勾选：任务遇到异常暂停时不再等人，该任务按失败记录并跳过，随后由配置组的「异常恢复 wf」把游戏收回登录主页，再继续下一个任务。确认、输入和选择仍等待用户交互: 'Cochez cette option pour une exécution autonome prolongée : en cas de pause anormale, la tâche n''attend plus — elle est marquée en échec et ignorée, puis le workflow de récupération du groupe ramène le jeu à l''écran de connexion avant la tâche suivante. Les confirmations, saisies et choix attendent toujours une interaction'
   条目准备: Préparation d'élément
+  "同角色免切": "Sans bascule (même perso)"
+  "每次必切": "Toujours basculer"
+  "不切号直跑": "Lancer sans bascule"
+  "切号模式": "Mode de bascule de compte"
+  "同角色免切：同组同角色且条目准备/收尾及参数一致时跳过切号；每次必切：每个单元都重新执行条目准备/收尾；不切号直跑：保留已选工作流和参数，运行时屏蔽条目准备与条目收尾": "Sans bascule (même perso) : ignorer la bascule de compte si le même groupe et le même personnage partagent la même préparation/finalisation d'élément et les mêmes paramètres ; Toujours basculer : réexécuter la préparation/finalisation d'élément pour chaque unité ; Lancer sans bascule : conserver les workflows et paramètres choisis, et désactiver à l'exécution la préparation et la finalisation d'élément"
   条目准备工作流不支持当前属性调度，请到批量配置中修改: Le workflow de préparation d'élément ne prend pas en charge la planification par attribut actuelle ; modifiez-le dans Configuration par lots
   条目收尾: Finalisation d'élément
   浏览...: Parcourir...
@@ -106,16 +111,11 @@ batch_scheduler:
 common:
   停止中: Arrêt en cours
   全不选: Tout désélectionner
-  异常恢复工作流: Workflow de récupération
   执行轮数: Tours
-  批次准备工作流: Workflow de préparation du lot
-  批次收尾工作流: Workflow de clôture du lot
   指定排序: Trier par
   无人值守: Autonome
   允许竖屏: Autoriser le portrait
   未配置: non configuré
-  条目准备工作流: Workflow de préparation d'élément
-  条目收尾工作流: Workflow de clôture d'élément
   用户名: Nom d'utilisateur
   调度单元: Unité de planification
   "调度": "Planification"

@@ -49,6 +49,11 @@ batch:
   暂无配置组，请先通过「工具 → 批量配置」添加: Nenhum grupo de configuração; adicione um em "Ferramentas → Configuração em lote" primeiro
   本次长时间无人看守时勾选：任务遇到异常暂停时不再等人，该任务按失败记录并跳过，随后由配置组的「异常恢复 wf」把游戏收回登录主页，再继续下一个任务。确认、输入和选择仍等待用户交互: 'Marque ao deixar sem supervisão por longos períodos: ao ocorrer uma pausa anormal, a tarefa não espera — ela é registrada como falha e ignorada, o fluxo de recuperação de falhas do grupo devolve o jogo à tela de login e a próxima tarefa continua. Confirmações, entradas e escolhas ainda aguardam interação do usuário'
   条目准备: Preparação de item
+  "同角色免切": "Sem troca (mesmo personagem)"
+  "每次必切": "Trocar sempre"
+  "不切号直跑": "Executar sem trocar"
+  "切号模式": "Modo de troca de conta"
+  "同角色免切：同组同角色且条目准备/收尾及参数一致时跳过切号；每次必切：每个单元都重新执行条目准备/收尾；不切号直跑：保留已选工作流和参数，运行时屏蔽条目准备与条目收尾": "Sem troca (mesmo personagem): pular a troca de conta quando o mesmo grupo e personagem compartilham a mesma preparação/finalização de item e parâmetros; Trocar sempre: executar de novo a preparação/finalização de item em cada unidade; Executar sem trocar: manter os fluxos e parâmetros escolhidos e desativar na execução a preparação e a finalização de item"
   条目准备工作流不支持当前属性调度，请到批量配置中修改: O fluxo de preparação de item não suporta o agendamento por atributo atual; altere na Configuração em lote
   条目收尾: Finalização de item
   浏览...: Procurar...
@@ -106,16 +111,11 @@ batch_scheduler:
 common:
   停止中: Parando
   全不选: Desmarcar tudo
-  异常恢复工作流: Fluxo de recuperação de falhas
   执行轮数: Rodadas
-  批次准备工作流: Fluxo de preparação do lote
-  批次收尾工作流: Fluxo de finalização do lote
   指定排序: Ordenar por
   无人值守: Modo autônomo
   允许竖屏: Permitir retrato
   未配置: não configurado
-  条目准备工作流: Fluxo de preparação de item
-  条目收尾工作流: Fluxo de finalização de item
   用户名: Nome de usuário
   调度单元: Unidade de agendamento
   "调度": "Agendamento"

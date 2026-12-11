@@ -583,6 +583,9 @@ def test_clear_cache_while_recording_keeps_receiving_new_frames(qtbot, tmp_path)
     assert dialog.btn_clear_cache.isEnabled()
 
     history.close("completed")
+    deadline = time.monotonic() + 3.0
+    while dialog._dumper.written_count < 1 and time.monotonic() < deadline:
+        time.sleep(0.02)
     session_dir = dialog._dumper.session_dir
     dialog.dump_off_radio.setChecked(True)
     assert session_dir is not None

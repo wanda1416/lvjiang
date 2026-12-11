@@ -36,6 +36,7 @@
 | [03-unattended-batch.md](01-batch/03-unattended-batch.md) | 无人值守批量：弹窗改道与异常恢复工作流 |
 | [04-batch-state-layers.md](01-batch/04-batch-state-layers.md) | 批量状态分层：定义 / 运行草稿 / 执行快照 |
 | [05-user-task-skip.md](01-batch/05-user-task-skip.md) | 用户 × 任务跳过声明与「工具 → 任务参数」双视图编辑器 |
+| [06-unit-selector-and-lock-domain.md](01-batch/06-unit-selector-and-lock-domain.md) | 编排层选人（Unit → Username 独立工作流）与可插拔资源互斥锁域 |
 
 ## profile（Profile 子系统：跨域共享的玩家档案，供调律 / 装备 / 总览共用）
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 import threading
 import time
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -12,7 +13,9 @@ from typing import Any, Callable, Literal
 from ..access import (
     AccessDeniedError,
     acquire_target,
-    acquire_user,
+    acquire_user_resources,
+    is_user_resources_held,
+    user_resource_lock_keys,
 )
 
 
@@ -71,6 +74,8 @@ class ExecutionRequest:
     target_label: str = ""
     target_lock_key: str = ""
     users_dir: Path | None = None
+    frozen_attributes: dict[str, str] | None = None
+    exclusive_attrs: tuple[str, ...] = ()
     label: str = ""
     flow_config: Any = None
     impl_name: str = ""
@@ -148,6 +153,7 @@ class GateLease:
     borrowed_target_from: str = ""
     borrowed_user_from: str = ""
     preempted_during_pause: bool = False
+    resource_keys: frozenset[str] = field(default_factory=frozenset)
 
 
 class ExecutionGate:
@@ -172,6 +178,7 @@ class ExecutionGate:
         target_id: str,
         target_lock_key: str,
         username: str,
+        resource_keys: frozenset[str] = frozenset(),
         exclude_lease_id: str = "",
     ) -> tuple[GateDenial, str, GateLease] | None:
         for other in self._leases.values():
@@ -195,6 +202,12 @@ class ExecutionGate:
                     f"用户「{username}」正在执行任务，请稍后重试",
                     other,
                 )
+            if resource_keys and other.resource_keys and (other.resource_keys & resource_keys):
+                return (
+                    GateDenial.USER_BUSY,
+                    f"用户「{username}」关联的互斥资源正在被「{other.label or other.source}」占用",
+                    other,
+                )
         return None
 
     def try_acquire(
@@ -205,11 +218,22 @@ class ExecutionGate:
     ) -> tuple[GateDecision, GateLease | None]:
         """非阻塞尝试获取门禁槽位与跨进程锁（固定 ``target -> user`` 无死锁顺序）。"""
         lock_key = req.target_lock_key or req.target_id
+        req_resource_keys = (
+            frozenset(user_resource_lock_keys(
+                req.username,
+                users_dir=req.users_dir,
+                frozen_attributes=req.frozen_attributes,
+                exclusive_attrs=req.exclusive_attrs,
+            ))
+            if req.username
+            else frozenset()
+        )
         with self._lock:
             conflict = self._active_conflict(
                 target_id=req.target_id,
                 target_lock_key=lock_key,
                 username=req.username,
+                resource_keys=req_resource_keys,
             )
             if conflict is not None:
                 code, reason, other = conflict
@@ -280,6 +304,7 @@ class ExecutionGate:
                         and req.username
                         and other.username == req.username
                         and other.user_lease is not None
+                        and req_resource_keys <= other.resource_keys
                     ),
                     None,
                 )
@@ -318,7 +343,12 @@ class ExecutionGate:
                     borrowed_user_from = paused_user_owner.lease_id
                 else:
                     try:
-                        u_lease = acquire_user(req.username, req.users_dir)
+                        u_lease = acquire_user_resources(
+                            req.username,
+                            users_dir=req.users_dir,
+                            frozen_attributes=req.frozen_attributes,
+                            exclusive_attrs=req.exclusive_attrs,
+                        )
                     except AccessDeniedError as exc:
                         if t_lease is not None:
                             t_lease.release()
@@ -339,6 +369,7 @@ class ExecutionGate:
                     (req.target_id and other.target_id == req.target_id)
                     or (lock_key and other.target_lock_key == lock_key)
                     or (req.username and other.username == req.username)
+                    or bool(req_resource_keys and other.resource_keys and (other.resource_keys & req_resource_keys))
                 ):
                     other.preempted_during_pause = True
 
@@ -355,6 +386,7 @@ class ExecutionGate:
                 user_lease=u_lease,
                 borrowed_target_from=borrowed_target_from,
                 borrowed_user_from=borrowed_user_from,
+                resource_keys=req_resource_keys,
             )
             self._leases[lease.lease_id] = lease
             return GateDecision(allowed=True), lease
@@ -446,6 +478,7 @@ class ExecutionGate:
                 target_id=lease.target_id,
                 target_lock_key=lease.target_lock_key,
                 username=lease.username,
+                resource_keys=lease.resource_keys,
                 exclude_lease_id=lease_id,
             )
             if conflict is not None:
@@ -527,6 +560,7 @@ class ExecutionGate:
                 if user_borrower is not None:
                     user_borrower.user_lease = lease.user_lease
                     user_borrower.borrowed_user_from = ""
+                    user_borrower.resource_keys = user_borrower.resource_keys | lease.resource_keys
                     for other in self._leases.values():
                         if other.borrowed_user_from == lease_id:
                             other.borrowed_user_from = user_borrower.lease_id
@@ -556,3 +590,39 @@ class ExecutionGate:
     def active_leases(self) -> tuple[GateLease, ...]:
         with self._lock:
             return tuple(self._leases.values())
+
+    def is_user_conflicting(
+        self,
+        username: str,
+        *,
+        users_dir: Path | None = None,
+        frozen_attributes: Mapping[str, Any] | None = None,
+        exclusive_attrs: tuple[str, ...] = (),
+    ) -> tuple[bool, str]:
+        """探测用户及其展开互斥资源是否正被本进程或外部进程占用。"""
+        name = str(username or "").strip()
+        if not name:
+            return False, ""
+        req_keys = frozenset(
+            user_resource_lock_keys(
+                name,
+                users_dir=users_dir,
+                frozen_attributes=frozen_attributes,
+                exclusive_attrs=exclusive_attrs,
+            )
+        )
+        with self._lock:
+            for other in self._leases.values():
+                if not (
+                    other.username == name
+                    or (req_keys and other.resource_keys and (other.resource_keys & req_keys))
+                ):
+                    continue
+                if not other.paused or other.user_lease is not None or bool(other.borrowed_user_from):
+                    return True, f"用户「{name}」关联的执行资源正被「{other.label or other.source}」占用"
+        return is_user_resources_held(
+            name,
+            users_dir=users_dir,
+            frozen_attributes=frozen_attributes,
+            exclusive_attrs=exclusive_attrs,
+        )

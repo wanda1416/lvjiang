@@ -1474,6 +1474,7 @@ class MainWindow(
                 owner=RunOwner.from_request(req),
                 unattended=bool(req.unattended),
                 allow_portrait=bool(req.allow_portrait),
+                exclusive_attrs=tuple(getattr(req, "exclusive_attrs", ()) or ()),
             )
             return bool(self._running)
 
@@ -1494,6 +1495,7 @@ class MainWindow(
                 unattended=bool(req.unattended),
                 allow_portrait=bool(req.allow_portrait),
                 lifecycle=req.lifecycle,
+                exclusive_attrs=tuple(getattr(req, "exclusive_attrs", ()) or ()),
             )
             return bool(self._running)
 

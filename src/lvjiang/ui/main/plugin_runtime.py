@@ -1,7 +1,7 @@
 """主窗口内部状态到插件公开运行接口的适配器。"""
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from copy import deepcopy
 from pathlib import Path
 from typing import Any, Literal
@@ -197,6 +197,20 @@ class PluginRuntime:
         if target in {"", "window", "auto", "default"}:
             return self.current_target_id or "window"
         return target
+
+    def is_user_conflicting(
+        self,
+        username: str,
+        *,
+        frozen_attributes: Mapping[str, Any] | None = None,
+        exclusive_attrs: tuple[str, ...] = (),
+    ) -> tuple[bool, str]:
+        return self._host._get_execution_gate().is_user_conflicting(
+            username,
+            users_dir=self.users_dir(),
+            frozen_attributes=frozen_attributes,
+            exclusive_attrs=exclusive_attrs,
+        )
 
     def pages(self) -> tuple[Any, ...]:
         tabs = self._host._left_tabs

@@ -1,7 +1,7 @@
 """插件使用的宿主运行契约；不依赖 Qt 或具体游戏。"""
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, Protocol
@@ -167,6 +167,15 @@ class PluginRuntimePort(Protocol):
         """控制当前或指定目标运行；``stop`` 时由调用方决定是否同时暂停投递派发。"""
         ...
     def resolve_lane_target(self, preferred: str) -> str: ...
+    def is_user_conflicting(
+        self,
+        username: str,
+        *,
+        frozen_attributes: Mapping[str, Any] | None = None,
+        exclusive_attrs: tuple[str, ...] = (),
+    ) -> tuple[bool, str]:
+        """探测用户及其展开互斥资源是否正被执行门禁或外部进程占用。"""
+        ...
     def pages(self) -> tuple[Any, ...]:
         """桌面左栏的全部页面控件，可能包含其他插件页面；由调用方筛选。"""
         ...

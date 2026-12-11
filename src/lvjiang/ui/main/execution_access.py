@@ -2,7 +2,7 @@
 from contextlib import nullcontext
 from functools import wraps
 
-from ...core.access import AccessDeniedError, acquire_user
+from ...core.access import AccessDeniedError, acquire_user_resources
 from ..execution.feedback import report_start_failure
 
 
@@ -22,8 +22,10 @@ def guarded_launch(method=None, *, user_selector: str | None = None):
             username = (selector.resolve_username() if selector is not None
                         else self._user_manager.get_active_user_name())
         try:
-            lease = acquire_user(username, self._session_manager._users_dir)
+            lease = acquire_user_resources(username, users_dir=self._session_manager._users_dir)
         except AccessDeniedError as exc:
+            if hasattr(self, "_last_start_denial"):
+                self._last_start_denial = "busy"
             self.append_log(f"[拒绝] {exc}")
             report_start_failure(self, str(exc), scope)
             show_busy = getattr(self, "_show_user_execution_busy", None)

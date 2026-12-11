@@ -768,10 +768,10 @@ def _workflow_config(script_id: str) -> dict[str, Any]:
 
 
 def _acquire(username: str) -> Any:
-    from .access import AccessDeniedError, acquire_user
+    from .access import AccessDeniedError, acquire_user_resources
 
     try:
-        return acquire_user(username)
+        return acquire_user_resources(username)
     except AccessDeniedError as error:
         raise CliError(str(error), EXIT_ENVIRONMENT) from error
 

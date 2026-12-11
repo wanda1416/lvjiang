@@ -172,6 +172,7 @@ def _isolate_node_role(monkeypatch):
     """节点权限属于应用实例；测试的身份切换不能泄漏到下一个用例。"""
     from lvjiang.core import access
     monkeypatch.setattr(access, "_readonly", False)
+    monkeypatch.setattr(access, "_lock_key_resolver", None)
 
 
 @pytest.fixture(autouse=True)

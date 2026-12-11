@@ -335,6 +335,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         self, name: str, *, username: str | None = None,
         execution_scope: str = "daily", allow_portrait: bool = False,
         check_device_busy: bool = True, owner: RunOwner | None = None,
+        exclusive_attrs: tuple[str, ...] = (),
     ) -> bool:
         """开始自动化，返回是否成功。若已有自动化在运行则拒绝。"""
         hk = self._user_config.hotkeys
@@ -412,7 +413,9 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             window=getattr(target, "window", None),
         )
         gate = RunControlMixin._get_execution_gate(self)
-        session_mgr = getattr(self, "_session_manager", None)
+        session_mgr = (
+            self._session_manager if hasattr(self, "_session_manager") else None
+        )
         users_dir = getattr(session_mgr, "_users_dir", None) if session_mgr is not None else None
         gate_req = ExecutionRequest(
             kind="batch" if execution_scope == "batch" else "task",
@@ -425,6 +428,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             target_label=getattr(target, "display_name", "") or getattr(target, "id", ""),
             target_lock_key=target_lock_key,
             users_dir=users_dir,
+            exclusive_attrs=tuple(exclusive_attrs),
             label=name,
         )
         gate_decision, gate_lease = gate.try_acquire(
@@ -1322,6 +1326,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         unattended: bool | None = None,
         allow_portrait: bool = False,
         lifecycle: Any = None,
+        exclusive_attrs: tuple[str, ...] = (),
     ):
         """执行选中的工作流（异步）；直跑模式运行中点击则作为停止按钮。"""
         router = getattr(self, "_submission_router", None)
@@ -1423,6 +1428,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
 
         if not self._begin_automation(
             flow_name, username=username, allow_portrait=allow_portrait, owner=owner,
+            exclusive_attrs=exclusive_attrs,
         ):
             return
 
@@ -1565,6 +1571,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         owner: RunOwner | None = None,
         unattended: bool = False,
         allow_portrait: bool = False,
+        exclusive_attrs: tuple[str, ...] = (),
     ) -> None:
         """执行一次生命周期 hook（不写任务历史、不保存 session）。"""
         from ...workflows.discovery import resolve_workflow_path
@@ -1583,6 +1590,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         if not self._begin_automation(
             hook_wf, username=username, execution_scope="daily",
             allow_portrait=allow_portrait, owner=owner,
+            exclusive_attrs=exclusive_attrs,
         ):
             return
         run_context = self._current_run_context
@@ -1890,6 +1898,30 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
                 return tr("占用目标 {target}，运行 {run_id}").format(
                     target=run.target_snapshot.display_name,
                     run_id=run.task_run_id[:8])
+        from ...core.access import user_resource_lock_keys
+        session_mgr = getattr(self, "_session_manager", None)
+        users_dir = getattr(session_mgr, "_users_dir", None) if session_mgr is not None else None
+        gate = self._get_execution_gate()
+        leases = gate.active_leases()
+        active_attr_keys = tuple(sorted({
+            parts[1]
+            for lease in leases
+            if not lease.paused
+            for key in lease.resource_keys
+            if key.startswith("attr:")
+            for parts in [key.split(":", 2)]
+            if len(parts) >= 3 and parts[1]
+        }))
+        req_keys = frozenset(user_resource_lock_keys(
+            username, users_dir=users_dir, exclusive_attrs=active_attr_keys,
+        ))
+        if req_keys:
+            for lease in leases:
+                if not lease.paused and lease.resource_keys and (lease.resource_keys & req_keys):
+                    target_desc = lease.label or lease.target_id or lease.source
+                    return tr("占用目标 {target}，用户 {user}").format(
+                        target=target_desc,
+                        user=lease.username or username)
         return ""
 
     def _start_denial(self):

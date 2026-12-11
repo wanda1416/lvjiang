@@ -7,10 +7,12 @@ from __future__ import annotations
 import os
 import tempfile
 import threading
+from collections.abc import Callable, Iterable, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from functools import wraps
 from pathlib import Path
+from typing import Any
 
 from fasteners import InterProcessLock
 
@@ -25,6 +27,12 @@ class AccessDeniedError(RuntimeError):
 _mutex = threading.RLock()
 _held: set[str] = set()
 _authorized: ContextVar[frozenset[str]] = ContextVar("execution_users", default=frozenset())
+
+LockKeyResolver = Callable[
+    [str, Path | None, Mapping[str, Any] | None],
+    list[tuple[str, str]],
+]
+_lock_key_resolver: LockKeyResolver | None = None
 
 
 class Lease:
@@ -238,6 +246,304 @@ def acquire_user(username: str, users_dir: Path | None = None) -> Lease:
     return lease
 
 
+def resource_lease(
+    namespace: str,
+    key: str,
+    *,
+    lock_dir: Path | None = None,
+) -> Lease:
+    """构造通用资源互斥锁（默认落在 ``SESSION_CONFIG_DIR/.locks``）。"""
+    ns = str(namespace or "").strip()
+    val = str(key or "").strip()
+    if not ns or not val:
+        raise ValueError("资源锁的 namespace 与 key 均不能为空")
+    return Lease(lock_file("resource", f"{ns}:{val}", root=lock_dir))
+
+
+class CompositeLease:
+    """原子组合租约：按确定顺序申请全部底层锁，任一失败即逆序回滚。"""
+
+    def __init__(
+        self,
+        entries: Iterable[tuple[str, Lease]],
+    ) -> None:
+        items = tuple(entries)
+        self._labels: tuple[str, ...] = tuple(label for label, _lease in items)
+        self._leases: tuple[Lease, ...] = tuple(lease for _label, lease in items)
+        self._acquired = False
+
+    @property
+    def acquired(self) -> bool:
+        return self._acquired and all(lease.acquired for lease in self._leases)
+
+    @property
+    def keys(self) -> tuple[str, ...]:
+        return tuple(lease.key for lease in self._leases)
+
+    @property
+    def key(self) -> str:
+        return self._leases[0].key if self._leases else ""
+
+    @property
+    def labels(self) -> tuple[str, ...]:
+        return self._labels
+
+    @property
+    def leases(self) -> tuple[Lease, ...]:
+        return self._leases
+
+    def acquire(self) -> tuple[bool, str]:
+        with _mutex:
+            if self._acquired:
+                return False, self._labels[0] if self._labels else ""
+            acquired_leases: list[Lease] = []
+            for label, lease in zip(self._labels, self._leases, strict=True):
+                if not lease.acquire():
+                    for held in reversed(acquired_leases):
+                        try:
+                            held.release()
+                        except Exception:  # noqa: BLE001
+                            pass
+                    return False, label
+                acquired_leases.append(lease)
+            self._acquired = True
+            return True, ""
+
+    def release(self) -> None:
+        with _mutex:
+            for lease in reversed(self._leases):
+                try:
+                    lease.release()
+                except Exception:  # noqa: BLE001
+                    pass
+            self._acquired = False
+
+    @contextmanager
+    def authorized(self):
+        if not self.acquired:
+            raise AccessDeniedError("用户执行锁已释放")
+        token = _authorized.set(_authorized.get() | {lease.key for lease in self._leases})
+        try:
+            yield
+        finally:
+            _authorized.reset(token)
+
+
+def register_lock_key_resolver(
+    resolver: LockKeyResolver | None,
+) -> LockKeyResolver | None:
+    """注册进程级执行互斥锁展开映射（传 ``None`` 恢复框架默认，仅锁用户名）。"""
+    global _lock_key_resolver
+    with _mutex:
+        previous = _lock_key_resolver
+        _lock_key_resolver = resolver
+        return previous
+
+
+def default_lock_key_resolver(
+    username: str,
+    users_dir: Path | None,
+    frozen_attributes: Mapping[str, Any] | None,
+) -> list[tuple[str, str]]:
+    """框架默认锁键展开（返回空列表，不预设插件属性；由调用方显式传入互斥属性）。"""
+    del username, users_dir, frozen_attributes
+    return []
+
+
+def _normalize_exclusive_attrs(exclusive_attrs: Iterable[str]) -> tuple[str, ...]:
+    seen: dict[str, None] = {}
+    for raw in exclusive_attrs:
+        attr = str(raw or "").strip()
+        if attr and attr != "user":
+            seen[attr] = None
+    return tuple(seen)
+
+
+def _collect_user_lease_entries(
+    usernames: Iterable[str],
+    *,
+    users_dir: Path | None = None,
+    frozen_attributes_by_user: Mapping[str, Mapping[str, Any]] | None = None,
+    exclusive_attrs: Iterable[str] = (),
+    lock_dir: Path | None = None,
+) -> list[tuple[str, Lease]]:
+    with _mutex:
+        resolver = _lock_key_resolver
+
+    attrs = _normalize_exclusive_attrs(exclusive_attrs)
+    entries_by_key: dict[str, tuple[str, Lease]] = {}
+
+    def _add(label: str, lease: Lease) -> None:
+        if lease.key not in entries_by_key:
+            entries_by_key[lease.key] = (label, lease)
+
+    for raw_name in usernames:
+        username = str(raw_name or "").strip()
+        if not username:
+            continue
+        _add(f"user:{username}", user_lease(username, users_dir))
+        frozen = (
+            frozen_attributes_by_user.get(username)
+            if frozen_attributes_by_user is not None
+            else None
+        )
+        if attrs:
+            if frozen is not None:
+                attr_map: Mapping[str, Any] = frozen
+            else:
+                from .users.document import load_user_metadata
+
+                meta = load_user_metadata(username, users_dir)
+                attr_map = meta.attributes if meta is not None else {}
+            for attr in attrs:
+                val = str(attr_map.get(attr, "") or "").strip()
+                if val:
+                    _add(
+                        f"attr:{attr}:{val}",
+                        resource_lease(f"attr:{attr}", val, lock_dir=lock_dir),
+                    )
+        if resolver is not None:
+            for ns, val in resolver(username, users_dir, frozen) or ():
+                ns_clean = str(ns or "").strip()
+                val_clean = str(val or "").strip()
+                if ns_clean and val_clean:
+                    _add(
+                        f"{ns_clean}:{val_clean}",
+                        resource_lease(ns_clean, val_clean, lock_dir=lock_dir),
+                    )
+
+    return sorted(entries_by_key.values(), key=lambda item: (item[0], item[1].key))
+
+
+def user_resource_lock_keys(
+    username: str,
+    *,
+    users_dir: Path | None = None,
+    frozen_attributes: Mapping[str, Any] | None = None,
+    exclusive_attrs: Iterable[str] = (),
+    lock_dir: Path | None = None,
+) -> tuple[str, ...]:
+    """返回用户展开后的规范化互斥锁标签元组（按字典序排序）。"""
+    name = str(username or "").strip()
+    if not name:
+        return ()
+    frozen_map = {name: frozen_attributes} if frozen_attributes is not None else None
+    entries = _collect_user_lease_entries(
+        [name],
+        users_dir=users_dir,
+        frozen_attributes_by_user=frozen_map,
+        exclusive_attrs=exclusive_attrs,
+        lock_dir=lock_dir,
+    )
+    return tuple(label for label, _lease in entries)
+
+
+def _resource_conflict_error(username: str, failed_label: str) -> AccessDeniedError:
+    if failed_label.startswith("user:"):
+        return AccessDeniedError(f"用户「{username}」正在执行任务，请稍后重试")
+    if failed_label.startswith("attr:"):
+        parts = failed_label.split(":", 2)
+        attr_name = parts[1] if len(parts) >= 2 and parts[1] else "resource"
+    else:
+        attr_name = failed_label.split(":", 1)[0] or "resource"
+    return AccessDeniedError(
+        f"用户「{username}」关联的互斥资源（{attr_name}）正在被其他任务占用，请稍后重试"
+    )
+
+
+def acquire_user_resources(
+    username: str,
+    *,
+    users_dir: Path | None = None,
+    frozen_attributes: Mapping[str, Any] | None = None,
+    exclusive_attrs: Iterable[str] = (),
+    lock_dir: Path | None = None,
+) -> CompositeLease:
+    """获取用户及其展开资源域的原子组合执行锁。"""
+    name = str(username or "").strip()
+    if not name:
+        raise ValueError("执行用户不能为空")
+    frozen_map = {name: frozen_attributes} if frozen_attributes is not None else None
+    entries = _collect_user_lease_entries(
+        [name],
+        users_dir=users_dir,
+        frozen_attributes_by_user=frozen_map,
+        exclusive_attrs=exclusive_attrs,
+        lock_dir=lock_dir,
+    )
+    composite = CompositeLease(entries)
+    ok, failed_label = composite.acquire()
+    if not ok:
+        raise _resource_conflict_error(name, failed_label)
+    return composite
+
+
+def is_any_resource_held(
+    lock_keys: Iterable[tuple[str, str] | Lease],
+    *,
+    users_dir: Path | None = None,
+    lock_dir: Path | None = None,
+) -> tuple[bool, str]:
+    """非阻塞探测给定锁键集合中是否存在任一被进程内或跨进程持有的锁（不保留任何键）。"""
+    probes: list[tuple[str, Lease]] = []
+    for item in lock_keys:
+        if isinstance(item, Lease):
+            probes.append((item.key, item))
+            continue
+        ns, val = item
+        ns_clean = str(ns or "").strip()
+        val_clean = str(val or "").strip()
+        if not ns_clean or not val_clean:
+            continue
+        if ns_clean == "user":
+            probes.append((f"user:{val_clean}", user_lease(val_clean, users_dir)))
+        else:
+            probes.append((
+                f"{ns_clean}:{val_clean}",
+                resource_lease(ns_clean, val_clean, lock_dir=lock_dir),
+            ))
+    with _mutex:
+        for label, lease in probes:
+            if lease.key in _held:
+                return True, label
+            if lease.acquire():
+                lease.release()
+            else:
+                return True, label
+    return False, ""
+
+
+def is_user_resources_held(
+    username: str,
+    *,
+    users_dir: Path | None = None,
+    frozen_attributes: Mapping[str, Any] | None = None,
+    exclusive_attrs: Iterable[str] = (),
+    lock_dir: Path | None = None,
+) -> tuple[bool, str]:
+    """非阻塞探测用户及其展开资源域是否正被进程内或跨进程持有（不保留任何键）。"""
+    name = str(username or "").strip()
+    if not name:
+        return False, ""
+    frozen_map = {name: frozen_attributes} if frozen_attributes is not None else None
+    entries = _collect_user_lease_entries(
+        [name],
+        users_dir=users_dir,
+        frozen_attributes_by_user=frozen_map,
+        exclusive_attrs=exclusive_attrs,
+        lock_dir=lock_dir,
+    )
+    with _mutex:
+        for label, lease in entries:
+            if lease.key in _held:
+                return True, label
+            if lease.acquire():
+                lease.release()
+            else:
+                return True, label
+    return False, ""
+
+
 @contextmanager
 def authorize_held_user(username: str, users_dir: Path | None = None):
     """允许同进程调试入口借用当前进程已持有的暂停任务用户占用。"""
@@ -267,10 +573,24 @@ def user_execution(method):
         lease = user_lease(self.run_username, directory)
         if lease.key in _authorized.get() and lease.key in _held:
             return method(self, *args, **kwargs)
-        lease = acquire_user(self.run_username, directory)
+        snapshot = (
+            self.user_attributes_snapshot
+            if hasattr(self, "user_attributes_snapshot")
+            else None
+        )
+        frozen_attrs = (
+            snapshot.get(self.run_username)
+            if isinstance(snapshot, Mapping)
+            else None
+        )
+        composite = acquire_user_resources(
+            self.run_username,
+            users_dir=directory,
+            frozen_attributes=frozen_attrs,
+        )
         try:
-            with lease.authorized():
+            with composite.authorized():
                 return method(self, *args, **kwargs)
         finally:
-            lease.release()
+            composite.release()
     return guarded

@@ -1,0 +1,110 @@
+#% name: 活动页导航子过程集合
+
+# 活动页专用导航库：只收活动页的进出与页面判定，作为活动类任务的统一入口。
+# 不修改 navigation.wf / page_detection.wf 的既有过程；背包、装备、角色、菜单
+# 导航仍走 navigation.wf。
+#
+# 包含过程：
+#   is_in_activity_page($fresh)        — 是否在活动页（含具体活动面板）
+#   nav_main_to_activity($ask_confirm) — 主页/菜单 → 活动页（切回「活动」页签）
+#   nav_activity_to_main($ask_confirm) — 活动页 → 主页
+#
+# 前置/落点约定：
+#   - 入口接受主页、菜单页、活动页；不在这些页面时应由调用方先收敛。
+#   - 出口只接受活动页（列表或活动面板）与菜单页；牌桌、结算页等子玩法由调用方
+#     先退回活动页（提前点「退出」可能不结算）。
+
+import "subcall/navigation.wf"
+import "subcall/page_detection.wf"
+
+# ─── is_in_activity_page ─────────────────────────────────
+# 是否在活动页（含具体活动面板）。
+#
+# 参数：$fresh（可选，缺省 0）— 1=二次确认，直取当下画面
+# 判据：左侧「活动 / 新内容」页签任一命中。页签是活动页独有区域；
+#      只认「活动」会在页签 OCR 偶发失败时误判，因此同时看「新内容」。
+def is_in_activity_page($fresh)
+    call $source = vision_source_of($fresh)
+    eval $labels = ["活动", "新内容"]
+    scan [activity_main].[tab_activity, tab_new] as $found from $source by contains_any $labels
+    return to_flag($found)
+end
+
+# ─── nav_main_to_activity ────────────────────────────────
+# 从主页或菜单页进入活动页，并切回左侧「活动」页签。
+#
+# 参数：$ask_confirm — 省略时异常用 pause；true 时用 confirm 等待用户确认
+# 前置：在主页、菜单页或活动页（含活动面板）。
+# 后置：在活动页；已尝试切回「活动」页签。
+# 返回：0=已在活动页且已尝试切页签；-1=无法进入菜单页或找不到活动入口。
+def nav_main_to_activity($ask_confirm)
+    # 已在活动页（含停在别的活动上）：只切页签，不回主页重走
+    call $in_activity = is_in_activity_page()
+    if not $in_activity
+        call $nav = nav_main_to_menu()
+        if $nav < 0 -> return -1
+
+        find [game_menu_page].[huodong] as $entry by contains "活动"
+        if not $entry
+            screenshot from last
+            if $ask_confirm
+                eval $continue_nav = confirm("菜单页未识别到「活动」入口，请手动进入活动页后选择是继续检查，选择否放弃本次导航")
+                if not $continue_nav -> return -1
+            else
+                eval pause("菜单页未识别到「活动」入口，请手动进入活动页后点击继续")
+            end
+        else
+            click $entry after wait @page_refresh
+        end
+    end
+
+    # 页签文字识别不到时按当前页签继续：部分布局下页签 OCR 会偶发失败，
+    # 此时活动列表仍可能正常识别，不在未确认的位置上盲点。
+    find [activity_main].[tab_activity] as $tab by contains "活动"
+    if $tab
+        click [activity_main].[tab_activity] after wait @page_refresh
+    else
+        screenshot from last
+        log warn "活动页签区域未识别到「活动」二字，跳过切页签，按当前页签继续"
+    end
+    return 0
+end
+
+# ─── nav_activity_to_main ───────────────────────────────
+# 从活动页逐层退回主页：活动页返回 → 菜单页返回 → 主页。
+#
+# 参数：$ask_confirm — 省略时异常用 pause；true 时用 confirm 等待用户确认
+# 前置：在活动页（列表或活动面板）或菜单页；子玩法页面由调用方先退回活动页。
+# 后置：在主页；失败时已截图并按参数提示用户。
+# 返回：0=已确认回到主页；-1=未能确认回到主页。
+def nav_activity_to_main($ask_confirm)
+    eval $tries = 0
+    loop while $tries < 3
+        call $on_main = is_in_main_page()
+        if $on_main -> return 0
+
+        call $on_activity = is_in_activity_page()
+        if $on_activity
+            click [activity_main].[back] after wait @page_refresh
+        else
+            # 活动子页与菜单页的返回按钮同在右上角，按菜单页返回继续退
+            click [game_menu_page].[back] after wait @page_refresh
+        end
+        eval $tries = $tries + 1
+    end
+
+    call $on_main = is_in_main_page(1)
+    if $on_main -> return 0
+    screenshot from last
+    if $ask_confirm
+        eval $continue_nav = confirm("未确认回到主界面，请手动回到主界面后选择是继续检查，选择否放弃本次导航")
+        if not $continue_nav -> return -1
+    else
+        eval pause("未回到主界面，请手动回到主界面后点击继续")
+    end
+    call $on_main = is_in_main_page(1)
+    if $on_main -> return 0
+    screenshot from last
+    log error "仍未回到主界面"
+    return -1
+end

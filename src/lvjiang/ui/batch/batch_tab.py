@@ -21,6 +21,7 @@ from PyQt6.QtWidgets import (
     QScrollArea,
     QSpinBox,
     QStyle,
+    QTabBar,
     QTableWidget,
     QTabWidget,
     QTreeWidget,
@@ -92,6 +93,50 @@ from .batch_widgets import (
 )
 from .lifecycle_params import LifecycleParamsPanel
 from .task_params_page import TaskParamsPage
+
+
+class _EqualWidthTabBar(QTabBar):
+    """均分父容器宽度的标签栏，允许窗口缩窄且随容器拉伸自适应。"""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setExpanding(True)
+        self.setUsesScrollButtons(False)
+        self.setElideMode(Qt.TextElideMode.ElideRight)
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(0, super().minimumSizeHint().height())
+
+    def tabSizeHint(self, index: int) -> QSize:
+        hint = super().tabSizeHint(index)
+        parent = self.parentWidget()
+        count = self.count()
+        if parent is not None and count > 0 and parent.width() > 0:
+            avail = parent.width()
+            width = avail // count + (1 if index < avail % count else 0)
+            return QSize(width, hint.height())
+        return hint
+
+
+class _EqualWidthTabWidget(QTabWidget):
+    """子标签均等占满宽度的 QTabWidget。"""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setTabBar(_EqualWidthTabBar(self))
+
+    def _sync_tab_bar_width(self) -> None:
+        bar = self.tabBar()
+        if bar is not None and bar.count() > 0 and self.width() > 0:
+            bar.setFixedWidth(self.width())
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._sync_tab_bar_width()
+
+    def tabInserted(self, index: int) -> None:
+        super().tabInserted(index)
+        self._sync_tab_bar_width()
 
 
 class BatchTab(_BatchExecutionMixin, QWidget):
@@ -200,7 +245,7 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         self._add_plugin_batch_actions()
 
         # ── 五页子 Tab ──
-        self._sub_tabs = QTabWidget()
+        self._sub_tabs = _EqualWidthTabWidget()
         self._sub_tabs.addTab(self._build_script_page(), tr("脚本"))
         self._sub_tabs.addTab(self._build_config_page(), tr("单元"))
         self._sub_tabs.addTab(self._build_progress_page(), tr("进度"))

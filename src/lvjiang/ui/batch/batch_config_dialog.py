@@ -175,10 +175,15 @@ class BatchConfigDialog(QDialog):
             ("batch_teardown", tr_label('批次收尾')),
             ("prepare_item", tr_label('用户准备')),
             ("finish_item", tr_label('用户收尾')),
+            ("select_user", tr_label('用户选择')),
         ):
             selector, combo = create_workflow_selector(self, populate_candidates=False)
             self._selectors[key] = combo
-            wf_form.add_field(label, selector, new_row=key in ("batch_setup", "prepare_item"))
+            wf_form.add_field(
+                label,
+                selector,
+                new_row=key in ("batch_setup", "prepare_item", "select_user"),
+            )
         self._skip_single_lifecycle = QCheckBox(
             tr("单个执行单元时跳过上述调度流程")
         )
@@ -190,8 +195,8 @@ class BatchConfigDialog(QDialog):
         recover_combo.setToolTip(tr(
             "无人值守撞上异常暂停后，用它把游戏收回登录主页。"
             "主页面的「无人值守」要等这里配好才能勾选"))
-        wf_form.add_field(tr_label('异常恢复'), recover_widget, new_row=True)
-        wf_form.add_field(None, self._skip_single_lifecycle)
+        wf_form.add_field(tr_label('异常恢复'), recover_widget)
+        wf_form.add_field(None, self._skip_single_lifecycle, new_row=True, full_row=True)
         # 生命周期参数属于本次执行，在主页面「批量 - 参数」里随时调整；这里只
         # 决定工作流文件，避免同一个值出现两个编辑入口。
         main_splitter = QSplitter(Qt.Orientation.Vertical)
@@ -546,6 +551,18 @@ class BatchConfigDialog(QDialog):
             "流程选定并回传用户名，所以调度流程始终执行。切回「用户名」会恢复"
             "你原来的选择"))
         self._scope_form.set_field_visible(self._profile_sort_widget, user_unit)
+        select_combo = self._selectors.get("select_user")
+        if select_combo is not None:
+            line_edit = select_combo.lineEdit()
+            if line_edit is not None:
+                line_edit.setPlaceholderText(
+                    tr("默认（直接使用单元用户名）") if user_unit else ""
+                )
+            select_combo.setToolTip(
+                tr("留空时直接使用当前单元用户名")
+                if user_unit
+                else tr("按属性调度时必须配置用户选择流程，用于从当前属性单元中选出执行用户")
+            )
 
     def _on_workflow_changed(self, *_args) -> None:
         """wf 选择属于配置组定义；参数由主页面按文件头实时展示。"""

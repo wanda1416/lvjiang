@@ -324,9 +324,10 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         self._workflow_labels: dict[str, QLabel] = {}
         for key, label in (
             ("batch_setup", tr("批次准备") + "："),
+            ("batch_teardown", tr("批次收尾") + "："),
             ("prepare_item", tr("用户准备") + "："),
             ("finish_item", tr("用户收尾") + "："),
-            ("batch_teardown", tr("批次收尾") + "："),
+            ("select_user", tr("用户选择") + "："),
             ("recover_unattended", tr("异常恢复") + "："),
         ):
             value = QLabel()
@@ -832,18 +833,21 @@ class BatchTab(_BatchExecutionMixin, QWidget):
             "没有用户准备就无法再把人送回游戏"))
         for key, label in self._workflow_labels.items():
             path = getattr(item.workflows, key) if item is not None else ""
-            label.setText(path or tr("未配置"))
+            if key == "select_user" and not path and user_unit:
+                label.setText(tr("默认（直接使用单元用户名）"))
+            else:
+                label.setText(path or tr("未配置"))
         if item is None:
             self._lifecycle_scroll.setVisible(False)
         else:
             # 候选只用于重建下拉框；这里**不写草稿**。勾选任务是瞬时的——
             # 换任务时会出现两个都勾着的一瞬间，候选一会儿三选一会儿二选，
             # 谁都不该在那里被写死。到底用哪个键在按下「开始」时才确定。
+            candidates = self._unit_profile_key_candidates()
             self._lifecycle_panel.set_workflows(
                 item.workflows, self._draft.workflow_params,
                 option_overrides={
-                    ("prepare_item", "profile_key"):
-                        self._unit_profile_key_candidates(),
+                    ("select_user", "profile_key"): candidates,
                 },
             )
             self._lifecycle_scroll.setVisible(
@@ -877,10 +881,10 @@ class BatchTab(_BatchExecutionMixin, QWidget):
             return ""
         candidates = self._unit_profile_key_candidates()
         params = self._draft.workflow_params
-        phase_params = params.get("prepare_item")
+        phase_params = params.get("select_user")
         if not isinstance(phase_params, dict):
             phase_params = {}
-            params["prepare_item"] = phase_params
+            params["select_user"] = phase_params
         current = str(phase_params.get("profile_key") or "")
         if candidates:
             if current not in candidates:
@@ -896,7 +900,7 @@ class BatchTab(_BatchExecutionMixin, QWidget):
             return ""
         return tr(
             "属性单元需要选人键：让任务文件头声明 batch_unit_profile_keys，"
-            "或在「用户准备」参数里填写 profile_key")
+            "或在「用户选择」参数里填写 profile_key")
 
     def _on_lifecycle_params_changed(self) -> None:
         """参数属于本次执行：立即进草稿，落盘做短防抖。"""
@@ -1483,10 +1487,17 @@ class BatchTab(_BatchExecutionMixin, QWidget):
 
     def _unavailable_script_ids(self) -> list[tuple[int, str]]:
         """本轮不参与执行的已勾选脚本：真缺失 + 当前环境不支持，按原位序。"""
-        return sorted([
-            *getattr(self, "_missing_script_ids", []),
-            *getattr(self, "_env_filtered_script_ids", []),
-        ])
+        missing = (
+            self._missing_script_ids
+            if hasattr(self, "_missing_script_ids")
+            else []
+        )
+        filtered = (
+            self._env_filtered_script_ids
+            if hasattr(self, "_env_filtered_script_ids")
+            else []
+        )
+        return sorted([*missing, *filtered])
 
     def _merged_script_ids(self) -> list[str]:
         """当前执行顺序 + 暂时不参与的 id（按原位插回）。"""

@@ -22,7 +22,7 @@ class _Stub:
         self._item = SimpleNamespace(execution_unit_key=unit)
         self._scripts = list(scripts)
         self._draft = SimpleNamespace(
-            workflow_params={"prepare_item": {"profile_key": profile_key}})
+            workflow_params={"select_user": {"profile_key": profile_key}})
         self._host = None
         self.saved = 0
 
@@ -57,7 +57,7 @@ def test_start_switches_to_first_candidate_when_saved_key_is_gone():
     )
 
     assert BatchTab._ensure_unit_profile_key(stub) == ""
-    assert stub._draft.workflow_params["prepare_item"]["profile_key"] == (
+    assert stub._draft.workflow_params["select_user"]["profile_key"] == (
         "wulujuan_level")
     assert stub.saved == 1
 

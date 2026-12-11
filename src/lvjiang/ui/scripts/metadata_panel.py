@@ -660,9 +660,8 @@ class MetadataPanel(QWidget):
         self.check_runnable = QCheckBox(tr("可独立运行"))
         self.check_batchable = QCheckBox(tr("可批量运行"))
         self.check_hidden = QCheckBox(tr("默认隐藏"))
-        self.check_batch_unit_prepare = QCheckBox(tr("属性单元准备工作流"))
         for check in (self.check_runnable, self.check_batchable,
-                      self.check_hidden, self.check_batch_unit_prepare):
+                      self.check_hidden):
             traits.addWidget(check)
         traits.addStretch()
         form.addRow(tr("脚本声明"), traits)
@@ -723,7 +722,7 @@ class MetadataPanel(QWidget):
             meta = parse_metadata(text)
             raw = read_front_matter(text)
             known = {"id", "name", "group", "note", "env", "requires", "parameters", "scope",
-                     "hidden", "runnable", "batchable", "batch_check", "batch_unit_prepare"}
+                     "hidden", "runnable", "batchable", "batch_check", "batch_user_selector"}
             unknown = set(raw) - known
             if unknown:
                 raise ValueError(tr("存在尚未支持的声明：{keys}；请先在代码页处理")
@@ -769,7 +768,6 @@ class MetadataPanel(QWidget):
         self.check_runnable.blockSignals(False)
         self.check_batchable.blockSignals(False)
         self.check_hidden.setChecked(bool(meta.get("hidden", False)))
-        self.check_batch_unit_prepare.setChecked(bool(meta.get("batch_unit_prepare", False)))
         self.edit_batch_check.setText(str(meta.get("batch_check") or ""))
         self.parameters.load(raw.get("parameters", []))
         self.btn_reload.setToolTip("")
@@ -778,7 +776,7 @@ class MetadataPanel(QWidget):
         for widget in (self.location_row, self.edit_id, self.edit_name, self.edit_group, self.edit_note,
                        self.scope_row,
                        *self._env_checks.values(), self.capabilities, self.check_runnable,
-                       self.check_batchable, self.check_hidden, self.check_batch_unit_prepare,
+                       self.check_batchable, self.check_hidden,
                        self.edit_batch_check, self.parameters, self.btn_apply):
             widget.setEnabled(enabled)
         self.btn_reload.setEnabled(bool(self._text))
@@ -812,8 +810,7 @@ class MetadataPanel(QWidget):
             meta.pop("requires", None)
         for key, check in (("runnable", self.check_runnable),
                            ("batchable", self.check_batchable),
-                           ("hidden", self.check_hidden),
-                           ("batch_unit_prepare", self.check_batch_unit_prepare)):
+                           ("hidden", self.check_hidden)):
             self._put(meta, key, check.isChecked(), False)
         value = self.edit_batch_check.text().strip()
         if value:

@@ -86,7 +86,6 @@ scripts:
   定位到脚本: Localiser dans le script
   将在下一条语句前暂停: Se mettra en pause avant l'instruction suivante
   展开: Déplier
-  属性单元准备工作流: Workflow de préparation d'unité d'attribut
   工作流运行中，无法录制: Un workflow est en cours d'exécution ; impossible d'enregistrer
   左侧选择脚本，或点「新建」: Sélectionnez un script à gauche ou cliquez sur « Nouveau »
   "已保存 {path}，但校验未通过：\n": "{path} enregistré, mais la validation a échoué :\n"

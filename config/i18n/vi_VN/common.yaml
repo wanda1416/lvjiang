@@ -2014,7 +2014,6 @@ scripts:
   定位到脚本: Định vị trong kịch bản
   将在下一条语句前暂停: Sẽ tạm dừng trước câu lệnh tiếp theo
   展开: Mở rộng
-  属性单元准备工作流: Quy trình chuẩn bị đơn vị thuộc tính
   工作流运行中，无法录制: Quy trình đang chạy, không thể ghi
   左侧选择脚本，或点「新建」: Chọn kịch bản ở bên trái, hoặc nhấn "Tạo mới"
   ? '已保存 {path}，但校验未通过：

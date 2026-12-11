@@ -67,9 +67,10 @@ class LifecycleParamsPanel(QWidget):
         overrides = option_overrides or {}
         phase_labels = {
             "batch_setup": tr("批次准备"),
+            "batch_teardown": tr("批次收尾"),
             "prepare_item": tr("用户准备"),
             "finish_item": tr("用户收尾"),
-            "batch_teardown": tr("批次收尾"),
+            "select_user": tr("用户选择"),
             # 异常恢复也可声明参数，不能遗漏这个阶段的编辑入口。
             "recover_unattended": tr("异常恢复"),
         }

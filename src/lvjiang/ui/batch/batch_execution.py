@@ -26,7 +26,6 @@ from lvjiang.ui.execution.feedback import (
 
 from ...core.batch.config import (
     BatchConfigItem,
-    declares_unit_prepare,
 )
 from ...i18n import tr
 from ..main.run_control import (
@@ -123,27 +122,23 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
 
         config = self._item
         if config is not None and config.execution_unit_key != "user":
-            # 属性单元的一个单元值可能对应多名用户，必须由条目准备 wf 选定并回传
-            # 用户名。不声明这条协议的 wf 跑起来只会让每个单元都以同一个协议错误
-            # 被丢弃，整批空跑，所以在动客户端之前就拦住。
             from PyQt6.QtWidgets import QMessageBox
-            if not config.workflows.prepare_item:
-                self._show_start_error(tr("请在「工具 → 批量配置」中配置用户准备流程"))
+            select_wf = str(config.workflows.select_user or "").strip()
+            if not select_wf:
+                self._show_start_error(tr("请在「工具 → 批量配置」中配置用户选择流程"))
                 QMessageBox.warning(
                     self, tr("无法开始批量任务"),
-                    tr("当前按属性调度，请先在「工具 → 批量配置」中配置用户准备流程。"),
+                    tr("当前按属性「{key}」调度，请先在「工具 → 批量配置」中配置用户选择流程。").format(
+                        key=config.execution_unit_key),
                 )
                 return
-            if not declares_unit_prepare(config.workflows.prepare_item):
-                self._show_start_error(tr("用户准备流程不支持当前属性调度，请到批量配置中修改"))
+            from ...core.config.resolver import get_root_resolver
+            if get_root_resolver().resolve_read(f"workflows/{select_wf}") is None:
+                self._show_start_error(tr("用户选择流程不存在，请到批量配置中修改"))
                 QMessageBox.warning(
                     self, tr("无法开始批量任务"),
-                    tr("当前按「{key}」调度，但用户准备流程「{wf}」不会选定并返回"
-                       "本单元的用户名。请改用 batch/prepare_item_by_attr.wf，"
-                       "或在自写的准备流程里声明 #% batch_unit_prepare: true "
-                       "并返回 username。").format(
-                        key=config.execution_unit_key,
-                        wf=config.workflows.prepare_item),
+                    tr("配置的用户选择「{wf}」不存在，请到「工具 → 批量配置」中重新选择。").format(
+                        wf=select_wf),
                 )
                 return
         if config is None:

@@ -86,7 +86,6 @@ scripts:
   定位到脚本: Localizar no script
   将在下一条语句前暂停: Pausará antes da próxima instrução
   展开: Expandir
-  属性单元准备工作流: Fluxo de preparação de unidade de atributo
   工作流运行中，无法录制: Há um fluxo de trabalho em execução; não é possível gravar
   左侧选择脚本，或点「新建」: Selecione um script à esquerda ou clique em "Novo"
   "已保存 {path}，但校验未通过：\n": "Salvo em {path}, mas a validação falhou:\n"

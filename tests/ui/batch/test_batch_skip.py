@@ -139,21 +139,25 @@ def test_attr_unit_member_skipped_for_every_task_is_not_eligible(
         candidate_usernames=("alice", "bob"),
         scripts=(BatchScript("a", "任务甲"),),
         execution_unit_key="team",
-        workflows=BatchWorkflows(prepare_item="batch/prepare_item_by_attr.wf"),
+        workflows=BatchWorkflows(
+            select_user="batch/select_user_by_attr.wf",
+            prepare_item="batch/prepare_item.wf",
+        ),
         excluded={"alice": ("a",)},
         skip_lifecycle_for_single_item=False,
     )
     worker = _make_worker(users, monkeypatch, spec)
-    prepared = []
+    selected_candidates = []
     executed = []
 
-    def stage(stage_name, wf, index=-1, username="", *args, **kwargs):
-        if stage_name == "prepare_item":
-            prepared.append(kwargs.get("unit_members"))
-            return BatchStageResult(state={}, username="bob")
-        return BatchStageResult(state={})
+    from lvjiang.core.batch.stages import SelectUserResult
 
-    monkeypatch.setattr(worker, "_run_stage", stage)
+    def select_user(run_idx, unit, available_members, batch_state, round_number):
+        selected_candidates.append(list(available_members))
+        return SelectUserResult(status="success", username="bob", state=batch_state)
+
+    monkeypatch.setattr(worker, "_run_select_user", select_user)
+    monkeypatch.setattr(worker, "_run_stage", lambda *a, **kw: BatchStageResult(state={}))
     monkeypatch.setattr(
         worker, "_run_script",
         lambda script, session, username, **kwargs: executed.append(
@@ -161,6 +165,6 @@ def test_attr_unit_member_skipped_for_every_task_is_not_eligible(
 
     worker.run()
 
-    # alice 的全部任务都被跳过，所以单元准备只在 bob 上调用。
-    assert prepared == [["bob"]]
+    # alice 的全部任务都被跳过，所以用户选择只在 bob 上调用。
+    assert selected_candidates == [["bob"]]
     assert executed == ["bob"]

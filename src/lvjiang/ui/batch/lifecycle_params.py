@@ -67,8 +67,8 @@ class LifecycleParamsPanel(QWidget):
         overrides = option_overrides or {}
         phase_labels = {
             "batch_setup": tr("批次准备"),
-            "prepare_item": tr("条目准备"),
-            "finish_item": tr("条目收尾"),
+            "prepare_item": tr("用户准备"),
+            "finish_item": tr("用户收尾"),
             "batch_teardown": tr("批次收尾"),
             # 异常恢复也可声明参数，不能遗漏这个阶段的编辑入口。
             "recover_unattended": tr("异常恢复"),
@@ -232,6 +232,8 @@ class LifecycleParamsPanel(QWidget):
             layout_item = self._layout.takeAt(0)
             old_widget = layout_item.widget() if layout_item is not None else None
             if old_widget is not None:
+                old_widget.hide()
+                old_widget.setParent(None)
                 old_widget.deleteLater()
         self._groups.clear()
         self._forms.clear()

@@ -128,19 +128,19 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
             # 被丢弃，整批空跑，所以在动客户端之前就拦住。
             from PyQt6.QtWidgets import QMessageBox
             if not config.workflows.prepare_item:
-                self._show_start_error(tr("请在「工具 → 批量配置」中配置条目准备工作流"))
+                self._show_start_error(tr("请在「工具 → 批量配置」中配置用户准备流程"))
                 QMessageBox.warning(
                     self, tr("无法开始批量任务"),
-                    tr("当前按属性调度，请先在「工具 → 批量配置」中配置条目准备 wf。"),
+                    tr("当前按属性调度，请先在「工具 → 批量配置」中配置用户准备流程。"),
                 )
                 return
             if not declares_unit_prepare(config.workflows.prepare_item):
-                self._show_start_error(tr("条目准备工作流不支持当前属性调度，请到批量配置中修改"))
+                self._show_start_error(tr("用户准备流程不支持当前属性调度，请到批量配置中修改"))
                 QMessageBox.warning(
                     self, tr("无法开始批量任务"),
-                    tr("当前按「{key}」调度，但条目准备工作流「{wf}」不会选定并返回"
+                    tr("当前按「{key}」调度，但用户准备流程「{wf}」不会选定并返回"
                        "本单元的用户名。请改用 batch/prepare_item_by_attr.wf，"
-                       "或在自写的准备工作流里声明 #% batch_unit_prepare: true "
+                       "或在自写的准备流程里声明 #% batch_unit_prepare: true "
                        "并返回 username。").format(
                         key=config.execution_unit_key,
                         wf=config.workflows.prepare_item),
@@ -166,12 +166,12 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
             and not config.workflows.prepare_item
         ):
             from PyQt6.QtWidgets import QMessageBox
-            self._show_start_error(tr("允许竖屏需要先配置条目准备工作流"))
+            self._show_start_error(tr("允许竖屏需要先配置用户准备流程"))
             QMessageBox.warning(
                 self, tr("无法开始批量任务"),
-                tr("「允许竖屏」启动时会先由异常恢复 wf 把客户端收回登录主页，"
-                   "需要条目准备工作流再把人送回游戏。请先在「工具 → 批量配置」"
-                   "为该配置组配置条目准备 wf。"),
+                tr("「允许竖屏」启动时会先由异常恢复流程把客户端收回登录主页，"
+                   "需要用户准备流程再把人送回游戏。请先在「工具 → 批量配置」"
+                   "为该配置组配置用户准备流程。"),
             )
             return
 

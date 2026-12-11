@@ -307,9 +307,9 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         self._switch_mode_combo.addItem(tr("每次必切"), "always")
         self._switch_mode_combo.addItem(tr("不切号直跑"), "never")
         self._switch_mode_combo.setToolTip(tr(
-            "同角色免切：同组同角色且条目准备/收尾及参数一致时跳过切号；"
-            "每次必切：每个单元都重新执行条目准备/收尾；"
-            "不切号直跑：保留已选工作流和参数，运行时屏蔽条目准备与条目收尾"
+            "同角色免切：同组同角色且用户准备/收尾及参数一致时跳过切号；"
+            "每次必切：每个单元都重新执行用户准备/收尾；"
+            "不切号直跑：保留已选流程和参数，运行时屏蔽用户准备与用户收尾"
         ))
         self._switch_mode_combo.currentIndexChanged.connect(
             self._on_switch_mode_changed)
@@ -324,8 +324,8 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         self._workflow_labels: dict[str, QLabel] = {}
         for key, label in (
             ("batch_setup", tr("批次准备") + "："),
-            ("prepare_item", tr("条目准备") + "："),
-            ("finish_item", tr("条目收尾") + "："),
+            ("prepare_item", tr("用户准备") + "："),
+            ("finish_item", tr("用户收尾") + "："),
             ("batch_teardown", tr("批次收尾") + "："),
             ("recover_unattended", tr("异常恢复") + "："),
         ):
@@ -824,12 +824,12 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         self._allow_portrait_check.setEnabled(portrait_ready)
         self._allow_portrait_check.setToolTip(tr(
             "安卓目标批量开始时若处于竖屏，只要交换宽高后与布局画布比例一致就"
-            "允许启动；启动后先由配置组的「异常恢复 wf」回到登录主页，再由"
-            "「条目准备工作流」把人送回游戏。两者的工作流都要在「工具 → 批量配置」里配置"
+            "允许启动；启动后先由配置组的「异常恢复」流程回到登录主页，再由"
+            "「用户准备」流程把人送回游戏。两者的流程都要在「工具 → 批量配置」里配置"
         ) if portrait_ready else tr(
-            "需要先在「工具 → 批量配置」为本配置组配置「异常恢复 wf」与"
-            "「条目准备工作流」：允许竖屏启动会先把游戏收回登录主页，"
-            "没有条目准备就无法再把人送回游戏"))
+            "需要先在「工具 → 批量配置」为本配置组配置「异常恢复」与"
+            "「用户准备」流程：允许竖屏启动会先把游戏收回登录主页，"
+            "没有用户准备就无法再把人送回游戏"))
         for key, label in self._workflow_labels.items():
             path = getattr(item.workflows, key) if item is not None else ""
             label.setText(path or tr("未配置"))
@@ -896,7 +896,7 @@ class BatchTab(_BatchExecutionMixin, QWidget):
             return ""
         return tr(
             "属性单元需要选人键：让任务文件头声明 batch_unit_profile_keys，"
-            "或在「条目准备」参数里填写 profile_key")
+            "或在「用户准备」参数里填写 profile_key")
 
     def _on_lifecycle_params_changed(self) -> None:
         """参数属于本次执行：立即进草稿，落盘做短防抖。"""

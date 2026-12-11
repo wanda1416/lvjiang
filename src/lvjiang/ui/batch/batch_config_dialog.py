@@ -137,7 +137,7 @@ class BatchConfigDialog(QDialog):
         self._unit_combo.currentIndexChanged.connect(self._on_unit_changed)
         self._unit_combo.setToolTip(tr(
             "按用户名调度，还是按用户资料的某个属性调度。它决定主页面候选列表的"
-            "内容、生命周期契约和条目准备工作流的合法性，所以属于配置组定义"))
+            "内容、调度流程契约和用户准备流程的合法性，所以属于配置组定义"))
         scope_form.add_field(tr_label('调度单元'), self._unit_combo)
         sort_row = QHBoxLayout()
         # 去掉内边距：外层包了一个 QWidget 才能放两个控件，默认边距会让这一行
@@ -173,17 +173,17 @@ class BatchConfigDialog(QDialog):
         for key, label in (
             ("batch_setup", tr_label('批次准备')),
             ("batch_teardown", tr_label('批次收尾')),
-            ("prepare_item", tr_label('条目准备')),
-            ("finish_item", tr_label('条目收尾')),
+            ("prepare_item", tr_label('用户准备')),
+            ("finish_item", tr_label('用户收尾')),
         ):
             selector, combo = create_workflow_selector(self, populate_candidates=False)
             self._selectors[key] = combo
             wf_form.add_field(label, selector, new_row=key in ("batch_setup", "prepare_item"))
         self._skip_single_lifecycle = QCheckBox(
-            tr("单个执行单元时跳过上述生命周期工作流")
+            tr("单个执行单元时跳过上述调度流程")
         )
         self._skip_single_lifecycle.setToolTip(
-            tr("实际只选择一个用户单元时，直接执行任务；属性单元始终运行准备工作流")
+            tr("实际只选择一个用户单元时，直接执行任务；属性单元始终运行调度流程")
         )
         recover_widget, recover_combo = create_workflow_selector(self, populate_candidates=False)
         self._selectors["recover_unattended"] = recover_combo
@@ -540,10 +540,10 @@ class BatchConfigDialog(QDialog):
         self._skip_single_lifecycle.blockSignals(False)
         self._skip_single_lifecycle.setEnabled(user_unit)
         self._skip_single_lifecycle.setToolTip(tr(
-            "实际只选择一个用户单元时，直接执行任务，不调用生命周期工作流"
+            "实际只选择一个用户单元时，直接执行任务，不调用调度流程"
         ) if user_unit else tr(
-            "按属性调度时不适用：一个属性值可能对应多名用户，必须由条目准备"
-            "工作流选定并回传用户名，所以生命周期始终执行。切回「用户名」会恢复"
+            "按属性调度时不适用：一个属性值可能对应多名用户，必须由用户准备"
+            "流程选定并回传用户名，所以调度流程始终执行。切回「用户名」会恢复"
             "你原来的选择"))
         self._scope_form.set_field_visible(self._profile_sort_widget, user_unit)
 

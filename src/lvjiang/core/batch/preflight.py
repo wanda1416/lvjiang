@@ -12,7 +12,7 @@ from ...workflows.discovery import (
     script_display_name,
 )
 from ..users.document import list_user_names, load_user_metadata
-from .config import BatchConfigItem, declares_unit_prepare, load_batch_config
+from .config import BatchConfigItem, load_batch_config, validate_unit_workflows
 from .exclusions import collect_exclusions
 from .models import BatchRunSpec, BatchScript
 from .run import BatchRunDraft, BatchSelection
@@ -116,14 +116,15 @@ def build_batch_run_spec_prune_only(
     )
     valid_users = [u for u in item.usernames if u in users_pool]
     attr_mode = item.execution_unit_key != "user"
+    unit_wf_err = validate_unit_workflows(
+        item.execution_unit_key,
+        item.workflows,
+        group_name=item.name,
+    )
+    if unit_wf_err:
+        raise ValueError(unit_wf_err)
 
     if attr_mode:
-        if not item.workflows.prepare_item:
-            raise ValueError(f"属性单元批量「{item.name}」缺少条目准备工作流")
-        if not declares_unit_prepare(item.workflows.prepare_item):
-            raise ValueError(
-                f"条目准备工作流「{item.workflows.prepare_item}」不支持属性单元调度"
-            )
         unit_candidates: list[str] = []
         for u in valid_users:
             meta = load_user_metadata(u, users_dir)

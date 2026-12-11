@@ -21,7 +21,9 @@ class BatchConfigConflict(ValueError):
     """编辑期间磁盘定义改变，需用户确认覆盖。"""
 #: 生命周期工作流阶段。运行草稿也用这份列表裁剪参数键。
 WORKFLOW_PHASES = (
-    "batch_setup", "prepare_item", "finish_item", "batch_teardown",
+    "batch_setup", "batch_teardown",
+    "prepare_item", "finish_item",
+    "select_user",
     # 无人值守恢复：不在正常流程里排程，只在引擎撞到弹窗后由调度器调用。
     "recover_unattended",
 )
@@ -30,6 +32,7 @@ WORKFLOW_PHASES = (
 @dataclass
 class BatchWorkflows:
     batch_setup: str = ""
+    select_user: str = ""
     prepare_item: str = ""
     finish_item: str = ""
     batch_teardown: str = ""
@@ -38,6 +41,7 @@ class BatchWorkflows:
     def to_dict(self) -> dict:
         return {
             "batch_setup": self.batch_setup,
+            "select_user": self.select_user,
             "prepare_item": self.prepare_item,
             "finish_item": self.finish_item,
             "batch_teardown": self.batch_teardown,
@@ -212,14 +216,8 @@ def lifecycle_parameter_definitions(
     return definitions
 
 
-def declares_unit_prepare(wf_name: str) -> bool:
-    """条目准备 wf 是否声明了「为属性单元选定用户」这条协议。
-
-    属性单元的一个单元值可能对应多名用户，准备 wf 必须回传本轮选中的
-    ``username``；不回传时批量层只能在跑起来之后才发现，且每个单元都会以同一个
-    协议错误被丢弃。作者用 ``#% batch_unit_prepare: true`` 显式声明，批量层据此
-    在开始前拦截，而不是靠猜 wf 内容或写死文件名——用户自写的准备 wf 同样可以声明。
-    """
+def declares_user_selector(wf_name: str) -> bool:
+    """选人 wf 是否声明了 ``#% batch_user_selector: true``。"""
     from ...workflows.metadata import metadata_for_script_config
     from ..config.resolver import get_root_resolver
 
@@ -229,7 +227,24 @@ def declares_unit_prepare(wf_name: str) -> bool:
     if path is None:
         return False
     metadata, _warning = metadata_for_script_config(path)
-    return bool(metadata.get("batch_unit_prepare", False))
+    return bool(metadata.get("batch_user_selector", False))
+
+
+def validate_unit_workflows(
+    execution_unit_key: str,
+    workflows: BatchWorkflows,
+    *,
+    group_name: str = "",
+) -> str:
+    """校验调度单元与用户选择流程的合法性，返回错误文案（空串合法）。"""
+    prefix = f"批量配置组「{group_name}」" if group_name else ""
+    select_wf = str(workflows.select_user or "").strip()
+    if execution_unit_key != "user" and not select_wf:
+        return (
+            f"{prefix}当前按属性「{execution_unit_key}」调度，"
+            "必须配置用户选择流程"
+        )
+    return ""
 
 
 @dataclass

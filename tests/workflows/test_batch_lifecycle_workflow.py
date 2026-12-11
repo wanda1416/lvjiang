@@ -274,3 +274,33 @@ def test_recovery_restart_updates_original_batch_state(monkeypatch):
     assert returned.value.value["state"] is state
     assert state == {"account": "target_account", "role": "", "page_state": 1}
     assert actions == ["start"]
+
+
+def test_prepare_item_prefers_batch_selected_username():
+    """显式注入 $batch_selected_username 时优先使用它，避免属性模式下拿单元值当用户名。"""
+    program = parse_text(_PREPARE.read_text(encoding="utf-8"))
+    engine = make_engine(run_env="android")
+    seen_users = []
+    stub = parse_text(
+        'def prepare_user($name, $state, $skip, $wait, $roll, $restart)\n'
+        '    eval $state.login_user = $name\n'
+        '    return {"status": "success", "state": $state}\n'
+        'end\n'
+    )
+    engine._procs = dict(stub.procs)
+    engine.variables = {
+        "batch_users": ["acc_1"],
+        "batch_index": 0,
+        "batch_selected_username": "role_b",
+        "batch_state": {},
+        "skip_online_role": True,
+        "online_role_max_wait": 0,
+        "max_roll_account": 50,
+        "allow_restart_app": False,
+    }
+    try:
+        engine._exec_body(program.body)
+        raise AssertionError("prepare_item.wf 必须 return 结果")
+    except _ReturnSignal as signal:
+        seen_users.append(signal.value["state"]["login_user"])
+    assert seen_users == ["role_b"]

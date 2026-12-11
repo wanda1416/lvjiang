@@ -11,7 +11,9 @@
 from __future__ import annotations
 
 import copy
-from dataclasses import replace
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any, Mapping
 
 from loguru import logger
 
@@ -41,31 +43,140 @@ from .models import (
 )
 
 
+@dataclass(frozen=True)
+class SelectUserResult:
+    """编排层离线选人工作流返回结果。"""
+
+    status: str = RESULT_SUCCESS
+    username: str = ""
+    message: str = ""
+    state: dict | None = None
+    returned: bool = True
+    source: str = ""
+
+
+def run_select_user_workflow(
+    wf_name: str,
+    *,
+    unit_key: str,
+    unit_value: str,
+    unit_members: list[dict[str, Any]],
+    unit_profile_keys: list[str],
+    params: dict[str, Any] | None = None,
+    batch_state: dict[str, Any] | None = None,
+    batch_users: list[str] | None = None,
+    batch_index: int = 0,
+    batch_round: int = 0,
+    batch_rounds: int = 1,
+    users_dir: Path | None = None,
+    user_attributes_snapshot: Mapping[str, Mapping[str, Any]] | None = None,
+    input_sim: Any = None,
+    delay_params: dict[str, Any] | None = None,
+    android_apps: dict[str, Any] | None = None,
+) -> SelectUserResult:
+    """在调度器进程内无设备上下文离线执行选人工作流（绝不占用目标锁或车道）。"""
+    from ...workflows.engine import WorkflowEngine
+    from ...workflows.result_protocol import parse_workflow_return
+    from ..config import load_user_config
+
+    if not wf_name:
+        return SelectUserResult(status=RESULT_FAILED, message="未配置选人流程")
+    wf_path = get_root_resolver().resolve_read(f"workflows/{wf_name}")
+    if wf_path is None:
+        return SelectUserResult(
+            status=RESULT_FAILED,
+            message=f"选人工作流不存在: {wf_name}",
+        )
+    if input_sim is None or delay_params is None:
+        user_cfg = load_user_config()
+        if input_sim is None:
+            input_sim = user_cfg.input_sim
+        if delay_params is None:
+            delay_params = user_cfg.delay_params
+        if android_apps is None:
+            android_apps = user_cfg.android_apps
+
+    engine = WorkflowEngine(
+        capture=None,
+        ocr=None,
+        input_ctrl=None,
+        layout=None,
+        input_sim=input_sim,
+        delay_params=delay_params,
+        android_apps=android_apps,
+    )
+    engine.session = {}
+    engine.run_username = ""
+    if users_dir is not None:
+        engine.users_dir = users_dir
+    engine.user_attributes_snapshot = copy.deepcopy(dict(user_attributes_snapshot or {}))
+
+    working_state = copy.deepcopy(batch_state) if isinstance(batch_state, dict) else {}
+    variables: dict[str, Any] = copy.deepcopy(params or {})
+    variables.update({
+        "batch_phase": "select_user",
+        "batch_users": list(batch_users or []),
+        "batch_index": batch_index,
+        "batch_round": batch_round,
+        "batch_rounds": batch_rounds,
+        "batch_state": working_state,
+        "batch_unit_key": unit_key,
+        "batch_unit_value": unit_value,
+        "batch_unit_profile_keys": list(unit_profile_keys),
+        "batch_unit_members": copy.deepcopy(unit_members),
+    })
+
+    try:
+        engine.execute(wf_path, initial_variables=variables)
+    except Exception as exc:  # noqa: BLE001
+        logger.error(f"离线选人流程异常 ({wf_name}): {exc}")
+        return SelectUserResult(
+            status=RESULT_FAILED,
+            message=f"选人流程异常: {exc}",
+            state=batch_state,
+            source=str(wf_path),
+        )
+
+    parsed = parse_workflow_return(getattr(engine, "return_value", None))
+    if not parsed.returned:
+        return SelectUserResult(
+            status=RESULT_FAILED,
+            message=f"选人工作流 {wf_name!r} 未返回任何值",
+            state=batch_state,
+            returned=False,
+            source=str(wf_path),
+        )
+    if parsed.protocol_error:
+        return SelectUserResult(
+            status=RESULT_FAILED,
+            message=parsed.message,
+            state=batch_state,
+            source=str(wf_path),
+        )
+    data = parsed.data if isinstance(parsed.data, dict) else {}
+    next_state = data.get("state", batch_state)
+    if not isinstance(next_state, dict):
+        next_state = batch_state
+    chosen = data.get("username", "")
+    if not isinstance(chosen, str):
+        return SelectUserResult(
+            status=RESULT_FAILED,
+            message="选人流程返回了无效角色",
+            state=next_state,
+            source=str(wf_path),
+        )
+    return SelectUserResult(
+        status=parsed.status,
+        username=chosen,
+        message=parsed.message,
+        state=next_state,
+        returned=True,
+        source=str(wf_path),
+    )
+
+
 class StageExecutionMixin(_BatchMixinBase):
     """生命周期阶段与业务脚本的执行、协议校验与状态映射。"""
-
-
-    def _unit_prepare_protocol_error(
-        self, prepared: BatchStageResult, eligible: list[str],
-    ) -> str:
-        """属性单元条目准备违反协议时的报文。
-
-        「wf 一次 return 都没走」和「返回了但 username 不对」是两种完全不同的
-        排查方向，混成一句话会把人带到错误的地方；实际加载路径一并带上，因为
-        config/local 会顶替 system，用户自己改过的那份会永久生效。
-        """
-        wf_name = self._spec.workflows.prepare_item
-        where = f"（实际加载 {prepared.source}）" if prepared.source else ""
-        if not prepared.returned:
-            return (
-                f"条目准备工作流 {wf_name!r}{where} 没有返回任何值：属性单元要求它"
-                f"返回 {{status, state, username}}。请检查该 wf 是否有顶层 return，"
-                f"以及是否被 config/local 顶替成了旧版本")
-        return (
-            f"条目准备工作流 {wf_name!r}{where} 未返回本单元可执行的用户名"
-            f"（得到 {prepared.username!r}）：属性单元必须由它选定成员并回传"
-            f" username，可执行成员为 {eligible}")
-
 
     @staticmethod
     def _normalize_stage_result(value, current_state: dict) -> BatchStageResult:
@@ -182,6 +293,41 @@ class StageExecutionMixin(_BatchMixinBase):
         return keys
 
 
+    def _run_select_user(
+        self,
+        run_idx: int,
+        unit: str,
+        available_members: list[str],
+        batch_state: dict,
+        round_number: int,
+    ) -> SelectUserResult:
+        """在调度器进程内离线执行 ``select_user`` 选人流程（不占设备与锁）。"""
+        unit_members = [
+            {
+                "username": name,
+                "attributes": copy.deepcopy(self._user_attributes.get(name, {})),
+            }
+            for name in available_members
+        ]
+        return run_select_user_workflow(
+            self._spec.workflows.select_user,
+            unit_key=self._spec.execution_unit_key,
+            unit_value=unit,
+            unit_members=unit_members,
+            unit_profile_keys=self._unit_profile_key_candidates(),
+            params=self._lifecycle_params.get("select_user", {}),
+            batch_state=batch_state,
+            batch_users=list(self._usernames),
+            batch_index=run_idx,
+            batch_round=round_number,
+            batch_rounds=self._spec.rounds,
+            users_dir=self._session_manager._users_dir,
+            user_attributes_snapshot=self._user_attributes,
+            input_sim=self._ctx.input_sim,
+            delay_params=self._ctx.delay_params,
+            android_apps=self._ctx.android_apps,
+        )
+
     def _run_stage(
         self,
         phase: str,
@@ -191,7 +337,6 @@ class StageExecutionMixin(_BatchMixinBase):
         batch_state: dict,
         item_result: dict | None = None,
         round_number: int = 0,
-        unit_members: list[str] | None = None,
         extra_variables: dict | None = None,
     ) -> BatchStageResult:
         """执行一个生命周期 wf，并统一校验其返回协议。"""
@@ -206,12 +351,12 @@ class StageExecutionMixin(_BatchMixinBase):
             )
 
         engine = self._create_engine(
-            username="" if unit_members is not None else username,
+            username=username,
             task_id=phase,
             task_name=phase,
         )
         engine.session = {}
-        engine.run_username = "" if unit_members is not None else username
+        engine.run_username = username
         engine.users_dir = self._session_manager._users_dir
         engine.user_attributes_snapshot = copy.deepcopy(self._user_attributes)
 
@@ -228,21 +373,10 @@ class StageExecutionMixin(_BatchMixinBase):
             "batch_state": working_state,
             "batch_item_result": item_result or {},
         })
+        if username:
+            variables["batch_selected_username"] = username
         if extra_variables:
             variables.update(copy.deepcopy(extra_variables))
-        if unit_members is not None:
-            variables.update({
-                "batch_unit_key": self._spec.execution_unit_key,
-                "batch_unit_value": self._usernames[run_idx],
-                # 本次勾选任务自己声明的选人键候选（保序去重）。准备工作流据此
-                # 决定按哪个 Profile 键挑角色；不声明就是空列表，行为与以前一致。
-                "batch_unit_profile_keys": self._unit_profile_key_candidates(),
-                "batch_unit_members": [
-                    {"username": name, "attributes": copy.deepcopy(
-                        self._user_attributes.get(name, {}))}
-                    for name in unit_members
-                ],
-            })
 
         try:
             self._task_stop_clear()

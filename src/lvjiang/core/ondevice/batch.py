@@ -10,7 +10,7 @@ from uuid import uuid4
 from loguru import logger
 
 from ...errors import log_failure
-from ..batch.config import declares_unit_prepare, load_batch_config
+from ..batch.config import load_batch_config, validate_unit_workflows
 from ..batch.run import (
     BatchRunDraft,
     active_group_id,
@@ -128,6 +128,7 @@ def _validate_workflow_params(item, draft: BatchRunDraft) -> None:
     from .task_settings import validate_parameter_value
     phase_names = {
         "batch_setup": "批次准备",
+        "select_user": "用户选择",
         "prepare_item": "条目准备",
         "finish_item": "条目收尾",
         "batch_teardown": "批次收尾",
@@ -210,8 +211,11 @@ def _plan(group_id: str):
     selected = draft.tasks.execution_order()
     if not entries or not selected:
         raise ValueError("请至少选择一个任务和一个执行单元")
-    if item.execution_unit_key != "user" and not declares_unit_prepare(item.workflows.prepare_item):
-        raise ValueError("属性单元需要声明支持选人协议的条目准备工作流")
+    unit_wf_err = validate_unit_workflows(
+        item.execution_unit_key, item.workflows, group_name=item.name,
+    )
+    if unit_wf_err:
+        raise ValueError(unit_wf_err)
     from ..config.resolver import get_root_resolver
     for phase, name in item.workflows.to_dict().items():
         if name and get_root_resolver().resolve_read(f"workflows/{name}") is None:

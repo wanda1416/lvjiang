@@ -1,0 +1,57 @@
+#% name: 批量属性单元选人
+#% batch_user_selector: true
+#% parameters:
+#%   - name: profile_key
+#%     label: 选择数据模型
+#%     type: text
+#%     default: ""
+
+# 编排层独立选人工作流：从业务可执行且未锁冲突的候选成员中，挑出指定 Profile
+# 数值最小的一个角色并返回其 username；只读数据、不触碰客户端与执行目标。
+#
+# 参数：
+#   profile_key — 参与比较的 Profile key，必须是数值型（stock / quota / regen）。
+#                 留空时回退到本次勾选任务声明的第一个候选（$batch_unit_profile_keys[0]）。
+# 前置：调度器注入 $batch_unit_members、$batch_unit_profile_keys、$batch_state。
+# 返回：{"status": "success"|"skipped"|"failed", "username": str, "message": str, "state": $batch_state}
+
+def select_user_by_attr($batch_unit_members, $profile_key, $batch_unit_profile_keys, $batch_state)
+    if not $profile_key and $batch_unit_profile_keys
+        eval $profile_key = $batch_unit_profile_keys[0]
+    end
+    if not $profile_key
+        return {"status": "failed", "message": "请配置选择角色所用的 Profile key（或让任务在文件头声明 batch_unit_profile_keys）", "state": $batch_state}
+    end
+    eval $model = profile_model($profile_key)
+    if not $model or $model == "note"
+        return {"status": "failed", "message": "Profile key 不存在或不是数值类型: " + $profile_key, "state": $batch_state}
+    end
+
+    eval $chosen = ""
+    eval $minimum = null
+    for member in $batch_unit_members
+        eval $username = $member.username
+        eval $value = profile_get($profile_key, $username)
+        # 尚无记录的配额按零进度参与选择。
+        if $value is_empty -> eval $value = 0
+        eval $number = to_num($value)
+        if not $chosen or $number < $minimum
+            eval $minimum = $number
+            eval $chosen = $username
+        end
+    end
+
+    if not $chosen
+        return {"status": "skipped", "message": "本单元没有可执行角色", "state": $batch_state}
+    end
+
+    return {"status": "success", "username": $chosen, "message": "选择角色: " + $chosen + "，" + $profile_key + "=" + $minimum, "state": $batch_state}
+end
+
+default $profile_key = ""
+default $batch_unit_members = []
+default $batch_unit_profile_keys = []
+default $batch_state = {}
+
+call $result = select_user_by_attr($batch_unit_members, $profile_key, $batch_unit_profile_keys, $batch_state)
+return $result

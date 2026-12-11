@@ -324,3 +324,4 @@ def profile_user_order(order: list[str], key: str, direction: str) -> tuple[list
     descending = direction == "desc"
     result = sorted(order, key=lambda name: (values[name] is None, -(values[name] or 0) if descending else (values[name] or 0)))
     return result, sum(value is None for value in values.values())
+

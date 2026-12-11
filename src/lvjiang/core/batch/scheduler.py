@@ -45,6 +45,7 @@ from ..execution import (
 )
 from .config import (
     lifecycle_parameter_definitions,
+    validate_unit_workflows,
 )
 from .models import (
     ST_CHANNEL_FAULT,
@@ -399,6 +400,13 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
         if self._spec.execution_unit_key != "user":
             self._run_locked_by_attr()
             return
+        unit_wf_err = validate_unit_workflows(
+            "user",
+            self._spec.workflows,
+            group_name=self._spec.name,
+        )
+        if unit_wf_err:
+            raise ValueError(unit_wf_err)
         from ..history.daily import try_create_batch_run
         batch_run = try_create_batch_run(
             config_name=self._spec.name,
@@ -537,10 +545,14 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                 self._execution_lease.release()
                 self._execution_lease = None
             if username:
-                from ..access import AccessDeniedError, acquire_user
+                from ..access import AccessDeniedError, acquire_user_resources
                 try:
-                    self._execution_lease = acquire_user(
-                        username, self._session_manager._users_dir)
+                    self._execution_lease = acquire_user_resources(
+                        username,
+                        users_dir=self._session_manager._users_dir,
+                        frozen_attributes=self._user_attributes.get(username),
+                        exclusive_attrs=self._spec.exclusive_attrs,
+                    )
                 except AccessDeniedError as exc:
                     reason = self._describe_user_conflict(username, exc)
                     entry_result: dict[str, Any] = {
@@ -955,12 +967,21 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
 
     def _run_locked_by_attr(self) -> None:
         """属性单元的运行态调度；旧用户执行路径不受影响。"""
-        from ..access import AccessDeniedError, acquire_user
+        from ..access import (
+            AccessDeniedError,
+            acquire_user_resources,
+            is_user_resources_held,
+        )
         from ..history.daily import try_create_batch_run, try_create_task_run
 
-        if not self._spec.workflows.prepare_item:
-            raise ValueError("属性执行单元必须配置条目准备工作流")
         unit_key = self._spec.execution_unit_key
+        unit_wf_err = validate_unit_workflows(
+            unit_key,
+            self._spec.workflows,
+            group_name=self._spec.name,
+        )
+        if unit_wf_err:
+            raise ValueError(unit_wf_err)
         batch_run = try_create_batch_run(
             config_name=self._spec.name,
             record_history=self._ctx.record_history,
@@ -1061,103 +1082,180 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
             entry: dict = {"prepare": ST_SKIPPED, "finish": ST_SKIPPED,
                            "username": "", "scripts": {}}
             summary["entries"][label] = entry
+            last_conflict_user = ""
             try:
-                # 准备工作流可能选择任意成员；在它操作客户端前锁定整组。
+                eligible: list[str] = []
+                checks_by_member: dict[str, dict[str, BatchCheckResult]] = {}
+                for name in members:
+                    checks: dict[str, BatchCheckResult] = {}
+                    for script in self._scripts:
+                        if self._is_skipped(name, script.id):
+                            # 声明跳过：不加载 wf、不求值参数。成员的全部
+                            # 任务都这样时，下面「无可执行任务」会自动成立。
+                            checks[script.id] = BatchCheckResult(
+                                status=RESULT_SKIPPED, message=_SKIP_REASON)
+                            continue
+                        planned_member = self._member_task_plan[
+                            (name, script.id)]
+                        checks[script.id] = self._check_script(
+                            script, name, params=planned_member.params)
+                    checks_by_member[name] = checks
+                    if any(check.status == RESULT_SUCCESS
+                           for check in checks.values()):
+                        eligible.append(name)
+                if not eligible:
+                    all_declared_skipped = all(
+                        check.status == RESULT_SKIPPED
+                        for checks in checks_by_member.values()
+                        for check in checks.values())
+                    self._log(
+                        f"[批量] {unit} 没有可执行任务"
+                        "（已按用户声明跳过全部任务）"
+                        if all_declared_skipped
+                        else f"[批量] {unit} 内所有角色均无可执行任务")
+                    done.add(unit)
+                    for script in self._scripts:
+                        statuses = [checks[script.id].status
+                                    for checks in checks_by_member.values()]
+                        status = (ST_FAILED if RESULT_FAILED in statuses
+                                  else ST_SKIPPED)
+                        entry["scripts"][script.id] = status
+                        reasons = [checks[script.id].message
+                                   for checks in checks_by_member.values()
+                                   if checks[script.id].message]
+                        reason = (reasons[0] if reasons else
+                                  ("没有可执行角色" if not all_declared_skipped
+                                   else _SKIP_REASON))
+                        self._emit_progress(
+                            round_number, run_idx, label, script.id, status,
+                            reason)
+                        report.start_script(script.id, script.name)
+                        report.end_script(status, reason=reason)
+                    report.record_prepare(ST_SKIPPED)
+                    continue
+
                 with ExitStack() as locks:
-                    for name in sorted(members):
-                        lease = acquire_user(name, self._session_manager._users_dir)
-                        locks.callback(lease.release)
-                        locks.enter_context(lease.authorized())
-
-                    eligible: list[str] = []
-                    checks_by_member: dict[str, dict[str, BatchCheckResult]] = {}
-                    for name in members:
-                        checks: dict[str, BatchCheckResult] = {}
-                        for script in self._scripts:
-                            if self._is_skipped(name, script.id):
-                                # 声明跳过：不加载 wf、不求值参数。成员的全部
-                                # 任务都这样时，下面「无可执行任务」会自动成立。
-                                checks[script.id] = BatchCheckResult(
-                                    status=RESULT_SKIPPED, message=_SKIP_REASON)
-                                continue
-                            planned_member = self._member_task_plan[
-                                (name, script.id)]
-                            checks[script.id] = self._check_script(
-                                script, name, params=planned_member.params)
-                        checks_by_member[name] = checks
-                        if any(check.status == RESULT_SUCCESS
-                               for check in checks.values()):
-                            eligible.append(name)
-                    if not eligible:
-                        all_declared_skipped = all(
-                            check.status == RESULT_SKIPPED
-                            for checks in checks_by_member.values()
-                            for check in checks.values())
-                        self._log(
-                            f"[批量] {unit} 没有可执行任务"
-                            "（已按用户声明跳过全部任务）"
-                            if all_declared_skipped
-                            else f"[批量] {unit} 内所有角色均无可执行任务")
-                        done.add(unit)
-                        for script in self._scripts:
-                            statuses = [checks[script.id].status
-                                        for checks in checks_by_member.values()]
-                            status = (ST_FAILED if RESULT_FAILED in statuses
-                                      else ST_SKIPPED)
-                            entry["scripts"][script.id] = status
-                            reasons = [checks[script.id].message
-                                       for checks in checks_by_member.values()
-                                       if checks[script.id].message]
-                            reason = (reasons[0] if reasons else
-                                      ("没有可执行角色" if not all_declared_skipped
-                                       else _SKIP_REASON))
-                            self._emit_progress(
-                                round_number, run_idx, label, script.id, status,
-                                reason)
-                            report.start_script(script.id, script.name)
-                            report.end_script(status, reason=reason)
-                        report.record_prepare(ST_SKIPPED)
+                    conflict_excluded: set[str] = set()
+                    last_conflict_exc: AccessDeniedError | None = None
+                    selected_lease = None
+                    username = ""
+                    select_failed_or_skipped = False
+                    for _ in range(len(eligible) + 1):
+                        available = [
+                            name for name in eligible
+                            if name not in conflict_excluded
+                            and not is_user_resources_held(
+                                name,
+                                users_dir=self._session_manager._users_dir,
+                                frozen_attributes=self._user_attributes.get(name),
+                                exclusive_attrs=self._spec.exclusive_attrs,
+                            )[0]
+                        ]
+                        if not available:
+                            if last_conflict_exc is not None:
+                                raise last_conflict_exc
+                            conflict_candidate = next(
+                                (n for n in eligible if n not in conflict_excluded),
+                                eligible[0],
+                            )
+                            last_conflict_user = conflict_candidate
+                            raise AccessDeniedError(
+                                f"单元「{unit}」当前所有可执行成员均处于锁冲突状态"
+                            )
+                        selected = self._run_select_user(
+                            run_idx, unit, available, batch_state, round_number,
+                        )
+                        if selected.state is not None:
+                            batch_state = selected.state
+                        if selected.status != RESULT_SUCCESS:
+                            msg = selected.message or selected.status
+                            self._log(f"[批量] {label} 用户选择: {msg}")
+                            sel_ui = self._result_to_ui_status(selected.status)
+                            entry["prepare"] = sel_ui
+                            report.record_prepare(sel_ui)
+                            for script in self._scripts:
+                                entry["scripts"][script.id] = ST_SKIPPED
+                                self._emit_progress(
+                                    round_number, run_idx, label, script.id,
+                                    ST_SKIPPED, msg,
+                                )
+                                report.start_script(script.id, script.name)
+                                report.end_script(ST_SKIPPED, reason=msg)
+                            if selected.status == RESULT_STOPPED:
+                                self._stopped = True
+                                done.add(unit)
+                            elif selected.status == RESULT_SKIPPED:
+                                counts[unit] += 1
+                                if counts[unit] >= self._spec.rounds:
+                                    done.add(unit)
+                            else:
+                                done.add(unit)
+                            select_failed_or_skipped = True
+                            break
+                        candidate = selected.username
+                        if candidate not in available:
+                            raise ValueError(
+                                f"用户选择流程 {self._spec.workflows.select_user!r} "
+                                f"未返回本单元可执行用户名（得到 {candidate!r}，可用成员为 {available}）"
+                            )
+                        try:
+                            selected_lease = acquire_user_resources(
+                                candidate,
+                                users_dir=self._session_manager._users_dir,
+                                frozen_attributes=self._user_attributes.get(candidate),
+                                exclusive_attrs=self._spec.exclusive_attrs,
+                            )
+                            username = candidate
+                            break
+                        except AccessDeniedError as exc:
+                            conflict_excluded.add(candidate)
+                            last_conflict_exc = exc
+                            last_conflict_user = candidate
+                            continue
+                    if select_failed_or_skipped:
                         continue
+                    if selected_lease is None or not username:
+                        if last_conflict_exc is not None:
+                            raise last_conflict_exc
+                        raise AccessDeniedError(f"单元「{unit}」暂不可执行")
+                    locks.callback(selected_lease.release)
+                    locks.enter_context(selected_lease.authorized())
 
-                    # 同用户模式：轮到这个单元、开始条目准备时，把它的格子从
-                    # 「未执行」推进到「待执行」。
                     for script in self._scripts:
                         self._emit_progress(
                             round_number, run_idx, label, script.id, ST_PENDING)
 
-                    prepared = self._run_stage(
-                        "prepare_item", self._spec.workflows.prepare_item,
-                        run_idx, "", batch_state, round_number=round_number,
-                        unit_members=eligible,
-                    )
-                    batch_state = prepared.state if prepared.state is not None else batch_state
-                    entry["prepare"] = self._result_to_ui_status(prepared.status)
-                    report.record_prepare(entry["prepare"])
-                    if prepared.status != RESULT_SUCCESS:
-                        self._log(self._stage_message(label, prepared))
-                        for script in self._scripts:
-                            entry["scripts"][script.id] = ST_SKIPPED
-                            self._emit_progress(
-                                round_number, run_idx, label, script.id,
-                                ST_SKIPPED,
-                                prepared.message or ST_SKIPPED)
-                        if prepared.status == RESULT_STOPPED:
-                            self._stopped = True
-                            done.add(unit)
-                        elif prepared.status == RESULT_SKIPPED:
-                            counts[unit] += 1
-                            if counts[unit] >= self._spec.rounds:
+                    if self._spec.workflows.prepare_item:
+                        prepared = self._run_stage(
+                            "prepare_item", self._spec.workflows.prepare_item,
+                            run_idx, username, batch_state, round_number=round_number,
+                        )
+                        batch_state = prepared.state if prepared.state is not None else batch_state
+                        entry["prepare"] = self._result_to_ui_status(prepared.status)
+                        report.record_prepare(entry["prepare"])
+                        if prepared.status != RESULT_SUCCESS:
+                            self._log(self._stage_message(label, prepared))
+                            for script in self._scripts:
+                                entry["scripts"][script.id] = ST_SKIPPED
+                                self._emit_progress(
+                                    round_number, run_idx, label, script.id,
+                                    ST_SKIPPED, prepared.message or ST_SKIPPED)
+                            if prepared.status == RESULT_STOPPED:
+                                self._stopped = True
                                 done.add(unit)
-                        else:
-                            done.add(unit)
-                        self._recover_unattended(
-                            run_idx, "", batch_state, pending=False)
-                        continue
-
-                    username = prepared.username
-                    if username not in eligible:
-                        raise ValueError(self._unit_prepare_protocol_error(
-                            prepared, eligible))
+                            elif prepared.status == RESULT_SKIPPED:
+                                counts[unit] += 1
+                                if counts[unit] >= self._spec.rounds:
+                                    done.add(unit)
+                            else:
+                                done.add(unit)
+                            self._recover_unattended(
+                                run_idx, username, batch_state, pending=False)
+                            continue
+                    else:
+                        prepared = BatchStageResult(status=RESULT_SUCCESS, state=batch_state)
+                        entry["prepare"] = ST_SUCCESS
+                        report.record_prepare(ST_SUCCESS)
                     deferrals[unit] = 0
                     entry["username"] = username
                     report.set_entry_username(username)
@@ -1387,7 +1485,9 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                     if counts[unit] >= self._spec.rounds:
                         done.add(unit)
             except AccessDeniedError as exc:
-                reason = self._describe_user_conflict(entry.get("username", ""), exc)
+                reason = self._describe_user_conflict(
+                    entry.get("username") or last_conflict_user, exc,
+                )
                 self._log(f"[批量] {unit} 暂不可执行: {reason}")
                 entry["prepare"] = ST_SKIPPED
                 entry["skip_reason"] = reason

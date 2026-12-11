@@ -82,8 +82,8 @@ def test_user_lock_skip_emits_reason_to_progress_detail(monkeypatch, tmp_path):
     monkeypatch.setattr(
         sched_mod.BatchScheduler, "_needs_portrait_recovery", lambda self: False)
     monkeypatch.setattr(
-        "lvjiang.core.access.acquire_user",
-        lambda username, users_dir: (_ for _ in ()).throw(AccessDeniedError("busy")),
+        "lvjiang.core.access.acquire_user_resources",
+        lambda username, **kw: (_ for _ in ()).throw(AccessDeniedError("busy")),
     )
     monkeypatch.setattr(
         sched_mod.BatchScheduler, "_describe_user_conflict",

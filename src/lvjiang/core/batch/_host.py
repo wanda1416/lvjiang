@@ -43,7 +43,6 @@ if TYPE_CHECKING:
             batch_state: dict,
             item_result: dict | None = None,
             round_number: int = 0,
-            unit_members: list[str] | None = None,
             extra_variables: dict | None = None,
         ) -> BatchStageResult: ...
 

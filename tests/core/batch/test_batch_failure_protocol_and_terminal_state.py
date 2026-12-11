@@ -60,23 +60,29 @@ def test_batch_script_return_value_failure_marks_failed_and_skips_session_save(
     monkeypatch.setattr(session_mgr, "save", lambda u, s: saved_sessions.append(u))
 
     entries = ("alice",) if execution_unit_key == "user" else ("accA",)
+    select_wf = "" if execution_unit_key == "user" else "batch/select_user_by_attr.wf"
     spec = BatchRunSpec(
         name="test-batch",
         entries=entries,
         candidate_usernames=("alice",),
         scripts=(BatchScript("s1", "脚本一"),),
-        workflows=BatchWorkflows(prepare_item="batch/prepare_item.wf"),
+        workflows=BatchWorkflows(select_user=select_wf, prepare_item="batch/prepare_item.wf"),
         execution_unit_key=execution_unit_key,
         skip_lifecycle_for_single_item=False,
     )
     scheduler = BatchScheduler(spec, BatchContext(None, None, None, None), session_mgr, lambda: False)
+    if execution_unit_key != "user":
+        from lvjiang.core.batch.stages import SelectUserResult
+
+        monkeypatch.setattr(
+            scheduler,
+            "_run_select_user",
+            lambda *a, **kw: SelectUserResult(status="success", username="alice", state={}),
+        )
     monkeypatch.setattr(
         scheduler,
         "_run_stage",
-        lambda stage, *a, **kw: BatchStageResult(
-            state={},
-            username="alice" if (execution_unit_key != "user" and stage == "prepare_item") else "",
-        ),
+        lambda stage, *a, **kw: BatchStageResult(state={}),
     )
     monkeypatch.setattr(scheduler, "_save_result", lambda *a, **kw: None)
 

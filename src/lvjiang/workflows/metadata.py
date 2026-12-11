@@ -25,7 +25,7 @@ _TOP_LEVEL_FIELDS = {
     "runnable",
     "batchable",
     "batch_check",
-    "batch_unit_prepare",
+    "batch_user_selector",
     "batch_unit_profile_keys",
     "requires",
 }
@@ -285,7 +285,7 @@ def _validate_metadata(data: Any) -> dict:
             not isinstance(normalized["batch_check"], str)
             or _PARAMETER_NAME.fullmatch(normalized["batch_check"]) is None):
         raise _error("batch_check", "必须是合法的 DSL 子过程名")
-    for field in ("hidden", "runnable", "batchable", "batch_unit_prepare"):
+    for field in ("hidden", "runnable", "batchable", "batch_user_selector"):
         if field in normalized and not isinstance(normalized[field], bool):
             raise _error(field, "必须是布尔值")
 

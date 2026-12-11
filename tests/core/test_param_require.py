@@ -310,7 +310,7 @@ class TestMetadataIntegration:
 
         from lvjiang.workflows.metadata import parse_metadata_file
 
-        for name in ("prepare_item.wf", "prepare_item_by_attr.wf"):
+        for name in ("prepare_item.wf",):
             defs = parse_metadata_file(
                 Path("config/system/workflows/batch") / name)["parameters"]
             wait = next(item for item in defs

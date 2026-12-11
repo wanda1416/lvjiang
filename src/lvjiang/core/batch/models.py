@@ -126,6 +126,12 @@ class BatchRunSpec:
     #: 只影响执行：任务列照旧生成，进度表照旧有这一行，状态记「跳过」。
     excluded: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
+    @property
+    def exclusive_attrs(self) -> tuple[str, ...]:
+        """由调度单元自动推导的互斥属性名元组（``user`` 模式为空）。"""
+        key = str(self.execution_unit_key or "").strip()
+        return (key,) if key and key != "user" else ()
+
     @staticmethod
     def build(
         item: BatchConfigItem,

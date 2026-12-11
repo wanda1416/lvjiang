@@ -929,9 +929,9 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
                 run_context.pause_event.set()
             self.append_log(tr("[操作] 收到停止请求"))
             logger.info("收到停止请求")
-            helper: Any = run_context.ui_helper
-            if helper is not None:
-                helper.close_active_dialog()
+            background_helper: Any = run_context.ui_helper
+            if background_helper is not None:
+                background_helper.close_active_dialog()
             resume_event = self._run_resume_event(run_context)
             if resume_event is not None:
                 resume_event.set()

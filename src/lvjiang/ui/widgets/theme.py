@@ -362,9 +362,11 @@ QListWidget[presetList="true"]::item {{
 QListWidget[presetList="true"]::item:hover {{
     background-color: {t.surface_hover};
 }}
+/* 不在此处设置 color：Qt6 Fusion 下 ::item:selected 的 color 会覆盖条目 Text 角色，
+   导致选中行的复选框勾选符号也被刷成 selection_text（浅色/纸墨主题为白色，在白底框里消失）；
+   选中文字色由上方 QListWidget 的 selection-color 正常提供。 */
 QListWidget[presetList="true"]::item:selected {{
     background-color: {t.selection_bg};
-    color: {t.selection_text};
 }}
 /* 版本列表：行里只留「版本 + 来源 + 标记」，时间与大小走 tooltip，所以每行可以比
    导航列表更高更宽。一屏最多十几行，密度不重要——字小了反而要凑近看。 */

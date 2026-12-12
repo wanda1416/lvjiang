@@ -5,7 +5,9 @@
    避免弱网点击堆积大量 OS 线程或拖慢其它类型任务；
 2. 支持按 ``dedup_key`` 做在途去重（同一资源短时间重复触发复用同一次在途 Future）；
 3. 所有在途任务统一登记，支持协作取消（``CancelToken``）与应用退出时集中收线；
-4. 工作线程使用 daemon 线程，防止底层 C/socket 阻塞调用卡死进程退出。
+4. 关闭收线时向在途任务发出协作取消信号并取消未开始排队任务，同时记录仍未
+   结束的在途任务（底层 ``ThreadPoolExecutor`` 线程在 Python 退出阶段会由
+   atexit 等待完成，因此耗时任务应配置合理的网络/IO 超时并响应 ``CancelToken``）。
 """
 from __future__ import annotations
 
@@ -13,6 +15,8 @@ import threading
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Generic, TypeVar
+
+from loguru import logger
 
 from .cancel import CancelToken, TaskCancelledError
 
@@ -84,6 +88,7 @@ class TaskExecutor:
         self.lane = lane
         self._max_workers = max_workers or LANE_MAX_WORKERS.get(lane, 4)
         self._lock = threading.Lock()
+        self._closed = False
         self._pool: ThreadPoolExecutor | None = None
         self._active: set[TaskHandle[object]] = set()
         self._dedup: dict[str, TaskHandle[object]] = {}
@@ -105,6 +110,8 @@ class TaskExecutor:
     ) -> TaskHandle[T]:
         """提交纯 Python 任务到本通道；命中 ``dedup_key`` 时复用在途句柄。"""
         with self._lock:
+            if self._closed:
+                raise RuntimeError(f"TaskExecutor lane={self.lane!r} is already shut down")
             if dedup_key is not None:
                 existing = self._dedup.get(dedup_key)
                 if existing is not None and not existing.done():
@@ -150,10 +157,18 @@ class TaskExecutor:
         """停止接新任务并取消未开始的排队任务。"""
         self.cancel_all()
         with self._lock:
+            self._closed = True
             pool = self._pool
             self._pool = None
+            remaining = len(self._active)
         if pool is not None:
             pool.shutdown(wait=wait, cancel_futures=True)
+        if not wait and remaining > 0:
+            logger.warning(
+                "[core.tasks] 通道 {} 关闭时仍有 {} 个在途任务尚未退出",
+                self.lane,
+                remaining,
+            )
 
 
 _REGISTRY_LOCK = threading.Lock()

@@ -454,7 +454,11 @@ def build_definition_history_dialog(
                 text, diff = _load_detail_sync(current, previous)
             except (SyncError, ValueError, OSError) as error:
                 _show(tr("加载版本内容失败：{err}").format(err=error), "danger")
-                _set_retry(lambda idx=row_idx: _on_select(idx))
+
+                def _retry_sync(idx: int = row_idx) -> None:
+                    _on_select(idx)
+
+                _set_retry(_retry_sync)
                 return
             _render_loaded_detail(current, previous, text, diff)
             return
@@ -467,10 +471,20 @@ def build_definition_history_dialog(
 
         def _on_detail_err(error: Exception) -> None:
             _show(tr("加载版本内容失败：{err}").format(err=error), "danger")
-            _set_retry(lambda idx=row_idx: _on_select(idx))
+
+            def _retry_async(idx: int = row_idx) -> None:
+                _on_select(idx)
+
+            _set_retry(_retry_async)
+
+        def _load_detail(
+            cur: definition_sync.DefinitionVersion = current,
+            prev: definition_sync.DefinitionVersion | None = previous,
+        ) -> tuple[str | None, DefinitionDiff | None]:
+            return _load_detail_sync(cur, prev)
 
         scope.run(
-            lambda cur=current, prev=previous: _load_detail_sync(cur, prev),
+            _load_detail,
             on_success=_on_detail_ok,
             on_error=_on_detail_err,
             key="detail",
@@ -626,8 +640,13 @@ def build_definition_history_dialog(
             set_status_tone(status, msg, "danger")
             QMessageBox.warning(dialog, tr("历史版本"), msg)
 
+        def _do_restore(
+            target: int = ver,
+        ) -> definition_sync.DefinitionVersion:
+            return restore_version(target)
+
         scope.run(
-            lambda target=ver: restore_version(target),
+            _do_restore,
             on_success=_on_restore_ok,
             on_error=_on_restore_err,
             key="restore",

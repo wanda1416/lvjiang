@@ -58,6 +58,7 @@ def run_offline_operation(
     agent = None
     data: dict[str, Any] = {"serial": serial}
     selected = history_selected or []
+    on_progress: Callable[[int, int], None] = progress_cb or (lambda _cur, _tot: None)
     try:
         if action == "sync":
             require_offline_sync_access()
@@ -71,12 +72,12 @@ def run_offline_operation(
                 archive = Path(temp) / "snapshot.zip"
                 build_offline_bundle(PROJECT_ROOT, archive, username=username, plan_id=plan_id)
                 data["operation"] = sync_offline_bundle(
-                    agent, archive, cancelled=cancel_check, progress=progress_cb,
+                    agent, archive, cancelled=cancel_check, progress=on_progress,
                     preserve_task_params=preserve_task_params, preserve_batch_config=preserve_batch_config)
         elif action == "history":
             data["history"] = pull_history(
                 agent, PROJECT_ROOT, selected,
-                cancelled=cancel_check, progress=progress_cb)
+                cancelled=cancel_check, progress=on_progress)
         elif action == "diagnostics":
             data["diagnostics"], _ = agent.call("offline_diagnostics", timeout=180)
         elif action != "status":

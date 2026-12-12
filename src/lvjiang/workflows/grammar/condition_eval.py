@@ -1,6 +1,6 @@
 """纯 DSL 条件求值与数值比较工具（无引擎/内置函数依赖）。
 
-供 ``workflows.engine.evaluation`` 与 ``core.param_require`` 共用，保证
+供 ``workflows.engine.evaluation`` 与 ``workflows.param_require`` 共用，保证
 ``require`` 参数依赖与工作流正文的条件判定语义完全一致。
 """
 

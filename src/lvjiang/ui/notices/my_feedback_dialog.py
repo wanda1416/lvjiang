@@ -315,7 +315,11 @@ class MyFeedbackDialog(QDialog):
             return
         fb = data.get("feedback") or {}
         fid = str(fb.get("id") or self._current_id)
-        replies = [item.get("id") for item in (data.get("replies") or []) if isinstance(item, dict) and item.get("id") and not item.get("withdrawn")]
+        replies: list[str] = [
+            str(item.get("id"))
+            for item in (data.get("replies") or [])
+            if isinstance(item, dict) and item.get("id") and not item.get("withdrawn")
+        ]
         last = str(replies[-1] if replies else "")
         if fid:
             feedback_receipts.mark_local_read(fid, last)

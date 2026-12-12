@@ -187,6 +187,10 @@ def test_core_layer_dependency_boundaries() -> None:
             bad = sorted(t for t in targets if t == "lvjiang.app" or t.startswith("lvjiang.app."))
             offenders.extend(f"{mod} -> {t} (ui)" for t in bad)
 
+        if mod == "lvjiang.apps" or mod.startswith("lvjiang.apps."):
+            bad = sorted(t for t in targets if t == "lvjiang.app" or t.startswith("lvjiang.app."))
+            offenders.extend(f"{mod} -> {t} (apps)" for t in bad)
+
     assert not offenders, "分层依赖边界违规:\n" + "\n".join(offenders)
 
 def _top_level_imports(path: Path, known_modules: set[str]) -> set[str]:

@@ -141,7 +141,7 @@ def _validate_parameter(parameter: Any, index: int) -> dict | None:
     if "require" in parameter:
         # 这里只校验单条语法；引用的参数是否存在、类型是否可比，要等全部参数
         # 收齐后由 _validate_requires_across 对账。
-        from ..workflows.param_require import RequireError, parse_require
+        from .param_require import RequireError, parse_require
         try:
             parse_require(parameter["require"])
         except RequireError as exc:
@@ -315,7 +315,7 @@ def _validate_requires_across(parameters: list[dict]) -> None:
     拼错一个参数名会让控件永远不出现，和 ``env`` 写错环境名一样必须在解析期
     报出来，而不是等用户发现某个参数“消失了”。
     """
-    from ..workflows.param_require import RequireError, validate_requires
+    from .param_require import RequireError, validate_requires
 
     try:
         validate_requires(parameters)

@@ -12,8 +12,10 @@
 """
 from __future__ import annotations
 
+import itertools
 from typing import Callable, TypeVar
 
+from loguru import logger
 from PyQt6 import sip
 from PyQt6.QtCore import QObject, Qt, pyqtSignal
 from PyQt6.QtWidgets import QDialog
@@ -31,6 +33,8 @@ T = TypeVar("T")
 
 #: 保活尚未完成主线程投递的转发器，防止在后台完成前被 GC。
 _ACTIVE_DISPATCHERS: set[QObject] = set()
+#: 为每个 AsyncTaskScope 分配进程内唯一编号，避免跨作用域共享 dedup_key 互相取消。
+_SCOPE_IDS = itertools.count(1)
 
 
 class _MainThreadDispatcher(QObject):
@@ -51,10 +55,13 @@ class _MainThreadDispatcher(QObject):
         super().__init__(None)
         self._callback = callback
         self._progress_callback = progress_callback
-        self._arrived.connect(self._deliver, Qt.ConnectionType.QueuedConnection)
+        self._arrived.connect(
+            self._deliver, Qt.ConnectionType.QueuedConnection,  # type: ignore[call-arg]
+        )
         if progress_callback is not None:
             self._progressed.connect(
-                self._deliver_progress, Qt.ConnectionType.QueuedConnection
+                self._deliver_progress,
+                Qt.ConnectionType.QueuedConnection,  # type: ignore[call-arg]
             )
 
     def post(self, ok: bool, payload: object) -> None:
@@ -80,6 +87,7 @@ class _MainThreadDispatcher(QObject):
             _ACTIVE_DISPATCHERS.discard(self)
             self.deleteLater()
 
+
 class AsyncTaskScope:
     """绑定单个窗口/控件的异步任务作用域。
 
@@ -90,6 +98,7 @@ class AsyncTaskScope:
 
     def __init__(self, owner: QObject) -> None:
         self._owner = owner
+        self._scope_id = f"scope:{next(_SCOPE_IDS)}"
         self._disposed = False
         self._generations: dict[str, int] = {}
         self._active_counts: dict[str, int] = {}
@@ -244,20 +253,27 @@ class AsyncTaskScope:
                 return
             if self._generations.get(key) != seq:
                 return
-            if not ok and isinstance(payload, TaskCancelledError):
-                return
             try:
+                if not ok and isinstance(payload, TaskCancelledError):
+                    return
                 if ok:
                     if on_success is not None:
                         on_success(payload)  # type: ignore[arg-type]
                 else:
+                    error = (
+                        payload
+                        if isinstance(payload, Exception)
+                        else RuntimeError(str(payload))
+                    )
                     if on_error is not None:
-                        error = (
-                            payload
-                            if isinstance(payload, Exception)
-                            else RuntimeError(str(payload))
-                        )
                         on_error(error)
+                    else:
+                        logger.warning(
+                            "[async_ops] 后台任务失败（未注册 on_error）key={} lane={}: {}",
+                            key,
+                            lane,
+                            error,
+                        )
             finally:
                 if on_done is not None and self.is_alive():
                     on_done()
@@ -275,10 +291,13 @@ class AsyncTaskScope:
         )
         _ACTIVE_DISPATCHERS.add(dispatcher)
 
+        scoped_dedup_key = (
+            f"{self._scope_id}:{dedup_key}" if dedup_key is not None else None
+        )
         handle = submit_task(
             lambda: fn(token, dispatcher.post_progress),
             lane=lane,
-            dedup_key=dedup_key,
+            dedup_key=scoped_dedup_key,
             cancel_token=token,
         )
         handle_box.append(handle)

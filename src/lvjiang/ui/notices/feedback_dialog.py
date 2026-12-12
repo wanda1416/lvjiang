@@ -1030,7 +1030,7 @@ class FeedbackDialog(QDialog):
                 progress_total=total,
                 emit_done=not has_package,
             )
-            if has_package:
+            if package is not None and package_seq:
                 try:
                     feedback_client.upload_diagnostic_package(
                         feedback_id,

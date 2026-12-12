@@ -48,7 +48,7 @@
 - [AI 设置页与请求取消](../../src/lvjiang/ui/settings/ai.py)。
 - [截图后端](../../src/lvjiang/core/input/capture_base.py)、[输入后端](../../src/lvjiang/core/input/base.py)。
 - [运行上下文与目标占用](../../src/lvjiang/ui/main/execution_runs.py)。
-- [AppHooks](../../src/lvjiang/core/plugins/hooks.py)、[现有领域工具目录](../../src/lvjiang/apps/yysls/core/agent/catalog.py)。
+- [AppHooks](../../src/lvjiang/runtime/plugins/hooks.py)、[现有领域工具目录](../../src/lvjiang/apps/yysls/core/agent/catalog.py)。
 
 ## 3. 恢复语义：不是一句“处理完毕”就续跑
 
@@ -66,7 +66,7 @@
 所以无人值守不会再在该处等待 `confirm`；这仍是现有异常恢复，不是 AI 接管。
 
 依据（均仅源码检出）：
-[无人值守回调](../../src/lvjiang/core/batch/unattended.py)的 `_unattended_ui_callback()`、
+[无人值守回调](../../src/lvjiang/runtime/batch/unattended.py)的 `_unattended_ui_callback()`、
 [DSL 执行器](../../src/lvjiang/workflows/engine/core.py)的 `_exec_body()`、
 [子过程执行](../../src/lvjiang/workflows/engine/data_ops.py)的 `_run_proc()`、
 [备战返回流程](../../config/system/workflows/subcall/loadout/game_plans.wf)的 `nav_game_plans_to_main()`。
@@ -208,8 +208,8 @@ MVP 不开放任意坐标、按键序列或代码。以后如确需坐标点击�
 接入 AI 不能掩盖这些错误，更不能把模型恢复失败包装成任务完成。
 
 批量修正应复用 `return_failure_message()` 的通用协议，不解析某个任务的嵌套字段。
-依据（均仅源码检出）：[业务执行出口](../../src/lvjiang/core/batch/stages.py)的 `_run_script()`、
-[调度器](../../src/lvjiang/core/batch/scheduler.py)、
+依据（均仅源码检出）：[业务执行出口](../../src/lvjiang/runtime/batch/stages.py)的 `_run_script()`、
+[调度器](../../src/lvjiang/runtime/batch/scheduler.py)、
 [顶层返回协议](../../src/lvjiang/workflows/result_protocol.py)。
 
 ## 8. 分阶段实施与验收

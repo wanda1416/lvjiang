@@ -1,7 +1,7 @@
 # 全任务采集与离线工作流模拟（设计）
 
 已有模拟框架与受控WF库首版实现；桌面仅提供可选的最近帧诊断，不再提供全量录制开关。尚未完成真实游戏采集与全量WF验收。
-实现入口：[simulation包](../../../../src/lvjiang/core/simulation/)（仅源码检出）、
+实现入口：[simulation包](../../../../src/lvjiang/runtime/simulation/)（仅源码检出）、
 [CLI](../../../../scripts/simulate_workflows.py)（仅源码检出）、
 [回归测试](../../../../tests/core/simulation/)（仅源码检出）。本工具不实现AI接管，也不上传截图。
 
@@ -32,13 +32,13 @@
 
 | 模块 | 职责 |
 |---|---|
-| [recording.py](../../../../src/lvjiang/core/simulation/recording.py)（仅源码检出） | `FullTaskRecorder`：准入复制、有界队列、单编码 worker、配额与完整性记账、`wrap_capture`/`wrap_input`/`observer` |
-| [scenario.py](../../../../src/lvjiang/core/simulation/scenario.py)（仅源码检出） | `Scenario.load` 校验与 `SimulatedDevice`：状态图、动作匹配、虚拟时间推进 |
-| [runner.py](../../../../src/lvjiang/core/simulation/runner.py)（仅源码检出） | 每 case 独立子进程/运行根、审计门禁、watchdog、结果汇总 |
-| [catalog.py](../../../../src/lvjiang/core/simulation/catalog.py)（仅源码检出） | 静态能力预检、fixture/入口哈希关联、覆盖报表（catalog v2） |
-| [bundle.py](../../../../src/lvjiang/core/simulation/bundle.py)（仅源码检出） | 受控 WF 依赖打包与哈希清单 |
-| [policy.py](../../../../src/lvjiang/core/simulation/policy.py)（仅源码检出） | 纯函数白名单与不可用节点名单（见 §6） |
-| [host.py](../../../../src/lvjiang/core/simulation/host.py)（仅源码检出） | 显式宿主的 `recording_scope` 装配；非当前GUI入口，不把 UI 引入 core |
+| [recording.py](../../../../src/lvjiang/runtime/simulation/recording.py)（仅源码检出） | `FullTaskRecorder`：准入复制、有界队列、单编码 worker、配额与完整性记账、`wrap_capture`/`wrap_input`/`observer` |
+| [scenario.py](../../../../src/lvjiang/runtime/simulation/scenario.py)（仅源码检出） | `Scenario.load` 校验与 `SimulatedDevice`：状态图、动作匹配、虚拟时间推进 |
+| [runner.py](../../../../src/lvjiang/runtime/simulation/runner.py)（仅源码检出） | 每 case 独立子进程/运行根、审计门禁、watchdog、结果汇总 |
+| [catalog.py](../../../../src/lvjiang/runtime/simulation/catalog.py)（仅源码检出） | 静态能力预检、fixture/入口哈希关联、覆盖报表（catalog v2） |
+| [bundle.py](../../../../src/lvjiang/runtime/simulation/bundle.py)（仅源码检出） | 受控 WF 依赖打包与哈希清单 |
+| [policy.py](../../../../src/lvjiang/runtime/simulation/policy.py)（仅源码检出） | 纯函数白名单与不可用节点名单（见 §6） |
+| [host.py](../../../../src/lvjiang/runtime/simulation/host.py)（仅源码检出） | 显式宿主的 `recording_scope` 装配；非当前GUI入口，不把 UI 引入 core |
 
 引擎侧只新增两个可选接缝：`capture_observer`（旁路收新帧/复用事件，不替换识别输入）与
 `runtime_clock`（只替换已接入等待原语的单调时钟/睡眠，默认真实时钟）。核心仅接受通用
@@ -55,7 +55,7 @@ capture/input/clock/observer，不硬编码游戏或插件名；未来领域能�
 
 ```python
 from pathlib import Path
-from lvjiang.core.simulation.recording import FullTaskRecorder
+from lvjiang.runtime.simulation.recording import FullTaskRecorder
 from lvjiang.workflows.engine import WorkflowEngine
 
 recorder = FullTaskRecorder(
@@ -103,7 +103,7 @@ WF哈希、帧/事件计数、事件流SHA256及Python/OpenCV/numpy环境版本�
 - 设置在下次单任务/批次启动时冻结；后续切页、关闭对话框、中途启停或修改限额不影响已运行的目标、任务与本批次后续脚本。不补录过去帧。
 - 关闭时不构造诊断scope、线程、设备包装、目录或参数/布局bundle，不额外截图；输入、KeyStateRegistry、target_hwnd、clock、OCR路径与原任务执行一致。CLI全量tape仍走独立实现。
 
-最近帧实现位于[task_diagnostics.py](../../../../src/lvjiang/core/task_diagnostics.py)（仅源码检出）：
+最近帧实现位于[task_diagnostics.py](../../../../src/lvjiang/runtime/task_diagnostics.py)（仅源码检出）：
 
 - 仅旁路任务引擎实际消费的原始识别画面，不截ROI、不画标注，不采集UI预览或遍历后端视频帧。独立`screenshot`导出不计入；随后`from last`用于识别时仍可收录该帧。压缩副本绝不替换识别输入。
 - 每次执行独立capture_scope，绑定现有task_run_id、batch_run_id和目标；每scope以frame_seq去重，重复消费不重复压缩。批量使用history子任务ID；生命周期/恢复脚本沿用所属运行ID并以capture_scope区分，不伪造历史。
@@ -157,7 +157,7 @@ WF哈希、帧/事件计数、事件流SHA256及Python/OpenCV/numpy环境版本�
 
 ## 7. 图契约与失败判定
 
-转换后的`scenario.json`字段与动作实现以[scenario.py](../../../../src/lvjiang/core/simulation/scenario.py)（仅源码检出）的
+转换后的`scenario.json`字段与动作实现以[scenario.py](../../../../src/lvjiang/runtime/simulation/scenario.py)（仅源码检出）的
 `Scenario.load`、`SimulatedDevice`为准。最低要求是版本、来源、WF文件及哈希、状态图、起点与终点。
 可显式补`layout/params/expected_return/limits/run_env`；`run_env`只能为空、`desktop`或`android`，不按宿主OS猜设备。
 布局/参数仍须人工审查，不允许夹带真实账户凭据。

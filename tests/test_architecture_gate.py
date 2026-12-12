@@ -1,8 +1,9 @@
 """源码架构边界与静态门禁防退化测试。
 
 与 ``tests/test_app_dependency_gate.py`` 采用同样的只读 AST 扫描与棘轮机制：
-1. 核心分层方向：``core`` 底层子包不得依赖 ``workflows`` / ``ui`` / ``PyQt6`` /
-   ``lvjiang.app``；全 ``core`` 不得依赖 ``PyQt6`` / ``ui`` / ``lvjiang.app``；
+1. 核心分层方向：全 ``core`` 与 ``workflows`` 均不得依赖 ``PyQt6`` / ``ui`` /
+   ``lvjiang.app``；``core`` 内除明确列出的上层编排白名单外，所有底层子包（含新增包）
+   默认禁止依赖 ``workflows``；``workflows`` 禁止反向依赖 ``core`` 编排层；
    ``ui`` 不得回指 ``lvjiang.app``；``core.scene`` 不得回指 ``core.layout``。
 2. 顶层 import 零环：排除 ``TYPE_CHECKING`` 分支与函数/类体内延迟导入后，全仓不得存在
    强连通分量（SCC）。
@@ -35,6 +36,21 @@ CORE_BOTTOM_PREFIXES = (
     "lvjiang.core.ocr",
     "lvjiang.core.profile",
 )
+
+#: 位于 core/ 下的上层执行编排模块白名单：允许单向依赖 workflows，但禁止 workflows 反指。
+CORE_ORCHESTRATION_PREFIXES = (
+    "lvjiang.core.batch",
+    "lvjiang.core.control",
+    "lvjiang.core.execution",
+    "lvjiang.core.ondevice",
+    "lvjiang.core.plugins",
+    "lvjiang.core.simulation",
+    "lvjiang.core.task_cli",
+    "lvjiang.core.task_diagnostics",
+)
+
+#: 存量 core 底层与 workflows 的唯一双向互依豁免（棘轮，只减不增）。
+CORE_WORKFLOW_CYCLE_RATCHET = ("lvjiang.core.param_require",)
 
 THREE_ARG_GETATTR_SELF_RATCHET: dict[str, int] = {
     "ui/main": 255,
@@ -156,6 +172,7 @@ def _matches_prefix(target: str, prefixes: tuple[str, ...]) -> bool:
 
 def test_core_layer_dependency_boundaries() -> None:
     offenders: list[str] = []
+    ratchet_still_used: set[str] = set()
     for path in source_files():
         if PACKAGE_ROOT not in path.parents:
             continue
@@ -176,9 +193,37 @@ def test_core_layer_dependency_boundaries() -> None:
             )
             offenders.extend(f"{mod} -> {t} (core)" for t in bad)
 
+            wf_targets = sorted(
+                t for t in targets if _matches_prefix(t, ("lvjiang.workflows",))
+            )
+            if wf_targets:
+                if _matches_prefix(mod, CORE_WORKFLOW_CYCLE_RATCHET):
+                    for prefix in CORE_WORKFLOW_CYCLE_RATCHET:
+                        if _matches_prefix(mod, (prefix,)):
+                            ratchet_still_used.add(prefix)
+                elif not _matches_prefix(mod, CORE_ORCHESTRATION_PREFIXES):
+                    offenders.extend(
+                        f"{mod} -> {t} (core base -> workflows)" for t in wf_targets
+                    )
+
         if mod == "lvjiang.core.scene" or mod.startswith("lvjiang.core.scene."):
             bad = sorted(t for t in targets if _matches_prefix(t, ("lvjiang.core.layout",)))
             offenders.extend(f"{mod} -> {t} (core.scene)" for t in bad)
+
+        if mod == "lvjiang.workflows" or mod.startswith("lvjiang.workflows."):
+            bad_ui = sorted(
+                t for t in targets
+                if _matches_prefix(t, ("PyQt6", "lvjiang.ui", "lvjiang.app"))
+            )
+            offenders.extend(f"{mod} -> {t} (workflows)" for t in bad_ui)
+
+            bad_orch = sorted(
+                t for t in targets
+                if _matches_prefix(t, CORE_ORCHESTRATION_PREFIXES)
+            )
+            offenders.extend(
+                f"{mod} -> {t} (workflows -> core orchestration)" for t in bad_orch
+            )
 
         if mod == "lvjiang.ui" or mod.startswith("lvjiang.ui."):
             bad = sorted(t for t in targets if t == "lvjiang.app" or t.startswith("lvjiang.app."))
@@ -186,6 +231,10 @@ def test_core_layer_dependency_boundaries() -> None:
 
     assert not offenders, "分层依赖边界违规:\n" + "\n".join(offenders)
 
+    obsolete_ratchet = sorted(set(CORE_WORKFLOW_CYCLE_RATCHET) - ratchet_still_used)
+    assert not obsolete_ratchet, (
+        f"以下模块已不再依赖 workflows，请从 CORE_WORKFLOW_CYCLE_RATCHET 移除: {obsolete_ratchet}"
+    )
 
 def _top_level_imports(path: Path, known_modules: set[str]) -> set[str]:
     tree = parsed(path)

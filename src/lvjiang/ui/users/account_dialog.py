@@ -1,10 +1,8 @@
 """账户管理对话框 —— 登录、注销、改密码、账号信息与数据同步。
 
-**线程归属**：所有网络操作（登录/恢复/改密/同步）的 QThread 都由应用级
-``AccountHolder`` 持有，对话框只订阅它的信号。对话框是临时对象，绝不能作为
-线程的父对象——否则关闭对话框会把仍在运行的线程一起销毁，Qt 直接 abort；
-也不能在关闭路径里 ``wait()`` 阻塞 UI 线程。关掉对话框时同步继续在后台跑完，
-结果留在 ``holder`` 里，重新打开即可看到。
+**线程归属**：所有网络操作（登录/恢复/改密/同步）都经由应用级 ``AccountHolder``
+持有的 ``AsyncTaskScope`` 提交到 ``core.tasks`` 线程池，对话框只订阅它的信号。
+关闭对话框时后台同步继续跑完，结果留在 ``holder`` 里，重新打开即可看到。
 """
 from __future__ import annotations
 
@@ -14,7 +12,7 @@ from datetime import datetime
 from typing import Any, Protocol
 
 from loguru import logger
-from PyQt6.QtCore import QObject, Qt, QThread, QTimer, QUrl, pyqtSignal
+from PyQt6.QtCore import QObject, Qt, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import (
     QApplication,
@@ -45,6 +43,7 @@ from ...core.account.service import (
     sync_paused,
 )
 from ...i18n import tr
+from ..async_ops import AsyncTaskScope
 from ..widgets.button_styles import apply_button_style
 from ..widgets.theme import current_tokens
 
@@ -67,7 +66,7 @@ def _eye_icon(visible: bool) -> QIcon:
         painter.setBrush(painter.pen().brush())
         painter.drawEllipse(8, 8, 4, 4)
     else:
-        # 闭眼：一条下弯弧线
+        # 闭眼：一条弯弧
         painter.drawArc(2, 6, 16, 10, 30 * 16, 120 * 16)
     painter.end()
     return QIcon(pixmap)
@@ -103,41 +102,11 @@ class PasswordField:
         return self.host
 
 
-class _AccountWorker(QThread):
-    """一次性后台动作：**不设父对象**，由持有者保引用，结束后自删。
-
-    刻意不接受 parent：QObject 父对象被销毁时会连带销毁子 QThread，若线程
-    仍在运行，Qt 会以 "QThread: Destroyed while thread is still running"
-    直接 abort 进程。生命周期一律由 ``AccountHolder`` 管理。
-    """
-
-    completed = pyqtSignal(bool, object)   # (成功与否, 结果或 AccountError)
-
-    def __init__(self, action):
-        super().__init__()
-        self._action = action
-
-    def run(self):
-        try:
-            self.completed.emit(True, self._action())
-        except AccountError as error:
-            self.completed.emit(False, error)
-        except Exception as error:   # 凭据库异常等非协议错误也要落到界面
-            # 界面只显示一句话；真实原因必须进日志，否则线上只剩
-            # 「操作未完成：'id'」这种没有任何定位价值的告警。
-            logger.exception("[account] 后台任务失败：{}", error)
-            self.completed.emit(False, AccountError(f"{tr('操作未完成')}：{error}"))
-
-
 def readonly_instance() -> bool:
     """只读实例不做任何账号操作（登录态与同步数据只归主实例）。"""
     from ...core.access import is_readonly
 
     return is_readonly()
-
-
-#: 后台任务种类 → 持有的 worker 属性名
-_KIND_ATTR = {"operation": "_worker", "sync": "_sync_worker", "avatars": "_avatar_worker"}
 
 
 def _open_in_browser(url: str) -> None:
@@ -261,10 +230,7 @@ class AccountHolder(QObject):
         self.last_sync_at: str = ""
         #: 最近一轮同步是否由分钟节拍自动触发——抑制覆盖确认弹窗与红字报错
         self.last_sync_auto = False
-        self._worker: _AccountWorker | None = None
-        self._sync_worker: _AccountWorker | None = None
-        self._avatar_worker: _AccountWorker | None = None
-        self._beat_worker: _AccountWorker | None = None
+        self._async_scope = AsyncTaskScope(self)
         self._sync_cancel = threading.Event()
         # 登录期间两条独立节拍：每分钟自动同步一轮上推新数据；每 10 分钟
         # 心跳一次刷新设备在线（在线窗口 20 分钟，容错两跳，避免无谓消耗）。
@@ -286,15 +252,15 @@ class AccountHolder(QObject):
 
     @property
     def busy(self) -> bool:
-        return self._worker is not None
+        return self._async_scope.has_active("operation")
 
     @property
     def syncing_avatars(self) -> bool:
-        return self._avatar_worker is not None
+        return self._async_scope.has_active("avatars")
 
     @property
     def syncing(self) -> bool:
-        return self._sync_worker is not None
+        return self._async_scope.has_active("sync")
 
     def _stop_restore_retry(self) -> None:
         self._restore_retry_timer.stop()
@@ -366,50 +332,58 @@ class AccountHolder(QObject):
 
     def _on_heartbeat(self) -> None:
         """每 10 分钟一跳：仅刷新设备活跃与探测会话健康（同步由独立分钟节拍负责）。"""
-        if readonly_instance() or self.summary is None or self._beat_worker is not None:
+        if (readonly_instance() or self.summary is None
+                or self._async_scope.has_active("heartbeat")):
             return
 
-        def beat_done(ok: bool, result, *, _worker: _AccountWorker | None = None) -> None:
-            # completed 信号只带 (ok, result)；worker 经闭包比对（信号重载
-            # 无法直接传第三个参数，此前按三参声明直接 TypeError 崩溃）
-            if _worker is not None and self._beat_worker is _worker:
-                self._beat_worker = None
-            if not ok and isinstance(result, AccountError) and (
-                    result.code in AUTH_REJECTED_CODES
-                    or bool(self.session.last_auth_rejection_code)):
-                code = self.session.last_auth_rejection_code or result.code
-                message = (self.session.last_auth_rejection_message
-                           or session_rejection_message(code, str(result)))
+        def on_error(exc: Exception) -> None:
+            if isinstance(exc, AccountError) and (
+                exc.code in AUTH_REJECTED_CODES
+                or bool(self.session.last_auth_rejection_code)
+            ):
+                code = self.session.last_auth_rejection_code or exc.code
+                message = (
+                    self.session.last_auth_rejection_message
+                    or session_rejection_message(code, str(exc))
+                )
                 self._handle_session_invalidated(code, message)
 
-        worker = _AccountWorker(self.session.heartbeat)
-        def on_completed(ok: bool, result) -> None:
-            beat_done(ok, result, _worker=worker)
-            self._beat_worker = None          # 跳完即清，允许下一跳
-        worker.completed.connect(on_completed)
-        worker.finished.connect(worker.deleteLater)
-        self._beat_worker = worker
-        worker.start()
+        self._async_scope.run(
+            self.session.heartbeat,
+            on_error=on_error,
+            key="heartbeat",
+            lane="network",
+            dedup_key="account:heartbeat",
+        )
 
     # ─── 后台任务 ───────────────────────────────────────
 
     def _start(self, action, kind: str) -> bool:
         """启动一个后台动作；同类任务已在跑时拒绝并返回 False。"""
-        attr = _KIND_ATTR[kind]
-        if getattr(self, attr) is not None:
+        if self._async_scope.has_active(kind):
             return False
-        worker = _AccountWorker(action)
-        worker.completed.connect(
-            lambda ok, result, w=worker: self._finished(kind, w, ok, result))
-        worker.finished.connect(worker.deleteLater)
-        setattr(self, attr, worker)
-        worker.start()
+
+        def _work():
+            try:
+                return action()
+            except AccountError:
+                raise
+            except Exception as error:   # 凭据库异常等非协议错误也要落到界面
+                # 界面只显示一句话；真实原因必须进日志，否则线上只剩
+                # 「操作未完成：'id'」这种没有任何定位价值的告警。
+                logger.exception("[account] 后台任务失败：{}", error)
+                raise AccountError(f"{tr('操作未完成')}：{error}") from error
+
+        self._async_scope.run(
+            _work,
+            on_success=lambda result: self._finished(kind, True, result),
+            on_error=lambda error: self._finished(kind, False, error),
+            key=kind,
+            lane="network",
+        )
         return True
 
-    def _finished(self, kind: str, worker, ok: bool, result) -> None:
-        attr = _KIND_ATTR[kind]
-        if getattr(self, attr) is worker:
-            setattr(self, attr, None)
+    def _finished(self, kind: str, ok: bool, result) -> None:
         if kind == "avatars":
             text = result.describe() if ok else str(result)
             (logger.info if ok else logger.warning)("[account] 头像同步：{}", text)

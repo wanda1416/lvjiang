@@ -9,10 +9,10 @@ from __future__ import annotations
 
 from functools import partial
 
+from loguru import logger
 from PyQt6.QtCore import Qt, QUrl
 from PyQt6.QtGui import QDesktopServices, QPixmap
 from PyQt6.QtWidgets import (
-    QApplication,
     QDialog,
     QHBoxLayout,
     QLabel,
@@ -23,8 +23,8 @@ from PyQt6.QtWidgets import (
 from ...core.about import SUPPORT_PAGE_URL
 from ...core.qrcode import support as support_qrcode
 from ...i18n import tr
+from ..async_ops import AsyncTaskScope
 from ..widgets.button_styles import apply_button_style
-from .qrcode_refresher import ImageRefreshThread
 
 #: 收款码显示边长。图片按 2x 生成（512px），这里缩到 240 既不糊也不占屏。
 IMAGE_SIZE = 240
@@ -40,8 +40,7 @@ class SponsorDialog(QDialog):
         self.setWindowTitle(tr("赞助律匠"))
         self.setFixedSize(620, 486)
         self._labels: dict[str, QLabel] = {}
-        # 对话框关闭不销毁尚在下载的线程，线程结束后自行释放（同 GroupQrDialog）。
-        self._threads: dict[str, ImageRefreshThread] = {}
+        self._async_scope = AsyncTaskScope(self)
         self._setup_ui()
         self._load_cached()
 
@@ -146,21 +145,21 @@ class SponsorDialog(QDialog):
 
     def _start(self, kinds) -> None:
         for kind in kinds:
-            if kind in self._threads:
+            if self._async_scope.has_active(kind):
                 continue
-            thread = ImageRefreshThread(
-                kind,
-                partial(support_qrcode.refresh, kind),
-                QApplication.instance(),
-            )
-            thread.succeeded.connect(self._on_refreshed)
-            thread.error.connect(self._on_error)
-            # deleteLater 只挂在 QThread.finished（线程真正退出后）上。
-            thread.finished.connect(thread.deleteLater)
-            thread.finished.connect(partial(self._threads.pop, kind, None))
-            self._threads[kind] = thread
-            thread.start()
 
+            def _on_err(exc: Exception, _k: str = kind) -> None:
+                logger.warning(f"[二维码] {_k} 获取失败: {exc}")
+                self._on_error(_k, str(exc))
+
+            self._async_scope.run(
+                partial(support_qrcode.refresh, kind),
+                on_success=partial(self._on_refreshed, kind),
+                on_error=_on_err,
+                key=kind,
+                lane="network",
+                dedup_key=f"support_qr:{kind}",
+            )
     def _refresh_all(self) -> None:
         self._status_label.setText(tr("正在获取最新二维码…"))
         self._start(support_qrcode.KINDS)

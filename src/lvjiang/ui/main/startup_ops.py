@@ -1,28 +1,58 @@
-"""启动检查链混入类 - 公告 → 版本更新 → 匿名统计同意 → 统计上报
+"""启动检查链混入类 - 公告 → 版本更新 → 匿名统计同意 → 反馈未读 → 统计上报
 
-前四步串行，顺序是有意的：前三步都是模态对话框，只能一个接一个弹；
-上报排在最后是因为它没有 UI，不该拖慢前面弹窗的展示时机。每一步无论
-成功还是失败都必须推进下一步，任何一环的网络故障都不能卡住启动流程。
+前几步串行，顺序是有意的：公告、更新与同意提示都是模态对话框，只能一个接一个弹；
+上报排在最后是因为它没有 UI，不该拖慢前面弹窗的展示时机。每一步无论成功还是
+失败都必须推进下一步，任何一环的网络故障都不能卡住启动流程。
 
 在线配置在读取场景之前安装，不在这条界面链里。
 
-各 checker/reporter 都要挂在 self 上防止被 GC（Qt 对象的 Python 端
-引用一旦释放，底层线程还没跑完就会被回收）。
-
-依赖主类提供：QMainWindow 自身（作为各对话框的 parent）。
+后台网络请求统一走 ``lvjiang.ui.async_ops.AsyncTaskScope``，窗口关闭时由作用域
+统一取消并丢弃迟到回调，不再为每个步骤新建 ``QThread``。
 """
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+from loguru import logger
 
 
 class StartupOpsMixin:
     """启动期检查链混入类"""
 
-    def _startup_chain_closed(self) -> bool:
-        """关闭流程一旦开始，就不再新起网络线程。
+    def _get_ui_async_scope(self):
+        from PyQt6.QtCore import QObject
 
-        公告检查失败会立刻把链推进到版本检查，若此时用户正在关闭窗口，就会在
-        收线之后又冒出一个运行中的 QThread；窗口销毁时 Qt 会直接
-        ``qFatal``（QThread: Destroyed while thread is still running）把进程打断。
-        """
+        from ..async_ops import AsyncTaskScope
+
+        scope = getattr(self, "_ui_async_scope", None)
+        if scope is None:
+            if not isinstance(self, QObject):
+                raise RuntimeError("StartupOpsMixin 需要挂载在 QObject 宿主上")
+            scope = AsyncTaskScope(self)
+            self._ui_async_scope = scope
+        return scope
+
+    def _run_startup_task(
+        self,
+        fn: Callable[[], Any],
+        *,
+        key: str,
+        on_success: Callable[[Any], None] | None = None,
+        on_error: Callable[[Exception], None] | None = None,
+        dedup_key: str | None = None,
+    ) -> None:
+        self._get_ui_async_scope().run(
+            fn,
+            on_success=on_success,
+            on_error=on_error,
+            key=key,
+            lane="network",
+            dedup_key=dedup_key,
+        )
+
+    def _startup_chain_closed(self) -> bool:
+        """关闭流程一旦开始，就不再推进启动检查链。"""
         return bool(getattr(self, "_shutting_down", False))
 
     def check_update_on_startup(self):
@@ -37,13 +67,16 @@ class StartupOpsMixin:
             AnnouncementFetchResult,
             applicable_notices,
             cache_manifest,
+            fetch_announcement_manifest,
+            get_cached_etag,
             get_last_notice_version,
+            load_cached_manifest,
             mark_notice_version,
             should_prompt_manifest,
         )
-        from ..notices.announcement_checker import AnnouncementChecker
 
-        checker = AnnouncementChecker(self)
+        cached = load_cached_manifest()
+        etag = get_cached_etag()
 
         def continue_to_update():
             self._start_update_check_on_startup()
@@ -68,11 +101,17 @@ class StartupOpsMixin:
             finally:
                 continue_to_update()
 
-        checker.succeeded.connect(on_finished)
-        checker.error.connect(lambda _message: continue_to_update())
-        checker.finished.connect(checker.deleteLater)
-        checker.start()
-        self._startup_announcement_checker = checker  # 防止被 GC
+        def on_error(exc: Exception):
+            logger.warning(f"[公告] 获取失败: {exc}")
+            continue_to_update()
+
+        self._run_startup_task(
+            lambda: fetch_announcement_manifest(etag=etag, cached=cached),
+            key="startup:announcement",
+            dedup_key="announcement:manifest",
+            on_success=on_finished,
+            on_error=on_error,
+        )
 
     def _start_update_check_on_startup(self):
         """公告检查完成后执行原有的静默版本检查，再串上统计的同意提示与上报。"""
@@ -82,10 +121,7 @@ class StartupOpsMixin:
         if not is_network_feature_enabled(NetFeature.UPDATE):
             self._continue_after_update_check()
             return
-        from ...core.updates.release import should_prompt_update
-        from ..background import UpdateChecker
-
-        checker = UpdateChecker(self)
+        from ...core.updates.release import fetch_latest_release, should_prompt_update
 
         def on_finished(release):
             try:
@@ -100,33 +136,24 @@ class StartupOpsMixin:
             finally:
                 self._continue_after_update_check()
 
-        def on_error(_error_msg: str):
+        def on_error(_exc: Exception):
             self._continue_after_update_check()  # 启动时检查失败静默忽略
 
-        checker.succeeded.connect(on_finished)
-        checker.error.connect(on_error)
-        checker.finished.connect(checker.deleteLater)
-        # 关闭时只断结果回调。deleteLater 留在 QThread.finished 上。
-        self._startup_update_slots = (
-            (checker.succeeded, on_finished),
-            (checker.error, on_error),
+        self._run_startup_task(
+            fetch_latest_release,
+            key="startup:update",
+            dedup_key="update:latest",
+            on_success=on_finished,
+            on_error=on_error,
         )
-        checker.start()
-        self._startup_update_checker = checker  # 防止被 GC
 
     def _continue_after_update_check(self):
-        """更新检查（成功或失败）之后：首启同意提示 → 启动期统计上报。
-
-        同意提示放在这里而不是更早，是因为它是模态对话框，与公告/更新
-        弹窗一样只能串行；上报放最后，因为它没有 UI，用户感知不到，
-        也不该拖慢前面两个弹窗的展示时机。
-        """
+        """更新检查（成功或失败）之后：首启同意提示 → 反馈未读 → 启动期统计上报。"""
         if self._startup_chain_closed():
             return
         from ..notices.telemetry_consent_dialog import maybe_prompt_and_record
         maybe_prompt_and_record(self)
         self._start_feedback_inbox_check_on_startup()
-
 
     def _start_feedback_inbox_check_on_startup(self):
         """公告与更新之后检查未读官方回复；失败静默，不得阻断启动。"""
@@ -136,9 +163,14 @@ class StartupOpsMixin:
         if is_offline_mode():
             self._start_telemetry_report_on_startup()
             return
-        from ..notices.feedback_inbox_checker import FeedbackInboxChecker
+        from ...core.feedback import client as feedback_client
+        from ...core.feedback import receipts as feedback_receipts
 
-        checker = FeedbackInboxChecker(self)
+        def fetch_unread():
+            data = feedback_client.unread_my_feedback(
+                receipts=feedback_receipts.receipt_payloads(),
+            )
+            return data if isinstance(data, dict) else {"count": 0, "items": []}
 
         def continue_chain():
             self._start_telemetry_report_on_startup()
@@ -177,41 +209,37 @@ class StartupOpsMixin:
             finally:
                 continue_chain()
 
-        checker.succeeded.connect(on_finished)
-        checker.error.connect(lambda _message: continue_chain())
-        checker.finished.connect(checker.deleteLater)
-        checker.start()
-        self._startup_feedback_inbox_checker = checker  # 防止被 GC
+        def on_error(exc: Exception):
+            logger.debug("启动时检查反馈回复失败：{}", exc)
+            continue_chain()
+
+        self._run_startup_task(
+            fetch_unread,
+            key="startup:feedback_inbox",
+            dedup_key="feedback:unread",
+            on_success=on_finished,
+            on_error=on_error,
+        )
 
     def _start_telemetry_report_on_startup(self):
         """启动期的统计上报：心跳（若今天还没发过）+ 积压的调律批次。
 
         payload 在主线程构造（build_job() 读 UserConfig/i18n/游戏配置等，
         不该在 worker 线程里首次触发懒加载），worker 线程只做 HTTP，
-        节流状态与已发批次的清理放回主线程的 finished 槽——工作线程
-        绝对不能写 SessionStore，见 core/telemetry/reporter.py 模块 docstring。
+        节流状态与已发批次的清理放回主线程回调——工作线程绝对不能写 SessionStore。
         """
         if self._startup_chain_closed():
             return
-        from ...core.telemetry.reporter import (
-            apply_outcome,
-            build_job,
-        )
-        from ..background import TelemetryReporter
+        from ...core.telemetry.reporter import apply_outcome, build_job, run_report
 
         job = build_job()
         if job.is_empty:
             return
 
-        reporter = TelemetryReporter(job, self)
-
-        def on_finished_ok(outcome):
-            apply_outcome(outcome)
-
-        def on_failed(_message: str):
-            pass  # 静默：统计失败不影响任何用户可见行为
-
-        reporter.finished_ok.connect(on_finished_ok)
-        reporter.failed.connect(on_failed)
-        reporter.start()
-        self._startup_telemetry_reporter = reporter  # 防止被 GC
+        self._run_startup_task(
+            lambda: run_report(job),
+            key="startup:telemetry",
+            dedup_key="telemetry:report",
+            on_success=apply_outcome,
+            on_error=lambda _exc: None,  # 静默：统计失败不影响任何用户可见行为
+        )

@@ -41,11 +41,21 @@ class _MainThreadDispatcher(QObject):
     """
 
     _arrived = pyqtSignal(bool, object)
+    _progressed = pyqtSignal(object)
 
-    def __init__(self, callback: Callable[[bool, object], None]) -> None:
+    def __init__(
+        self,
+        callback: Callable[[bool, object], None],
+        progress_callback: Callable[[object], None] | None = None,
+    ) -> None:
         super().__init__(None)
         self._callback = callback
+        self._progress_callback = progress_callback
         self._arrived.connect(self._deliver, Qt.ConnectionType.QueuedConnection)
+        if progress_callback is not None:
+            self._progressed.connect(
+                self._deliver_progress, Qt.ConnectionType.QueuedConnection
+            )
 
     def post(self, ok: bool, payload: object) -> None:
         """从任意工作线程安全投递结果到 Qt 主线程。"""
@@ -53,13 +63,22 @@ class _MainThreadDispatcher(QObject):
             return
         self._arrived.emit(ok, payload)
 
+    def post_progress(self, payload: object) -> None:
+        """从工作线程安全投递中间进度到 Qt 主线程。"""
+        if self._progress_callback is None or sip.isdeleted(self):
+            return
+        self._progressed.emit(payload)
+
+    def _deliver_progress(self, payload: object) -> None:
+        if self._progress_callback is not None:
+            self._progress_callback(payload)
+
     def _deliver(self, ok: bool, payload: object) -> None:
         try:
             self._callback(ok, payload)
         finally:
             _ACTIVE_DISPATCHERS.discard(self)
             self.deleteLater()
-
 
 class AsyncTaskScope:
     """绑定单个窗口/控件的异步任务作用域。
@@ -126,7 +145,8 @@ class AsyncTaskScope:
     ) -> int:
         """在后台通道执行 ``fn``，并在主线程安全投递结果。返回本次任务代次号。"""
         return self._submit(
-            lambda _token: fn(),
+            lambda _token, _report: fn(),
+            on_progress=None,
             on_success=on_success,
             on_error=on_error,
             on_done=on_done,
@@ -148,7 +168,32 @@ class AsyncTaskScope:
     ) -> int:
         """同 :meth:`run`，但把 :class:`CancelToken` 传给 ``fn`` 以便长任务中途退出。"""
         return self._submit(
+            lambda token, _report: fn(token),
+            on_progress=None,
+            on_success=on_success,
+            on_error=on_error,
+            on_done=on_done,
+            key=key,
+            lane=lane,
+            dedup_key=dedup_key,
+        )
+
+    def run_progress(
+        self,
+        fn: Callable[[CancelToken, Callable[[object], None]], T],
+        *,
+        on_progress: Callable[[object], None] | None = None,
+        on_success: Callable[[T], None] | None = None,
+        on_error: Callable[[Exception], None] | None = None,
+        on_done: Callable[[], None] | None = None,
+        key: str = "default",
+        lane: str = "network",
+        dedup_key: str | None = None,
+    ) -> int:
+        """同 :meth:`run_cancellable`，额外注入 ``report(payload)`` 将进度安全推回主线程。"""
+        return self._submit(
             fn,
+            on_progress=on_progress,
             on_success=on_success,
             on_error=on_error,
             on_done=on_done,
@@ -159,8 +204,9 @@ class AsyncTaskScope:
 
     def _submit(
         self,
-        fn: Callable[[CancelToken], T],
+        fn: Callable[[CancelToken, Callable[[object], None]], T],
         *,
+        on_progress: Callable[[object], None] | None,
         on_success: Callable[[T], None] | None,
         on_error: Callable[[Exception], None] | None,
         on_done: Callable[[], None] | None,
@@ -216,11 +262,21 @@ class AsyncTaskScope:
                 if on_done is not None and self.is_alive():
                     on_done()
 
-        dispatcher = _MainThreadDispatcher(_handle_result)
+        def _handle_progress(payload: object) -> None:
+            if on_progress is None or not self.is_alive():
+                return
+            if self._generations.get(key) != seq:
+                return
+            on_progress(payload)
+
+        dispatcher = _MainThreadDispatcher(
+            _handle_result,
+            _handle_progress if on_progress is not None else None,
+        )
         _ACTIVE_DISPATCHERS.add(dispatcher)
 
         handle = submit_task(
-            lambda: fn(token),
+            lambda: fn(token, dispatcher.post_progress),
             lane=lane,
             dedup_key=dedup_key,
             cancel_token=token,

@@ -1,7 +1,7 @@
 """赞助对话框：只补缺的那张图，已有缓存时不自动联网。"""
 from lvjiang.core.qrcode import cache as qr_cache
 from lvjiang.core.qrcode import support as support_qrcode
-from lvjiang.ui.notices.qrcode_refresher import ImageRefreshThread
+from lvjiang.ui.async_ops import AsyncTaskScope
 from lvjiang.ui.notices.sponsor_dialog import SponsorDialog
 
 
@@ -13,8 +13,11 @@ def _isolated(tmp_path, monkeypatch):
 def test_downloads_missing_images_only(qapp, tmp_path, monkeypatch):
     _isolated(tmp_path, monkeypatch)
     started = []
-    monkeypatch.setattr(ImageRefreshThread, "start",
-                        lambda self: started.append(self.key))
+    monkeypatch.setattr(
+        AsyncTaskScope,
+        "run",
+        lambda self, fn, **kwargs: started.append(kwargs.get("key")) or 1,
+    )
     dialog = SponsorDialog()
     assert started == ["wechat", "alipay"]
     dialog._on_error("wechat", "无法访问 URL，请检查网络")
@@ -33,8 +36,11 @@ def test_partial_cache_only_refetches_the_missing_channel(qapp, tmp_path, monkey
     _isolated(tmp_path, monkeypatch)
     support_qrcode.save_qrcode("wechat", b"cached")
     started = []
-    monkeypatch.setattr(ImageRefreshThread, "start",
-                        lambda self: started.append(self.key))
+    monkeypatch.setattr(
+        AsyncTaskScope,
+        "run",
+        lambda self, fn, **kwargs: started.append(kwargs.get("key")) or 1,
+    )
     dialog = SponsorDialog()
     assert started == ["alipay"]
     dialog.close()

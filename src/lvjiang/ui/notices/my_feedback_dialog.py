@@ -3,10 +3,9 @@ from __future__ import annotations
 
 import tempfile
 from pathlib import Path
-from typing import Any
 
 from loguru import logger
-from PyQt6.QtCore import Qt, QThread, pyqtSignal
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QDialog,
     QHBoxLayout,
@@ -31,7 +30,7 @@ from ...runtime.task_diagnostics_bundle import (
     pack_diagnostic_session,
 )
 from ...runtime.task_diagnostics_dump import default_diagnostics_dump_root
-from ..background import dialog_thread_host
+from ..async_ops import AsyncTaskScope
 from ..widgets.button_styles import apply_button_style, apply_compact_button_style
 from .diagnostic_picker import DiagnosticBundlePickerDialog
 
@@ -42,61 +41,6 @@ STATUS_LABELS = {
     "fixed": "已处理",
     "declined": "已关闭",
 }
-
-
-class _LoadThread(QThread):
-    finished_ok = pyqtSignal(object, object)  # items, unread
-    failed = pyqtSignal(str)
-
-    def run(self):
-        try:
-            receipts = feedback_receipts.receipt_payloads()
-            items = feedback_client.list_my_feedback(receipts=receipts)
-            unread = feedback_client.unread_my_feedback(receipts=receipts)
-            self.finished_ok.emit(items, unread)
-        except feedback_client.FeedbackError as error:
-            self.failed.emit(str(error))
-        except Exception as error:  # noqa: BLE001 — 线程边界
-            logger.exception("加载我的反馈失败")
-            self.failed.emit(tr("加载失败：{error}").format(error=error))
-
-
-class _DetailThread(QThread):
-    finished_ok = pyqtSignal(object)
-    failed = pyqtSignal(str)
-
-    def __init__(self, feedback_id: str, ticket: str, parent=None):
-        super().__init__(parent)
-        self._feedback_id = feedback_id
-        self._ticket = ticket
-
-    def run(self):
-        try:
-            data = feedback_client.get_my_feedback(self._feedback_id, ticket=self._ticket)
-            self.finished_ok.emit(data)
-        except feedback_client.FeedbackError as error:
-            self.failed.emit(str(error))
-        except Exception as error:  # noqa: BLE001
-            logger.exception("读取反馈详情失败")
-            self.failed.emit(tr("加载失败：{error}").format(error=error))
-
-
-class _WorkThread(QThread):
-    finished_ok = pyqtSignal(object)
-    failed = pyqtSignal(str)
-
-    def __init__(self, worker, parent=None):
-        super().__init__(parent)
-        self._worker = worker
-
-    def run(self):
-        try:
-            self.finished_ok.emit(self._worker())
-        except feedback_client.FeedbackError as error:
-            self.failed.emit(str(error))
-        except Exception as error:  # noqa: BLE001
-            logger.exception("反馈操作失败")
-            self.failed.emit(tr("操作失败：{error}").format(error=error))
 
 
 class MyFeedbackDialog(QDialog):
@@ -115,16 +59,7 @@ class MyFeedbackDialog(QDialog):
         self._items: list[dict] = []
         self._detail: dict | None = None
         self._current_id = ""
-        self._closing = False
-        self._thread: QThread | None = None
-        self._threads: set[QThread] = set()
-        self._thread_slots: dict[QThread, list[tuple[Any, Any]]] = {}
-        # 兜底：若未经 done() 直接被父窗口或 sip.delete 销毁，仍必须在析构时断开回调。
-        self.destroyed.connect(
-            lambda _obj=None, slots=self._thread_slots, threads=self._threads: _disconnect_all_threads(
-                slots, threads
-            )
-        )
+        self._async_scope = AsyncTaskScope(self)
         self._build_ui()
         self.refresh()
 
@@ -215,80 +150,36 @@ class MyFeedbackDialog(QDialog):
         self._status.setText(text)
         self._status.setStyleSheet("color: #c0392b;" if error else "color: palette(mid);")
 
-    def _start_thread(
-        self,
-        thread: _LoadThread | _DetailThread | _WorkThread,
-        *,
-        primary: bool = True,
-        on_ok=None,
-        on_fail=None,
-    ) -> None:
-        """统一托管后台线程：挂在长生命周期宿主下，关闭时只断回调不杀线程。"""
-        slots: list[tuple[Any, Any]] = []
-        if on_ok is not None:
-            sig_ok = thread.finished_ok
-            sig_ok.connect(on_ok)
-            slots.append((sig_ok, on_ok))
-        if on_fail is not None:
-            sig_fail = thread.failed
-            sig_fail.connect(on_fail)
-            slots.append((sig_fail, on_fail))
-
-        def on_done() -> None:
-            self._on_thread_finished(thread)
-
-        thread.finished.connect(on_done)
-        slots.append((thread.finished, on_done))
-        # deleteLater 不进断开列表：对话框先关掉后，线程仍需在真正退出时自删。
-        thread.finished.connect(thread.deleteLater)
-        self._threads.add(thread)
-        self._thread_slots[thread] = slots
-        if primary:
-            self._thread = thread
-        thread.start()
-
-    def _on_error(self, message: str) -> None:
-        if self._closing:
-            return
-        self._set_status(message, error=True)
-
-    def _detach_threads(self) -> None:
-        self._closing = True
-        _disconnect_all_threads(self._thread_slots, self._threads)
-        self._thread = None
-
-    def done(self, result: int) -> None:  # noqa: N802 - Qt API
-        self._detach_threads()
-        super().done(result)
+    def _on_error(self, exc: Exception, *, fallback_prefix: str = "操作失败") -> None:
+        if isinstance(exc, feedback_client.FeedbackError):
+            self._set_status(str(exc), error=True)
+        else:
+            logger.warning("{}: {}", fallback_prefix, exc)
+            self._set_status(
+                tr(f"{fallback_prefix}：{{error}}").format(error=exc),
+                error=True,
+            )
 
     def refresh(self) -> None:
-        if self._closing:
-            return
-        if self._thread is not None and self._thread.isRunning():
+        if not self._async_scope.is_alive() or self._async_scope.has_active("list"):
             return
         self._set_status(tr("正在加载…"))
-        thread = _LoadThread(dialog_thread_host(self))
-        self._start_thread(
-            thread,
-            primary=True,
-            on_ok=lambda items, unread, _t=thread: self._on_loaded(
-                items, unread, source_thread=_t
-            ),
-            on_fail=self._on_error,
+
+        def _work():
+            receipts = feedback_receipts.receipt_payloads()
+            items = feedback_client.list_my_feedback(receipts=receipts)
+            unread = feedback_client.unread_my_feedback(receipts=receipts)
+            return items, unread
+
+        self._async_scope.run(
+            _work,
+            on_success=lambda res: self._on_loaded(res[0], res[1]),
+            on_error=lambda exc: self._on_error(exc, fallback_prefix="加载失败"),
+            key="list",
+            lane="network",
         )
 
-    def _on_thread_finished(self, thread: QThread | None = None) -> None:
-        if thread is not None:
-            self._threads.discard(thread)
-            self._thread_slots.pop(thread, None)
-            if self._thread is thread:
-                self._thread = None
-            return
-        self._thread = None
-
-    def _on_loaded(self, items, unread, *, source_thread: QThread | None = None) -> None:
-        if self._closing:
-            return
+    def _on_loaded(self, items, unread) -> None:
         self._items = items if isinstance(items, list) else []
         unread_map = {}
         if isinstance(unread, dict):
@@ -314,16 +205,13 @@ class MyFeedbackDialog(QDialog):
                 focus_row = index
         self._set_status(tr("共 {n} 条反馈").format(n=len(self._items)) if self._items else tr("还没有可查看的反馈"))
         if self._items:
-            # 列表已出结果，先让位给随后的详情请求，避免 _LoadThread.finished 尚未到达时被误判为仍在忙。
-            if source_thread is not None and self._thread is source_thread:
-                self._thread = None
             self._list.setCurrentRow(focus_row)
         if self._attach_session is not None and self._items:
             # 从任务诊断「补传到已有反馈」进来时，提示用户选一条再补传。
             self._set_status(tr("已准备诊断包，请选择要补传的反馈后点击「补传诊断包」。"))
 
     def _on_select(self, current: QListWidgetItem | None, _previous=None) -> None:
-        if self._closing:
+        if not self._async_scope.is_alive():
             return
         if current is None:
             self._current_id = ""
@@ -335,23 +223,20 @@ class MyFeedbackDialog(QDialog):
         self._load_detail()
 
     def _load_detail(self) -> None:
-        if self._closing or not self._current_id:
+        if not self._async_scope.is_alive() or not self._current_id:
             return
-        if self._thread is not None and self._thread.isRunning():
-            return
+        fid = self._current_id
         ticket = self._current_ticket()
         self._set_status(tr("正在加载详情…"))
-        thread = _DetailThread(self._current_id, ticket, dialog_thread_host(self))
-        self._start_thread(
-            thread,
-            primary=True,
-            on_ok=self._on_detail,
-            on_fail=self._on_error,
+        self._async_scope.run(
+            lambda: feedback_client.get_my_feedback(fid, ticket=ticket),
+            on_success=self._on_detail,
+            on_error=lambda exc: self._on_error(exc, fallback_prefix="加载失败"),
+            key="detail",
+            lane="network",
         )
 
     def _on_detail(self, data) -> None:
-        if self._closing:
-            return
         if not isinstance(data, dict):
             self._set_status(tr("详情格式不正确"), error=True)
             return
@@ -426,7 +311,7 @@ class MyFeedbackDialog(QDialog):
         self._mark_read(data)
 
     def _mark_read(self, data: dict) -> None:
-        if self._closing:
+        if not self._async_scope.is_alive():
             return
         fb = data.get("feedback") or {}
         fid = str(fb.get("id") or self._current_id)
@@ -438,16 +323,14 @@ class MyFeedbackDialog(QDialog):
         if not fid:
             return
 
-        def work():
-            return feedback_client.mark_my_feedback_read(fid, ticket=ticket, reply_ids=replies)
-
-        thread = _WorkThread(work, dialog_thread_host(self))
-        self._start_thread(thread, primary=False)
+        self._async_scope.run(
+            lambda: feedback_client.mark_my_feedback_read(fid, ticket=ticket, reply_ids=replies),
+            key=f"mark_read:{fid}",
+            lane="network",
+        )
 
     def _add_receipt(self) -> None:
-        if self._closing:
-            return
-        if self._thread is not None and self._thread.isRunning():
+        if not self._async_scope.is_alive() or self._async_scope.has_active("action"):
             return
         fid = self._id_edit.text().strip()
         ticket = self._ticket_edit.text().strip()
@@ -455,30 +338,16 @@ class MyFeedbackDialog(QDialog):
             self._set_status(tr("请同时填写编号和凭据"), error=True)
             return
 
-        def work():
-            return feedback_client.get_my_feedback(fid, ticket=ticket)
-
         self._set_status(tr("正在校验凭据…"))
-        thread = _WorkThread(work, dialog_thread_host(self))
-        self._start_thread(
-            thread,
-            primary=True,
-            on_ok=lambda data, _t=thread: self._on_receipt_added(
-                fid, ticket, data, source_thread=_t
-            ),
-            on_fail=self._on_error,
+        self._async_scope.run(
+            lambda: feedback_client.get_my_feedback(fid, ticket=ticket),
+            on_success=lambda data: self._on_receipt_added(fid, ticket, data),
+            on_error=self._on_error,
+            key="action",
+            lane="network",
         )
 
-    def _on_receipt_added(
-        self,
-        fid: str,
-        ticket: str,
-        data,
-        *,
-        source_thread: QThread | None = None,
-    ) -> None:
-        if self._closing:
-            return
+    def _on_receipt_added(self, fid: str, ticket: str, data) -> None:
         title = ""
         if isinstance(data, dict):
             title = str((data.get("feedback") or {}).get("title") or "")
@@ -489,14 +358,10 @@ class MyFeedbackDialog(QDialog):
             feedback_client.claim_my_feedback(fid, ticket)
         except feedback_client.FeedbackError:
             pass
-        if source_thread is not None and self._thread is source_thread:
-            self._thread = None
         self.refresh()
 
     def _submit_supplement(self) -> None:
-        if self._closing:
-            return
-        if self._thread is not None and self._thread.isRunning():
+        if not self._async_scope.is_alive() or self._async_scope.has_active("action"):
             return
         text = self._supplement_edit.toPlainText().strip()
         if not self._current_id or not text:
@@ -505,36 +370,22 @@ class MyFeedbackDialog(QDialog):
         fid = self._current_id
         ticket = self._current_ticket()
 
-        def work():
-            return feedback_client.add_my_supplement(fid, text, ticket=ticket)
-
         self._set_status(tr("正在提交补充说明…"))
-        thread = _WorkThread(work, dialog_thread_host(self))
-        self._start_thread(
-            thread,
-            primary=True,
-            on_ok=lambda data, _t=thread: self._on_supplement_done(
-                data, source_thread=_t
-            ),
-            on_fail=self._on_error,
+        self._async_scope.run(
+            lambda: feedback_client.add_my_supplement(fid, text, ticket=ticket),
+            on_success=self._on_supplement_done,
+            on_error=self._on_error,
+            key="action",
+            lane="network",
         )
 
-    def _on_supplement_done(
-        self,
-        _data,
-        *,
-        source_thread: QThread | None = None,
-    ) -> None:
-        if self._closing:
-            return
+    def _on_supplement_done(self, _data) -> None:
         self._supplement_edit.clear()
         self._set_status(tr("补充说明已提交"))
-        if source_thread is not None and self._thread is source_thread:
-            self._thread = None
         self._load_detail()
 
     def _claim(self) -> None:
-        if self._closing:
+        if not self._async_scope.is_alive():
             return
         fid = self._current_id
         ticket = self._current_ticket()
@@ -542,20 +393,15 @@ class MyFeedbackDialog(QDialog):
             self._set_status(tr("这条反馈没有保存在本机的凭据，无法归户"), error=True)
             return
 
-        def work():
-            return feedback_client.claim_my_feedback(fid, ticket)
-
-        thread = _WorkThread(work, dialog_thread_host(self))
-        self._start_thread(
-            thread,
-            primary=False,
-            on_ok=self._on_claimed,
-            on_fail=self._on_error,
+        self._async_scope.run(
+            lambda: feedback_client.claim_my_feedback(fid, ticket),
+            on_success=self._on_claimed,
+            on_error=self._on_error,
+            key="claim",
+            lane="network",
         )
 
     def _on_claimed(self, _data) -> None:
-        if self._closing:
-            return
         self._set_status(tr("已归到当前账号"))
 
     def _writing_dir(self) -> Path | None:
@@ -569,9 +415,9 @@ class MyFeedbackDialog(QDialog):
         return Path(session) if session is not None else None
 
     def _attach_package(self) -> None:
-        if self._closing or not self._current_id:
+        if not self._async_scope.is_alive() or not self._current_id:
             return
-        if self._thread is not None and self._thread.isRunning():
+        if self._async_scope.has_active("action"):
             return
         session = self._attach_session
         if session is None:
@@ -608,36 +454,17 @@ class MyFeedbackDialog(QDialog):
 
         self._set_status(tr("正在补传诊断包…"))
         self._attach_session = None
-        thread = _WorkThread(work, dialog_thread_host(self))
-        self._start_thread(
-            thread,
-            primary=True,
-            on_ok=lambda _data, _t=thread: self._on_attached(source_thread=_t),
-            on_fail=self._on_error,
+        self._async_scope.run(
+            work,
+            on_success=lambda _data: self._on_attached(),
+            on_error=self._on_error,
+            key="action",
+            lane="network",
         )
 
-    def _on_attached(self, *, source_thread: QThread | None = None) -> None:
-        if self._closing:
-            return
+    def _on_attached(self) -> None:
         self._set_status(tr("诊断包已补传到 {id}").format(id=self._current_id))
-        if source_thread is not None and self._thread is source_thread:
-            self._thread = None
         self._load_detail()
-
-
-def _disconnect_all_threads(
-    thread_slots: dict[QThread, list[tuple[Any, Any]]],
-    threads: set[QThread],
-) -> None:
-    for thread in tuple(threads):
-        for signal, slot in thread_slots.pop(thread, ()):
-            try:
-                signal.disconnect(slot)
-            except (RuntimeError, TypeError):
-                pass
-    threads.clear()
-    thread_slots.clear()
-
 
 def _escape(value: object) -> str:
     text = "" if value is None else str(value)

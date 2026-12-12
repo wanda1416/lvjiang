@@ -80,11 +80,11 @@ def test_my_feedback_refuses_to_pack_session_still_being_written(qtbot, tmp_path
             dump_root=root,
         )
         qtbot.addWidget(dialog)
-        qtbot.waitUntil(lambda: dialog._thread is None, timeout=3000)
+        qtbot.waitUntil(lambda: not dialog._async_scope.has_active(), timeout=3000)
         dialog._current_id = "F-20260101-aabbccdd"
         dialog._attach_package()
         assert "仍在写入" in dialog._status.text()
-        assert dialog._thread is None
+        assert not dialog._async_scope.has_active("action")
     service.stop_live_dump()
 
 

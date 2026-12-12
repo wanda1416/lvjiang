@@ -8,8 +8,6 @@
 """
 from __future__ import annotations
 
-from typing import Any
-
 from PyQt6.QtCore import Qt, QUrl
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import (
@@ -25,11 +23,12 @@ from ...core.about import about_content
 from ...core.updates.release import (
     GITHUB_REPO,
     ReleaseInfo,
+    fetch_latest_release,
     get_version,
     is_newer_version,
 )
 from ...i18n import tr
-from ..background import UpdateChecker, dialog_thread_host
+from ..async_ops import AsyncTaskScope
 from ..widgets.button_styles import apply_button_style, exec_styled_message_box
 
 # 导出供外部使用
@@ -43,12 +42,7 @@ class AboutDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(tr("关于律匠"))
         self.setFixedSize(420, 520)
-        self._closing = False
-        self._update_checker: UpdateChecker | None = None
-        self._checker_slots: list[tuple[Any, Any]] = []
-        self.destroyed.connect(
-            lambda _obj=None, slots=self._checker_slots: _disconnect_slots(slots)
-        )
+        self._async_scope = AsyncTaskScope(self)
         self._setup_ui()
 
     def _setup_ui(self):
@@ -160,48 +154,23 @@ class AboutDialog(QDialog):
         copyright_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(copyright_label)
 
-    def _detach_checker(self) -> None:
-        self._closing = True
-        _disconnect_slots(self._checker_slots)
-        self._update_checker = None
-
-    def done(self, result: int) -> None:  # noqa: N802 - Qt API
-        self._detach_checker()
-        super().done(result)
-
     def _check_update(self):
         """检查 GitHub Release 更新"""
-        if self._closing:
-            return
-        if self._update_checker is not None and self._update_checker.isRunning():
+        if not self._async_scope.is_alive() or self._async_scope.has_active("update"):
             return
         self._check_update_btn.setEnabled(False)
         self._check_update_btn.setText(tr("检查中..."))
-
-        checker = UpdateChecker(dialog_thread_host(self))
-        checker.succeeded.connect(self._on_update_available)
-        checker.error.connect(self._on_update_error)
-
-        def on_done() -> None:
-            if self._update_checker is checker:
-                self._update_checker = None
-                self._checker_slots.clear()
-
-        checker.finished.connect(on_done)
-        checker.finished.connect(checker.deleteLater)
-        # 就地改内容。destroyed 在构造时绑住了这份列表，重新赋值会让析构断开空列表。
-        self._checker_slots[:] = [
-            (checker.succeeded, self._on_update_available),
-            (checker.error, self._on_update_error),
-            (checker.finished, on_done),
-        ]
-        self._update_checker = checker
-        checker.start()
+        self._async_scope.run(
+            fetch_latest_release,
+            on_success=self._on_update_available,
+            on_error=lambda exc: self._on_update_error(str(exc)),
+            key="update",
+            lane="network",
+            dedup_key="update:latest",
+        )
 
     def _on_update_available(self, release: ReleaseInfo):
         """发现新版本"""
-        if self._closing:
-            return
         self._check_update_btn.setEnabled(True)
         self._check_update_btn.setText(tr("检查更新"))
 
@@ -223,8 +192,6 @@ class AboutDialog(QDialog):
 
     def _on_update_error(self, error_msg: str):
         """检查更新失败"""
-        if self._closing:
-            return
         self._check_update_btn.setEnabled(True)
         self._check_update_btn.setText(tr("检查更新"))
         box = QMessageBox(
@@ -254,11 +221,3 @@ class AboutDialog(QDialog):
         QDesktopServices.openUrl(QUrl(
             "https://polyformproject.org/licenses/noncommercial/1.0.0/"))
 
-
-def _disconnect_slots(slots: list[tuple[Any, Any]]) -> None:
-    for signal, slot in slots:
-        try:
-            signal.disconnect(slot)
-        except (RuntimeError, TypeError):
-            pass
-    slots.clear()

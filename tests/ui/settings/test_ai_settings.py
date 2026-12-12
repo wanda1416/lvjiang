@@ -20,7 +20,7 @@ def test_test_connection_does_not_save_draft(qtbot, tmp_path, monkeypatch):
     page.model.setEditText("draft-model")
     page.key.setText("test-only-key")
     page.test()
-    qtbot.waitUntil(lambda: page._worker is None)
+    qtbot.waitUntil(lambda: not page._async_scope.has_active("request"))
     assert requests == [("draft-model", "test-only-key")]
     assert "连接可用" in page.status.text()
     assert not store.path.exists()
@@ -30,9 +30,13 @@ def test_test_connection_does_not_save_draft(qtbot, tmp_path, monkeypatch):
 
 
 def test_cancel_aborts_request_and_reenables_form(qtbot, tmp_path, monkeypatch):
+    import threading
+
+    started = threading.Event()
     stopped = []
 
     async def slow(_):
+        started.set()
         try:
             await asyncio.sleep(10)
         finally:
@@ -44,9 +48,10 @@ def test_cancel_aborts_request_and_reenables_form(qtbot, tmp_path, monkeypatch):
     page.url.setText("https://example.invalid/v1")
     page.model.setEditText("test-model")
     page.test()
+    assert started.wait(timeout=3.0)
     assert not page.test_button.isEnabled()
     page.cancel_test()
-    qtbot.waitUntil(lambda: page._worker is None)
+    qtbot.waitUntil(lambda: not page._async_scope.has_active("request"))
     assert stopped == [True]
     assert page.test_button.isEnabled()
     assert "取消" in page.status.text()
@@ -67,15 +72,19 @@ def test_auto_models_preserves_draft_and_does_not_repeat_or_save(qtbot, tmp_path
     page.url.setText("https://example.invalid/v1")
     page.model.setEditText("custom-model")
     page.show()
-    qtbot.waitUntil(lambda: page.model.count() == 2 and page._worker is None)
+    qtbot.waitUntil(
+        lambda: page.model.count() == 2 and not page._async_scope.has_active("request")
+    )
     assert page.model.currentText() == "custom-model"
     assert not page.store.path.exists()
     assert "测试连接" in page.status.text()
     page._auto_fetch()
-    assert page._worker is None
+    assert not page._async_scope.has_active("request")
     assert len(requests) == 1
     page.key.setText("test-only-key")
     assert page.model.count() == 0
     page.key.editingFinished.emit()
-    qtbot.waitUntil(lambda: len(requests) == 2 and page._worker is None)
+    qtbot.waitUntil(
+        lambda: len(requests) == 2 and not page._async_scope.has_active("request")
+    )
     assert page.model.currentText() == "custom-model"

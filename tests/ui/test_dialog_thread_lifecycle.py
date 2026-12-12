@@ -10,23 +10,19 @@ from __future__ import annotations
 import threading
 
 from PyQt6 import sip
-from PyQt6.QtCore import QThread
 from PyQt6.QtWidgets import QMainWindow
 
 from lvjiang.core.updates import announcement as ann
-from lvjiang.ui import background
+from lvjiang.ui.async_ops import active_worker_count
 from lvjiang.ui.mobile import dialog as mobile_mod
 from lvjiang.ui.notices import about_dialog as about_mod
 from lvjiang.ui.notices import announcement_dialog as ann_mod
 from lvjiang.ui.notices import my_feedback_dialog as fb_mod
 
 
-def _wait_host_threads(qtbot, host) -> None:
-    for thread in host.findChildren(QThread):
-        if thread.isRunning():
-            assert thread.wait(3000)
-    qtbot.waitUntil(lambda: not any(t.isRunning() for t in host.findChildren(QThread)), timeout=3000)
-
+def _wait_async_idle(qtbot) -> None:
+    qtbot.waitUntil(lambda: active_worker_count() == 0, timeout=3000)
+    qtbot.wait(30)
 
 def test_my_feedback_close_during_load_does_not_crash_or_cascade(qtbot, monkeypatch):
     gate = threading.Event()
@@ -58,15 +54,13 @@ def test_my_feedback_close_during_load_does_not_crash_or_cascade(qtbot, monkeypa
     dialog = fb_mod.MyFeedbackDialog(host)
     dialog.show()
     assert started.wait(2.0)
-    threads = list(dialog._threads)
-    assert len(threads) == 1
-    assert threads[0].parent() is host
+    assert dialog._async_scope.has_active("list")
 
     dialog.close()
     sip.delete(dialog)
     gate.set()
 
-    _wait_host_threads(qtbot, host)
+    _wait_async_idle(qtbot)
     assert detail_calls == []
     assert mark_read_calls == []
 
@@ -106,15 +100,15 @@ def test_my_feedback_reject_during_mark_read_does_not_crash(qtbot, monkeypatch):
     qtbot.addWidget(host)
     dialog = fb_mod.MyFeedbackDialog(host)
 
-    # 列表加载完会自动选中首行并级联详情加载，随后进入未追踪的 _mark_read 线程
+    # 列表加载完会自动选中首行并级联详情加载，随后进入 _mark_read 后台任务
     qtbot.waitUntil(lambda: mark_started.is_set(), timeout=3000)
-    assert any(t.isRunning() for t in dialog._threads)
+    assert dialog._async_scope.has_active()
 
     dialog.reject()
     sip.delete(dialog)
     mark_gate.set()
 
-    _wait_host_threads(qtbot, host)
+    _wait_async_idle(qtbot)
 
 
 def test_announcement_dialog_reject_during_refresh_and_error_cleanup(qtbot, monkeypatch):
@@ -135,14 +129,13 @@ def test_announcement_dialog_reject_during_refresh_and_error_cleanup(qtbot, monk
     dialog = ann_mod.AnnouncementDialog(None, parent=host)
     dialog.refresh()
     assert started.wait(2.0)
-    assert dialog._checker is not None
-    assert dialog._checker.parent() is host
+    assert dialog._async_scope.has_active("refresh")
 
     dialog.reject()
     sip.delete(dialog)
     gate.set()
 
-    _wait_host_threads(qtbot, host)
+    _wait_async_idle(qtbot)
 
 
 def test_about_dialog_reject_during_update_check_suppresses_popup(qtbot, monkeypatch):
@@ -157,22 +150,21 @@ def test_about_dialog_reject_during_update_check_suppresses_popup(qtbot, monkeyp
         gate.wait(3.0)
         return _Release()
 
-    monkeypatch.setattr(background, "fetch_latest_release", slow_release)
+    monkeypatch.setattr(about_mod, "fetch_latest_release", slow_release)
 
     host = QMainWindow()
     qtbot.addWidget(host)
     dialog = about_mod.AboutDialog(parent=host)
     dialog._check_update()
     assert started.wait(2.0)
-    assert dialog._update_checker is not None
-    assert dialog._update_checker.parent() is host
+    assert dialog._async_scope.has_active("update")
 
-    # 如果回调未断开且未判断 _closing，返回 99.0.0 会触发 UpdateDialog.exec() 被 conftest 拦截报错
+    # 如果作用域未释放，返回 99.0.0 会触发 UpdateDialog.exec() 被 conftest 拦截报错
     dialog.reject()
     sip.delete(dialog)
     gate.set()
 
-    _wait_host_threads(qtbot, host)
+    _wait_async_idle(qtbot)
 
 
 def test_about_dialog_destroyed_without_done_does_not_popup(qtbot, monkeypatch):
@@ -187,7 +179,7 @@ def test_about_dialog_destroyed_without_done_does_not_popup(qtbot, monkeypatch):
         gate.wait(3.0)
         return _Release()
 
-    monkeypatch.setattr(background, "fetch_latest_release", slow_release)
+    monkeypatch.setattr(about_mod, "fetch_latest_release", slow_release)
 
     host = QMainWindow()
     qtbot.addWidget(host)
@@ -195,11 +187,11 @@ def test_about_dialog_destroyed_without_done_does_not_popup(qtbot, monkeypatch):
     dialog._check_update()
     assert started.wait(2.0)
 
-    # 不走 done()。若 destroyed 断的是构造时的空列表，99.0.0 会打开更新框。
+    # 不走 done()，直接 sip.delete；destroyed 必须释放作用域，99.0.0 不能打开更新框。
     sip.delete(dialog)
     gate.set()
 
-    _wait_host_threads(qtbot, host)
+    _wait_async_idle(qtbot)
 
 
 def test_announcement_dialog_destroyed_without_done_does_not_touch_widgets(qtbot, monkeypatch):
@@ -224,7 +216,7 @@ def test_announcement_dialog_destroyed_without_done_does_not_touch_widgets(qtbot
     sip.delete(dialog)
     gate.set()
 
-    _wait_host_threads(qtbot, host)
+    _wait_async_idle(qtbot)
 
 
 def test_mobile_dialog_reject_defers_close_until_worker_finishes(qtbot, monkeypatch):

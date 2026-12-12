@@ -510,11 +510,14 @@ def test_progress_never_exceeds_total_and_temp_zip_cleaned_on_close(
 
 
 def test_titlebar_close_during_submit_keeps_zip_for_retry(dialog, qtbot):
-    from PyQt6.QtCore import QThread
+    import threading
 
-    class _Busy(QThread):
-        def run(self) -> None:
-            self.msleep(400)
+    gate = threading.Event()
+    started = threading.Event()
+
+    def _busy() -> None:
+        started.set()
+        gate.wait(3.0)
 
     session = _write_session(
         dialog._dump_root, "20260101_080808_000", package_type="memory_export", frames=1,
@@ -523,14 +526,13 @@ def test_titlebar_close_during_submit_keeps_zip_for_retry(dialog, qtbot):
     assert dialog._pack_selected_bundle() is not None
     zip_path = dialog._bundle_zip
     assert zip_path is not None and zip_path.is_file()
-    thread = _Busy(dialog)
-    dialog._thread = thread
-    thread.start()
+    dialog._async_scope.run(_busy, key="submit", lane="network")
+    assert started.wait(2.0)
     dialog.close()
     assert zip_path.is_file()
     assert "正在提交" in dialog._status_label.text()
-    thread.wait(2000)
-    dialog._thread = None
+    gate.set()
+    qtbot.waitUntil(lambda: not dialog._async_scope.has_active("submit"), timeout=3000)
     dialog.close()
     assert not zip_path.exists()
 

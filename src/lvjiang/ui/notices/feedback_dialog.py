@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from loguru import logger
-from PyQt6.QtCore import QSize, Qt, QThread, QUrl, pyqtSignal
+from PyQt6.QtCore import QSize, Qt, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices, QIcon, QImage, QPixmap
 from PyQt6.QtWidgets import (
     QApplication,
@@ -63,6 +63,7 @@ from ...runtime.task_diagnostics_bundle import (
     write_thin_session,
 )
 from ...runtime.task_diagnostics_dump import default_diagnostics_dump_root
+from ..async_ops import AsyncTaskScope
 from ..widgets.button_styles import apply_button_style
 from ..widgets.combo_box import AutoWidthComboBox, ComboWidthMode
 from .diagnostic_picker import DiagnosticBundlePickerDialog
@@ -72,7 +73,6 @@ from .feedback_attachments import (
     attachment_from_image,
     image_from_mime,
 )
-from .qrcode_refresher import QrCodeRefresher
 
 ISSUE_GUIDE_URL = (
     f"https://github.com/{GITHUB_REPO}/blob/master/"
@@ -102,7 +102,7 @@ class GroupQrDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(tr("扫码加群"))
         self.setFixedSize(420, 500)
-        self._refresher: QrCodeRefresher | None = None
+        self._async_scope = AsyncTaskScope(self)
 
         layout = QVBoxLayout(self)
         layout.setSpacing(12)
@@ -154,22 +154,33 @@ class GroupQrDialog(QDialog):
 
     def _refresh_qrcode(self) -> None:
         """从 GitHub Pages 拉取最新二维码并覆盖本地文件；失败保留原图。"""
-        if self._refresher is not None and self._refresher.isRunning():
+        if self._async_scope.has_active("refresh"):
             return
         self._refresh_btn.setEnabled(False)
         self._refresh_btn.setText(tr("刷新中..."))
         self._status_label.setText(tr("正在获取最新二维码..."))
 
-        # 对话框关闭不销毁尚在下载的线程，线程结束后自行释放。
-        refresher = QrCodeRefresher(QApplication.instance())
-        refresher.succeeded.connect(self._on_refresh_finished)
-        refresher.error.connect(self._on_refresh_error)
-        # deleteLater 只挂在 QThread.finished（线程真正退出后）上，成功与
-        # 失败两条路都会走到它；挂在 succeeded/error 上等于销毁还在跑的线程。
-        refresher.finished.connect(refresher.deleteLater)
-        refresher.finished.connect(self._on_worker_finished)
-        self._refresher = refresher
-        refresher.start()
+        def _work() -> bytes:
+            data = group_qrcode.fetch_qrcode_bytes()
+            group_qrcode.save_qrcode(data)
+            return data
+
+        def _on_err(exc: Exception) -> None:
+            if isinstance(exc, group_qrcode.QrCodeError):
+                logger.warning(f"[二维码] 刷新失败: {exc}")
+                self._on_refresh_error(str(exc))
+            else:
+                logger.warning(f"[二维码] 刷新失败: {exc}")
+                self._on_refresh_error(f"刷新二维码失败: {exc}")
+
+        self._async_scope.run(
+            _work,
+            on_success=self._on_refresh_finished,
+            on_error=_on_err,
+            key="refresh",
+            lane="network",
+            dedup_key="group_qr:refresh",
+        )
 
     def _on_refresh_finished(self, _data: bytes) -> None:
         self._refresh_btn.setEnabled(True)
@@ -183,10 +194,6 @@ class GroupQrDialog(QDialog):
         if group_qrcode.qrcode_path().is_file():
             message = tr("刷新失败，已保留当前二维码：{error}").format(error=message)
         self._status_label.setText(message)
-
-    def _on_worker_finished(self) -> None:
-        self._refresher = None
-
 
 class FeedbackTextEdit(QPlainTextEdit):
     """描述框：Ctrl+V 贴图时把图片交给对话框当附件，而不是往正文里插一段乱码。"""
@@ -202,111 +209,6 @@ class FeedbackTextEdit(QPlainTextEdit):
             self.imagePasted.emit(image)
             return
         super().insertFromMimeData(source)
-
-
-class FeedbackSubmitThread(QThread):
-    """后台打包与提交（正文 + 逐张附件 + 诊断包），信号里不带任何 UI 对象。"""
-
-    # 不能叫 finished：那会遮蔽 QThread.finished（线程真正退出唯一的可靠信号），
-    # 而 deleteLater 必须挂在后者上，见 QrCodeRefresher 的同款注释。
-    status = pyqtSignal(str)
-    packed = pyqtSignal(object)
-    progress = pyqtSignal(int, int, str)
-    succeeded = pyqtSignal(object)
-    failed = pyqtSignal(str)
-
-    def __init__(
-        self,
-        kwargs: dict[str, Any],
-        parent=None,
-        *,
-        pack_session: Path | None = None,
-        pack_dest: Path | None = None,
-    ):
-        super().__init__(parent)
-        self._kwargs = dict(kwargs)
-        self._pack_session = pack_session
-        self._pack_dest = pack_dest
-
-    def run(self) -> None:
-        try:
-            if self._pack_session is not None and self._pack_dest is not None:
-                self.status.emit(tr("正在打包诊断包…"))
-                try:
-                    self._pack_dest.parent.mkdir(parents=True, exist_ok=True)
-                    pack_diagnostic_session(
-                        self._pack_session,
-                        self._pack_dest,
-                        thin=False,
-                        max_bytes=MAX_UPLOAD_BYTES,
-                    )
-                except (OSError, ValueError) as exc:
-                    self.failed.emit(tr("打包诊断包失败：{error}").format(error=exc))
-                    return
-                self._kwargs["package"] = self._pack_dest
-                self._kwargs["package_name"] = self._pack_dest.name
-                self.packed.emit(self._pack_dest)
-            self.status.emit(tr("正在提交…"))
-            result = feedback_client.submit_feedback(
-                **self._kwargs, on_progress=self.progress.emit)
-        except feedback_client.FeedbackError as error:
-            logger.warning("[反馈] 提交失败：{}", error)
-            self.failed.emit(str(error))
-        except Exception as error:  # noqa: BLE001 - 线程边界统一转成信号
-            logger.exception("[反馈] 提交异常")
-            self.failed.emit(tr("提交失败：{error}").format(error=error))
-        else:
-            self.succeeded.emit(result)
-
-
-class FeedbackAttachThread(QThread):
-    """补传失败的附件（seq 幂等，重跑同一份序列不会堆行）。"""
-
-    progress = pyqtSignal(int, int, str)
-    succeeded = pyqtSignal(int, object)
-    failed = pyqtSignal(str)
-
-    def __init__(self, feedback_id: str, ticket: str,
-                 attachments: list[OutgoingAttachment], parent=None, *,
-                 package=None, package_seq: int = 0, package_name: str = "",
-                 package_type: str = ""):
-        super().__init__(parent)
-        self._feedback_id = feedback_id
-        self._ticket = ticket
-        self._attachments = attachments
-        self._package = package
-        self._package_seq = package_seq
-        self._package_name = package_name or "diagnostic_bundle.zip"
-        self._package_type = package_type
-
-    def run(self) -> None:
-        try:
-            has_package = self._package is not None and bool(self._package_seq)
-            total = len(self._attachments) + (1 if has_package else 0)
-            uploaded, failures = feedback_client.upload_attachments(
-                self._feedback_id, self._ticket, self._attachments,
-                on_progress=self.progress.emit,
-                progress_total=total, emit_done=not has_package)
-            if has_package:
-                try:
-                    feedback_client.upload_diagnostic_package(
-                        self._feedback_id, self._ticket, self._package,
-                        seq=self._package_seq, name=self._package_name,
-                        package_type=self._package_type,
-                        on_progress=self.progress.emit,
-                        progress_offset=len(self._attachments),
-                        progress_total=total)
-                    uploaded += 1
-                except feedback_client.FeedbackError as error:
-                    failures = (*failures, feedback_client.AttachmentFailure(
-                        seq=self._package_seq, name=self._package_name,
-                        message=str(error)))
-                    self.progress.emit(uploaded, total, "")
-        except Exception as error:  # noqa: BLE001 - 线程边界统一转成信号
-            logger.exception("[反馈] 附件补传异常")
-            self.failed.emit(tr("补传失败：{error}").format(error=error))
-        else:
-            self.succeeded.emit(uploaded, failures)
 
 
 class FeedbackDialog(QDialog):
@@ -328,7 +230,7 @@ class FeedbackDialog(QDialog):
 
         self._shots: list[OutgoingAttachment] = []
         self._excerpt: logtail.LogExcerpt | None = None
-        self._thread: QThread | None = None
+        self._async_scope = AsyncTaskScope(self)
         self._submitted: feedback_client.SubmitResult | None = None
         self._pending: list[OutgoingAttachment] = []
         self._dirty_hint = ""
@@ -965,7 +867,7 @@ class FeedbackDialog(QDialog):
         return self._validate_bundle()
 
     def _submit(self) -> None:
-        if self._thread is not None and self._thread.isRunning():
+        if self._async_scope.has_active("submit"):
             return
         if self._submitted is not None:
             return
@@ -1000,18 +902,61 @@ class FeedbackDialog(QDialog):
             self._package_type = bundle_info.package_type
         self._set_busy(True)
         self._set_status(tr("正在打包诊断包…") if pack_session is not None else tr("正在提交…"))
-        thread = FeedbackSubmitThread(
-            kwargs, self, pack_session=pack_session, pack_dest=pack_dest,
+
+        def _work(_token, report):
+            submit_kwargs = dict(kwargs)
+            if pack_session is not None and pack_dest is not None:
+                report(("status", tr("正在打包诊断包…")))
+                try:
+                    pack_dest.parent.mkdir(parents=True, exist_ok=True)
+                    pack_diagnostic_session(
+                        pack_session,
+                        pack_dest,
+                        thin=False,
+                        max_bytes=MAX_UPLOAD_BYTES,
+                    )
+                except (OSError, ValueError) as exc:
+                    raise RuntimeError(tr("打包诊断包失败：{error}").format(error=exc)) from exc
+                submit_kwargs["package"] = pack_dest
+                submit_kwargs["package_name"] = pack_dest.name
+                report(("packed", pack_dest))
+            report(("status", tr("正在提交…")))
+            return feedback_client.submit_feedback(
+                **submit_kwargs,
+                on_progress=lambda d, t, n: report(("progress", (d, t, n))),
+            )
+
+        def _on_progress_event(event: object) -> None:
+            if not isinstance(event, tuple) or len(event) != 2:
+                return
+            kind, payload = event
+            if kind == "status":
+                self._set_status(str(payload))
+            elif kind == "packed":
+                self._on_bundle_packed(Path(payload))
+            elif kind == "progress":
+                done, total, name = payload
+                self._on_progress(done, total, name)
+
+        def _on_err(exc: Exception) -> None:
+            if isinstance(exc, feedback_client.FeedbackError):
+                logger.warning("[反馈] 提交失败：{}", exc)
+                self._on_failure(str(exc))
+            elif isinstance(exc, RuntimeError) and str(exc).startswith(tr("打包诊断包失败：")):
+                self._on_failure(str(exc))
+            else:
+                logger.warning("[反馈] 提交异常：{}", exc)
+                self._on_failure(tr("提交失败：{error}").format(error=exc))
+
+        self._async_scope.run_progress(
+            _work,
+            on_progress=_on_progress_event,
+            on_success=self._on_submitted,
+            on_error=_on_err,
+            on_done=self._on_submit_done,
+            key="submit",
+            lane="network",
         )
-        thread.status.connect(self._set_status)
-        thread.packed.connect(self._on_bundle_packed)
-        thread.progress.connect(self._on_progress)
-        thread.succeeded.connect(self._on_submitted)
-        thread.failed.connect(self._on_failure)
-        thread.finished.connect(thread.deleteLater)
-        thread.finished.connect(self._on_thread_finished)
-        self._thread = thread
-        thread.start()
 
     def _on_bundle_packed(self, dest: Path) -> None:
         self._bundle_zip = Path(dest)
@@ -1060,24 +1005,70 @@ class FeedbackDialog(QDialog):
             return
         if not self._pending and self._bundle_zip is None:
             return
-        if self._thread is not None and self._thread.isRunning():
+        if self._async_scope.has_active("submit"):
             return
         self._set_busy(True)
         self._retry_btn.setEnabled(False)
         self._set_status(tr("正在补传附件…"))
-        thread = FeedbackAttachThread(
-            self._submitted.id, self._submitted.ticket,
-            list(self._pending), self,
-            package=self._bundle_zip, package_seq=self._package_seq,
-            package_name=self._bundle_zip.name if self._bundle_zip is not None else "",
-            package_type=self._package_type)
-        thread.progress.connect(self._on_progress)
-        thread.succeeded.connect(self._on_retried)
-        thread.failed.connect(self._on_failure)
-        thread.finished.connect(thread.deleteLater)
-        thread.finished.connect(self._on_thread_finished)
-        self._thread = thread
-        thread.start()
+
+        feedback_id = self._submitted.id
+        ticket = self._submitted.ticket
+        attachments = list(self._pending)
+        package = self._bundle_zip
+        package_seq = self._package_seq
+        package_name = (self._bundle_zip.name if self._bundle_zip is not None else "") or "diagnostic_bundle.zip"
+        package_type = self._package_type
+
+        def _work(_token, report):
+            has_package = package is not None and bool(package_seq)
+            total = len(attachments) + (1 if has_package else 0)
+            uploaded, failures = feedback_client.upload_attachments(
+                feedback_id,
+                ticket,
+                attachments,
+                on_progress=lambda d, t, n: report((d, t, n)),
+                progress_total=total,
+                emit_done=not has_package,
+            )
+            if has_package:
+                try:
+                    feedback_client.upload_diagnostic_package(
+                        feedback_id,
+                        ticket,
+                        package,
+                        seq=package_seq,
+                        name=package_name,
+                        package_type=package_type,
+                        on_progress=lambda d, t, n: report((d, t, n)),
+                        progress_offset=len(attachments),
+                        progress_total=total,
+                    )
+                    uploaded += 1
+                except feedback_client.FeedbackError as error:
+                    failures = (
+                        *failures,
+                        feedback_client.AttachmentFailure(
+                            seq=package_seq,
+                            name=package_name,
+                            message=str(error),
+                        ),
+                    )
+                    report((uploaded, total, ""))
+            return uploaded, failures
+
+        def _on_err(exc: Exception) -> None:
+            logger.warning("[反馈] 附件补传异常：{}", exc)
+            self._on_failure(tr("补传失败：{error}").format(error=exc))
+
+        self._async_scope.run_progress(
+            _work,
+            on_progress=lambda p: self._on_progress(*p) if isinstance(p, tuple) else None,
+            on_success=lambda res: self._on_retried(res[0], res[1]),
+            on_error=_on_err,
+            on_done=self._on_submit_done,
+            key="submit",
+            lane="network",
+        )
 
     def _on_retried(self, uploaded: int, failures: tuple) -> None:
         self._set_busy(False)
@@ -1101,8 +1092,7 @@ class FeedbackDialog(QDialog):
         self._retry_btn.setEnabled(True)
         self._set_status(message, error=True)
 
-    def _on_thread_finished(self) -> None:
-        self._thread = None
+    def _on_submit_done(self) -> None:
         if self._submitted is None:
             self._submit_btn.setEnabled(True)
 
@@ -1306,7 +1296,7 @@ class FeedbackDialog(QDialog):
             self._dirty_hint = ""
 
     def reject(self) -> None:
-        if self._thread is not None and self._thread.isRunning():
+        if self._async_scope.has_active("submit"):
             self._set_status(tr("正在提交，请稍候…"))
             return
         self._save_draft()
@@ -1318,7 +1308,7 @@ class FeedbackDialog(QDialog):
         super().done(result)
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt API
-        if self._thread is not None and self._thread.isRunning():
+        if self._async_scope.has_active("submit"):
             self._set_status(tr("正在提交，请稍候…"))
             event.ignore()
             return

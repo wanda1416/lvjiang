@@ -163,7 +163,7 @@ def test_heartbeat_network_error_keeps_logged_in_but_rejection_logs_out(monkeypa
 
     # 模拟 sync 通道触发了服务端明确拒绝（例如设备被另一端踢下线）
     holder.session.mark_auth_rejected("device_revoked")
-    holder._finished("sync", None, False, AccountError("当前设备已下线，请重新登录", code="device_revoked"))
+    holder._finished("sync", False, AccountError("当前设备已下线，请重新登录", code="device_revoked"))
 
     assert holder.summary is None
     assert holder.local_account is None
@@ -220,7 +220,7 @@ def _run_sync_action(holder, action, kind: str) -> bool:
     try:
         result = action()
     except AccountError as error:
-        holder._finished(kind, None, False, error)
+        holder._finished(kind, False, error)
     else:
-        holder._finished(kind, None, True, result)
+        holder._finished(kind, True, result)
     return True

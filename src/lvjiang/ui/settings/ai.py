@@ -2,18 +2,9 @@
 from __future__ import annotations
 
 import asyncio
-import threading
 
-from PyQt6.QtCore import (
-    QObject,
-    QRunnable,
-    QSignalBlocker,
-    QThreadPool,
-    QTimer,
-    pyqtSignal,
-)
+from PyQt6.QtCore import QSignalBlocker, QTimer
 from PyQt6.QtWidgets import (
-    QApplication,
     QFormLayout,
     QHBoxLayout,
     QLabel,
@@ -27,36 +18,33 @@ from PyQt6.QtWidgets import (
 
 from ...core.ai import AIError, AIModelList, AIReply, AIService, AISettings, AIStore
 from ...i18n import tr
+from ..async_ops import AsyncTaskScope, CancelToken
 from ..widgets.button_styles import apply_button_style
 from ..widgets.combo_box import AutoWidthComboBox, ComboWidthMode
 
 
-class _Signals(QObject):
-    completed = pyqtSignal(object)
-
-
-class _AIRequest(QRunnable):
-    def __init__(self, service: AIService, *, models: bool = False):
-        super().__init__()
-        self.service = service
-        self.models = models
-        self.signals = _Signals()
-        self.cancelled = threading.Event()
-
-    async def _run(self) -> AIReply | AIModelList:
-        async def watch_cancel():
-            while not self.cancelled.is_set():
+def _run_ai_request(
+    service: AIService,
+    *,
+    models: bool,
+    token: CancelToken,
+) -> AIReply | AIModelList | AIError:
+    async def _execute() -> AIReply | AIModelList:
+        async def watch_cancel() -> None:
+            while not token.is_cancelled:
                 await asyncio.sleep(0.05)
 
         async def call() -> AIReply | AIModelList:
-            if self.models:
-                return await self.service.list_models()
-            return await self.service.test_connection()
+            if models:
+                return await service.list_models()
+            return await service.test_connection()
 
         request = asyncio.create_task(call())
         cancel = asyncio.create_task(watch_cancel())
         try:
-            done, _ = await asyncio.wait({request, cancel}, return_when=asyncio.FIRST_COMPLETED)
+            done, _ = await asyncio.wait(
+                {request, cancel}, return_when=asyncio.FIRST_COMPLETED
+            )
             if cancel in done:
                 raise asyncio.CancelledError
             return await request
@@ -65,23 +53,21 @@ class _AIRequest(QRunnable):
             cancel.cancel()
             await asyncio.gather(request, cancel, return_exceptions=True)
 
-    def run(self):
-        try:
-            result: AIReply | AIModelList | AIError = asyncio.run(self._run())
-        except asyncio.CancelledError:
-            result = AIError("cancelled", "AI 请求已取消")
-        except AIError as error:
-            result = error
-        except Exception:
-            result = AIError("internal", "AI 请求失败，请检查连接配置")
-        self.signals.completed.emit(result)
+    try:
+        return asyncio.run(_execute())
+    except asyncio.CancelledError:
+        return AIError("cancelled", "AI 请求已取消")
+    except AIError as error:
+        return error
+    except Exception:
+        return AIError("internal", "AI 请求失败，请检查连接配置")
 
 
 class AISettingsPage(QWidget):
     def __init__(self, parent=None, *, store: AIStore | None = None):
         super().__init__(parent)
         self.store = store if store is not None else AIStore()
-        self._worker: _AIRequest | None = None
+        self._async_scope = AsyncTaskScope(self)
         self._last_fetch: tuple[str, str] | None = None
         self._shown = False
         self._auto_allowed = True
@@ -157,10 +143,6 @@ class AISettingsPage(QWidget):
         self.save_button.clicked.connect(self.save)
         self.test_button.clicked.connect(self.test)
         self.cancel_button.clicked.connect(self.cancel_test)
-        self.destroyed.connect(lambda: self.cancel_test())
-        app = QApplication.instance()
-        if app is not None:
-            app.aboutToQuit.connect(self.cancel_test)
 
     def showEvent(self, event):  # noqa: N802 - Qt API
         super().showEvent(event)
@@ -170,7 +152,8 @@ class AISettingsPage(QWidget):
 
     def _auto_fetch(self):
         if (self._auto_allowed and self.isVisible()
-                and self.url.text().strip() and self._worker is None):
+                and self.url.text().strip()
+                and not self._async_scope.has_active("request")):
             source = (self.url.text().strip().rstrip("/"), self.key.text().strip())
             if source != self._last_fetch:
                 self.fetch_models()
@@ -231,27 +214,31 @@ class AISettingsPage(QWidget):
         self._start_request(models=True)
 
     def _start_request(self, *, models: bool):
-        if self._worker is not None:
+        if self._async_scope.has_active("request"):
             return
         try:
             service = AIService(self.settings(require_model=not models), self.key.text())
         except AIError as error:
             self.status.setText(tr(str(error)))
             return
-        worker = _AIRequest(service, models=models)
         if models:
             self._last_fetch = (service.settings.base_url, self.key.text().strip())
-        self._worker = worker
-        worker.signals.completed.connect(self._completed)
         self._set_testing(True)
         self.status.setText(tr("正在获取模型列表…") if models else tr("正在测试连接…"))
-        pool = QThreadPool.globalInstance()
-        assert pool is not None
-        pool.start(worker)
+        self._async_scope.run_cancellable(
+            lambda token: _run_ai_request(service, models=models, token=token),
+            on_success=self._completed,
+            key="request",
+            lane="network",
+        )
 
     def cancel_test(self):
-        if self._worker is not None:
-            self._worker.cancelled.set()
+        if not self._async_scope.has_active("request"):
+            return
+        self._async_scope.cancel_key("request")
+        if self._async_scope.is_alive():
+            self._set_testing(False)
+            self.status.setText(tr("AI 请求已取消"))
 
     def _set_testing(self, testing: bool):
         self._form.setEnabled(not testing)
@@ -261,7 +248,6 @@ class AISettingsPage(QWidget):
         self.cancel_button.setEnabled(testing)
 
     def _completed(self, result: AIReply | AIModelList | AIError):
-        self._worker = None
         self._set_testing(False)
         if isinstance(result, AIError):
             self.status.setText(tr(str(result)))

@@ -529,16 +529,18 @@ class MenuOpsMixin(_MainWindowMixinBase):
         from PyQt6.QtWidgets import QMessageBox
 
         from ...core.telemetry.consent import is_offline_mode
-        from ...core.updates.release import get_version, is_newer_version
-        from ..background import UpdateChecker
+        from ...core.updates.release import (
+            fetch_latest_release,
+            get_version,
+            is_newer_version,
+        )
         from ..notices.update_dialog import UpdateDialog
         if is_offline_mode():
             QMessageBox.information(self, tr("检查更新"), tr("当前为离线模式，请关闭离线模式后检查更新"))
             return
-        existing = getattr(self, "_update_checker", None)
-        if existing is not None and existing.isRunning():
+        scope = self._get_ui_async_scope()
+        if scope.has_active("menu:update"):
             return
-        checker = UpdateChecker(self)
 
         def on_finished(release):
             if getattr(self, "_shutting_down", False):
@@ -557,37 +559,26 @@ class MenuOpsMixin(_MainWindowMixinBase):
                 )
                 exec_styled_message_box(box)
 
-        def on_error(error_msg: str):
+        def on_error(exc: Exception):
             if getattr(self, "_shutting_down", False):
                 return
             box = QMessageBox(
                 QMessageBox.Icon.Warning,
                 tr("检查更新失败"),
-                error_msg,
+                str(exc),
                 QMessageBox.StandardButton.Ok,
                 cast(QWidget, self),
             )
             exec_styled_message_box(box)
 
-        def on_done() -> None:
-            if getattr(self, "_shutting_down", False):
-                return
-            if getattr(self, "_update_checker", None) is checker:
-                self._update_checker = None
-
-        checker.succeeded.connect(on_finished)
-        checker.error.connect(on_error)
-        checker.finished.connect(on_done)
-        checker.finished.connect(checker.deleteLater)
-        # 关闭时只断这些回调。deleteLater 留在 QThread.finished 上。
-        self._menu_update_slots = (
-            (checker.succeeded, on_finished),
-            (checker.error, on_error),
-            (checker.finished, on_done),
+        scope.run(
+            fetch_latest_release,
+            on_success=on_finished,
+            on_error=on_error,
+            key="menu:update",
+            lane="network",
+            dedup_key="update:latest",
         )
-        checker.start()
-        self._update_checker = checker  # 防止被 GC
-
     def _open_docs(self):
         """打开 GitHub 文档"""
         from PyQt6.QtCore import QUrl

@@ -27,29 +27,15 @@ def test_startup_skips_disabled_checks_and_continues_chain(
     monkeypatch.setattr(config, "load_user_config", lambda: SimpleNamespace(network=network))
     events = []
 
-    class Signal:
-        def connect(self, callback):
-            self.callback = callback
-
-    def checker(kind):
-        class Checker:
-            def __init__(self, parent):
-                self.succeeded = Signal()
-                self.error = Signal()
-                self.finished = Signal()
-
-            def deleteLater(self):  # noqa: N802 - Qt API stub
-                pass
-
-            def start(self):
-                events.append(kind)
-                self.error.callback("测试网络失败")
-        return Checker
-
-    monkeypatch.setattr("lvjiang.ui.notices.announcement_checker.AnnouncementChecker", checker("announcement"))
-    monkeypatch.setattr("lvjiang.ui.background.UpdateChecker", checker("update"))
-
     class Host(StartupOpsMixin):
+        def _run_startup_task(self, fn, *, key, on_success=None, on_error=None, dedup_key=None):
+            if key == "startup:announcement":
+                events.append("announcement")
+            elif key == "startup:update":
+                events.append("update")
+            if on_error is not None:
+                on_error(RuntimeError("测试网络失败"))
+
         def _continue_after_update_check(self):
             events.append("continue")
 
@@ -105,7 +91,7 @@ def test_offline_announcement_dialog_keeps_cache_and_disables_refresh(qapp, monk
         assert "离线" in dialog._refresh_btn.toolTip()
         dialog.refresh()
         assert dialog.manifest is cached
-        assert dialog._checker is None
+        assert not dialog._async_scope.has_active("refresh")
         fetch.assert_not_called()
     finally:
         dialog.close()

@@ -30,7 +30,7 @@ PACKAGE_ROOT = SRC_ROOT / "lvjiang"
 PYPROJECT_PATH = REPO_ROOT / "pyproject.toml"
 
 THREE_ARG_GETATTR_SELF_RATCHET: dict[str, int] = {
-    "ui/main": 255,
+    "ui/main": 252,
     "apps/yysls": 48,
     "ui/scene_editor": 24,
     "workflows": 20,

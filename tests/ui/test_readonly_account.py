@@ -61,7 +61,7 @@ def test_readonly_instance_never_auto_restores_login(qtbot, monkeypatch):
 
     assert holder.done is True
     assert holder.summary is None
-    assert holder._worker is None
+    assert not holder.busy
     assert not holder._sync_timer.isActive()
     assert not holder._heartbeat_timer.isActive()
 
@@ -94,8 +94,8 @@ def test_readonly_instance_refuses_account_actions(qtbot, monkeypatch):
     assert holder.change_password_async("old", "new-secret") is False
     assert holder.initial_sync_async() is False
     assert holder.clear_sync_async("secret") is False
-    assert holder._worker is None
-    assert holder._sync_worker is None
+    assert not holder.busy
+    assert not holder.syncing
 
 
 def test_readonly_instance_can_run_manual_sync(qtbot, monkeypatch):

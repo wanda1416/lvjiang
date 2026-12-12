@@ -10,7 +10,7 @@ system ← local 合并），保存后以配置文件为准覆盖代码默认值
 
 from typing import Any
 
-from PyQt6.QtCore import Qt, QThread, QTimer, QUrl, pyqtSignal
+from PyQt6.QtCore import Qt, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QCursor, QDesktopServices
 from PyQt6.QtWidgets import (
     QButtonGroup,
@@ -102,22 +102,6 @@ _SPIN_WIDTH = 90
 _HOTKEY_MODIFIER_WIDTH = 76
 _HOTKEY_KEY_WIDTH = 76
 _MENU_SHORTCUT_WIDTH = 110
-
-
-class _ActivationWorker(QThread):
-    completed = pyqtSignal(object)
-
-    def __init__(self, code: str, parent):
-        super().__init__(parent)
-        self.code = code
-
-    def run(self):
-        from ...core.license import Entitlement, try_activate
-        try:
-            result = try_activate(self.code)
-        except Exception:
-            result = Entitlement(reason="激活未完成，请重试；原认证保留")
-        self.completed.emit(result)
 
 
 def _radio_row(*buttons: QRadioButton) -> QWidget:
@@ -1756,12 +1740,20 @@ class SettingsDialog(QDialog):
                     self._copy_serial_btn.rect().bottomLeft()),
                 tr("已复制"), self._copy_serial_btn)
 
+    def _get_async_scope(self):
+        from ..async_ops import AsyncTaskScope
+
+        if not hasattr(self, "_async_scope"):
+            self._async_scope = AsyncTaskScope(self)
+        return self._async_scope
+
     def _on_activate_license(self):
+        from ...core.license import Entitlement, LicenseError, try_activate, verify_code
+
         code = self._license_edit.toPlainText().strip()
         if not code:
-            QMessageBox.information(self, tr("激活"), tr("请先粘贴激活码"))
+            self._license_status.setText(tr("请先粘贴激活码。"))
             return
-        from ...core.license import LicenseError, verify_code
         try:
             issued = verify_code(code)
         except LicenseError as error:
@@ -1778,10 +1770,20 @@ class SettingsDialog(QDialog):
         self._clear_license_btn.setEnabled(False)
         self._license_edit.setEnabled(False)
         self._license_status.setText(tr("正在验证激活码；一次性码将联网绑定本机…"))
-        self._activation_worker = _ActivationWorker(code, self)
-        self._activation_worker.completed.connect(self._activation_completed)
-        self._activation_worker.finished.connect(self._activation_finished)
-        self._activation_worker.start()
+
+        def _work():
+            try:
+                return try_activate(code)
+            except Exception:
+                return Entitlement(reason="激活未完成，请重试；原认证保留")
+
+        self._get_async_scope().run(
+            _work,
+            on_success=self._activation_completed,
+            on_done=self._activation_finished,
+            key="activation",
+            lane="network",
+        )
 
     def done(self, result):
         if getattr(self, "_activation_busy", False):
@@ -1795,8 +1797,6 @@ class SettingsDialog(QDialog):
         self._license_edit.setEnabled(True)
         self._refresh_license_status()
         self._license_status.setText(self._license_status.text() + "\n" + self._activation_message)
-        self._activation_worker.deleteLater()
-
     def _activation_completed(self, result):
         if result.active:
             self._license_edit.clear()

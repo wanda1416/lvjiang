@@ -31,7 +31,7 @@ from ...core.profile.definition_diff import DefinitionDiff
 from ...core.sync import definition_sync
 from ...core.sync.client import SyncError
 from ...i18n import tr
-from ..widgets.async_task import AsyncTaskScope
+from ..async_ops import AsyncTaskScope
 from ..widgets.button_styles import apply_button_style
 from ..widgets.layout_helpers import (
     DEFINITION_DIALOG_MIN,

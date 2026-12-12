@@ -7,10 +7,10 @@ import threading
 
 from lvjiang.core.sync.client import SyncError
 from lvjiang.core.sync.definition_sync import DefinitionVersion
+from lvjiang.ui.async_ops import active_worker_count
 from lvjiang.ui.profile.definition_history_dialog import (
     build_definition_history_dialog,
 )
-from lvjiang.ui.widgets.async_task import active_worker_count
 
 
 def _payload(text: str) -> str:

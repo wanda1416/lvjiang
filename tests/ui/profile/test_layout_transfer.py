@@ -8,8 +8,8 @@ from PyQt6.QtWidgets import QMessageBox, QWidget
 
 from lvjiang.core.sync.client import SyncError
 from lvjiang.core.sync.layout_sync import RemoteLayout
+from lvjiang.ui.async_ops import active_worker_count
 from lvjiang.ui.profile import layout_transfer
-from lvjiang.ui.widgets.async_task import active_worker_count
 
 
 def _remote(version: int, name: str = "默认") -> RemoteLayout:

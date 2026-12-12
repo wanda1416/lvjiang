@@ -1947,6 +1947,10 @@ class MainWindow(
         from PyQt6.QtCore import QThread
         from PyQt6.QtWidgets import QApplication
 
+        from ..async_ops import shutdown_ui_async
+
+        shutdown_ui_async(wait=False)
+
         # 设备扫描/连接循环靠取消标记退出，先置位再等线程结束。
         for worker in (
             getattr(self, "_device_worker", None),

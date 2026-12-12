@@ -31,7 +31,7 @@ from ...core.profile import layout
 from ...core.sync import layout_sync
 from ...core.sync.client import SyncError
 from ...i18n import tr
-from ..widgets.async_task import AsyncTaskScope
+from ..async_ops import AsyncTaskScope
 from ..widgets.button_styles import apply_button_style
 from ..widgets.combo_box import AutoWidthComboBox
 from ..widgets.layout_helpers import add_dialog_footer, dialog_hint, set_status_tone

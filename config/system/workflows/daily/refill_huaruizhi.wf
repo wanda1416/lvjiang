@@ -1,0 +1,206 @@
+#% id: refill_huaruizhi
+#% name: 补足花蕊织
+#% group: 日常
+#% runnable: true
+#% batchable: true
+#% env: [android]
+#% note: |-
+#%   不肝 → 花蕊织 的「每周获得」未满 4000 时，进 包裹 → 道具 → 普通道具，
+#%   用参考图找到收藏的「花蕊织·礼盒」，确认名称后点「全部打开」，再回不肝复核进度。
+#%   每个角色都要先把「花蕊织·礼盒」标记收藏（收藏位固定在前两行）；没收藏或没有
+#%   礼盒时直接报失败，不会盲点其它道具。
+
+# 补足花蕊织：用背包里的「花蕊织·礼盒」把本周花蕊织获取补到 4000。
+#
+# 流程结构：
+#   1. 读进度：主页 → 菜单 → 不肝 → 花蕊织，读「每周获得 x/4000」并同步 profile
+#   2. 判定：已满 4000 直接结束，不开任何礼盒
+#   3. 补足：主页 → 菜单 → 包裹 → 道具 → 普通道具，参考图定位礼盒 → 点开 →
+#      OCR 名称确认是「花蕊织」→ 在详情主功能区定位「全部打开」并点击 →
+#      出现确认弹窗就点确认
+#   4. 复核：再回 不肝 → 花蕊织 读一次进度，满 4000 才算成功
+#
+# 为什么以游戏内进度为准：profile 里的 huaruizhi_of_week 只是上一次同步的读数，
+# 拿它判断会出现「已满还去开箱」与「未满被跳过」两种结果——礼盒开出的代币计入
+# 每周获取上限，读数偏差要么让任务白跑一趟，要么漏掉本该补足的角色。
+#
+# 实测：礼盒比差额多时，游戏只开够补满上限的那几个（例：只开 6 个，57 点入账、
+# 3 点作废），并先弹「还有 N 点将超出上限无法获取，是否继续使用？」的确认框；
+# 所以这里既不管礼盒够不够、也不判断会不会弹窗，点完「全部打开」一律按可选弹窗
+# 扫一次确认。本周已满时点开箱则直接被拒（提示「花蕊织已达获取上限，无法使用」），
+# 礼盒不消耗，第 2 步的跳过只是省掉这次无效开箱。
+#
+# 为什么礼盒要收藏：普通道具满屏同类宝箱，模板匹配对未收藏格子的置信度不够；
+# 收藏位固定在前两行，只扫前两行既快又稳。名称 OCR 是最后一道闸门——识别错格子
+# 时不会点「全部打开」。
+#
+# 前置：角色在游戏主页，且已把「花蕊织·礼盒」标记收藏。
+# 后置：已回到主页；两次读到的进度都已写入 huaruizhi_of_week。
+# 返回：success=已补到 4000；skipped=本来已满；failed=导航/识别失败或礼盒不足。
+
+import "subcall/result_records.wf"
+global $record_result
+call $record_result = new_record_result()
+collect $record_result as "refill_huaruizhi"
+
+import "subcall/navigation.wf"
+import "subcall/page_detection.wf"
+import "subcall/page_action.wf"
+import "subcall/game_profile.wf"
+import "subcall/profile_registry.wf"
+
+call $profile_ok = declare_profiles(["huaruizhi_of_week"])
+if $profile_ok < 0
+    call record_finish_if_open("failed", "Profile 声明失败")
+    return -1
+end
+
+# ─── 第一次读进度：不满才开箱 ─────────────────────────────────────────
+call $week_before = read_huaruizhi_week(-1)
+if $week_before < 0
+    call record_finish("failed", "读取本周花蕊织进度失败")
+    log error "补足花蕊织：读不到本周花蕊织进度，放弃开箱"
+    return {"status": "failed", "message": "读取本周花蕊织进度失败"}
+end
+
+if $week_before >= 4000
+    call record_item("huaruizhi_box", "花蕊织·礼盒", "already_full", "本周花蕊织已满 4000", {"observed_value": $week_before})
+    call record_finish("already_done", "本周花蕊织已满 4000/4000")
+    log "补足花蕊织：本周已满 " + $week_before + "/4000，无需开箱"
+    return {"status": "skipped", "message": "本周花蕊织已满 4000/4000"}
+end
+
+# ─── 补足：打开收藏位的全部礼盒 ──────────────────────────────────────
+call $opened = open_all_boxes()
+call nav_back_to_main()
+if $opened < 0
+    call record_finish("failed", "背包前两行没有可打开的「花蕊织·礼盒」")
+    log error "补足花蕊织：本周 " + $week_before + "/4000，但没有可打开的礼盒"
+    return {"status": "failed", "message": "背包前两行没有可打开的「花蕊织·礼盒」，本周仍为 " + $week_before + "/4000"}
+end
+
+# ─── 复核：再读一次进度，满 4000 才算补足 ────────────────────────────
+call $week_after = read_huaruizhi_week($week_before)
+if $week_after < 0
+    call record_finish("failed", "开箱后复核进度失败")
+    log error "补足花蕊织：开箱后读不到本周进度，无法确认是否补足"
+    return {"status": "failed", "message": "开箱后复核进度失败"}
+end
+
+if $week_after >= 4000
+    call record_item("huaruizhi_box", "花蕊织·礼盒", "refilled", "开箱后本周已满", {"old_value": $week_before, "observed_value": $week_after, "total": 4000})
+    call record_finish("processed", "")
+    log "补足花蕊织：本周已补足 " + $week_before + " → " + $week_after + "/4000"
+    return {"status": "success", "message": "本周花蕊织已补足到 4000/4000"}
+end
+
+call record_item("huaruizhi_box", "花蕊织·礼盒", "insufficient", "礼盒已开完仍未到 4000", {"old_value": $week_before, "observed_value": $week_after, "total": 4000})
+call record_finish("failed", "礼盒不足，开箱后仅 " + $week_after + "/4000")
+log warn "补足花蕊织：礼盒已全部打开，本周仍只有 " + $week_after + "/4000"
+return {"status": "failed", "message": "礼盒不足：开箱后本周花蕊织为 " + $week_after + "/4000"}
+
+# ─── read_huaruizhi_week ──────────────────────────────────
+# 进 不肝 → 花蕊织 读「每周获得 x/4000」，写回 profile 并返回读数。
+#
+# 参数：
+#   $last — 本轮上次有效值；首次读取传 -1
+# 前置：在游戏主页（内部走 nav_main_to_menu）。
+# 后置：已退回主页。
+# 返回：>=0 本周已获取进度；-1 导航失败或进度读不出来。
+#
+# 进度区域只含「每周获得 4000/4000」这一行，OCR 原文交给 extract_progress；
+# 解析失败直接判失败，不回退 profile——这里要的就是当下真实值。
+def read_huaruizhi_week($last)
+    call $nav = nav_main_to_menu()
+    if $nav < 0
+        log error "补足花蕊织：无法进入菜单页"
+        return -1
+    end
+
+    click [game_menu_page].[bugan] after wait @page_refresh
+    click [bugan_detail].[huaruizhi_view] after wait @step_interval
+    scan [bugan_detail].[huaruizhi_jindu] as $jindu
+    eval $progress = extract_progress($jindu.huaruizhi_jindu)
+    if not $progress.valid
+        screenshot from last
+        log error "补足花蕊织：花蕊织进度识别失败，原文「" + $jindu.huaruizhi_jindu + "」"
+        click [general_control].[blank_area] after wait @step_interval
+        click [bugan_detail].[back] after wait @page_refresh
+        click [game_menu_page].[back] after wait @step_interval
+        return -1
+    end
+
+    call $week = sync_weekly_progress($jindu.huaruizhi_jindu, "huaruizhi_of_week", $last, "本周花蕊织进度", "日常")
+    call record_observation("huaruizhi_of_week", $jindu.huaruizhi_jindu, $week)
+
+    click [general_control].[blank_area] after wait @step_interval
+    click [bugan_detail].[back] after wait @page_refresh
+    click [game_menu_page].[back] after wait @step_interval
+    return $week
+end
+
+# ─── open_all_boxes ───────────────────────────────────────
+# 在背包普通道具里找到收藏的「花蕊织·礼盒」并点「全部打开」。
+#
+# 前置：在游戏主页（内部走 nav_main_to_item）。
+# 后置：0=已点击全部打开，停在背包页（由调用方返回主页）；-1=导航/识别失败。
+#
+# 只扫前两行（收藏位）：「花蕊织·礼盒」每角色都收藏过，收藏位固定在前两行。
+# 置信度门槛 0.6：实测同类宝箱格子对礼盒模板的得分在 0.5 左右，真实礼盒接近 1.0，
+# 门槛卡在中间可以既认得出礼盒，也不会把别的宝箱当礼盒点开。
+# 「全部打开」用 OCR 定位而不是布局 Region：详情面板高度随文本变化，
+# 按钮纵坐标不固定，按文字返回的实际位置点击才稳。
+def open_all_boxes()
+    call $nav = nav_main_to_item()
+    if $nav < 0
+        log error "补足花蕊织：无法进入 包裹 → 道具 → 普通道具"
+        return -1
+    end
+    wait @page_refresh
+    wait stable 3 least 0.5
+
+    recognize [bag_item_detail].[bag_grid][1...2][1...6] as $pos full by contains "花蕊织" on group "普通道具" where confidence >= 0.6
+    if not $pos
+        screenshot from last
+        log warn "补足花蕊织：背包前两行没有识别到「花蕊织·礼盒」，请确认已收藏且礼盒未用完"
+        call record_item("huaruizhi_box", "花蕊织·礼盒", "not_found", "前两行未识别到收藏的礼盒", {})
+        return -1
+    end
+
+    eval $row = $pos.row
+    eval $col = $pos.col
+    log "补足花蕊织：礼盒定位在 第" + $row + "行 第" + $col + "列"
+    click [bag_item_detail].[bag_grid][$row][$col] after wait 0.4
+
+    scan [bag_item_detail].[item_name, item_type, item_count] as $detail
+    eval $name = trim($detail.item_name)
+    if not $name contains "花蕊织"
+        screenshot from last
+        log warn "补足花蕊织：格子(" + $row + "," + $col + ") 详情名称是「" + $name + "」，不是花蕊织，不点开"
+        call record_item("huaruizhi_box", "花蕊织·礼盒", "name_mismatch", "详情名称不是花蕊织", {"item": $name})
+        return -1
+    end
+    eval $count = extract_int($detail.item_count)
+    log "补足花蕊织：详情确认 名称=" + $name + " 类型=" + $detail.item_type + " 持有=" + $count
+
+    eval $open_labels = ["全部打开", "打开"]
+    find [bag_item_detail].[main_area] as $open_all by contains_any $open_labels
+    if not $open_all
+        screenshot from last
+        log warn "补足花蕊织：花蕊织·礼盒详情里没有找到「全部打开」按钮"
+        call record_item("huaruizhi_box", "花蕊织·礼盒", "no_open_button", "详情主功能区没有全部打开", {"item": $name, "quantity": $count})
+        return -1
+    end
+
+    click $open_all after wait stable @page_refresh on [general_control].[menu_area]
+    # 礼盒总数超过还差的数量时，游戏会先问一句「可获得 N 点花蕊织，还有 M 点将超出
+    # 上限无法获取，是否继续使用？」。不处理会一直卡在这个弹窗上，后面的返回与复核
+    # 全部失败；这里按「可能弹、也可能不弹」的可选弹窗处理，出现就点确认。
+    call $confirmed = scan_and_confirm("补足花蕊织·全部打开", false)
+    if $confirmed
+        log "补足花蕊织：已确认超出周上限的提示"
+    end
+    call record_item("huaruizhi_box", "花蕊织·礼盒", "opened", "已点击全部打开", {"item": $name, "quantity": $count})
+    log "补足花蕊织：已点击「全部打开」，持有 " + $count + " 个礼盒"
+    return 0
+end

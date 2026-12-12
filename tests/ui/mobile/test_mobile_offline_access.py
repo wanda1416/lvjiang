@@ -16,7 +16,7 @@ def test_sync_is_disabled_but_existing_task_controls_remain_available(qapp, monk
     ])
     monkeypatch.setattr(offline, "get_active_plan_id", lambda: "plan-android")
     manager = SimpleNamespace(list_users=lambda: ["tester"], get_active_user_name=lambda: "tester")
-    page = offline.OfflineControlPage(SimpleNamespace(user_manager=manager), lambda: "", lambda _: None)
+    page = offline.OfflineControlPage(SimpleNamespace(user_manager=manager), lambda: "")
     try:
         assert not page.buttons["sync"].isEnabled()
         assert "需激活功能" in page.buttons["sync"].text()
@@ -25,7 +25,7 @@ def test_sync_is_disabled_but_existing_task_controls_remain_available(qapp, monk
         assert page.buttons["diagnostics"].isEnabled()
         page._run("sync")
         assert "Lv1" in page.report.toPlainText()
-        assert page._worker is None
+        assert not page._async_scope.has_active("offline")
         page._state = "running"
         page._update_buttons()
         assert page.buttons["pause"].isEnabled()
@@ -64,11 +64,8 @@ def test_unlicensed_worker_cannot_connect_or_build_snapshot(qapp, monkeypatch):
     build = Mock()
     monkeypatch.setattr(offline, "connect_agent_diagnostic", connect)
     monkeypatch.setattr(offline, "build_offline_bundle", build)
-    worker = offline._OfflineWorker("fake-device", "sync", "tester", "android", "")
-    results = []
-    worker.done.connect(lambda data, error: results.append(error))
-    worker.run()
-    assert len(results) == 1 and "Lv1" in results[0]
+    _data, error = offline.run_offline_operation("fake-device", "sync", "tester", "android", "")
+    assert "Lv1" in error
     connect.assert_not_called()
     build.assert_not_called()
 
@@ -82,7 +79,7 @@ def test_sync_scope_is_independent_of_remote_user_and_task_choices(qapp, monkeyp
     ])
     monkeypatch.setattr(offline, "get_active_plan_id", lambda: "plan-android")
     manager = SimpleNamespace(get_active_user_name=lambda: "pc_user")
-    page = offline.OfflineControlPage(SimpleNamespace(user_manager=manager), lambda: "fake-device", lambda _: None)
+    page = offline.OfflineControlPage(SimpleNamespace(user_manager=manager), lambda: "fake-device")
     try:
         assert page.buttons["sync"].isEnabled()
         assert not page.buttons["start"].isEnabled()
@@ -110,7 +107,7 @@ def test_history_choices_are_device_specific_and_independent_of_downstream(qapp,
     monkeypatch.setattr(offline, "load_plans", list)
     monkeypatch.setattr(offline, "get_active_plan_id", lambda: "")
     serial = ["device-a"]
-    page = offline.OfflineControlPage(None, lambda: serial[0], lambda _: None)
+    page = offline.OfflineControlPage(None, lambda: serial[0])
     try:
         assert page.buttons["history"].isEnabled()
         assert not page.buttons["sync"].isEnabled()

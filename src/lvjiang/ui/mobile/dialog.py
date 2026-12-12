@@ -11,7 +11,7 @@ from html import escape
 from pathlib import Path
 
 from loguru import logger
-from PyQt6.QtCore import Qt, QThread, QTimer, pyqtSignal
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QButtonGroup,
     QDialog,
@@ -56,9 +56,10 @@ from ...core.android.gesture_probe import (
 )
 from ...core.updates.release import get_version
 from ...i18n import tr, tr_label
+from ..async_ops import AsyncTaskScope
 from ..widgets.button_styles import apply_button_style
 from ..widgets.theme import current_tokens
-from .device_scan import DeviceDiscoveryWorker, DeviceScanPanel
+from .device_scan import DeviceScanPanel, run_device_discovery
 from .diagnostics import build_checks, build_report, capability_notes
 from .qr_widget import QrCodeWidget
 
@@ -72,206 +73,6 @@ def _level_color(level: str) -> str:
     }.get(level, tokens.text_muted)
 
 
-class _DownloadWorker(QThread):
-    """后台下载 APK。下载几十兆不能卡住界面。"""
-
-    progress = pyqtSignal(int, int)
-    done = pyqtSignal(object, str)  # ApkFile | None, 错误消息
-
-    def __init__(self, version: str, dest_dir: Path, parent=None):
-        super().__init__(parent)
-        self._version = version
-        self._dest_dir = dest_dir
-        self._cancelled = False
-
-    def cancel(self) -> None:
-        self._cancelled = True
-        self.requestInterruption()
-
-    def run(self) -> None:
-        try:
-            apk = download_apk(
-                self._version, self._dest_dir,
-                progress=lambda done, total: self.progress.emit(done, total),
-                cancelled=lambda: self._cancelled)
-        except ApkDownloadError as exc:
-            self.done.emit(None, str(exc))
-        except Exception as exc:  # noqa: BLE001 — 任何失败都要回到界面上
-            logger.exception("下载 APK 失败")
-            self.done.emit(None, f"{type(exc).__name__}: {exc}")
-        else:
-            self.done.emit(apk, "")
-
-
-class _HashWorker(QThread):
-    """给已经在本地的 APK 补算哈希并（能联网时）比对。
-
-    八十兆文件算一遍 sha256 要几百毫秒到一秒，取 SHA256SUMS 还要联网——都不能
-    放在界面线程里，否则一打开对话框就卡住。
-    """
-
-    done = pyqtSignal(str, str, object)  # path, sha256, verified: bool | None
-
-    def __init__(self, path: Path, version: str, parent=None):
-        super().__init__(parent)
-        self._path = path
-        self._version = version
-
-    def run(self) -> None:
-        try:
-            digest = file_sha256(self._path)
-        except OSError as exc:
-            logger.warning(f"计算 APK 哈希失败: {exc}")
-            self.done.emit(str(self._path), "", None)
-            return
-        if self.isInterruptionRequested():
-            self.done.emit(str(self._path), "", None)
-            return
-        expected = fetch_expected_sha256(self._version)
-        self.done.emit(
-            str(self._path), digest,
-            None if expected is None else digest == expected)
-
-    def cancel(self) -> None:
-        self.requestInterruption()
-
-
-class _DeviceScanWorker(QThread):
-    """后台枚举 ADB 设备，避免打开窗口前卡住主线程。"""
-
-    done = pyqtSignal(object, str)  # list[dict], error
-
-    def run(self) -> None:
-        try:
-            devices = list_adb_devices(
-                cancel_check=self.isInterruptionRequested)
-        except BaseException as exc:  # noqa: BLE001 — 线程必须回传完成态
-            logger.exception("枚举 ADB 设备失败")
-            self.done.emit([], f"{type(exc).__name__}: {exc}")
-        else:
-            self.done.emit(devices, "")
-
-    def cancel(self) -> None:
-        self.requestInterruption()
-
-
-class _ApkInspectWorker(QThread):
-    """后台校验用户选择的 APK。"""
-
-    done = pyqtSignal(object, str)  # ApkFile | None, error
-
-    def __init__(self, path: Path, version: str, parent=None):
-        super().__init__(parent)
-        self._path = path
-        self._version = version
-
-    def run(self) -> None:
-        try:
-            apk = inspect_local_apk(self._path, self._version)
-        except BaseException as exc:  # noqa: BLE001 — 线程必须回传完成态
-            logger.exception("校验本地 APK 失败")
-            self.done.emit(None, f"{type(exc).__name__}: {exc}")
-        else:
-            self.done.emit(apk, "")
-
-    def cancel(self) -> None:
-        self.requestInterruption()
-
-
-class _AdbInstallWorker(QThread):
-    """后台安装 APK；取消时终止 adb 子进程。"""
-
-    done = pyqtSignal(str, str, str, str)  # serial, path, output, error
-
-    def __init__(self, serial: str, path: Path, parent=None):
-        super().__init__(parent)
-        self._serial = serial
-        self._path = path
-
-    def run(self) -> None:
-        try:
-            output = AdbDevice(self._serial).install(
-                str(self._path),
-                cancel_check=self.isInterruptionRequested,
-            )
-        except BaseException as exc:  # noqa: BLE001 — 线程必须回传完成态
-            self.done.emit(
-                self._serial, str(self._path), "",
-                f"{type(exc).__name__}: {exc}")
-        else:
-            self.done.emit(self._serial, str(self._path), output, "")
-
-    def cancel(self) -> None:
-        self.requestInterruption()
-
-
-class _AgentWorker(QThread):
-    """连设备取状态，可选再跑一次手势探针与往返延迟。
-
-    连接与探针都是阻塞的（探针本身要按住两秒），必须离开 UI 线程。
-    """
-
-    # status, serial, 是否探针, 探针结论, 延迟样本, 异常
-    done = pyqtSignal(dict, str, bool, str, list, str)
-
-    def __init__(self, serial: str, *, probe: bool = False,
-                 hold: float = 2.0, parent=None):
-        super().__init__(parent)
-        self._serial = serial
-        self._probe = probe
-        self._hold = hold
-
-    def run(self) -> None:
-        agent = None
-        status: dict = {}
-        message = ""
-        samples: list[float] = []
-        try:
-            device = AdbDevice(self._serial or None)
-            agent = connect_agent_diagnostic(device)
-            if agent is None:
-                self.done.emit(
-                    {}, self._serial, self._probe,
-                    tr("无法连接设备端代理"), [], "")
-                return
-            status = dict(agent.status or {})
-            if self._probe:
-                if status.get("protocol") != PROTOCOL_VERSION:
-                    message = tr("协议版本不匹配，无法执行手势测试")
-                elif not status.get("a11y"):
-                    message = tr("无障碍服务未开启，无法执行手势测试")
-                elif self.isInterruptionRequested():
-                    message = tr("手势测试已取消")
-                else:
-                    width, height = screen_size(agent)
-                    if not width or not height:
-                        message = tr("拿不到屏幕尺寸，无法下发手势")
-                    else:
-                        outcome = run_concurrent_probe(
-                            agent, width, height, self._hold)
-                        prefix = "✔ " if outcome.ok else "✘ "
-                        message = (
-                            f"{prefix}{outcome.message}\n"
-                            + tr("落点：按住 {push}，期间点击 {tap}").format(
-                                push=outcome.push_point,
-                                tap=outcome.tap_point))
-                if not self.isInterruptionRequested():
-                    samples = measure_round_trip(agent)
-            self.done.emit(
-                status, self._serial, self._probe, message, samples, "")
-        except BaseException as exc:  # noqa: BLE001 — 线程必须恢复 UI 状态
-            logger.exception("移动设备体检失败")
-            self.done.emit(
-                status, self._serial, self._probe, message, samples,
-                f"{type(exc).__name__}: {exc}")
-        finally:
-            if agent is not None:
-                agent.close()
-
-    def cancel(self) -> None:
-        self.requestInterruption()
-
-
 class MobileDeviceDialog(QDialog):
     """工具 → 移动设备。"""
 
@@ -283,15 +84,7 @@ class MobileDeviceDialog(QDialog):
         self._version = get_version()
         self._apk: ApkFile | None = None
         self._server: ApkLanServer | None = None
-        self._download: _DownloadWorker | None = None
-        self._agent_worker: _AgentWorker | None = None
-        self._hash_worker: _HashWorker | None = None
-        self._device_worker: _DeviceScanWorker | None = None
-        self._discovery_worker: DeviceDiscoveryWorker | None = None
-        self._inspect_worker: _ApkInspectWorker | None = None
-        self._install_worker: _AdbInstallWorker | None = None
-        self._workers: set[QThread] = set()
-        self._close_pending = False
+        self._async_scope = AsyncTaskScope(self)
         self._status: dict = {}
         self._status_serial = ""
         self._setup_ui()
@@ -321,7 +114,7 @@ class MobileDeviceDialog(QDialog):
         self._tabs = QTabWidget()
         from .offline import OfflineControlPage
         self._offline_page = OfflineControlPage(host=self._host, serial=self._current_serial,
-                                                track_worker=self._track_worker, parent=self)
+                                                async_scope=self._async_scope, parent=self)
         self._tabs.addTab(self._offline_page, tr("离线任务"))
         self._tabs.addTab(self._build_install_tab(), tr("应用安装"))
         self._device_scan_panel = DeviceScanPanel()
@@ -470,28 +263,33 @@ class MobileDeviceDialog(QDialog):
         return str(self._device_combo.currentData() or "")
 
     def _refresh_devices(self) -> None:
-        if self._discovery_worker is not None \
-                and self._discovery_worker.isRunning():
-            return
-        if self._device_worker is not None and self._device_worker.isRunning():
+        if (self._async_scope.has_active("discovery")
+                or self._async_scope.has_active("devices")):
             return
         previous = self._current_serial()
         self._device_combo.clear()
         self._device_combo.addItem(tr("正在扫描…"), "")
         self._device_combo.setEnabled(False)
         self._btn_rescan.setEnabled(False)
-        worker = _DeviceScanWorker(self)
-        worker.done.connect(
-            lambda devices, error: self._on_devices_done(
-                devices, error, previous))
-        self._device_worker = worker
-        self._track_worker(worker)
-        worker.start()
+
+        def _work(token):
+            try:
+                devices = list_adb_devices(cancel_check=lambda: token.is_cancelled)
+                return devices, ""
+            except BaseException as exc:  # noqa: BLE001 — 后台任务必须回传完成态
+                logger.exception("枚举 ADB 设备失败")
+                return [], f"{type(exc).__name__}: {exc}"
+
+        self._async_scope.run_cancellable(
+            _work,
+            on_success=lambda res: self._on_devices_done(res[0], res[1], previous),
+            key="devices",
+            lane="io",
+        )
 
     def _on_devices_done(
         self, devices: object, error: str, previous: str,
     ) -> None:
-        self._device_worker = None
         self._apply_device_list(devices, error, previous)
 
     def _apply_device_list(
@@ -523,29 +321,44 @@ class MobileDeviceDialog(QDialog):
         self, mode: str, subnets: object,
     ) -> None:
         """扫描新的 ADB transport，但不改变主窗口的执行目标。"""
-        if self._discovery_worker is not None \
-                and self._discovery_worker.isRunning():
+        if self._async_scope.has_active("discovery"):
             return
-        if self._device_worker is not None and self._device_worker.isRunning():
+        if self._async_scope.has_active("devices"):
             self._device_scan_panel.finish(
                 [], error=tr("正在刷新设备列表，请稍后重试"))
             return
         previous = self._current_serial()
         self._btn_rescan.setEnabled(False)
         selected = subnets if isinstance(subnets, list) else None
-        worker = DeviceDiscoveryWorker(mode, selected, self)
-        worker.progress.connect(self._device_scan_panel.update_progress)
-        worker.done.connect(
-            lambda devices, error, cancelled: self._on_device_discovery_done(
-                devices, error, cancelled, previous))
-        self._discovery_worker = worker
-        self._track_worker(worker)
-        worker.start()
+
+        def _work(token, report):
+            return run_device_discovery(
+                mode,
+                selected,
+                cancel_check=lambda: token.is_cancelled,
+                progress_cb=lambda msg, cur, tot: report((msg, cur, tot)),
+            )
+
+        def _on_progress(payload: object) -> None:
+            if isinstance(payload, tuple) and len(payload) == 3:
+                self._device_scan_panel.update_progress(*payload)
+
+        self._async_scope.run_progress(
+            _work,
+            on_progress=_on_progress,
+            on_success=lambda res: self._on_device_discovery_done(
+                res[0], res[1], res[2], previous
+            ),
+            key="discovery",
+            lane="io",
+        )
 
     def _cancel_device_discovery(self) -> None:
-        worker = self._discovery_worker
-        if worker is not None and worker.isRunning():
-            worker.cancel()
+        if not self._async_scope.has_active("discovery"):
+            return
+        self._async_scope.cancel_key("discovery")
+        self._device_scan_panel.finish([], cancelled=True)
+        self._btn_rescan.setEnabled(True)
 
     def _on_device_discovery_done(
         self,
@@ -554,7 +367,6 @@ class MobileDeviceDialog(QDialog):
         cancelled: bool,
         previous: str,
     ) -> None:
-        self._discovery_worker = None
         device_list = devices if isinstance(devices, list) else []
         self._device_scan_panel.finish(
             device_list, error=error, cancelled=cancelled)
@@ -674,18 +486,31 @@ class MobileDeviceDialog(QDialog):
         self._start_hash_worker(path)
 
     def _start_hash_worker(self, path: Path) -> None:
-        if self._hash_worker is not None and self._hash_worker.isRunning():
+        if self._async_scope.has_active("hash"):
             return
-        worker = _HashWorker(path, self._version, self)
-        worker.done.connect(self._on_hash_done)
-        self._hash_worker = worker
-        self._track_worker(worker)
-        worker.start()
+        version = self._version
+
+        def _work(token):
+            try:
+                digest = file_sha256(path)
+            except OSError as exc:
+                logger.warning(f"计算 APK 哈希失败: {exc}")
+                return str(path), "", None
+            if token.is_cancelled:
+                return str(path), "", None
+            expected = fetch_expected_sha256(version)
+            return str(path), digest, (None if expected is None else digest == expected)
+
+        self._async_scope.run_cancellable(
+            _work,
+            on_success=lambda res: self._on_hash_done(res[0], res[1], res[2]),
+            key="hash",
+            lane="compute",
+        )
 
     def _on_hash_done(
         self, path: str, digest: str, verified: object,
     ) -> None:
-        self._hash_worker = None
         if (self._apk is None or self._apk.path != Path(path) or not digest):
             return
         self._set_apk(ApkFile(
@@ -717,22 +542,43 @@ class MobileDeviceDialog(QDialog):
         self._refresh_install_state()
 
     def _on_download(self) -> None:
-        if self._inspect_worker is not None and self._inspect_worker.isRunning():
+        if self._async_scope.has_active("inspect"):
             return
-        if self._download is not None and self._download.isRunning():
-            self._download.cancel()
+        if self._async_scope.has_active("download"):
+            self._async_scope.cancel_key("download")
+            self._progress.setVisible(False)
+            self._btn_download.setText(tr("下载 APK 到本机"))
+            self._btn_pick.setEnabled(True)
+            self._apk_info.setText(tr("已取消下载"))
             return
         dest = default_download_dir()
+        version = self._version
         self._progress.setVisible(True)
         self._progress.setRange(0, 0)
         self._btn_download.setText(tr("取消下载"))
         self._btn_pick.setEnabled(False)
-        worker = _DownloadWorker(self._version, dest, self)
-        worker.progress.connect(self._on_download_progress)
-        worker.done.connect(self._on_download_done)
-        self._download = worker
-        self._track_worker(worker)
-        worker.start()
+
+        def _work(token, report):
+            try:
+                apk = download_apk(
+                    version, dest,
+                    progress=lambda done, total: report((done, total)),
+                    cancelled=lambda: token.is_cancelled,
+                )
+                return apk, ""
+            except ApkDownloadError as exc:
+                return None, str(exc)
+            except Exception as exc:  # noqa: BLE001 — 任何失败都要回到界面上
+                logger.exception("下载 APK 失败")
+                return None, f"{type(exc).__name__}: {exc}"
+
+        self._async_scope.run_progress(
+            _work,
+            on_progress=lambda p: self._on_download_progress(*p) if isinstance(p, tuple) else None,
+            on_success=lambda res: self._on_download_done(res[0], res[1]),
+            key="download",
+            lane="network",
+        )
 
     def _on_download_progress(self, done: int, total: int) -> None:
         if total > 0:
@@ -745,32 +591,40 @@ class MobileDeviceDialog(QDialog):
         self._progress.setVisible(False)
         self._btn_download.setText(tr("下载 APK 到本机"))
         self._btn_pick.setEnabled(True)
-        self._download = None
         if isinstance(apk, ApkFile):
             self._set_apk(apk)
             return
         self._apk_info.setText(error or tr("下载失败"))
 
     def _on_pick_local(self) -> None:
-        if ((self._inspect_worker is not None
-             and self._inspect_worker.isRunning())
-                or (self._download is not None and self._download.isRunning())):
+        if (self._async_scope.has_active("inspect")
+                or self._async_scope.has_active("download")):
             return
         path, _filter = QFileDialog.getOpenFileName(
             self, tr("选择 APK"), "", tr("Android 安装包 (*.apk)"))
         if not path:
             return
+        apk_path = Path(path)
+        version = self._version
         self._btn_pick.setEnabled(False)
         self._btn_download.setEnabled(False)
         self._apk_info.setText(tr("正在校验本地 APK…"))
-        worker = _ApkInspectWorker(Path(path), self._version, self)
-        worker.done.connect(self._on_inspect_done)
-        self._inspect_worker = worker
-        self._track_worker(worker)
-        worker.start()
+
+        def _work():
+            try:
+                return inspect_local_apk(apk_path, version), ""
+            except BaseException as exc:  # noqa: BLE001 — 后台任务必须回传完成态
+                logger.exception("校验本地 APK 失败")
+                return None, f"{type(exc).__name__}: {exc}"
+
+        self._async_scope.run(
+            _work,
+            on_success=lambda res: self._on_inspect_done(res[0], res[1]),
+            key="inspect",
+            lane="io",
+        )
 
     def _on_inspect_done(self, apk: object, error: str) -> None:
-        self._inspect_worker = None
         self._btn_pick.setEnabled(True)
         self._btn_download.setEnabled(True)
         if isinstance(apk, ApkFile):
@@ -779,25 +633,35 @@ class MobileDeviceDialog(QDialog):
         self._apk_info.setText(tr("本地 APK 校验失败：{err}").format(err=error))
 
     def _on_adb_install(self) -> None:
-        if (self._apk is None
-                or (self._install_worker is not None
-                    and self._install_worker.isRunning())):
+        if self._apk is None or self._async_scope.has_active("install"):
             return
         serial = self._current_serial()
         if not serial:
             return
+        apk_path = self._apk.path
         self._btn_adb_install.setEnabled(False)
         self._apk_info.setText(tr("正在通过 ADB 安装…"))
-        worker = _AdbInstallWorker(serial, self._apk.path, self)
-        worker.done.connect(self._on_install_done)
-        self._install_worker = worker
-        self._track_worker(worker)
-        worker.start()
+
+        def _work(token):
+            try:
+                output = AdbDevice(serial).install(
+                    str(apk_path),
+                    cancel_check=lambda: token.is_cancelled,
+                )
+                return serial, str(apk_path), output, ""
+            except BaseException as exc:  # noqa: BLE001 — 后台任务必须回传完成态
+                return serial, str(apk_path), "", f"{type(exc).__name__}: {exc}"
+
+        self._async_scope.run_cancellable(
+            _work,
+            on_success=lambda res: self._on_install_done(*res),
+            key="install",
+            lane="io",
+        )
 
     def _on_install_done(
         self, _serial: str, _path: str, output: str, error: str,
     ) -> None:
-        self._install_worker = None
         if self._apk is None or self._apk.path != Path(_path):
             self._refresh_install_state()
             return
@@ -806,7 +670,6 @@ class MobileDeviceDialog(QDialog):
         else:
             self._apk_info.setText(tr("安装完成：{out}").format(out=output))
         self._refresh_install_state()
-
     def _stop_server(self) -> None:
         if self._server is None:
             return
@@ -819,7 +682,7 @@ class MobileDeviceDialog(QDialog):
     # ─── 体检 / 手势 ─────────────────────────────────────
 
     def _run_agent(self, *, probe: bool) -> None:
-        if self._agent_worker is not None and self._agent_worker.isRunning():
+        if self._async_scope.has_active("agent"):
             return
         target = self._gesture_text if probe else self._health_text
         target.setPlainText(tr("正在连接设备端代理…"))
@@ -827,13 +690,57 @@ class MobileDeviceDialog(QDialog):
         self._btn_probe.setEnabled(False)
         self._device_combo.setEnabled(False)
         self._btn_rescan.setEnabled(False)
-        worker = _AgentWorker(
-            self._current_serial(), probe=probe,
-            hold=float(self._hold_spin.value()), parent=self)
-        worker.done.connect(self._on_agent_done)
-        self._agent_worker = worker
-        self._track_worker(worker)
-        worker.start()
+        serial = self._current_serial()
+        hold = float(self._hold_spin.value())
+
+        def _work(token):
+            agent = None
+            status: dict = {}
+            message = ""
+            samples: list[float] = []
+            try:
+                device = AdbDevice(serial or None)
+                agent = connect_agent_diagnostic(device)
+                if agent is None:
+                    return {}, serial, probe, tr("无法连接设备端代理"), [], ""
+                status = dict(agent.status or {})
+                if probe:
+                    if status.get("protocol") != PROTOCOL_VERSION:
+                        message = tr("协议版本不匹配，无法执行手势测试")
+                    elif not status.get("a11y"):
+                        message = tr("无障碍服务未开启，无法执行手势测试")
+                    elif token.is_cancelled:
+                        message = tr("手势测试已取消")
+                    else:
+                        width, height = screen_size(agent)
+                        if not width or not height:
+                            message = tr("拿不到屏幕尺寸，无法下发手势")
+                        else:
+                            outcome = run_concurrent_probe(agent, width, height, hold)
+                            prefix = "✔ " if outcome.ok else "✘ "
+                            message = (
+                                f"{prefix}{outcome.message}\n"
+                                + tr("落点：按住 {push}，期间点击 {tap}").format(
+                                    push=outcome.push_point,
+                                    tap=outcome.tap_point,
+                                )
+                            )
+                    if not token.is_cancelled:
+                        samples = measure_round_trip(agent)
+                return status, serial, probe, message, samples, ""
+            except BaseException as exc:  # noqa: BLE001 — 后台任务必须恢复 UI 状态
+                logger.exception("移动设备体检失败")
+                return status, serial, probe, message, samples, f"{type(exc).__name__}: {exc}"
+            finally:
+                if agent is not None:
+                    agent.close()
+
+        self._async_scope.run_cancellable(
+            _work,
+            on_success=lambda res: self._on_agent_done(*res),
+            key="agent",
+            lane="io",
+        )
 
     def _on_agent_done(
         self,
@@ -848,7 +755,6 @@ class MobileDeviceDialog(QDialog):
         self._btn_probe.setEnabled(True)
         self._device_combo.setEnabled(True)
         self._btn_rescan.setEnabled(True)
-        self._agent_worker = None
         self._status = dict(status)
         self._status_serial = serial
         health = self._render_health(status)
@@ -902,48 +808,13 @@ class MobileDeviceDialog(QDialog):
 
     # ─── 生命周期 ────────────────────────────────────────
 
-    def _track_worker(self, worker: QThread) -> None:
-        """登记后台线程；关闭窗口前必须等登记集合真正清空。"""
-        self._workers.add(worker)
-        worker.finished.connect(lambda: self._on_worker_finished(worker))
-
-    def _on_worker_finished(self, worker: QThread) -> None:
-        self._workers.discard(worker)
-        if self._close_pending and not any(
-                item.isRunning() for item in self._workers):
-            QTimer.singleShot(0, self.close)
-
-    def _cancel_workers(self) -> None:
-        for worker in tuple(self._workers):
-            if not worker.isRunning():
-                continue
-            cancel = getattr(worker, "cancel", None)
-            if callable(cancel):
-                cancel()
-            else:
-                worker.requestInterruption()
-
-    def _defer_close_if_busy(self) -> bool:
-        running = [worker for worker in self._workers if worker.isRunning()]
-        if not running:
-            return False
-        self._close_pending = True
-        self._cancel_workers()
-        self._stop_server()
-        self.setEnabled(False)
-        self.setWindowTitle(tr("移动设备（正在停止后台操作…）"))
-        return True
-
     def reject(self) -> None:
-        if self._defer_close_if_busy():
-            return
+        self._async_scope.dispose()
         self._stop_server()
         super().reject()
 
     def closeEvent(self, event) -> None:  # noqa: N802
         """对话框关掉就收回临时开放的端口，不留后台服务。"""
-        if self._defer_close_if_busy():
-            event.ignore()
-            return
+        self._async_scope.dispose()
         self._stop_server()
         super().closeEvent(event)

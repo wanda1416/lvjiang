@@ -1,6 +1,5 @@
 """主窗口运行控制的 Android 执行通道恢复逻辑。"""
 
-import threading
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, cast
@@ -621,7 +620,9 @@ class _AndroidRecoveryMixin(_MainWindowMixinBase):
                 detail = str(exc)
             bridge.finished.emit(target_id, ok, detail)
 
-        threading.Thread(target=work, name="stream-recheck", daemon=True).start()
+        from ...core.tasks import submit_task
+
+        submit_task(work, lane="io")
         return True
 
     def _stream_recheck_bridges(self) -> dict[str, _StreamRecheckBridge]:

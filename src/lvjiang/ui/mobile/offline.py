@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import json
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from PyQt6.QtCore import QThread, pyqtSignal
 from PyQt6.QtWidgets import (
     QCheckBox,
     QFormLayout,
@@ -33,6 +33,7 @@ from ...core.layout.config import load_layout_entries
 from ...core.license import has_feature
 from ...i18n import tr
 from ...runtime.offline_bundle import build_offline_bundle
+from ..async_ops import AsyncTaskScope
 from ..widgets.button_styles import apply_button_style
 from ..widgets.combo_box import AutoWidthComboBox, ComboWidthMode
 
@@ -40,76 +41,71 @@ from ..widgets.combo_box import AutoWidthComboBox, ComboWidthMode
 _UI_PAGE_KEY = "mobile_offline"
 
 
-class _OfflineWorker(QThread):
-    done = pyqtSignal(object, str)
-    progress = pyqtSignal(int, int)
-
-    def __init__(self, serial: str, action: str, username: str, plan_id: str, task_id: str, parent=None,
-                 *, preserve_task_params: bool = True, preserve_batch_config: bool = True,
-                 history_selected: list[str] | None = None):
-        super().__init__(parent)
-        self.serial, self.action = serial, action
-        self.username, self.plan_id, self.task_id = username, plan_id, task_id
-        self.preserve_task_params = preserve_task_params
-        self.preserve_batch_config = preserve_batch_config
-        self.history_selected = history_selected or []
-
-    def cancel(self) -> None:
-        self.requestInterruption()
-
-    def run(self) -> None:
-        agent = None
-        data: dict[str, Any] = {"serial": self.serial}
-        try:
-            if self.action == "sync":
-                require_offline_sync_access()
-            agent = connect_agent_diagnostic(AdbDevice(self.serial))
-            if agent is None or agent.status.get("offline_protocol") not in (1, 2, 3, 4):
-                raise RuntimeError(tr("无法连接离线执行接口，请先打开手机 App 并更新 APK"))
-            if self.action == "sync":
-                if agent.status.get("offline_protocol") != 4:
-                    raise RuntimeError(tr("请先更新 APK：旧版本不支持独立保留任务参数和批量配置"))
-                with tempfile.TemporaryDirectory(prefix="lvjiang-offline-sync-") as temp:
-                    archive = Path(temp) / "snapshot.zip"
-                    build_offline_bundle(PROJECT_ROOT, archive, username=self.username, plan_id=self.plan_id)
-                    data["operation"] = sync_offline_bundle(
-                        agent, archive, cancelled=self.isInterruptionRequested, progress=self.progress.emit,
-                        preserve_task_params=self.preserve_task_params, preserve_batch_config=self.preserve_batch_config)
-            elif self.action == "history":
-                data["history"] = pull_history(
-                    agent, PROJECT_ROOT, self.history_selected,
-                    cancelled=self.isInterruptionRequested, progress=self.progress.emit)
-            elif self.action == "diagnostics":
-                data["diagnostics"], _ = agent.call("offline_diagnostics", timeout=180)
-            elif self.action != "status":
-                data["operation"], _ = agent.call("offline_" + self.action, task_id=self.task_id,
-                                                 username=self.username if self.action == "start" else "")
-            if not self.isInterruptionRequested():
-                data["status"], _ = agent.call("offline_status")
-                if data["status"].get("sync", {}).get("ready") or data["status"].get("sync", {}).get("synced"):
-                    data["tasks"], _ = agent.call("offline_tasks", timeout=60)
-                    data["users"], _ = agent.call("offline_users")
-                else:
-                    data["tasks"] = {"tasks": []}
-                    data["users"] = {"users": []}
-            self.done.emit(data, "")
-        except Exception as exc:
-            if "history" in data:
-                data["refresh_error"] = str(exc)
-                self.done.emit(data, "")
+def run_offline_operation(
+    serial: str,
+    action: str,
+    username: str,
+    plan_id: str,
+    task_id: str,
+    *,
+    preserve_task_params: bool = True,
+    preserve_batch_config: bool = True,
+    history_selected: list[str] | None = None,
+    cancel_check: Callable[[], bool] = lambda: False,
+    progress_cb: Callable[[int, int], None] | None = None,
+) -> tuple[dict[str, Any], str]:
+    """执行一次离线任务控制/同步/回传操作，返回 ``(data, error)``。"""
+    agent = None
+    data: dict[str, Any] = {"serial": serial}
+    selected = history_selected or []
+    try:
+        if action == "sync":
+            require_offline_sync_access()
+        agent = connect_agent_diagnostic(AdbDevice(serial))
+        if agent is None or agent.status.get("offline_protocol") not in (1, 2, 3, 4):
+            raise RuntimeError(tr("无法连接离线执行接口，请先打开手机 App 并更新 APK"))
+        if action == "sync":
+            if agent.status.get("offline_protocol") != 4:
+                raise RuntimeError(tr("请先更新 APK：旧版本不支持独立保留任务参数和批量配置"))
+            with tempfile.TemporaryDirectory(prefix="lvjiang-offline-sync-") as temp:
+                archive = Path(temp) / "snapshot.zip"
+                build_offline_bundle(PROJECT_ROOT, archive, username=username, plan_id=plan_id)
+                data["operation"] = sync_offline_bundle(
+                    agent, archive, cancelled=cancel_check, progress=progress_cb,
+                    preserve_task_params=preserve_task_params, preserve_batch_config=preserve_batch_config)
+        elif action == "history":
+            data["history"] = pull_history(
+                agent, PROJECT_ROOT, selected,
+                cancelled=cancel_check, progress=progress_cb)
+        elif action == "diagnostics":
+            data["diagnostics"], _ = agent.call("offline_diagnostics", timeout=180)
+        elif action != "status":
+            data["operation"], _ = agent.call("offline_" + action, task_id=task_id,
+                                              username=username if action == "start" else "")
+        if not cancel_check():
+            data["status"], _ = agent.call("offline_status")
+            if data["status"].get("sync", {}).get("ready") or data["status"].get("sync", {}).get("synced"):
+                data["tasks"], _ = agent.call("offline_tasks", timeout=60)
+                data["users"], _ = agent.call("offline_users")
             else:
-                self.done.emit({}, f"{type(exc).__name__}: {exc}")
-        finally:
-            if agent is not None:
-                agent.close()
+                data["tasks"] = {"tasks": []}
+                data["users"] = {"users": []}
+        return data, ""
+    except Exception as exc:
+        if "history" in data:
+            data["refresh_error"] = str(exc)
+            return data, ""
+        return {}, f"{type(exc).__name__}: {exc}"
+    finally:
+        if agent is not None:
+            agent.close()
 
 
 class OfflineControlPage(QWidget):
-    def __init__(self, host, serial, track_worker, parent=None):
+    def __init__(self, host, serial, async_scope: AsyncTaskScope | None = None, parent=None):
         super().__init__(parent)
         self._serial = serial
-        self._track_worker = track_worker
-        self._worker = None
+        self._async_scope = async_scope if async_scope is not None else AsyncTaskScope(self)
         self._state = "idle"
         self._host = host
         root = QVBoxLayout(self)
@@ -226,7 +222,7 @@ class OfflineControlPage(QWidget):
         self.plan_choice.blockSignals(False)
 
     def _update_buttons(self) -> None:
-        busy = self._worker is not None and self._worker.isRunning()
+        busy = self._async_scope.has_active("offline")
         active = self._state in {"running", "pausing", "paused", "stopping"}
         for button in self.buttons.values():
             button.setEnabled(not busy)
@@ -295,7 +291,7 @@ class OfflineControlPage(QWidget):
         if not serial:
             self.report.setPlainText(tr("请先选择在线设备"))
             return
-        if self._worker is not None and self._worker.isRunning():
+        if self._async_scope.has_active("offline"):
             return
         if action == "sync":
             lines = [
@@ -313,20 +309,42 @@ class OfflineControlPage(QWidget):
                 QMessageBox.StandardButton.No,
             ) != QMessageBox.StandardButton.Yes:
                 return
-        worker = _OfflineWorker(
-            serial, action, self._sync_username() if action == "sync" else str(self.user.currentData() or ""),
-            str(self.plan_choice.currentData() or ""), str(self.task.currentData() or ""), self,
-            preserve_task_params=self.preserve_task_params.isChecked(),
-            preserve_batch_config=self.preserve_batch_config.isChecked(),
-            history_selected=[key for key, check in self.history_choices.items() if check.isChecked()])
-        self._worker = worker
-        self._track_worker(worker)
-        worker.done.connect(self._done)
-        worker.finished.connect(self._update_buttons)
-        worker.progress.connect(lambda done, total: self.report.setPlainText(
-            tr("正在传输：{done}/{total} KiB").format(done=done // 1024, total=total // 1024)))
+        username = self._sync_username() if action == "sync" else str(self.user.currentData() or "")
+        plan_id = str(self.plan_choice.currentData() or "")
+        task_id = str(self.task.currentData() or "")
+        preserve_task_params = self.preserve_task_params.isChecked()
+        preserve_batch_config = self.preserve_batch_config.isChecked()
+        history_selected = [key for key, check in self.history_choices.items() if check.isChecked()]
+
+        def _work(token, report):
+            return run_offline_operation(
+                serial,
+                action,
+                username,
+                plan_id,
+                task_id,
+                preserve_task_params=preserve_task_params,
+                preserve_batch_config=preserve_batch_config,
+                history_selected=history_selected,
+                cancel_check=lambda: token.is_cancelled,
+                progress_cb=lambda done, total: report((done, total)),
+            )
+
+        def _on_progress(payload: object) -> None:
+            if isinstance(payload, tuple) and len(payload) == 2:
+                done, total = payload
+                self.report.setPlainText(
+                    tr("正在传输：{done}/{total} KiB").format(done=done // 1024, total=total // 1024))
+
         self.report.setPlainText(tr("正在操作…"))
-        worker.start()
+        self._async_scope.run_progress(
+            _work,
+            on_progress=_on_progress,
+            on_success=lambda res: self._done(res[0], res[1]),
+            on_done=self._update_buttons,
+            key="offline",
+            lane="io",
+        )
         self._update_buttons()
 
     def _done(self, data: dict, error: str) -> None:

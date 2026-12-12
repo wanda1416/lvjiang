@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from loguru import logger
-from PyQt6.QtCore import QThread, pyqtSignal
+from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -27,46 +29,33 @@ from ...i18n import tr, tr_label
 from ..widgets.button_styles import apply_button_style, fit_button_width
 
 
-class DeviceDiscoveryWorker(QThread):
-    """执行局域网或本机端口扫描，结束后返回完整 ADB 设备列表。"""
-
-    progress = pyqtSignal(str, int, int)
-    done = pyqtSignal(object, str, bool)  # devices, error, cancelled
-
-    def __init__(self, mode: str, subnets: list[str] | None, parent=None):
-        super().__init__(parent)
-        self._mode = mode
-        self._subnets = subnets
-
-    def cancel(self) -> None:
-        self.requestInterruption()
-
-    def run(self) -> None:
-        try:
-            def progress(message: str, current: int, total: int) -> None:
-                self.progress.emit(message, current, total)
-
-            if self._mode == "local":
-                scan_and_connect_local(
-                    progress_cb=progress,
-                    cancel_check=self.isInterruptionRequested,
-                )
-            else:
-                scan_and_connect_wireless(
-                    progress_cb=progress,
-                    subnets=self._subnets,
-                    cancel_check=self.isInterruptionRequested,
-                )
-            if self.isInterruptionRequested():
-                self.done.emit([], "", True)
-                return
-            devices = list_adb_devices(
-                cancel_check=self.isInterruptionRequested)
-            self.done.emit(devices, "", self.isInterruptionRequested())
-        except BaseException as exc:  # noqa: BLE001 - 后台任务必须恢复 UI
-            logger.exception("扫描 ADB 设备失败")
-            self.done.emit([], f"{type(exc).__name__}: {exc}", False)
-
+def run_device_discovery(
+    mode: str,
+    subnets: list[str] | None,
+    *,
+    cancel_check: Callable[[], bool],
+    progress_cb: Callable[[str, int, int], None],
+) -> tuple[list[dict], str, bool]:
+    """执行局域网或本机端口扫描，结束后返回 ``(devices, error, cancelled)``。"""
+    try:
+        if mode == "local":
+            scan_and_connect_local(
+                progress_cb=progress_cb,
+                cancel_check=cancel_check,
+            )
+        else:
+            scan_and_connect_wireless(
+                progress_cb=progress_cb,
+                subnets=subnets,
+                cancel_check=cancel_check,
+            )
+        if cancel_check():
+            return [], "", True
+        devices = list_adb_devices(cancel_check=cancel_check)
+        return devices, "", cancel_check()
+    except BaseException as exc:  # noqa: BLE001 - 后台任务必须恢复 UI
+        logger.exception("扫描 ADB 设备失败")
+        return [], f"{type(exc).__name__}: {exc}", False
 
 class DeviceScanPanel(QWidget):
     """局域网与本机模拟器扫描 UI；扫描执行由宿主接入。"""

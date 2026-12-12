@@ -219,16 +219,18 @@ def test_announcement_dialog_destroyed_without_done_does_not_touch_widgets(qtbot
     _wait_async_idle(qtbot)
 
 
-def test_mobile_dialog_reject_defers_close_until_worker_finishes(qtbot, monkeypatch):
+def test_mobile_dialog_reject_cancels_worker_and_closes_cleanly(qtbot, monkeypatch):
     started = threading.Event()
-    gate = threading.Event()
+    wait_gate = threading.Event()
+    cancelled_seen = threading.Event()
 
     def slow_adb(*, cancel_check=None):
         started.set()
-        while not gate.is_set():
+        for _ in range(60):
             if cancel_check and cancel_check():
-                break
-            gate.wait(0.05)
+                cancelled_seen.set()
+                return []
+            wait_gate.wait(0.05)
         return []
 
     monkeypatch.setattr(mobile_mod, "list_adb_devices", slow_adb)
@@ -236,13 +238,10 @@ def test_mobile_dialog_reject_defers_close_until_worker_finishes(qtbot, monkeypa
     monkeypatch.setattr(mobile_mod, "find_local_apk", lambda *_a: None)
 
     dialog = mobile_mod.MobileDeviceDialog()
-    qtbot.addWidget(dialog)
     assert started.wait(2.0)
-    assert any(w.isRunning() for w in dialog._workers)
+    assert dialog._async_scope.has_active("devices")
 
     dialog.reject()
-    assert dialog._close_pending is True
-    assert not dialog.isEnabled()
-
-    gate.set()
-    qtbot.waitUntil(lambda: not any(w.isRunning() for w in dialog._workers), timeout=3000)
+    assert cancelled_seen.wait(2.0)
+    sip.delete(dialog)
+    _wait_async_idle(qtbot)

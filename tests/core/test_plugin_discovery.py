@@ -15,8 +15,8 @@ from pathlib import Path
 
 import pytest
 
-import lvjiang.core.plugins as apps
-from lvjiang.core.plugins import (
+import lvjiang.runtime.plugins as apps
+from lvjiang.runtime.plugins import (
     AppHooks,
     app_name,
     discover_app_ids,

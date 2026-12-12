@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from lvjiang.core.account.service import AccountError, current_instance_id
-from lvjiang.core.ondevice import account_api
+from lvjiang.runtime.ondevice import account_api
 
 
 @pytest.fixture(autouse=True)

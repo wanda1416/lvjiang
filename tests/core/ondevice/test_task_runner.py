@@ -19,8 +19,8 @@ import time
 
 import pytest
 
-from lvjiang.core.ondevice import task_runner
 from lvjiang.core.paths import CONFIG_SUBDIRECTORIES
+from lvjiang.runtime.ondevice import task_runner
 
 # ─── 测试替身 ────────────────────────────────────────────────
 
@@ -79,7 +79,7 @@ def _clean_state(monkeypatch, tmp_path):
     get_interface_store().set_active("user", "tester")
     # 默认放行无障碍检查，需要测「未就绪」的用例自己覆盖
     monkeypatch.setattr(
-        "lvjiang.core.ondevice.a11y.is_ready", lambda: True, raising=False
+        "lvjiang.runtime.ondevice.a11y.is_ready", lambda: True, raising=False
     )
     yield
     if task_runner.is_running():
@@ -238,7 +238,7 @@ def test_device_lists_visible_class_workflow_without_exposing_other_dedicated_ta
         "pc_only": {"id": "pc_only", "env": ["windows"], "source_layer": "system"},
     })
     monkeypatch.setattr(discovery, "load_preferences", lambda: DailyScriptPrefs([], {}, {}))
-    monkeypatch.setattr("lvjiang.core.ondevice.plugins.ensure_loaded", lambda: None)
+    monkeypatch.setattr("lvjiang.runtime.ondevice.plugins.ensure_loaded", lambda: None)
 
     assert "demo_task" not in [item["id"] for item in discovery.list_exposed_scripts("android")]
     tasks = json.loads(task_runner.list_tasks())["tasks"]
@@ -259,7 +259,7 @@ def test_phone_without_ready_configuration_cannot_start_or_list_tasks():
 
 def test_start_rejects_when_a11y_not_ready(monkeypatch):
     _patch_discovery(monkeypatch, _fake_tasks({"id": "t1"}))
-    monkeypatch.setattr("lvjiang.core.ondevice.a11y.is_ready", lambda: False)
+    monkeypatch.setattr("lvjiang.runtime.ondevice.a11y.is_ready", lambda: False)
 
     data = json.loads(task_runner.start_task("t1"))
 

@@ -400,8 +400,8 @@ def test_task_package_batch_check_runs_inside_package_scope(isolated_env):
     from types import SimpleNamespace
     from unittest.mock import MagicMock
 
-    from lvjiang.core.batch.models import BatchScript
-    from lvjiang.core.batch.stages import StageExecutionMixin
+    from lvjiang.runtime.batch.models import BatchScript
+    from lvjiang.runtime.batch.stages import StageExecutionMixin
     from lvjiang.workflows.engine import WorkflowEngine
 
     _, _, loc_dir, _, _ = isolated_env

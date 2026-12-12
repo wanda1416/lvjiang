@@ -76,7 +76,7 @@ PC 端或手机端执行操作
 | 识别器 | `src/lvjiang/core/recognizers/` | 可插拔识别器（OCR / 模板匹配 / 颜色特征 / 参考图） |
 | 配置管理 | `src/lvjiang/core/config/` | 应用配置、会话管理、用户数据、工作流配置加载与合并、在线配置安装 |
 | 工作流 | `src/lvjiang/workflows/` | `.wf` DSL 语法解析（grammar/）、执行引擎（engine/）、通用内置函数（builtins/） |
-| 命令行 | `src/lvjiang/core/task_cli.py` | 不开界面的 `--list` / `--exec` 入口，与 GUI 共用引擎、配置快照与用户锁 |
+| 命令行 | `src/lvjiang/runtime/task_cli.py` | 不开界面的 `--list` / `--exec` 入口，与 GUI 共用引擎、配置快照与用户锁 |
 | 账户 / 同步 | `src/lvjiang/core/account/`、`core/sync/` | 账户身份与登录态；定义、用户、文档与总览账本的初始同步与增量对账 |
 | 智能调律 | `src/lvjiang/core/ai/`（含 `agent_*.py`） | 外部 Agent 接入（MCP）、文档发现与业务操作契约 |
 | 匿名统计 | `src/lvjiang/core/telemetry/` | 匿名调律数据收集、字段白名单校验与传输 |
@@ -85,7 +85,7 @@ PC 端或手机端执行操作
 | 插件 | `src/lvjiang/apps/<name>/` | 游戏/场景专属插件（识别器、工作流、UI Tab） |
 | 燕云插件 | `src/lvjiang/apps/yysls/` | 装备管理、评分、调律、材料识别、毕业率、出装搭配、智能调律、专属 UI（config/ + core/ + workflows/ + sync/ + ui/） |
 | 燕云剧情插件 | `src/lvjiang/apps/yysls_story/` | 剧情选项文案库匹配、`story_*` 内置函数与文案编辑对话框（依赖 yysls，入口在「燕云」菜单） |
-| 设备端 | `src/lvjiang/core/ondevice/`、`android/` | 安卓独立执行端：无障碍截图/手势桥接、rapidocr 设备端适配、Kotlin 宿主工程 |
+| 设备端 | `src/lvjiang/runtime/ondevice/`、`android/` | 安卓独立执行端：无障碍截图/手势桥接、rapidocr 设备端适配、Kotlin 宿主工程 |
 
 更多细节见 [架构文档](docs/30-design/01-architecture/README.md) 与 [DSL 语法文档](docs/40-reference/02-dsl/README.md)。
 

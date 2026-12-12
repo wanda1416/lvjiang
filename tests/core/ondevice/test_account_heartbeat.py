@@ -13,7 +13,7 @@ import time
 import pytest
 
 from lvjiang.core.account.service import AccountError
-from lvjiang.core.ondevice import account_api
+from lvjiang.runtime.ondevice import account_api
 
 
 class _Session:

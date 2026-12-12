@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from lvjiang.core.config.wf_configs import TRANSIENT_ID_PREFIX
-from lvjiang.core.execution import (
+from lvjiang.runtime.execution import (
     SingleTaskExecutor,
     finish_history_safely,
     normalize_script_failure,
@@ -63,7 +63,7 @@ def test_resolve_effective_params_scopes_and_overrides(monkeypatch) -> None:
     assert merged_params == {"count": 20, "mode": "turbo"}
 
     monkeypatch.setattr(
-        "lvjiang.core.execution.single_task.get_wf_config",
+        "lvjiang.runtime.execution.single_task.get_wf_config",
         lambda wf_id: {"threshold": 99} if wf_id == "auto_tuning" else {},
     )
     ded_params, ded_src = resolve_effective_params(
@@ -85,7 +85,7 @@ def test_save_task_result_and_to_serializable(tmp_path, monkeypatch) -> None:
     assert to_serializable([_Item()]) == [{"中文": 42}]
 
     monkeypatch.setattr(
-        "lvjiang.core.execution.single_task.task_result_path",
+        "lvjiang.runtime.execution.single_task.task_result_path",
         lambda user, flow_id, started_at, task_run_id="", interrupted=False: (
             tmp_path / f"{user}_{flow_id}_{task_run_id}_{int(interrupted)}.json"
         ),

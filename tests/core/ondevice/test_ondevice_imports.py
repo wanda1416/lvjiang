@@ -49,9 +49,9 @@ def test_ondevice_entrypoints_import_without_pyqt6(tmp_path) -> None:
 
         init_i18n("zh_CN")
 
-        from lvjiang.core.ondevice import task_runner
-        from lvjiang.core.ondevice import offline, workflow_runner, plugins, task_settings, bootstrap, user_settings
-        from lvjiang.core.ondevice import workbench, batch
+        from lvjiang.runtime.ondevice import task_runner
+        from lvjiang.runtime.ondevice import offline, workflow_runner, plugins, task_settings, bootstrap, user_settings
+        from lvjiang.runtime.ondevice import workbench, batch
         assert callable(batch.prepare) and callable(batch.editor)
         assert __import__("json").loads(batch.editor())["ok"]
         assert not __import__("json").loads(batch.view())["ok"]
@@ -69,7 +69,7 @@ def test_ondevice_entrypoints_import_without_pyqt6(tmp_path) -> None:
         # 设备构建组合根按名装配插件：用与真实插件无关的假插件验证这条链路。
         plugins.configure_apps(DEMO_SPEC)
         plugins.ensure_loaded()
-        from lvjiang.core.plugins import get_registered_app_ids
+        from lvjiang.runtime.plugins import get_registered_app_ids
         assert "demo_app" in get_registered_app_ids()
         from lvjiang.workflows.implementations import get_workflow_class
         import importlib

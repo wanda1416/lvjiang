@@ -35,11 +35,13 @@ from lvjiang.ui.execution.feedback import (
 )
 from lvjiang.ui.widgets.combo_box import AutoWidthComboBox
 
-from ...core.batch.config import (
+from ...core.profile.schema import get_profile_config
+from ...i18n import tr, tr_label
+from ...runtime.batch.config import (
     BatchConfigItem,
     load_batch_config,
 )
-from ...core.batch.run import (
+from ...runtime.batch.run import (
     BatchRunDraft,
     BatchSelection,
     active_group_id,
@@ -48,8 +50,6 @@ from ...core.batch.run import (
     save_draft,
     set_active_group_id,
 )
-from ...core.profile.schema import get_profile_config
-from ...i18n import tr, tr_label
 from ..widgets.button_styles import (
     apply_button_style,
     apply_execution_button_style,
@@ -255,7 +255,7 @@ class BatchTab(_BatchExecutionMixin, QWidget):
 
     def _add_plugin_batch_actions(self) -> None:
         """把注册表中的批量动作构建器放进统一动作行；无控件时整行隐藏。"""
-        from ...core.plugins import get_registry
+        from ...runtime.plugins import get_registry
         row = self._batch_action_row
         if row is None:
             return
@@ -1185,7 +1185,7 @@ class BatchTab(_BatchExecutionMixin, QWidget):
             logger.warning(f"指定顺序排序已取消：Profile 定义不存在: {key}")
             return
         order = self._tree_order(self._user_list, self._user_name)
-        from ...core.batch.run import profile_user_order
+        from ...runtime.batch.run import profile_user_order
         sorted_order, missing = profile_user_order(order, key, group.profile_sort_direction)
         self._updating_user_list = True
         try:

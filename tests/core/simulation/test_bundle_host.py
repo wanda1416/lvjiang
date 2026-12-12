@@ -7,11 +7,11 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from lvjiang.core.simulation.bundle import bundle_workflow, verify_bundle
-from lvjiang.core.simulation.demo import make_demo
-from lvjiang.core.simulation.host import recording_scope
-from lvjiang.core.simulation.runner import run_cases
-from lvjiang.core.simulation.scenario import SimulationError
+from lvjiang.runtime.simulation.bundle import bundle_workflow, verify_bundle
+from lvjiang.runtime.simulation.demo import make_demo
+from lvjiang.runtime.simulation.host import recording_scope
+from lvjiang.runtime.simulation.runner import run_cases
+from lvjiang.runtime.simulation.scenario import SimulationError
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -114,7 +114,7 @@ def test_real_engine_scope_closes_and_restores_backends(tmp_path, outcome):
 def test_recorder_setup_failure_does_not_change_actual_business_result(
     tmp_path, monkeypatch
 ):
-    import lvjiang.core.simulation.host as host
+    import lvjiang.runtime.simulation.host as host
     from lvjiang.workflows.engine import WorkflowEngine
 
     def fail(*_a, **_k):
@@ -248,8 +248,8 @@ def test_capture_layout_and_reviewed_cli_context_are_usable_without_live_config(
     import sys
 
     from lvjiang.core.layout.models import Layout
-    from lvjiang.core.simulation.recording import annotation_template
-    from lvjiang.core.simulation.scenario import Scenario
+    from lvjiang.runtime.simulation.recording import annotation_template
+    from lvjiang.runtime.simulation.scenario import Scenario
     from lvjiang.workflows.engine import WorkflowEngine
 
     class Capture:
@@ -307,7 +307,7 @@ def test_capture_layout_and_reviewed_cli_context_are_usable_without_live_config(
 def test_recorder_close_failure_keeps_business_return_and_scope_restoration(
     tmp_path, monkeypatch
 ):
-    import lvjiang.core.simulation.host as host
+    import lvjiang.runtime.simulation.host as host
     from lvjiang.workflows.engine import WorkflowEngine
 
     original = host.FullTaskRecorder.close

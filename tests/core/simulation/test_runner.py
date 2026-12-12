@@ -4,8 +4,8 @@ import hashlib
 import json
 from pathlib import Path
 
-from lvjiang.core.simulation.demo import make_demo
-from lvjiang.core.simulation.runner import run_cases
+from lvjiang.runtime.simulation.demo import make_demo
+from lvjiang.runtime.simulation.runner import run_cases
 
 
 def change_workflow(root: Path, code: str):
@@ -41,7 +41,7 @@ def test_parallel_real_ocr_navigation_and_wrong_click_do_not_share_state(tmp_pat
     assert "12345" in trace.read_text(encoding="utf-8")
     assert "67890" in trace.read_text(encoding="utf-8")
     # Real WF+OCR collection -> immutable raw tape -> explicit human-style graph -> replay.
-    from lvjiang.core.simulation.recording import annotation_template, compile_tape
+    from lvjiang.runtime.simulation.recording import annotation_template, compile_tape
 
     tape = Path(good_result["case_directory"]) / "recording"
     assert good_result["recording_complete"] is True
@@ -147,7 +147,7 @@ def test_worker_guard_blocks_network_process_and_outside_io(tmp_path):
     code = """
 import socket, subprocess, sys
 from pathlib import Path
-from lvjiang.core.simulation.runner import _guard
+from lvjiang.runtime.simulation.runner import _guard
 runtime, fixture, outside = map(Path, sys.argv[1:])
 _guard(runtime, fixture)
 operations = [socket.socket, lambda: outside.read_text(encoding='utf-8'),

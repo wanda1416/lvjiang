@@ -47,11 +47,6 @@ from PyQt6.QtWidgets import (
 )
 
 from ...core.config.wf_configs import get_wf_config, update_wf_config
-from ...core.task_params import (
-    merge_task_params,
-    parameters_for_env,
-    resolve_task_params,
-)
 from ...core.users.document import (
     delete_user_workflow_params,
     get_user_skipped_tasks,
@@ -60,6 +55,11 @@ from ...core.users.document import (
     set_user_workflow_params,
 )
 from ...i18n import tr
+from ...runtime.task_params import (
+    merge_task_params,
+    parameters_for_env,
+    resolve_task_params,
+)
 from ...workflows.discovery import script_display_name, script_supports_env
 from ..widgets.button_styles import (
     apply_compact_button_style,

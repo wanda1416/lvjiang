@@ -4,20 +4,20 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from lvjiang.core.access import acquire_user_resources
-from lvjiang.core.batch import scheduler as sched_mod
-from lvjiang.core.batch.config import (
+from lvjiang.core.users.document import User, save_user_metadata
+from lvjiang.runtime.batch import scheduler as sched_mod
+from lvjiang.runtime.batch.config import (
     BatchWorkflows,
     validate_unit_workflows,
 )
-from lvjiang.core.batch.models import (
+from lvjiang.runtime.batch.models import (
     ST_SKIPPED,
     BatchContext,
     BatchRunSpec,
     BatchScript,
     BatchStageResult,
 )
-from lvjiang.core.batch.stages import SelectUserResult
-from lvjiang.core.users.document import User, save_user_metadata
+from lvjiang.runtime.batch.stages import SelectUserResult
 
 
 def test_validate_unit_workflows_requires_select_user_for_attr_mode() -> None:

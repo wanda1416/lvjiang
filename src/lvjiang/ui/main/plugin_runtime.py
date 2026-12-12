@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from ...core.config.models import HotkeyConfig
-from ...core.plugins.runtime import (
+from ...runtime.plugins.runtime import (
     BatchDraftSnapshot,
     RunEventListener,
     RunSnapshot,
@@ -93,7 +93,7 @@ class PluginRuntime:
     def start_workflow(self, config: Any, username: str, overrides: dict) -> None:
         submit = getattr(self._host, "submit_execution", None)
         if callable(submit):
-            from ...core.execution import ExecutionRequest
+            from ...runtime.execution import ExecutionRequest
             submit(ExecutionRequest(
                 kind="task",
                 target_id=self.current_target_id,

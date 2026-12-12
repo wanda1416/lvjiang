@@ -9,14 +9,14 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from lvjiang.core import task_diagnostics as diag
-from lvjiang.core.task_diagnostics_bundle import (
+from lvjiang.runtime import task_diagnostics as diag
+from lvjiang.runtime.task_diagnostics_bundle import (
     list_diagnostic_sessions,
     pack_diagnostic_session,
     write_thin_session,
     zip_has_new_format,
 )
-from lvjiang.core.task_diagnostics_dump import (
+from lvjiang.runtime.task_diagnostics_dump import (
     PACKAGE_LIVE_DUMP,
     PACKAGE_MEMORY_EXPORT,
     PACKAGE_TASK_DUMP,
@@ -485,7 +485,7 @@ def test_mid_start_live_dump_from_all_off(tmp_path):
 
 def test_max_upload_bytes_matches_limits_and_thin_keeps_contiguous_tail(tmp_path):
     from lvjiang.core.feedback.limits import MAX_DIAGNOSTIC_BUNDLE_BYTES
-    from lvjiang.core.task_diagnostics_dump import MAX_UPLOAD_BYTES
+    from lvjiang.runtime.task_diagnostics_dump import MAX_UPLOAD_BYTES
 
     assert MAX_UPLOAD_BYTES == MAX_DIAGNOSTIC_BUNDLE_BYTES == 64_000_000
 
@@ -550,12 +550,12 @@ def test_start_live_dump_when_armed_clears_task_dump_armed(tmp_path):
 def test_single_task_and_batch_metadata_and_labels(tmp_path):
     import zipfile
 
-    from lvjiang.core.task_diagnostics_bundle import (
+    from lvjiang.runtime.task_diagnostics_bundle import (
         inspect_session,
         pack_diagnostic_session,
         write_thin_session,
     )
-    from lvjiang.core.task_diagnostics_dump import (
+    from lvjiang.runtime.task_diagnostics_dump import (
         SESSION_KIND_BATCH,
         SESSION_KIND_MEMORY_EXPORT,
         SESSION_KIND_SINGLE,

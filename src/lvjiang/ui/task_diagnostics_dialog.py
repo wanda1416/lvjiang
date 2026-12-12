@@ -30,15 +30,15 @@ from PyQt6.QtWidgets import (
 )
 
 from .. import constants
-from ..core.task_diagnostics import DiagnosticFrame, TaskDiagnostics
-from ..core.task_diagnostics_dump import (
+from ..i18n import tr
+from ..runtime.task_diagnostics import DiagnosticFrame, TaskDiagnostics
+from ..runtime.task_diagnostics_dump import (
     PACKAGE_LIVE_DUMP,
     PACKAGE_TASK_DUMP,
     format_byte_size,
     frame_identity,
     parse_frame_metadata,
 )
-from ..i18n import tr
 from .widgets.button_styles import (
     apply_compact_button_style,
     apply_dialog_button_box_style,

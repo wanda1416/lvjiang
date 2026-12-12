@@ -35,7 +35,7 @@ def test_yysls_ondevice_modules_import_without_pyqt6(tmp_path) -> None:
 
         init_i18n("zh_CN")
 
-        from lvjiang.core.ondevice import plugins
+        from lvjiang.runtime.ondevice import plugins
         from lvjiang.apps.yysls.ondevice import tuning_config
         from lvjiang.apps.yysls.ondevice import loadout_view
         assert callable(loadout_view.plan_view)

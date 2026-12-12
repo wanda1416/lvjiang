@@ -24,10 +24,10 @@ from lvjiang.ui.execution.feedback import (
     show_running_feedback,
 )
 
-from ...core.batch.config import (
+from ...i18n import tr
+from ...runtime.batch.config import (
     BatchConfigItem,
 )
-from ...i18n import tr
 from ..main.run_control import (
     STATE_PAUSING,
     STATE_STOPPING,
@@ -87,7 +87,7 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
             if config is None:
                 self._show_start_error(tr("暂无配置组，请先通过「工具 → 批量配置」添加"))
                 return
-            from ...core.plugins.runtime import BatchSubmission
+            from ...runtime.plugins.runtime import BatchSubmission
             router = self._host._submission_router
             assert router is not None
             registry = getattr(self._host, "_execution_targets", None)
@@ -190,7 +190,7 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
         # 定义 + 草稿 → 不可变快照。之后再改配置组、改用户资料或在本页重新勾选，
         # 都不会影响这一批：调度器只认这份快照。「用户声明跳过」在这一刻读一次
         # 用户资料并冻结；运行中改声明不会改变本批。
-        from ...core.batch.exclusions import collect_exclusions
+        from ...runtime.batch.exclusions import collect_exclusions
 
         attr_mode = config.execution_unit_key != "user"
         manager = getattr(self._host, "_user_manager", None)

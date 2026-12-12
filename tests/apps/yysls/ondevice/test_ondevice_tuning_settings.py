@@ -6,11 +6,11 @@
 import json
 
 from lvjiang.core.config.interface import get_interface_store
-from lvjiang.core.ondevice import task_settings
 from lvjiang.core.users.document import (
     get_user_workflow_params,
     set_user_workflow_params,
 )
+from lvjiang.runtime.ondevice import task_settings
 from tests.core.ondevice.test_ondevice_task_settings import (
     editor,  # noqa: F401 - 共用夹具
 )
@@ -18,7 +18,7 @@ from tests.core.ondevice.test_ondevice_task_settings import (
 
 def test_tuning_adapter_keeps_execution_user_and_desktop_parameters(editor, monkeypatch):  # noqa: F811
     from lvjiang.apps.yysls.ondevice import tuning_config
-    from lvjiang.core.ondevice import plugins
+    from lvjiang.runtime.ondevice import plugins
 
     monkeypatch.setattr(plugins, "ensure_loaded", lambda *_args: None)
     monkeypatch.setattr(task_settings, "_adapter", lambda _task: tuning_config)

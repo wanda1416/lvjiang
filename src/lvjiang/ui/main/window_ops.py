@@ -926,7 +926,7 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
         run_context = manager.run_for_target(target_id) if manager is not None else None
         gate_lease = getattr(run_context, "gate_lease", None) if run_context is not None else None
         if gate_lease is not None and getattr(execution_target.input_ctrl, "background_mode", False):
-            from ...core.execution import resolve_target_lock_key
+            from ...runtime.execution import resolve_target_lock_key
             gate = self._get_execution_gate()
             new_key = resolve_target_lock_key(
                 "windows", target_id, background_mode=True, window=target,

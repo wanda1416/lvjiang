@@ -7,7 +7,11 @@ import cv2
 import numpy as np
 import pytest
 
-from lvjiang.core.simulation.scenario import Scenario, SimulatedDevice, SimulationError
+from lvjiang.runtime.simulation.scenario import (
+    Scenario,
+    SimulatedDevice,
+    SimulationError,
+)
 
 
 def make_case(root):

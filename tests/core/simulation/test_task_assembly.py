@@ -10,9 +10,9 @@ def test_desktop_start_freezes_diagnostic_options_and_task_identity(
     from lvjiang.core.config.models import InputSimConfig
     from lvjiang.core.layout.models import Layout
     from lvjiang.core.ocr.engine import OCREngine
-    from lvjiang.core.simulation.demo import make_demo
-    from lvjiang.core.simulation.scenario import Scenario, SimulatedDevice
-    from lvjiang.core.task_diagnostics import DiagnosticOptions, TaskDiagnostics
+    from lvjiang.runtime.simulation.demo import make_demo
+    from lvjiang.runtime.simulation.scenario import Scenario, SimulatedDevice
+    from lvjiang.runtime.task_diagnostics import DiagnosticOptions, TaskDiagnostics
     from lvjiang.ui.main.run_control import RunControlMixin
     from lvjiang.workflows.engine.builders import DeviceWorkflowEngineBuilder
 
@@ -82,15 +82,15 @@ def test_batch_real_dispatch_uses_history_task_and_batch_ids(
     tmp_path, monkeypatch, qapp
 ):
     from lvjiang import constants
-    from lvjiang.core.batch.models import BatchContext, BatchRunSpec, BatchScript
-    from lvjiang.core.batch.scheduler import BatchScheduler
     from lvjiang.core.config.users import SessionManager
     from lvjiang.core.layout.models import Layout
     from lvjiang.core.ocr.engine import OCREngine
-    from lvjiang.core.simulation.demo import make_demo
-    from lvjiang.core.simulation.scenario import Scenario, SimulatedDevice
-    from lvjiang.core.task_diagnostics import DiagnosticOptions, TaskDiagnostics
     from lvjiang.core.users.document import User, save_user_metadata
+    from lvjiang.runtime.batch.models import BatchContext, BatchRunSpec, BatchScript
+    from lvjiang.runtime.batch.scheduler import BatchScheduler
+    from lvjiang.runtime.simulation.demo import make_demo
+    from lvjiang.runtime.simulation.scenario import Scenario, SimulatedDevice
+    from lvjiang.runtime.task_diagnostics import DiagnosticOptions, TaskDiagnostics
 
     monkeypatch.setattr(constants, "PROJECT_ROOT", tmp_path)
     users = tmp_path / "users"

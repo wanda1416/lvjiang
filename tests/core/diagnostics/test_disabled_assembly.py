@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from lvjiang.core import task_diagnostics as diag
+from lvjiang.runtime import task_diagnostics as diag
 from lvjiang.workflows.engine import WorkflowEngine
 
 
@@ -159,9 +159,9 @@ def test_disabled_desktop_keeps_backend_cache_scope_and_business_results(
 def test_disabled_batch_builder_keeps_unmodified_dependencies_and_controls(
     tmp_path, monkeypatch, qapp
 ):
-    from lvjiang.core.batch.models import BatchContext, BatchRunSpec
-    from lvjiang.core.batch.scheduler import BatchScheduler
     from lvjiang.core.config.users import SessionManager
+    from lvjiang.runtime.batch.models import BatchContext, BatchRunSpec
+    from lvjiang.runtime.batch.scheduler import BatchScheduler
 
     def forbidden(*args, **kwargs):
         pytest.fail("Disabled batch built a diagnostic scope/recorder")

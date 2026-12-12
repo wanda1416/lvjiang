@@ -186,8 +186,8 @@ def _write_session(
 ):
     import json
 
-    from lvjiang.core.task_diagnostics import DiagnosticFrame
-    from lvjiang.core.task_diagnostics_dump import write_export_session
+    from lvjiang.runtime.task_diagnostics import DiagnosticFrame
+    from lvjiang.runtime.task_diagnostics_dump import write_export_session
 
     # Use the real writer then rewrite package_type if needed.
     frames_data = []
@@ -388,8 +388,8 @@ def test_finished_dump_with_real_service_is_selectable_not_writing(tmp_path, mon
 
     from lvjiang.core.feedback import draft as feedback_draft
     from lvjiang.core.feedback import logtail
-    from lvjiang.core.task_diagnostics import DiagnosticFrame, TaskDiagnostics
-    from lvjiang.core.task_diagnostics_dump import PACKAGE_LIVE_DUMP
+    from lvjiang.runtime.task_diagnostics import DiagnosticFrame, TaskDiagnostics
+    from lvjiang.runtime.task_diagnostics_dump import PACKAGE_LIVE_DUMP
 
     logs = tmp_path / "logs"
     logs.mkdir()
@@ -540,7 +540,7 @@ def test_picker_export_cache_and_thin_pack(tmp_path, qtbot):
 
     import numpy as np
 
-    from lvjiang.core.task_diagnostics import DiagnosticFrame, TaskDiagnostics
+    from lvjiang.runtime.task_diagnostics import DiagnosticFrame, TaskDiagnostics
     from lvjiang.ui.notices.diagnostic_picker import DiagnosticBundlePickerDialog
 
     root = tmp_path / "diagnostics"
@@ -583,7 +583,7 @@ def test_picker_searches_tasks_inside_batch_and_shows_segment_hint(tmp_path, qtb
 
     import numpy as np
 
-    from lvjiang.core.task_diagnostics import TaskDiagnostics
+    from lvjiang.runtime.task_diagnostics import TaskDiagnostics
     from lvjiang.ui.notices.diagnostic_picker import DiagnosticBundlePickerDialog
 
     root = tmp_path / "diagnostics"

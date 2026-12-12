@@ -13,12 +13,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from lvjiang.core.batch.config import (  # noqa: E402
+from lvjiang.runtime.batch.config import (  # noqa: E402
     BatchConfigItem,
     BatchWorkflows,
     mutate_batch_config,
 )
-from lvjiang.core.batch.run import (  # noqa: E402
+from lvjiang.runtime.batch.run import (  # noqa: E402
     BatchSelection,
     load_draft,
     save_draft,

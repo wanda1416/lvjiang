@@ -31,7 +31,7 @@ def get_tuning_config(username: str) -> str:
              "error": str}
     """
     try:
-        from ....core.ondevice.plugins import ensure_loaded
+        from ....runtime.ondevice.plugins import ensure_loaded
 
         ensure_loaded(("yysls",))
 
@@ -134,7 +134,7 @@ def save_tuning_config(payload: str, username: str) -> str:
         校验规则与桌面 _start_tuning 一致，message 可直接 toast。
     """
     try:
-        from ....core.ondevice.plugins import ensure_loaded
+        from ....runtime.ondevice.plugins import ensure_loaded
 
         ensure_loaded(("yysls",))
 

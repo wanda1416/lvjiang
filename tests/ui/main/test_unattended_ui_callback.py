@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from lvjiang.core.batch.models import UnattendedInterrupt
+from lvjiang.runtime.batch.models import UnattendedInterrupt
 from lvjiang.ui.main.run_control import RunControlMixin
 
 

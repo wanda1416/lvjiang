@@ -36,8 +36,8 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from ...core.param_require import RequireError, visible_parameter_names
 from ...workflows.builtins._coerce import to_bool
+from ...workflows.param_require import RequireError, visible_parameter_names
 from .combo_box import AutoWidthComboBox
 from .misc import FlowContainer, FlowLayout
 

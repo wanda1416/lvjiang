@@ -9,7 +9,8 @@ from typing import TYPE_CHECKING, Any, cast
 from loguru import logger
 from PyQt6.QtWidgets import QMessageBox, QWidget
 
-from ...core.execution import (
+from ...i18n import tr
+from ...runtime.execution import (
     ExecutionGate,
     ExecutionRequest,
     GateDenial,
@@ -23,7 +24,6 @@ from ...core.execution import (
     resolve_window_offset,
     save_task_result,
 )
-from ...i18n import tr
 from ...workflows.engine import WorkflowEngine
 from ..execution.feedback import (
     apply_idle_start,
@@ -839,7 +839,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         不会自动读取引擎标志。批量阶段通过这条回调把 pause 改道，调度任务与
         生命周期 hook 也必须一致，否则登录/准备会停在等人。
         """
-        from ...core.batch.models import UnattendedInterrupt
+        from ...runtime.batch.models import UnattendedInterrupt
 
         normal = self._create_ui_callback(run_context)
 
@@ -1414,7 +1414,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             self._save_daily_config()
 
         if intercept:
-            from ...core.plugins.runtime import DailySubmission
+            from ...runtime.plugins.runtime import DailySubmission
             assert router is not None
             registry = getattr(self, "_execution_targets", None)
             router.submit_daily(DailySubmission(
@@ -1534,7 +1534,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
 
         if lifecycle is not None:
             def _workflow_fn():
-                from ...core.execution import run_item_with_lifecycle
+                from ...runtime.execution import run_item_with_lifecycle
                 lc_out = run_item_with_lifecycle(
                     engine,
                     _run_main,
@@ -1740,7 +1740,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         hook_run = bool(run_context.metadata.get("hook_run"))
 
         if isinstance(result_or_exception, BaseException):
-            from ...core.batch.models import UnattendedInterrupt
+            from ...runtime.batch.models import UnattendedInterrupt
 
             unattended_hit = isinstance(result_or_exception, UnattendedInterrupt)
             error_text = (
@@ -2250,7 +2250,7 @@ def _owner_event_fields(context: Any) -> dict[str, Any]:
 
 
 def _emit_run_started(host: Any, context: Any) -> None:
-    from ...core.plugins.runtime import RunStartedEvent
+    from ...runtime.plugins.runtime import RunStartedEvent
     _emit_run_event(host, "on_run_started", RunStartedEvent(
         **_owner_event_fields(context)))
 
@@ -2259,7 +2259,7 @@ def _emit_run_finished(
     host: Any, context: Any, status: str, *,
     error: str = "", final_user: str = "",
 ) -> None:
-    from ...core.plugins.runtime import RunFinishedEvent
+    from ...runtime.plugins.runtime import RunFinishedEvent
     _emit_run_event(host, "on_run_finished", RunFinishedEvent(
         **_owner_event_fields(context),
         status=status, error=error, final_user=final_user,
@@ -2267,7 +2267,7 @@ def _emit_run_finished(
 
 
 def _emit_stop_requested(host: Any, context: Any, *, pause_dispatch: bool) -> None:
-    from ...core.plugins.runtime import StopRequestedEvent
+    from ...runtime.plugins.runtime import StopRequestedEvent
     fields = _owner_event_fields(context)
     _emit_run_event(host, "on_stop_requested", StopRequestedEvent(
         owner_id=fields["owner_id"],
@@ -2278,7 +2278,7 @@ def _emit_stop_requested(host: Any, context: Any, *, pause_dispatch: bool) -> No
 
 
 def _emit_run_control_changed(host: Any) -> None:
-    from ...core.plugins.runtime import RunControlChangedEvent
+    from ...runtime.plugins.runtime import RunControlChangedEvent
     context = getattr(host, "_current_run_context", None)
     run_state = str(getattr(host, "_run_state", "idle"))
     lifecycle_active = (

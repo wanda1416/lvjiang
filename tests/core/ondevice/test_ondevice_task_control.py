@@ -4,7 +4,7 @@ import threading
 
 import pytest
 
-from lvjiang.core.ondevice import task_runner as runner
+from lvjiang.runtime.ondevice import task_runner as runner
 from lvjiang.workflows.errors import WorkflowAbort
 
 
@@ -156,7 +156,7 @@ def test_selecting_next_user_preserves_run_owner_and_is_blocked_while_paused(sta
     store = SimpleNamespace(get_active=lambda key, default="": active.get(key, default),
                             set_active=lambda key, value: active.__setitem__(key, value))
     monkeypatch.setattr("lvjiang.core.config.interface.get_interface_store", lambda: store)
-    monkeypatch.setattr("lvjiang.core.ondevice.offline.configuration_status", lambda: {"ready": True})
+    monkeypatch.setattr("lvjiang.runtime.ondevice.offline.configuration_status", lambda: {"ready": True})
     monkeypatch.setattr(runner, "local_user_names", lambda: ["runner", "viewer"])
     state.begin("task", "test", "runner")
     state.finish(runner.STATE_DONE, "流程结束")
@@ -185,9 +185,9 @@ def test_device_result_uses_pc_output_tree_and_relative_history(tmp_path, monkey
     session_type = daily_history.TaskRunSession
     monkeypatch.setattr(daily_history, "TaskRunSession", lambda **kwargs: session_type(
         **kwargs, repository=repository, started_at=started, task_run_id="device-run"))
-    monkeypatch.setattr("lvjiang.core.ondevice.diagnostics.record", lambda *args: None)
+    monkeypatch.setattr("lvjiang.runtime.ondevice.diagnostics.record", lambda *args: None)
     monkeypatch.setattr("lvjiang.core.config.wf_configs.get_wf_config", lambda *args: {})
-    monkeypatch.setattr("lvjiang.core.task_params.resolve_task_params", lambda *args: ({}, {}))
+    monkeypatch.setattr("lvjiang.runtime.task_params.resolve_task_params", lambda *args: ({}, {}))
     engine = SimpleNamespace(run_username="用户甲", users_dir=tmp_path,
                              execute=lambda *args, **kwargs: {"message": "完成"})
     monkeypatch.setattr(runner, "_get_engine", lambda: engine)

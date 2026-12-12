@@ -5,8 +5,8 @@ import json
 import numpy as np
 import pytest
 
-from lvjiang.core.simulation.recording import FullTaskRecorder, compile_tape
-from lvjiang.core.simulation.scenario import Scenario, SimulationError
+from lvjiang.runtime.simulation.recording import FullTaskRecorder, compile_tape
+from lvjiang.runtime.simulation.scenario import Scenario, SimulationError
 
 
 def test_full_tape_exceeds_100_and_compiles_only_explicit_edges(tmp_path):
@@ -138,7 +138,7 @@ def test_observer_failure_does_not_replace_recognition_frame():
 def test_bounded_queue_overflow_and_disk_quota_mark_incomplete(tmp_path, monkeypatch):
     import threading
 
-    import lvjiang.core.simulation.recording as recording
+    import lvjiang.runtime.simulation.recording as recording
 
     entered, release = threading.Event(), threading.Event()
     real_encode = recording.cv2.imencode
@@ -179,7 +179,7 @@ def test_bounded_queue_overflow_and_disk_quota_mark_incomplete(tmp_path, monkeyp
 def test_post_recording_annotations_bind_selected_frames_without_rewriting_tape(
     tmp_path,
 ):
-    from lvjiang.core.simulation.recording import annotation_template
+    from lvjiang.runtime.simulation.recording import annotation_template
 
     wf = tmp_path / "task.wf"
     wf.write_text("return 0\n", encoding="utf-8")

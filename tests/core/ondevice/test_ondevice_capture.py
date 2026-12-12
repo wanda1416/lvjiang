@@ -4,8 +4,8 @@ from unittest.mock import Mock
 import pytest
 
 from lvjiang.core.input import capture_base
-from lvjiang.core.ondevice import a11y
-from lvjiang.core.ondevice.capture import A11yCapture
+from lvjiang.runtime.ondevice import a11y
+from lvjiang.runtime.ondevice.capture import A11yCapture
 
 
 class _FakeTime:

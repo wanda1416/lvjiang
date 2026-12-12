@@ -203,11 +203,11 @@ def test_batch_tab_rounds_lives_in_top_bar_and_does_not_persist_to_draft(
 
     from PyQt6.QtWidgets import QGroupBox, QSpinBox
 
-    from lvjiang.core.batch.config import BatchConfig, BatchConfigItem
-    from lvjiang.core.batch.models import BatchRunSpec, BatchScript
-    from lvjiang.core.batch.run import BatchRunDraft, load_draft, save_draft
     from lvjiang.core.config.interface import InterfaceStore
     from lvjiang.core.config.models import UserConfig
+    from lvjiang.runtime.batch.config import BatchConfig, BatchConfigItem
+    from lvjiang.runtime.batch.models import BatchRunSpec, BatchScript
+    from lvjiang.runtime.batch.run import BatchRunDraft, load_draft, save_draft
     from lvjiang.ui.batch.batch_tab import BatchTab
 
     store = InterfaceStore(tmp_path / "interface.json")

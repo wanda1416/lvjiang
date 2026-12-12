@@ -4,7 +4,7 @@ from dataclasses import fields, is_dataclass
 
 import pytest
 
-from lvjiang.core.task_params import parameters_for_values
+from lvjiang.runtime.task_params import parameters_for_values
 from lvjiang.workflows.builtins._registry import _FUNCTION_REGISTRY
 from lvjiang.workflows.engine.signals import _ReturnSignal
 from lvjiang.workflows.grammar import parse_file, parse_text

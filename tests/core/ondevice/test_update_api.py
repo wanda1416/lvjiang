@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from lvjiang.core.ondevice import update_api
+from lvjiang.runtime.ondevice import update_api
 
 
 def _call(path: Path | str, version: str = "1.2.3") -> dict:

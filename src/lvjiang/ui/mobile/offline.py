@@ -31,8 +31,8 @@ from ...core.config.plans import android_plans, get_active_plan_id, load_plans
 from ...core.history.transfer import history_channels
 from ...core.layout.config import load_layout_entries
 from ...core.license import has_feature
-from ...core.offline_bundle import build_offline_bundle
 from ...i18n import tr
+from ...runtime.offline_bundle import build_offline_bundle
 from ..widgets.button_styles import apply_button_style
 from ..widgets.combo_box import AutoWidthComboBox, ComboWidthMode
 

@@ -17,8 +17,8 @@
 
 from __future__ import annotations
 
-from lvjiang.core.plugins import AppHooks
 from lvjiang.i18n import tr
+from lvjiang.runtime.plugins import AppHooks
 
 # 纯逻辑接口继续从包内子模块转出，供测试与 .wf 内置函数使用；
 # 这里不转出 .dialog（Qt）。

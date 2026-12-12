@@ -5,7 +5,7 @@ from types import ModuleType
 
 import pytest
 
-from lvjiang.core.plugins import AppHooks, load_app, register_hooks
+from lvjiang.runtime.plugins import AppHooks, load_app, register_hooks
 
 
 def test_uninstalled_optional_app_has_clear_error():

@@ -14,8 +14,8 @@ def main():
     repo = Path(__file__).resolve().parents[3]
     install_project_config_write_guard(repo / "config")
     from lvjiang import constants
-    from lvjiang.core.ondevice.plugins import configure_apps
-    from lvjiang.core.plugins import builtin_app_ids
+    from lvjiang.runtime.ondevice.plugins import configure_apps
+    from lvjiang.runtime.plugins import builtin_app_ids
 
     root = constants.PROJECT_ROOT
     assert root.resolve() != repo
@@ -63,7 +63,7 @@ def main():
             }
 
     before = business_rows()
-    from lvjiang.core.ondevice.bootstrap import initialize
+    from lvjiang.runtime.ondevice.bootstrap import initialize
 
     result = json.loads(initialize(sys.argv[1]))
     assert result["ok"], result
@@ -86,11 +86,11 @@ def main():
         '{"workflow_params":{"daily":{"count":1},"pc_only":{"count":2}}}',
         encoding="utf-8",
     )
-    from lvjiang.core.offline_bundle import build_offline_bundle
+    from lvjiang.runtime.offline_bundle import build_offline_bundle
 
     archive = pc / "bundle.zip"
     build_offline_bundle(pc, archive, username="tester", layout="android")
-    from lvjiang.core.ondevice.offline import apply_sync
+    from lvjiang.runtime.ondevice.offline import apply_sync
 
     preserve = sys.argv[2] == "true"
     result = json.loads(apply_sync(str(archive), preserve, True))

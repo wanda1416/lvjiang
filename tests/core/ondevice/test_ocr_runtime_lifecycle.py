@@ -7,7 +7,7 @@ import numpy as np
 
 from lvjiang.core.ocr.config import ocr_engine_options
 from lvjiang.core.ocr.engine import OCREngine
-from lvjiang.core.ondevice import offline, task_runner, workflow_runner
+from lvjiang.runtime.ondevice import offline, task_runner, workflow_runner
 
 
 def test_android_uses_native_backend_without_changing_pc_defaults(monkeypatch):
@@ -19,7 +19,7 @@ def test_android_uses_native_backend_without_changing_pc_defaults(monkeypatch):
         return SimpleNamespace()
 
     monkeypatch.setitem(sys.modules, "rapidocr_onnxruntime", SimpleNamespace(RapidOCR=backend))
-    monkeypatch.setattr("lvjiang.core.ondevice.native_ocr.NativeOCRBackend",
+    monkeypatch.setattr("lvjiang.runtime.ondevice.native_ocr.NativeOCRBackend",
                         lambda config: device_configs.append(config) or SimpleNamespace())
     assert OCREngine()._ensure_loaded()
     assert workflow_runner._create_ocr()._ensure_loaded()
@@ -106,7 +106,7 @@ def test_configuration_reload_releases_cached_ocr_before_discard(monkeypatch):
         _ocr=SimpleNamespace(close=lambda: released.append("models")),
     )
     monkeypatch.setattr(task_runner, "_ENGINE", engine)
-    monkeypatch.setattr("lvjiang.core.ondevice.onnx_session.close_sessions", lambda: released.append("partial"))
+    monkeypatch.setattr("lvjiang.runtime.ondevice.onnx_session.close_sessions", lambda: released.append("partial"))
     task_runner.release_engine()
     assert task_runner._ENGINE is None
     assert released == ["frames", "models", "partial"]

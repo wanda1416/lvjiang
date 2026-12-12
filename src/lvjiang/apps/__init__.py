@@ -3,11 +3,11 @@
 内置插件是本包的子包（``lvjiang/apps/<name>/``）；外置默认目录
 ``<PROJECT_ROOT>/plugins/`` 追加到本包搜索路径，``-reg name@path`` 的任意目录由
 宿主加载器显式挂载。加载器、注册表与 ``AppHooks`` 契约属于宿主，位于
-``lvjiang.core.plugins``；这里只为既有插件 / 脚本保留同名再导出。
+``lvjiang.runtime.plugins``；这里只为既有插件 / 脚本保留同名再导出。
 """
 from __future__ import annotations
 
-from ..core.plugins import (  # noqa: F401 - 兼容再导出
+from ..runtime.plugins import (  # noqa: F401 - 兼容再导出
     _DEFAULT_PLUGINS_ROOT,
     AppHooks,
     TelemetryDisclosure,

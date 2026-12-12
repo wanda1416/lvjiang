@@ -17,7 +17,7 @@ from types import SimpleNamespace
 
 from PyQt6.QtWidgets import QTreeWidget
 
-from lvjiang.core.batch.run import BatchRunDraft, BatchSelection
+from lvjiang.runtime.batch.run import BatchRunDraft, BatchSelection
 from lvjiang.ui.batch.batch_tab import BatchTab, _ReorderTreeWidget
 
 

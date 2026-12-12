@@ -201,10 +201,10 @@ def test_archive_rejects_unrequested_category_and_path_escape(histories, tmp_pat
 
 def test_rpc_retry_and_cancel_do_not_import_partial_history(histories, monkeypatch):
     from lvjiang.core.android.history_transfer import pull_history
-    from lvjiang.core.ondevice import history_transfer as device
+    from lvjiang.runtime.ondevice import history_transfer as device
 
     phone, pc, _, _ = histories
-    monkeypatch.setattr("lvjiang.core.ondevice.plugins.ensure_loaded", lambda: None)
+    monkeypatch.setattr("lvjiang.runtime.ondevice.plugins.ensure_loaded", lambda: None)
 
     class Agent:
         status = {"history_protocol": 1}
@@ -241,7 +241,7 @@ def test_rpc_retry_and_cancel_do_not_import_partial_history(histories, monkeypat
 def test_running_task_is_skipped_while_transfer_continues(histories, monkeypatch):
     """任务运行中仍可回传：运行中的记录由导出查询跳过，不影响其他记录。"""
     from lvjiang.core.android.history_transfer import pull_history
-    from lvjiang.core.ondevice import history_transfer as device
+    from lvjiang.runtime.ondevice import history_transfer as device
 
     phone, pc, task, _ = histories
     running = TaskRunSession(
@@ -250,7 +250,7 @@ def test_running_task_is_skipped_while_transfer_continues(histories, monkeypatch
         repository=TaskHistoryRepository(phone / "config/session/daily_history.db"),
         started_at=datetime(2026, 1, 2), target_id="ondevice", target_kind="android",
         log_root=phone / "logs/daily")
-    monkeypatch.setattr("lvjiang.core.ondevice.plugins.ensure_loaded", lambda: None)
+    monkeypatch.setattr("lvjiang.runtime.ondevice.plugins.ensure_loaded", lambda: None)
 
     class Agent:
         status = {"history_protocol": 1}

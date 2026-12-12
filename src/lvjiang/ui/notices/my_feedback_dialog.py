@@ -25,12 +25,12 @@ from PyQt6.QtWidgets import (
 from ...core.feedback import KIND_BY_KEY
 from ...core.feedback import client as feedback_client
 from ...core.feedback import receipts as feedback_receipts
-from ...core.task_diagnostics_bundle import (
+from ...i18n import tr
+from ...runtime.task_diagnostics_bundle import (
     inspect_session,
     pack_diagnostic_session,
 )
-from ...core.task_diagnostics_dump import default_diagnostics_dump_root
-from ...i18n import tr
+from ...runtime.task_diagnostics_dump import default_diagnostics_dump_root
 from ..background import dialog_thread_host
 from ..widgets.button_styles import apply_button_style, apply_compact_button_style
 from .diagnostic_picker import DiagnosticBundlePickerDialog

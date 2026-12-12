@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from lvjiang.core.batch.models import BatchScript
+from lvjiang.runtime.batch.models import BatchScript
 from lvjiang.ui.batch.batch_tab import BatchTab
 
 

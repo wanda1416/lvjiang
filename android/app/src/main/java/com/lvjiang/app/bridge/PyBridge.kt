@@ -24,13 +24,13 @@ object PyBridge {
     private const val TAG = "PyBridge"
     // 顺序即加载顺序：yysls_story 声明依赖 yysls，必须排在其后。
     private const val CONFIGURED_APPS = "yysls,yysls_story"
-    private const val MODULE = "lvjiang.core.ondevice.task_runner"
-    private const val SETTINGS_MODULE = "lvjiang.core.ondevice.task_settings"
-    private const val USER_SETTINGS_MODULE = "lvjiang.core.ondevice.user_settings"
-    private const val CALIB_MODULE = "lvjiang.core.ondevice.screen_calib_api"
-    private const val OFFLINE_MODULE = "lvjiang.core.ondevice.offline"
-    private const val ACCOUNT_MODULE = "lvjiang.core.ondevice.account_api"
-    private const val UPDATE_MODULE = "lvjiang.core.ondevice.update_api"
+    private const val MODULE = "lvjiang.runtime.ondevice.task_runner"
+    private const val SETTINGS_MODULE = "lvjiang.runtime.ondevice.task_settings"
+    private const val USER_SETTINGS_MODULE = "lvjiang.runtime.ondevice.user_settings"
+    private const val CALIB_MODULE = "lvjiang.runtime.ondevice.screen_calib_api"
+    private const val OFFLINE_MODULE = "lvjiang.runtime.ondevice.offline"
+    private const val ACCOUNT_MODULE = "lvjiang.runtime.ondevice.account_api"
+    private const val UPDATE_MODULE = "lvjiang.runtime.ondevice.update_api"
 
     @Volatile
     private var startFailure: String? = null
@@ -45,14 +45,14 @@ object PyBridge {
                 Python.start(AndroidPlatform(context.applicationContext))
             }
             Python.getInstance()
-                .getModule("lvjiang.core.ondevice.plugins")
+                .getModule("lvjiang.runtime.ondevice.plugins")
                 .callAttr("configure_apps", CONFIGURED_APPS)
             if (!presetInitialized) {
                 val preset = File(context.cacheDir, "lvjiang-preset.zip")
                 context.assets.open("lvjiang-preset.zip").use { input ->
                     preset.outputStream().use { output -> input.copyTo(output) }
                 }
-                val result = JSONObject(Python.getInstance().getModule("lvjiang.core.ondevice.bootstrap")
+                val result = JSONObject(Python.getInstance().getModule("lvjiang.runtime.ondevice.bootstrap")
                     .callAttr("initialize", preset.absolutePath).toString())
                 if (!result.optBoolean("ok")) throw IllegalStateException(result.optString("message"))
                 presetInitialized = true
@@ -146,7 +146,7 @@ object PyBridge {
     fun applySync(context: Context, path: String, preserveTaskParams: Boolean, preserveBatchConfig: Boolean): JSONObject =
         callJson(context, "apply_sync", path, preserveTaskParams, preserveBatchConfig, moduleName = OFFLINE_MODULE)
     fun historyTransfer(context: Context, operation: String, payload: String): JSONObject =
-        callJson(context, "request", operation, payload, moduleName = "lvjiang.core.ondevice.history_transfer")
+        callJson(context, "request", operation, payload, moduleName = "lvjiang.runtime.ondevice.history_transfer")
 
     // ── 账户（登录/登出/状态/同步）────────────────────────────
     fun accountStatus(context: Context): JSONObject =
@@ -193,7 +193,7 @@ object PyBridge {
         }
     }
 
-    private const val BATCH_MODULE = "lvjiang.core.ondevice.batch"
+    private const val BATCH_MODULE = "lvjiang.runtime.ondevice.batch"
     fun batchEditor(context: Context, groupId: String = ""): JSONObject = callJson(context, "editor", groupId, moduleName = BATCH_MODULE)
     fun batchLifecycle(context: Context, workflows: String, values: String): JSONObject = callJson(context, "lifecycle_preview", workflows, values, moduleName = BATCH_MODULE)
     fun saveBatchDefinition(context: Context, groupId: String, token: String, payload: String): JSONObject = synchronized(AgentServer.executionLock) {
@@ -223,7 +223,7 @@ object PyBridge {
         else callJson(context, "start", groupId, token, moduleName = BATCH_MODULE)
     }
 
-    private const val WORKBENCH_MODULE = "lvjiang.core.ondevice.workbench"
+    private const val WORKBENCH_MODULE = "lvjiang.runtime.ondevice.workbench"
     private const val LOADOUT_VIEW_MODULE = "lvjiang.apps.yysls.ondevice.loadout_view"
     fun loadoutPlans(context: Context, username: String): JSONObject =
         callJson(context, "list_plans", username, moduleName = LOADOUT_VIEW_MODULE)

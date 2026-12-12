@@ -3,14 +3,14 @@ from types import SimpleNamespace
 
 from PyQt6.QtWidgets import QHBoxLayout, QTabWidget, QWidget
 
-from lvjiang.core.plugins import get_registry
+from lvjiang.runtime.plugins import get_registry
 from lvjiang.ui.batch.batch_tab import BatchTab
 from lvjiang.ui.main.window import MainWindow
 
 
 def _registry(monkeypatch, **entries):
     registry = dict(entries)
-    monkeypatch.setattr("lvjiang.core.plugins._GLOBAL_REGISTRY", registry)
+    monkeypatch.setattr("lvjiang.runtime.plugins._GLOBAL_REGISTRY", registry)
     assert get_registry() is registry
     return registry
 

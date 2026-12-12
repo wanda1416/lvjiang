@@ -52,7 +52,9 @@ from ...core.feedback import draft as feedback_draft
 from ...core.feedback import receipts as feedback_receipts
 from ...core.feedback.client import OutgoingAttachment
 from ...core.qrcode import group as group_qrcode
-from ...core.task_diagnostics_bundle import (
+from ...core.updates.release import GITHUB_REPO
+from ...i18n import tr
+from ...runtime.task_diagnostics_bundle import (
     MAX_UPLOAD_BYTES,
     DiagnosticSessionInfo,
     format_byte_size,
@@ -60,9 +62,7 @@ from ...core.task_diagnostics_bundle import (
     pack_diagnostic_session,
     write_thin_session,
 )
-from ...core.task_diagnostics_dump import default_diagnostics_dump_root
-from ...core.updates.release import GITHUB_REPO
-from ...i18n import tr
+from ...runtime.task_diagnostics_dump import default_diagnostics_dump_root
 from ..widgets.button_styles import apply_button_style
 from ..widgets.combo_box import AutoWidthComboBox, ComboWidthMode
 from .diagnostic_picker import DiagnosticBundlePickerDialog

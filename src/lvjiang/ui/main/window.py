@@ -44,20 +44,20 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from lvjiang.core.plugins import get_registry
+from lvjiang.runtime.plugins import get_registry
 from lvjiang.ui.widgets.combo_box import AutoWidthComboBox
 
 from ...core.config import load_available_envs, load_env, load_user_config
 from ...core.config.users import SessionManager
 from ...core.layout.manager import LayoutConfigManager
-from ...core.plugins.runtime import (
+from ...core.reference_db import ReferenceDatabase
+from ...core.users.document import UserConfigManager
+from ...i18n import tr
+from ...runtime.plugins.runtime import (
     PluginRuntimePort,
     RunEventListener,
     SubmissionRouter,
 )
-from ...core.reference_db import ReferenceDatabase
-from ...core.users.document import UserConfigManager
-from ...i18n import tr
 from ..execution.overlay import BorderOverlay
 from ..widgets.button_styles import (
     apply_button_style,
@@ -311,8 +311,8 @@ class MainWindow(
         self._target_window = None
         self._scanned_windows = []
         self._execution_targets = ExecutionTargetRegistry()
-        from ...core.execution import ExecutionGate
         from ...core.license import has_feature
+        from ...runtime.execution import ExecutionGate
         from .execution_runs import ExecutionRunManager
         self._run_manager = ExecutionRunManager(
             lv1_check=lambda: has_feature("lv1"),
@@ -1466,7 +1466,7 @@ class MainWindow(
             if self._running:
                 self._last_start_denial = "busy"
                 return False
-            from ...core.execution import RunOwner
+            from ...runtime.execution import RunOwner
             self._on_run_workflow_hook(
                 hook_wf=str(req.hook_wf or ""),
                 username=str(req.username or ""),
@@ -1483,7 +1483,7 @@ class MainWindow(
                 # 后台派发不能复用按钮的"运行中即停止"语义，也不能假装成功。
                 self._last_start_denial = "busy"
                 return False
-            from ...core.execution import RunOwner
+            from ...runtime.execution import RunOwner
             flow_cfg = req.flow_config
             if flow_cfg is None and req.task_id:
                 flow_cfg = self._find_workflow_config(req.task_id)
@@ -1502,7 +1502,7 @@ class MainWindow(
         if req.kind == "batch":
             if req.batch_spec is None:
                 raise ValueError("kind='batch' 的 ExecutionRequest 缺少 batch_spec")
-            from ...core.execution import RunOwner
+            from ...runtime.execution import RunOwner
             return self.run_batch(
                 req.batch_spec,
                 prechecked_device_busy=bool(req.prechecked_device_busy),
@@ -1606,7 +1606,7 @@ class MainWindow(
 
         target_snapshot = self._running_target_snapshot
         assert target_snapshot is not None
-        from ...core.execution import resolve_window_offset
+        from ...runtime.execution import resolve_window_offset
         window_left, window_top = resolve_window_offset(
             target_snapshot.kind, target_snapshot.window, target_snapshot.input_ctrl,
         )

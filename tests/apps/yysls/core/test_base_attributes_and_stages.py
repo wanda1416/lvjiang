@@ -386,7 +386,7 @@ def test_ondevice_loadout_view_exposes_readable_base_attribute_options(tmp_path,
     from lvjiang.apps.yysls.config import get_game_config
     from lvjiang.apps.yysls.core.loadout.models import LoadoutPlan, LoadoutState
     from lvjiang.apps.yysls.ondevice import loadout_view
-    from lvjiang.core.ondevice import task_runner
+    from lvjiang.runtime.ondevice import task_runner
 
     preset = BaseAttributePreset(
         id="115_s1", school="鸣金·虹", level=115, stage=1, playstyle=None,

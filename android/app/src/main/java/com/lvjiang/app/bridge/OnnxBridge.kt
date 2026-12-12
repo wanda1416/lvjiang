@@ -27,7 +27,7 @@ class OnnxOutput(
  * OnnxBridge — 用 onnxruntime-android 顶替 Python 的 onnxruntime 包。
  *
  * Chaquopy 包仓库没有 onnxruntime 的 Android wheel（见 android/app/pystubs/onnxruntime），
- * 所以设备端的推理走这里，由 src/lvjiang/core/ondevice/onnx_session.py 包装成
+ * 所以设备端的推理走这里，由 src/lvjiang/runtime/ondevice/onnx_session.py 包装成
  * rapidocr 期望的 OrtInferSession 接口后注入。
  *
  * 模型文件用的就是 rapidocr_onnxruntime 自带的那三个 .onnx（随 Chaquopy 打包进 APK，

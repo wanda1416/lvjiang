@@ -1,9 +1,9 @@
 """旋转时拒绝过渡帧和旧手势，防止重启后点击桌面错误位置。"""
 import pytest
 
-from lvjiang.core.ondevice import a11y
-from lvjiang.core.ondevice.capture import A11yCapture
-from lvjiang.core.ondevice.input import A11yInput
+from lvjiang.runtime.ondevice import a11y
+from lvjiang.runtime.ondevice.capture import A11yCapture
+from lvjiang.runtime.ondevice.input import A11yInput
 
 
 def test_rotation_after_recognition_blocks_gesture(monkeypatch):

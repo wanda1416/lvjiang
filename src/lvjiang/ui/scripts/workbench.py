@@ -331,7 +331,7 @@ class DebugPanel(QWidget):
         return None
 
     def _build_engine(self):
-        from ...core.execution import build_device_engine, resolve_window_offset
+        from ...runtime.execution import build_device_engine, resolve_window_offset
 
         main = self._main
         lm = main._layout_manager
@@ -423,7 +423,7 @@ class DebugPanel(QWidget):
         gate_getter = getattr(self._main, "_get_execution_gate", None)
         gate = gate_getter() if callable(gate_getter) else None
         if gate is not None:
-            from ...core.execution import ExecutionRequest, resolve_target_lock_key
+            from ...runtime.execution import ExecutionRequest, resolve_target_lock_key
             target = (
                 self._main._active_execution_target()
                 if hasattr(self._main, "_active_execution_target") else None

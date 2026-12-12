@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from lvjiang.core.task_cli import (
+from lvjiang.runtime.task_cli import (
     EXIT_INTERRUPTED,
     EXIT_NOT_FOUND,
     EXIT_OK,
@@ -158,7 +158,7 @@ def test_list_and_schema_do_not_touch_config(monkeypatch):
 def test_cli_main_returns_usage_code_for_bad_params(monkeypatch):
     called = []
     monkeypatch.setattr(
-        "lvjiang.core.task_cli.execute",
+        "lvjiang.runtime.task_cli.execute",
         lambda request: called.append(request) or {"code": EXIT_OK})
     code = cli_main(
         ["--exec", "--id", "haoyun_lianji", "--params-json", "[]"],
@@ -169,7 +169,7 @@ def test_cli_main_returns_usage_code_for_bad_params(monkeypatch):
 
 def test_cli_main_runs_and_maps_interrupted(monkeypatch):
     monkeypatch.setattr(
-        "lvjiang.core.task_cli.execute",
+        "lvjiang.runtime.task_cli.execute",
         lambda request: {"code": EXIT_INTERRUPTED, "ok": False,
                          "script": "haoyun_lianji", "name": "好运连叽摇骰子",
                          "user": "u", "target": "adb:1", "layout": "android",
@@ -184,7 +184,7 @@ def test_cli_main_emits_json_error_line(monkeypatch, capsys):
     def boom(request):
         raise CliError("执行失败", EXIT_USAGE)
 
-    monkeypatch.setattr("lvjiang.core.task_cli.execute", boom)
+    monkeypatch.setattr("lvjiang.runtime.task_cli.execute", boom)
     code = cli_main(
         ["--exec", "--id", "a", "--json", "--user", "u"],
         bootstrap=lambda *a, **kw: None)

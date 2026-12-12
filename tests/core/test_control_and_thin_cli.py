@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from lvjiang import cli_client
-from lvjiang.core.control import (
+from lvjiang.runtime.control import (
     ControlEndpoint,
     ControlServer,
     read_control_file,
@@ -335,7 +335,7 @@ def test_gui_other_task_running_label_is_decoupled_from_control_server(tmp_path:
     """Option A 下 GUI 与 ControlServer 解耦：无头控制面作业不再被当成 GUI 界面占用。"""
     from types import SimpleNamespace
 
-    from lvjiang.core.control import start_control_server, stop_control_server
+    from lvjiang.runtime.control import start_control_server, stop_control_server
     from lvjiang.ui.main.run_worker import other_task_running_label
 
     ctrl_path = tmp_path / "config" / "session" / "control.json"
@@ -447,7 +447,7 @@ def test_main_routes_real_exec_to_cli_client_and_headless_never_takes_instance_l
 
     # --dry-run 仍走本地快速校验，不经过 cli_client
     dry_routed: list[list[str]] = []
-    monkeypatch.setattr("lvjiang.core.task_cli.cli_main", lambda argv, bootstrap: dry_routed.append(list(argv)) or 0)
+    monkeypatch.setattr("lvjiang.runtime.task_cli.cli_main", lambda argv, bootstrap: dry_routed.append(list(argv)) or 0)
     assert entry.main(["--exec", "--file", "x.wf", "--dry-run"]) == 0
     assert dry_routed == [["--exec", "--file", "x.wf", "--dry-run"]]
 
@@ -463,7 +463,7 @@ def test_main_routes_real_exec_to_cli_client_and_headless_never_takes_instance_l
 
 def test_control_action_keeps_server_busy_and_stop_cancels(tmp_path: Path, monkeypatch):
     """同步动作执行期间阻止空闲退出，且 /control/stop 能传递停止信号。"""
-    from lvjiang.core import plugins
+    from lvjiang.runtime import plugins
 
     ctrl_path = tmp_path / "config" / "session" / "control.json"
     started = threading.Event()

@@ -20,7 +20,8 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
 )
 
-from ...core.task_diagnostics_bundle import (
+from ...i18n import tr
+from ...runtime.task_diagnostics_bundle import (
     MAX_UPLOAD_BYTES,
     DiagnosticSessionInfo,
     format_byte_size,
@@ -28,12 +29,11 @@ from ...core.task_diagnostics_bundle import (
     list_diagnostic_sessions,
     write_thin_session,
 )
-from ...core.task_diagnostics_dump import (
+from ...runtime.task_diagnostics_dump import (
     SESSION_KIND_BATCH,
     SESSION_KIND_MEMORY_EXPORT,
     SESSION_KIND_SINGLE,
 )
-from ...i18n import tr
 from ..widgets.button_styles import apply_button_style, apply_compact_button_style
 from ..widgets.combo_box import AutoWidthComboBox, ComboWidthMode
 from .diagnostic_preview import DiagnosticBundlePreviewDialog

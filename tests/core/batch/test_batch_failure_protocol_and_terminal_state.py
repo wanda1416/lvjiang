@@ -5,19 +5,19 @@ from types import SimpleNamespace
 
 import pytest
 
-from lvjiang.core.batch.config import BatchConfigItem, BatchWorkflows
-from lvjiang.core.batch.models import (
+from lvjiang.core.config.users import SessionManager
+from lvjiang.runtime.batch.config import BatchConfigItem, BatchWorkflows
+from lvjiang.runtime.batch.models import (
     ST_FAILED,
     BatchContext,
     BatchRunSpec,
     BatchScript,
     BatchStageResult,
 )
-from lvjiang.core.batch.run import BatchRunDraft
-from lvjiang.core.batch.scheduler import BatchScheduler
-from lvjiang.core.config.users import SessionManager
-from lvjiang.core.control import runner as control_runner
-from lvjiang.core.task_cli import EXIT_RUNTIME
+from lvjiang.runtime.batch.run import BatchRunDraft
+from lvjiang.runtime.batch.scheduler import BatchScheduler
+from lvjiang.runtime.control import runner as control_runner
+from lvjiang.runtime.task_cli import EXIT_RUNTIME
 from lvjiang.ui.main.execution_runs import ExecutionRunManager, RunState
 from lvjiang.ui.main.execution_targets import ExecutionTarget
 from lvjiang.ui.main.window import MainWindow
@@ -53,7 +53,7 @@ def test_batch_script_return_value_failure_marks_failed_and_skips_session_save(
             finish=lambda **fkw: task_finishes.append(fkw),
         ),
     )
-    monkeypatch.setattr("lvjiang.core.batch.scheduler.BatchReport.write", lambda self: None)
+    monkeypatch.setattr("lvjiang.runtime.batch.scheduler.BatchReport.write", lambda self: None)
 
     session_mgr = SessionManager(users_dir)
     saved_sessions: list[str] = []
@@ -72,7 +72,7 @@ def test_batch_script_return_value_failure_marks_failed_and_skips_session_save(
     )
     scheduler = BatchScheduler(spec, BatchContext(None, None, None, None), session_mgr, lambda: False)
     if execution_unit_key != "user":
-        from lvjiang.core.batch.stages import SelectUserResult
+        from lvjiang.runtime.batch.stages import SelectUserResult
 
         monkeypatch.setattr(
             scheduler,
@@ -172,7 +172,7 @@ def test_headless_execute_batch_reports_failure_when_scheduler_fails_or_aborts(
         default_task_ids=["s1"],
     )
     monkeypatch.setattr(
-        "lvjiang.core.batch.config.load_batch_config",
+        "lvjiang.runtime.batch.config.load_batch_config",
         lambda: SimpleNamespace(configs={"g1": item}),
     )
     monkeypatch.setattr(
@@ -180,9 +180,9 @@ def test_headless_execute_batch_reports_failure_when_scheduler_fails_or_aborts(
         lambda: [{"id": "s1", "name": "脚本", "wf_file": "s1.wf"}],
     )
     monkeypatch.setattr("lvjiang.core.users.document.list_user_names", lambda: ["alice"])
-    monkeypatch.setattr("lvjiang.core.batch.run.load_draft", lambda gid: BatchRunDraft())
+    monkeypatch.setattr("lvjiang.runtime.batch.run.load_draft", lambda gid: BatchRunDraft())
     monkeypatch.setattr("lvjiang.constants.USERS_DIR", tmp_path / "users")
-    monkeypatch.setattr("lvjiang.core.batch.exclusions.collect_exclusions", lambda *a, **kw: {})
+    monkeypatch.setattr("lvjiang.runtime.batch.exclusions.collect_exclusions", lambda *a, **kw: {})
     monkeypatch.setattr("lvjiang.core.layout.storage.load_layout_by_key", lambda k: object())
     monkeypatch.setattr("lvjiang.core.config.load_user_config", lambda: SimpleNamespace(
         input_sim=None, delay_params=None, android_apps=None,
@@ -199,7 +199,7 @@ def test_headless_execute_batch_reports_failure_when_scheduler_fails_or_aborts(
         lambda *a, **kw: (fake_target, fake_lease, None),
     )
     monkeypatch.setattr("lvjiang.core.ocr.engine.OCREngine", lambda: object())
-    monkeypatch.setattr("lvjiang.core.batch.scheduler.BatchScheduler", _FakeScheduler)
+    monkeypatch.setattr("lvjiang.runtime.batch.scheduler.BatchScheduler", _FakeScheduler)
 
     out = control_runner._execute_batch(
         {"group_id": "g1", "layout": "android"},

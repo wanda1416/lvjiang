@@ -15,7 +15,7 @@ def saved_loadout(tmp_path, monkeypatch):
     from lvjiang import constants
     from lvjiang.apps.yysls.config import play_styles
     from lvjiang.apps.yysls.core.graduation import context
-    from lvjiang.core.ondevice import task_runner
+    from lvjiang.runtime.ondevice import task_runner
 
     monkeypatch.setattr(constants, "USERS_DIR", tmp_path)
     monkeypatch.setattr(task_runner, "local_user_names", lambda: ["viewer"])

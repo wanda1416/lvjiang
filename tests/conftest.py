@@ -36,7 +36,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 install_project_config_write_guard(Path(__file__).parents[1] / "config")
 
 # 测试组合根显式装配配置声明；底层读取不再代替调用方发现插件。
-from lvjiang.core.plugins import builtin_app_ids, load_config_policies  # noqa: E402
+from lvjiang.runtime.plugins import builtin_app_ids, load_config_policies  # noqa: E402
 
 load_config_policies(builtin_app_ids())
 
@@ -281,7 +281,7 @@ def _reload_plugin_configuration() -> None:
     """
     global _PLUGIN_RELOAD_CALLBACKS
     if _PLUGIN_RELOAD_CALLBACKS is None:
-        from lvjiang.core.plugins import builtin_app_ids, load_app
+        from lvjiang.runtime.plugins import builtin_app_ids, load_app
 
         callbacks = []
         for app_id in builtin_app_ids():

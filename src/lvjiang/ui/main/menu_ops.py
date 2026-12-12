@@ -30,7 +30,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from lvjiang.core.plugins import get_registry
+from lvjiang.runtime.plugins import get_registry
 
 from ...core.config import load_user_config
 from ...i18n import tr
@@ -130,7 +130,7 @@ class MenuOpsMixin(_MainWindowMixinBase):
         return dialog
 
     def _open_task_diagnostics(self):
-        from ...core.task_diagnostics import TaskDiagnostics
+        from ...runtime.task_diagnostics import TaskDiagnostics
         from ..task_diagnostics_dialog import TaskDiagnosticsDialog
 
         if getattr(self, "_task_diagnostics", None) is None:

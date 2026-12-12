@@ -8,8 +8,8 @@ from __future__ import annotations
 import pytest
 
 from lvjiang.core.config import InputSimConfig
-from lvjiang.core.ondevice import a11y, shell
-from lvjiang.core.ondevice import input as dev_input
+from lvjiang.runtime.ondevice import a11y, shell
+from lvjiang.runtime.ondevice import input as dev_input
 
 
 @pytest.fixture

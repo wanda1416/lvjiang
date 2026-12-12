@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from lvjiang.core.task_diagnostics import TaskDiagnostics
+from lvjiang.runtime.task_diagnostics import TaskDiagnostics
 from lvjiang.ui.main.menu_ops import MenuOpsMixin
 from lvjiang.ui.task_diagnostics_dialog import TaskDiagnosticsDialog
 
@@ -237,7 +237,7 @@ def test_carousel_follow_latest_and_pinned_frame_survives_fifo_eviction(qtbot):
     """轮播支持跟踪最新与跳转旧帧；正在查看的旧帧留在临时区，即使 FIFO 淘汰也不被清除。"""
     import time
 
-    from lvjiang.core.task_diagnostics import DiagnosticOptions, RecentFrameHistory
+    from lvjiang.runtime.task_diagnostics import DiagnosticOptions, RecentFrameHistory
 
     service = TaskDiagnostics()
     service.options = DiagnosticOptions(enabled=True, max_frames=2, max_bytes=10_000_000)
@@ -296,7 +296,7 @@ def test_keyboard_arrow_navigation_works_when_child_widgets_focused_and_respects
     """焦点在 TabBar/按钮/滑块上时方向键能切帧且不误切 Tab；焦点在 SpinBox 时不劫持方向键。"""
     import time
 
-    from lvjiang.core.task_diagnostics import DiagnosticOptions, RecentFrameHistory
+    from lvjiang.runtime.task_diagnostics import DiagnosticOptions, RecentFrameHistory
 
     service = TaskDiagnostics()
     service.options = DiagnosticOptions(enabled=True, max_frames=5, max_bytes=10_000_000)
@@ -346,7 +346,7 @@ def test_dump_toggle_writes_existing_and_new_frames_into_unique_session_folders(
     import json
     import time
 
-    from lvjiang.core.task_diagnostics import DiagnosticOptions, RecentFrameHistory
+    from lvjiang.runtime.task_diagnostics import DiagnosticOptions, RecentFrameHistory
 
     service = TaskDiagnostics()
     service.options = DiagnosticOptions(enabled=True, max_frames=2, max_bytes=10_000_000)
@@ -427,7 +427,7 @@ def test_push_dumper_captures_all_frames_without_polling_even_when_hidden(qtbot,
 
     from PyQt6.QtWidgets import QSizePolicy
 
-    from lvjiang.core.task_diagnostics import DiagnosticOptions, RecentFrameHistory
+    from lvjiang.runtime.task_diagnostics import DiagnosticOptions, RecentFrameHistory
 
     service = TaskDiagnostics()
     dialog = TaskDiagnosticsDialog(service, dump_base_dir=tmp_path / "logs" / "diagnostics")
@@ -470,7 +470,7 @@ def test_clear_cache_button_clears_history_and_pinned_frame_before_next_dump(qtb
     import json
     import time
 
-    from lvjiang.core.task_diagnostics import DiagnosticOptions, RecentFrameHistory
+    from lvjiang.runtime.task_diagnostics import DiagnosticOptions, RecentFrameHistory
 
     service = TaskDiagnostics()
     service.options = DiagnosticOptions(enabled=True, max_frames=2, max_bytes=10_000_000)
@@ -541,7 +541,7 @@ def test_clear_cache_while_recording_keeps_receiving_new_frames(qtbot, tmp_path)
     import json
     import time
 
-    from lvjiang.core.task_diagnostics import DiagnosticOptions, RecentFrameHistory
+    from lvjiang.runtime.task_diagnostics import DiagnosticOptions, RecentFrameHistory
 
     service = TaskDiagnostics()
     service.options = DiagnosticOptions(enabled=True, max_frames=5, max_bytes=10_000_000)
@@ -613,7 +613,7 @@ def test_closing_dialog_does_not_stop_live_dump(qtbot, tmp_path):
     """关闭诊断窗口不得停止进行中的完整落盘。"""
     import time
 
-    from lvjiang.core.task_diagnostics import DiagnosticOptions, RecentFrameHistory
+    from lvjiang.runtime.task_diagnostics import DiagnosticOptions, RecentFrameHistory
 
     service = TaskDiagnostics()
     dump_root = tmp_path / "logs" / "diagnostics"
@@ -640,7 +640,7 @@ def test_export_current_cache_creates_memory_export(qtbot, tmp_path):
     import json
     import time
 
-    from lvjiang.core.task_diagnostics import DiagnosticOptions, RecentFrameHistory
+    from lvjiang.runtime.task_diagnostics import DiagnosticOptions, RecentFrameHistory
 
     service = TaskDiagnostics()
     service.options = DiagnosticOptions(enabled=True, max_frames=5, max_bytes=10_000_000)
@@ -705,7 +705,7 @@ def test_three_state_dump_mode_exclusivity_and_reopen_restore(qtbot, tmp_path):
 def test_promote_task_dump_unchecks_switch_and_export_keeps_status_and_selection(qtbot, tmp_path):
     import time
 
-    from lvjiang.core.task_diagnostics import DiagnosticOptions, RecentFrameHistory
+    from lvjiang.runtime.task_diagnostics import DiagnosticOptions, RecentFrameHistory
 
     service = TaskDiagnostics()
     dump_root = tmp_path / "logs" / "diagnostics"

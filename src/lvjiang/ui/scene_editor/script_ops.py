@@ -283,7 +283,7 @@ class ScriptOpsMixin(_SceneEditorMixinBase):
 
         try:  # noqa: PLR1702 — 构建期的失败路径与原实现保持一致
             # 构建 WorkflowEngine
-            from ...core.execution import build_device_engine
+            from ...runtime.execution import build_device_engine
             layout_key = self._current_layout.key if self._current_layout else ""
             if not layout_key:
                 self._result_text.setPlainText(tr("[错误] 没有已加载的布局"))
@@ -343,7 +343,10 @@ class ScriptOpsMixin(_SceneEditorMixinBase):
             gate_getter = getattr(main_win, "_get_execution_gate", None)
             gate = gate_getter() if callable(gate_getter) else None
             if gate is not None:
-                from ...core.execution import ExecutionRequest, resolve_target_lock_key
+                from ...runtime.execution import (
+                    ExecutionRequest,
+                    resolve_target_lock_key,
+                )
                 target = (
                     main_win._active_execution_target()
                     if hasattr(main_win, "_active_execution_target") else None
@@ -441,7 +444,7 @@ class ScriptOpsMixin(_SceneEditorMixinBase):
 
         import json
 
-        from ...core.execution import to_serializable as _to_serializable
+        from ...runtime.execution import to_serializable as _to_serializable
 
         result, return_value = outcome if outcome is not None else (None, None)
         lines = []

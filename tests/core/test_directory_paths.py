@@ -4,8 +4,8 @@ import zipfile
 from lvjiang.core.config.content import rebuild_content
 from lvjiang.core.config.resolver import ConfigResolver
 from lvjiang.core.config.update_store import UpdateStore
-from lvjiang.core.offline_bundle import build_offline_bundle
 from lvjiang.core.paths import get_config_i18n_dir
+from lvjiang.runtime.offline_bundle import build_offline_bundle
 
 
 def test_independent_layer_locations_share_logical_config_context(tmp_path, monkeypatch):

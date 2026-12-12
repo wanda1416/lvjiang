@@ -2,16 +2,16 @@
 
 import pytest
 
-from lvjiang.core.param_require import (
-    RequireError,
-    validate_requires,
-    visible_parameter_names,
-)
-from lvjiang.core.task_params import (
+from lvjiang.runtime.task_params import (
     merge_task_params,
     parameters_for_values,
 )
 from lvjiang.workflows.metadata import WorkflowMetadataError, parse_metadata
+from lvjiang.workflows.param_require import (
+    RequireError,
+    validate_requires,
+    visible_parameter_names,
+)
 from tests._wf_paths import wf_path
 
 _DEFS = [

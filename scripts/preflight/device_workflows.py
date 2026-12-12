@@ -29,8 +29,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from lvjiang.core.config import load_user_config  # noqa: E402
 from lvjiang.core.config.resolver import get_resolver  # noqa: E402
 from lvjiang.core.layout.config import load_layout_entries  # noqa: E402
-from lvjiang.core.ondevice.plugins import ensure_loaded  # noqa: E402
-from lvjiang.core.ondevice.workflow_runner import (  # noqa: E402
+from lvjiang.runtime.ondevice.plugins import ensure_loaded  # noqa: E402
+from lvjiang.runtime.ondevice.workflow_runner import (  # noqa: E402
     _default_layout_name,
     _load_layout,
 )

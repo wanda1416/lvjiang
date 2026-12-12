@@ -10,13 +10,13 @@ from lvjiang.core.config.wf_configs import (
     set_wf_config,
     update_wf_config,
 )
-from lvjiang.core.ondevice import task_runner, task_settings
 from lvjiang.core.users.document import (
     User,
     get_user_workflow_params,
     save_user_metadata,
     set_user_workflow_params,
 )
+from lvjiang.runtime.ondevice import task_runner, task_settings
 
 _real_adapter = task_settings._adapter
 
@@ -136,7 +136,7 @@ def test_plugin_settings_adapter_keeps_execution_user(editor, monkeypatch):
     import sys
     from types import ModuleType
 
-    from lvjiang.core.ondevice import plugins
+    from lvjiang.runtime.ondevice import plugins
     from lvjiang.workflows import implementations
 
     adapter = ModuleType("demo_app_device_settings")

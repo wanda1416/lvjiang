@@ -31,15 +31,15 @@ from PyQt6.QtWidgets import (
 )
 
 from ...core.config.wf_configs import get_wf_config, update_wf_config
-from ...core.task_params import (
-    merge_task_params,
-    parameters_for_env,
-)
 from ...core.users.document import (
     get_user_workflow_params,
     set_user_workflow_params,
 )
 from ...i18n import tr
+from ...runtime.task_params import (
+    merge_task_params,
+    parameters_for_env,
+)
 from ...workflows.discovery import script_display_name
 from ..widgets.combo_box import AutoWidthComboBox
 from ..widgets.task_param_form import TaskParamForm

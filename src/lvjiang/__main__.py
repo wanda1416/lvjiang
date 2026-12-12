@@ -233,7 +233,7 @@ def _bootstrap(
     install_crash_handler()
 
     # 延迟导入 PyQt6 / 内部模块，确保 logging 先配置好
-    from lvjiang.core.plugins import (
+    from lvjiang.runtime.plugins import (
         app_name,
         load_app,
         load_config_policies,
@@ -298,12 +298,12 @@ def main(argv: list[str] | None = None) -> int:
         return cli_client.main(argv)
 
     if "--list" in argv:
-        from .core.task_cli import cli_main
+        from .runtime.task_cli import cli_main
         return cli_main(argv, bootstrap=_query_bootstrap)
 
     if "--exec" in argv:
         if "--dry-run" in argv:
-            from .core.task_cli import cli_main
+            from .runtime.task_cli import cli_main
             return cli_main(argv, bootstrap=_dry_run_bootstrap)
         from . import cli_client
         return cli_client.main(argv)
@@ -337,14 +337,14 @@ def _run_headless_server(args: argparse.Namespace) -> int:
     from .core.config.content import rebuild_content
     from .core.config.content_split import prepare_content_split
     from .core.config.resolver import get_resolver
-    from .core.control import (
+    from .core.scene.registry import initialize_scene_registry
+    from .runtime.control import (
         get_active_control_server,
         start_control_server,
         stop_control_server,
     )
-    from .core.control.runner import resolve_target_lane_key
-    from .core.plugins import register_config_policies
-    from .core.scene.registry import initialize_scene_registry
+    from .runtime.control.runner import resolve_target_lane_key
+    from .runtime.plugins import register_config_policies
 
     ctrl_lease = control_server_lease(PROJECT_ROOT)
     if not ctrl_lease.acquire():

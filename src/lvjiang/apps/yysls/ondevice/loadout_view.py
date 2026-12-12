@@ -8,7 +8,7 @@ from datetime import datetime
 
 
 def _repository(username: str):
-    from ....core.ondevice.task_runner import local_user_names
+    from ....runtime.ondevice.task_runner import local_user_names
     from ..core.loadout.repository import LoadoutRepository
 
     if username not in local_user_names():

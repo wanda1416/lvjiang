@@ -1,9 +1,9 @@
 """用户声明跳过：任务列照旧生成，执行时直接记「跳过」。"""
 import pytest
 
-from lvjiang.core.batch.config import BatchWorkflows
 from lvjiang.core.config.users import SessionManager
 from lvjiang.core.users.document import User, save_user_metadata
+from lvjiang.runtime.batch.config import BatchWorkflows
 from lvjiang.ui.batch.batch_report import BatchReport
 from lvjiang.ui.batch.batch_runner import (
     ST_SKIPPED,
@@ -150,7 +150,7 @@ def test_attr_unit_member_skipped_for_every_task_is_not_eligible(
     selected_candidates = []
     executed = []
 
-    from lvjiang.core.batch.stages import SelectUserResult
+    from lvjiang.runtime.batch.stages import SelectUserResult
 
     def select_user(run_idx, unit, available_members, batch_state, round_number):
         selected_candidates.append(list(available_members))

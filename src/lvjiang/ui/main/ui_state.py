@@ -443,7 +443,7 @@ class UiStateMixin(_MainWindowMixinBase):
     def _param_context(self, flow_cfg: dict | None):
         """算出绘制两块面板所需的一切：定义、生效值、来源、全局值。"""
         from ...core.config.wf_configs import get_wf_config
-        from ...core.task_params import (
+        from ...runtime.task_params import (
             merge_task_params,
             parameters_for_env,
             resolve_task_params,
@@ -637,7 +637,7 @@ class UiStateMixin(_MainWindowMixinBase):
 
     def _preset_param_values(self, definitions: list[dict]) -> dict:
         """脚本预置值：参数定义里的 default。"""
-        from ...core.task_params import parameter_defaults
+        from ...runtime.task_params import parameter_defaults
         return parameter_defaults(definitions)
 
     @staticmethod

@@ -6,7 +6,7 @@
 import zipfile
 
 from lvjiang.apps import yysls
-from lvjiang.core.offline_bundle import build_offline_bundle
+from lvjiang.runtime.offline_bundle import build_offline_bundle
 from tests.fake_plugin import use_registered_hooks
 
 

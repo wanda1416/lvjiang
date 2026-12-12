@@ -16,12 +16,12 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
 )
 
-from ...core.task_diagnostics_bundle import (
+from ...i18n import tr
+from ...runtime.task_diagnostics_bundle import (
     format_byte_size,
     inspect_session,
     session_frames,
 )
-from ...i18n import tr
 from ..widgets.button_styles import (
     apply_compact_button_style,
     apply_dialog_button_box_style,

@@ -8,7 +8,15 @@ from unittest.mock import MagicMock
 import pytest
 
 from lvjiang.core.android.recovery import ChannelFaultError
-from lvjiang.core.batch.models import (
+from lvjiang.core.config.edit_session import ConfigEditSession
+from lvjiang.core.config.merge import (
+    REGISTRY_LIST_IDENTITY,
+    REGISTRY_LIST_PATHS,
+    merge_registry_list,
+)
+from lvjiang.core.config.resolver import ConfigResolver
+from lvjiang.core.config.update_store import UpdateStore
+from lvjiang.runtime.batch.models import (
     ST_SKIPPED,
     ST_STOPPED,
     BatchCheckResult,
@@ -18,15 +26,7 @@ from lvjiang.core.batch.models import (
     BatchStageResult,
     BatchWorkflows,
 )
-from lvjiang.core.batch.scheduler import BatchScheduler
-from lvjiang.core.config.edit_session import ConfigEditSession
-from lvjiang.core.config.merge import (
-    REGISTRY_LIST_IDENTITY,
-    REGISTRY_LIST_PATHS,
-    merge_registry_list,
-)
-from lvjiang.core.config.resolver import ConfigResolver
-from lvjiang.core.config.update_store import UpdateStore
+from lvjiang.runtime.batch.scheduler import BatchScheduler
 from lvjiang.workflows.result_protocol import (
     RESULT_SKIPPED,
     RESULT_STOPPED,
@@ -190,7 +190,7 @@ def test_batch_user_mode_channel_fault_aborts_and_skips_remaining(tmp_path: Path
         raise ChannelFaultError("device_gone", "ADB disconnected")
 
     monkeypatch.setattr(scheduler, "_run_script", fake_run)
-    monkeypatch.setattr("lvjiang.core.batch.scheduler.BatchReport.write", lambda self, *a, **kw: None)
+    monkeypatch.setattr("lvjiang.runtime.batch.scheduler.BatchReport.write", lambda self, *a, **kw: None)
     monkeypatch.setattr(scheduler, "_save_result", lambda *a, **kw: None)
 
     summary = _run_and_capture(scheduler)
@@ -219,7 +219,7 @@ def test_batch_user_mode_batch_check_blocks_single_failed_script(tmp_path: Path,
         "_run_script",
         lambda script, session, username, *, params=None: (ran.append(script.id), {})[1],
     )
-    monkeypatch.setattr("lvjiang.core.batch.scheduler.BatchReport.write", lambda self, *a, **kw: None)
+    monkeypatch.setattr("lvjiang.runtime.batch.scheduler.BatchReport.write", lambda self, *a, **kw: None)
     monkeypatch.setattr(scheduler, "_save_result", lambda *a, **kw: None)
 
     summary = _run_and_capture(scheduler)
@@ -247,7 +247,7 @@ def test_batch_stop_marks_stopped_and_skips_session_save(tmp_path: Path, monkeyp
         return {}
 
     monkeypatch.setattr(scheduler, "_run_script", fake_run)
-    monkeypatch.setattr("lvjiang.core.batch.scheduler.BatchReport.write", lambda self, *a, **kw: None)
+    monkeypatch.setattr("lvjiang.runtime.batch.scheduler.BatchReport.write", lambda self, *a, **kw: None)
     monkeypatch.setattr(scheduler, "_save_result", lambda *a, **kw: None)
 
     summary = _run_and_capture(scheduler)

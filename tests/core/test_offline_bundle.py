@@ -6,8 +6,8 @@ from contextlib import closing
 
 import pytest
 
-from lvjiang.core import offline_bundle
-from lvjiang.core.offline_bundle import build_offline_bundle, install_offline_bundle
+from lvjiang.runtime import offline_bundle
+from lvjiang.runtime.offline_bundle import build_offline_bundle, install_offline_bundle
 from tests.fake_plugin import fake_hooks, use_registered_hooks
 
 #: 假插件声明的离线同步范围：配置层一类规则文件 + 会话层一份文档。

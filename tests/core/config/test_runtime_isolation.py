@@ -2,8 +2,8 @@
 from pathlib import Path
 
 from lvjiang.core.config.resolver import get_root_resolver
-from lvjiang.core.plugins import register_hooks
 from lvjiang.core.scene.registry import get_registry, reload_scene_registry
+from lvjiang.runtime.plugins import register_hooks
 from tests.fake_plugin import fake_hooks
 
 

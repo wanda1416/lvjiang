@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 
 from lvjiang.core import access
-from lvjiang.core.execution import ExecutionGate, ExecutionRequest, GateDenial
 from lvjiang.core.users.document import User, save_user_metadata
+from lvjiang.runtime.execution import ExecutionGate, ExecutionRequest, GateDenial
 
 
 def _child(code: str, root: Path) -> str:

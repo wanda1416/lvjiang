@@ -24,15 +24,15 @@ from PyQt6.QtWidgets import (
 
 from lvjiang.ui.widgets.combo_box import AutoWidthComboBox
 
-from ...core.batch.config import (
+from ...core.users.document import UserConfigManager
+from ...i18n import tr, tr_label
+from ...runtime.batch.config import (
     BatchConfigConflict,
     BatchConfigItem,
     BatchWorkflows,
     load_batch_config,
     save_batch_config,
 )
-from ...core.users.document import UserConfigManager
-from ...i18n import tr, tr_label
 from ..widgets.button_styles import apply_button_style
 from ..widgets.layout_helpers import fit_combo_popup_to_contents
 from ..widgets.theme import get_theme_manager

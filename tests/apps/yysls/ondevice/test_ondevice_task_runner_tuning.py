@@ -6,7 +6,7 @@
 """
 import json
 
-from lvjiang.core.ondevice import task_runner
+from lvjiang.runtime.ondevice import task_runner
 from tests.core.ondevice.test_task_runner import (  # noqa: F401 - 共用夹具与替身
     _clean_state,
     _fake_tasks,
@@ -33,7 +33,7 @@ def test_device_lists_tuning_without_exposing_other_dedicated_tasks(monkeypatch)
         "pc_only": {"id": "pc_only", "env": ["windows"], "source_layer": "system"},
     })
     monkeypatch.setattr(discovery, "load_preferences", lambda: DailyScriptPrefs([], {}, {}))
-    monkeypatch.setattr("lvjiang.core.ondevice.plugins.ensure_loaded", lambda: None)
+    monkeypatch.setattr("lvjiang.runtime.ondevice.plugins.ensure_loaded", lambda: None)
 
     assert "auto_tuning" not in [item["id"] for item in discovery.list_exposed_scripts("android")]
     tasks = json.loads(task_runner.list_tasks())["tasks"]

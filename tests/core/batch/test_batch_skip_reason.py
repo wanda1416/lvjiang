@@ -5,9 +5,9 @@
 """
 from __future__ import annotations
 
-from lvjiang.core.batch.models import ST_SKIPPED, ST_SUCCESS
-from lvjiang.core.batch.report import BatchReport
-from lvjiang.core.batch.scheduler import BatchScheduler
+from lvjiang.runtime.batch.models import ST_SKIPPED, ST_SUCCESS
+from lvjiang.runtime.batch.report import BatchReport
+from lvjiang.runtime.batch.scheduler import BatchScheduler
 
 
 class _Sink:
@@ -74,8 +74,8 @@ def test_user_lock_skip_emits_reason_to_progress_detail(monkeypatch, tmp_path):
     from types import SimpleNamespace
 
     from lvjiang.core.access import AccessDeniedError
-    from lvjiang.core.batch import scheduler as sched_mod
-    from lvjiang.core.batch.models import BatchContext, BatchRunSpec, BatchScript
+    from lvjiang.runtime.batch import scheduler as sched_mod
+    from lvjiang.runtime.batch.models import BatchContext, BatchRunSpec, BatchScript
 
     monkeypatch.setattr(
         "lvjiang.core.history.daily.try_create_batch_run", lambda **kw: None)

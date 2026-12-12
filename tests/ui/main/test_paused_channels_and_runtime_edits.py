@@ -17,7 +17,7 @@ from PyQt6.QtWidgets import (
 
 from lvjiang.core.access import acquire_user, authorize_held_user, user_execution
 from lvjiang.core.android.agent import AgentInput
-from lvjiang.core.batch.scheduler import BatchScheduler
+from lvjiang.runtime.batch.scheduler import BatchScheduler
 from lvjiang.ui.execution.hotkeys import hotkey_label, hotkey_status
 from lvjiang.ui.execution.user_selector import ExecutionUserSelector
 from lvjiang.ui.main.execution_runs import ExecutionRunManager, RunState

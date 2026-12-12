@@ -42,8 +42,20 @@ class HistoryChannel:
     attachment_prefixes: tuple[str, ...] = ()
 
 
+def _empty_hooks() -> tuple[Any, ...]:
+    return ()
+
+
+_HOOKS_PROVIDER: Callable[[], tuple[Any, ...]] = _empty_hooks
+
+
+def register_hooks_provider(provider: Callable[[], tuple[Any, ...]]) -> None:
+    """登记已装配插件钩子的查询函数（由 runtime.plugins 注入）。"""
+    global _HOOKS_PROVIDER
+    _HOOKS_PROVIDER = provider
+
+
 def history_channels() -> dict[str, HistoryChannel]:
-    from ..plugins import get_registered_hooks
     from .daily import TaskHistoryRepository
 
     batches = "status != 'running' AND finished_at != '' AND target_id='ondevice' AND target_kind='android'"
@@ -53,7 +65,7 @@ def history_channels() -> dict[str, HistoryChannel]:
         HistoryTable("batch_runs", ("batch_run_id",), batches, ("report_path",)),
         HistoryTable("task_runs", ("task_run_id",), tasks, ("result_path",)),
     ))}
-    for app in get_registered_hooks():
+    for app in _HOOKS_PROVIDER():
         factory = app.history_channels
         if factory is not None:
             for channel in factory():

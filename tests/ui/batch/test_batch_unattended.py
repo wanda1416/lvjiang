@@ -11,11 +11,11 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from lvjiang.core.batch.config import BatchConfigItem, BatchWorkflows
-from lvjiang.core.batch.run import BatchRunDraft
 from lvjiang.core.config.users import SessionManager
 from lvjiang.core.layout.models import CanvasConfig, Layout
 from lvjiang.core.users.document import User, save_user_metadata
+from lvjiang.runtime.batch.config import BatchConfigItem, BatchWorkflows
+from lvjiang.runtime.batch.run import BatchRunDraft
 from lvjiang.ui.batch.batch_report import BatchReport
 from lvjiang.ui.batch.batch_runner import (
     ST_FAILED,
@@ -377,7 +377,7 @@ def test_task_stop_signal_is_distinct_from_batch_stop(tmp_path, qapp):
     """
     import threading
 
-    from lvjiang.core.batch.scheduler import RESULT_STOPPED, ST_STOPPED
+    from lvjiang.runtime.batch.scheduler import RESULT_STOPPED, ST_STOPPED
 
     task_event = threading.Event()
     batch_event = threading.Event()

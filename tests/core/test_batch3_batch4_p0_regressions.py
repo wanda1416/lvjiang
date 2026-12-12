@@ -25,8 +25,8 @@ from lvjiang.core.ocr.config import (
     save_recognition_settings,
 )
 from lvjiang.core.ocr.engine import OCREngine, clip_roi
-from lvjiang.core.simulation.runner import _preflight
-from lvjiang.core.simulation.scenario import Scenario, SimulatedDevice
+from lvjiang.runtime.simulation.runner import _preflight
+from lvjiang.runtime.simulation.scenario import Scenario, SimulatedDevice
 from lvjiang.ui.main.execution_targets import (
     ExecutionTarget,
     TargetHandle,

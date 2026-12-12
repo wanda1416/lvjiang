@@ -4,7 +4,7 @@
 （core、workflows、ui、i18n、app.py、__main__.py、constants.py……）。
 
 1. 导入门禁：主模块不得静态或动态导入 ``lvjiang.apps`` 及其任何子模块。插件
-   宿主（加载器、注册表、``AppHooks`` 契约）在 ``lvjiang.core.plugins``；
+   宿主（加载器、注册表、``AppHooks`` 契约）在 ``lvjiang.runtime.plugins``；
    ``lvjiang.apps`` 只是插件命名空间包。
 2. 字面量门禁：主模块的字符串字面量（不含 docstring）不得出现插件 ID、插件
    显示名、插件注册的代码工作流 ID，以及历史上出现过的插件私有概念。插件需要
@@ -124,7 +124,7 @@ def test_generic_layers_do_not_import_plugin_namespace():
 @lru_cache(maxsize=1)
 def _plugin_terms() -> frozenset[str]:
     """内置插件自己声明出来的概念：插件 ID、显示名、注册的代码工作流 ID。"""
-    from lvjiang.core.plugins import builtin_app_ids, load_app
+    from lvjiang.runtime.plugins import builtin_app_ids, load_app
 
     terms: set[str] = set(EXTRA_PLUGIN_TERMS)
     for app_id in builtin_app_ids():
@@ -184,7 +184,7 @@ def test_literal_gate_catches_known_shapes(tmp_path):
         ("from ..apps import load_app\n", {"lvjiang.apps", "lvjiang.apps.load_app"}),
         ("import importlib\nimportlib.import_module('lvjiang.apps.demo')\n", {"lvjiang.apps.demo"}),
         ("__import__('lvjiang.apps')\n", {"lvjiang.apps"}),
-        ("from lvjiang.core.plugins import load_app\n", set()),
+        ("from lvjiang.runtime.plugins import load_app\n", set()),
     ):
         assert _app_imports(package_file, source) == expected, source
 
@@ -238,7 +238,7 @@ def _plugin_references_in_test(source: str, app_ids: tuple[str, ...]) -> list[tu
 
 
 def test_framework_tests_do_not_depend_on_concrete_plugins():
-    from lvjiang.core.plugins import builtin_app_ids
+    from lvjiang.runtime.plugins import builtin_app_ids
 
     app_ids = builtin_app_ids()
     if not app_ids:
@@ -282,6 +282,6 @@ def test_test_layer_gate_catches_known_shapes():
         '"""文档里提到 lvjiang.apps.demo 不算。"""\n',
         "register('demo_app/state.json')\n",
         "scan('demo_logo')\n",
-        "from lvjiang.core.plugins import load_app\n",
+        "from lvjiang.runtime.plugins import load_app\n",
     ):
         assert not _plugin_references_in_test(source, app_ids), source

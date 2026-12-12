@@ -3,9 +3,9 @@
 import hashlib
 import json
 
-from lvjiang.core.simulation.bundle import bundle_workflow
-from lvjiang.core.simulation.catalog import discover, run_discovered
-from lvjiang.core.simulation.demo import make_demo
+from lvjiang.runtime.simulation.bundle import bundle_workflow
+from lvjiang.runtime.simulation.catalog import discover, run_discovered
+from lvjiang.runtime.simulation.demo import make_demo
 
 
 def test_discovery_and_parallel_coverage_keep_missing_and_invalid_separate(tmp_path):

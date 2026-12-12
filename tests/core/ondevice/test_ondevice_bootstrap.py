@@ -9,7 +9,6 @@ import pytest
 from lvjiang import constants
 from lvjiang.core.config.interface import get_interface_store
 from lvjiang.core.config.session import reset_session_store
-from lvjiang.core.ondevice import bootstrap, offline, task_runner, user_settings
 from lvjiang.core.paths import CONFIG_SUBDIRECTORIES
 from lvjiang.core.profile import repository
 from lvjiang.core.updates.system_preset import build_system_preset
@@ -17,6 +16,7 @@ from lvjiang.core.users.document import (
     get_user_workflow_params,
     set_user_workflow_params,
 )
+from lvjiang.runtime.ondevice import bootstrap, offline, task_runner, user_settings
 
 
 @pytest.fixture
@@ -63,13 +63,13 @@ def test_never_synced_phone_has_no_user_until_created_then_can_start_task(phone,
     monkeypatch.setattr(task_runner, "_build_source", lambda *_: "collect $result = 1")
     engine = SimpleNamespace(execute=lambda *_args, **_kwargs: {"result": 1})
     monkeypatch.setattr(task_runner, "_get_engine", lambda: engine)
-    monkeypatch.setattr("lvjiang.core.ondevice.plugins.ensure_loaded", lambda: None)
+    monkeypatch.setattr("lvjiang.runtime.ondevice.plugins.ensure_loaded", lambda: None)
     monkeypatch.setattr(task_runner, "list_tasks", lambda **_: json.dumps({
         "ok": True, "tasks": [task]}))
     runtime = json.loads(offline.check_runtime(ocr=False))
     assert runtime["ok"] and runtime["sync"]["ready"]
     assert not runtime["sync"]["synced"]
-    monkeypatch.setattr("lvjiang.core.ondevice.a11y.is_ready", lambda: True)
+    monkeypatch.setattr("lvjiang.runtime.ondevice.a11y.is_ready", lambda: True)
     assert json.loads(task_runner.start_task("sample"))["ok"]
     task_runner._STATE._thread.join(2)
     assert task_runner._STATE.snapshot()["state"] == "done"

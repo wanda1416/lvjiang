@@ -16,7 +16,7 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from loguru import logger
 
@@ -33,6 +33,13 @@ from .models import (
     is_valid_username as is_valid_username,
 )
 
+_USER_DELETED_HOOKS: list[Callable[[str], None]] = []
+
+
+def register_user_deleted_hook(callback: Callable[[str], None]) -> None:
+    """登记用户删除后的清理回调（由 runtime/batch 等上层注入，避免 core 反向依赖）。"""
+    if callback not in _USER_DELETED_HOOKS:
+        _USER_DELETED_HOOKS.append(callback)
 # 每份用户资料的进程内读改写锁：界面线程写 ui_state、任务线程写资料，同一
 # 进程里真的会撞。跨进程不再单独上文件锁——读改写都在执行租约下，只有
 # ``set_user_ui_state`` 故意绕开租约（否则别的进程跑任务时点一下筛选就报错），
@@ -451,8 +458,8 @@ class UserConfigManager:
         if self._active_user == name:
             self._active_user = next(iter(self._users))
         self._save_order()
-        from ..batch.config import remove_username_from_batch_configs
-        remove_username_from_batch_configs(name)
+        for hook in tuple(_USER_DELETED_HOOKS):
+            hook(name)
         logger.info(f"用户已从列表移除，数据文件已保留: {name}")
         return True
 

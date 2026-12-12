@@ -7,7 +7,7 @@ from contextlib import closing
 import pytest
 
 from lvjiang.core.config.workflow_document import read_workflow_source
-from lvjiang.core.offline_bundle import build_offline_bundle, install_offline_bundle
+from lvjiang.runtime.offline_bundle import build_offline_bundle, install_offline_bundle
 from tests.core.test_offline_bundle import bundle as bundle
 
 PARAMS = {
@@ -139,7 +139,7 @@ def test_phone_corrupt_workflow_stops_before_mirroring(bundle, tmp_path):
 def test_edit_during_import_keeps_edit_and_original_snapshot(
     bundle, tmp_path, monkeypatch
 ):
-    from lvjiang.core import offline_bundle
+    from lvjiang.runtime import offline_bundle
 
     pc, archive = bundle
     state(pc / "config/session", "new", "pc")

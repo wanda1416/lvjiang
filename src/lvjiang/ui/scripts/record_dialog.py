@@ -344,7 +344,7 @@ class ScriptRecordDialog(EscapeCloseConfirmationMixin, QDialog):
         gate_getter = getattr(main, "_get_execution_gate", None)
         gate = gate_getter() if callable(gate_getter) else None
         if gate is not None:
-            from ...core.execution import ExecutionRequest, resolve_target_lock_key
+            from ...runtime.execution import ExecutionRequest, resolve_target_lock_key
             lock_key = resolve_target_lock_key(
                 "windows", "window", background_mode=False, window=w,
             )

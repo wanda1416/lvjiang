@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 import pytest
 
-from lvjiang.core import task_diagnostics as diag
+from lvjiang.runtime import task_diagnostics as diag
 
 
 def emit(history, seq, image=None, source="ocr_scene"):

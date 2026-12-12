@@ -43,8 +43,8 @@ def test_cross_process_target_lease_isolation():
 
 def test_open_adb_target_with_leases_waits_for_busy_target_and_avoids_deadlock(monkeypatch, tmp_path):
     """目标忙时 CLI 排队等待（不调 capture.start），用户锁忙时先放目标锁防死锁，手机端忙时释放租约重排。"""
-    monkeypatch.setattr("lvjiang.core.task_cli.time.sleep", lambda _s: None)
-    monkeypatch.setattr("lvjiang.core.task_cli._wait_step", lambda ev, _s: bool(ev and ev.is_set()))
+    monkeypatch.setattr("lvjiang.runtime.task_cli.time.sleep", lambda _s: None)
+    monkeypatch.setattr("lvjiang.runtime.task_cli._wait_step", lambda ev, _s: bool(ev and ev.is_set()))
 
     tid = android_target_id("dev-wait-1")
     fake_dev = SimpleNamespace(
@@ -52,7 +52,7 @@ def test_open_adb_target_with_leases_waits_for_busy_target_and_avoids_deadlock(m
         get_resolution=lambda: (1280, 720),
     )
     monkeypatch.setattr(
-        "lvjiang.core.task_cli.resolve_adb_target_identity",
+        "lvjiang.runtime.task_cli.resolve_adb_target_identity",
         lambda _spec: ("192.168.1.10:5555", fake_dev, tid),
     )
 
@@ -138,11 +138,11 @@ def test_open_adb_target_with_leases_waits_for_busy_target_and_avoids_deadlock(m
 
 def test_open_adb_target_with_leases_waits_when_phone_agent_busy(monkeypatch):
     """手机端离线任务或另一电脑占住 Agent 时，CLI 释放租约等待，绝不启动 capture 或降级 ADB。"""
-    monkeypatch.setattr("lvjiang.core.task_cli._wait_step", lambda ev, _s: bool(ev and ev.is_set()))
+    monkeypatch.setattr("lvjiang.runtime.task_cli._wait_step", lambda ev, _s: bool(ev and ev.is_set()))
     tid = android_target_id("dev-agent-busy")
     fake_dev = SimpleNamespace(serial="dev-1", get_resolution=lambda: (1280, 720))
     monkeypatch.setattr(
-        "lvjiang.core.task_cli.resolve_adb_target_identity",
+        "lvjiang.runtime.task_cli.resolve_adb_target_identity",
         lambda _spec: ("dev-1", fake_dev, tid),
     )
 

@@ -16,7 +16,7 @@ import pytest
 
 from lvjiang.core.layout.manager import load_layout_by_key
 from lvjiang.core.paths import get_config_system_dir
-from lvjiang.core.plugins import builtin_app_ids, load_app
+from lvjiang.runtime.plugins import builtin_app_ids, load_app
 from tests.case_matrix import case_matrix
 
 # 方法名 → (场景参数位, region/key 参数位, kind)

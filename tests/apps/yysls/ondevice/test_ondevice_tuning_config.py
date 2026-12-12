@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-import lvjiang.core.ondevice.plugins as plugins_module
+import lvjiang.runtime.ondevice.plugins as plugins_module
 from lvjiang.apps.yysls.ondevice.tuning_config import (
     get_tuning_config,
     save_tuning_config,

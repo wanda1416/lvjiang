@@ -9,7 +9,7 @@ _SELECTOR_PATH = Path("config/system/workflows/batch/select_user_by_attr.wf")
 
 
 def test_select_user_by_attr_standalone_and_metadata():
-    from lvjiang.core.batch.config import declares_user_selector
+    from lvjiang.runtime.batch.config import declares_user_selector
 
     assert declares_user_selector("batch/select_user_by_attr.wf") is True
     assert declares_user_selector("batch/prepare_item.wf") is False

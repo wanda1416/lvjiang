@@ -12,7 +12,7 @@ from __future__ import annotations
 import platform
 import re
 from datetime import date, datetime, timezone
-from typing import Any
+from typing import Any, Callable
 
 from .registry import register_schema
 from .schema import EventSchema, FieldSpec
@@ -24,11 +24,22 @@ _OS_RELEASE_PATTERN = r"^[0-9A-Za-z._-]{1,16}$"
 _ARCH_PATTERN = r"^[A-Za-z0-9_]{1,20}$"
 
 
+def _empty_app_ids() -> tuple[str, ...]:
+    return ()
+
+
+_APP_IDS_PROVIDER: Callable[[], tuple[str, ...]] = _empty_app_ids
+
+
+def register_app_ids_provider(provider: Callable[[], tuple[str, ...]]) -> None:
+    """登记已装配插件 ID 的查询函数（由 runtime.plugins 注入）。"""
+    global _APP_IDS_PROVIDER
+    _APP_IDS_PROVIDER = provider
+
+
 def _plugin_choices() -> tuple[str, ...]:
     """已装配插件的稳定 ID + ``none``；core 不硬编码任何具体插件名。"""
-    from ..plugins import get_registered_app_ids
-
-    return tuple(get_registered_app_ids()) or ("none",)
+    return tuple(_APP_IDS_PROVIDER()) or ("none",)
 
 
 HEARTBEAT_SCHEMA = EventSchema(
@@ -82,8 +93,7 @@ def _detect_plugin() -> str:
     里的说明），真要上报多个得先改服务端。目前只有一个插件，取第一个与
     历史行为完全一致。
     """
-    from ..plugins import get_registered_app_ids
-    ids = get_registered_app_ids()
+    ids = _APP_IDS_PROVIDER()
     return ids[0] if ids else "none"
 
 

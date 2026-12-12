@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from lvjiang.core.plugins import (
+from lvjiang.runtime.plugins import (
     builtin_app_ids,
     discover_app_ids,
     load_app,

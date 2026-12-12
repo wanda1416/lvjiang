@@ -2,7 +2,7 @@
 import base64
 import json
 
-from lvjiang.core.ondevice import task_runner, workbench
+from lvjiang.runtime.ondevice import task_runner, workbench
 
 
 def test_qrcode_refresh_is_explicit_and_keeps_cache_on_failure(tmp_path, monkeypatch):
@@ -26,10 +26,10 @@ def test_qrcode_refresh_is_explicit_and_keeps_cache_on_failure(tmp_path, monkeyp
 
 def test_catalog_keeps_parameterless_and_invalid_tasks_without_selecting_user(monkeypatch):
     from lvjiang.core.config.interface import get_interface_store
-    from lvjiang.core.ondevice import task_settings
+    from lvjiang.runtime.ondevice import task_settings
 
     get_interface_store().set_active("user", "runner")
-    monkeypatch.setattr("lvjiang.core.ondevice.plugins.ensure_loaded", lambda: None)
+    monkeypatch.setattr("lvjiang.runtime.ondevice.plugins.ensure_loaded", lambda: None)
     monkeypatch.setattr("lvjiang.workflows.discovery.list_exposed_scripts", lambda *a, **kw: [
         {"id": "plain", "name": "无需参数", "parameters": []},
         {"id": "invalid", "name": "尚未配置", "parameters": []},

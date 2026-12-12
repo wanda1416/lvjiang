@@ -6,10 +6,10 @@ from pathlib import Path
 
 import numpy as np
 
-from lvjiang.core.simulation.bundle import bundle_workflow
-from lvjiang.core.simulation.catalog import discover, run_discovered
-from lvjiang.core.simulation.demo import make_demo
-from lvjiang.core.simulation.host import recording_scope
+from lvjiang.runtime.simulation.bundle import bundle_workflow
+from lvjiang.runtime.simulation.catalog import discover, run_discovered
+from lvjiang.runtime.simulation.demo import make_demo
+from lvjiang.runtime.simulation.host import recording_scope
 from lvjiang.workflows.engine import WorkflowEngine
 
 

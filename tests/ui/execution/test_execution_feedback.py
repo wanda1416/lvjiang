@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 from PyQt6.QtWidgets import QPushButton, QTabWidget, QWidget
 
-from lvjiang.core.batch.config import BatchConfigItem
+from lvjiang.runtime.batch.config import BatchConfigItem
 from lvjiang.ui.batch.batch_tab import BatchTab
 from lvjiang.ui.execution.feedback import (
     ExecutionFeedback,

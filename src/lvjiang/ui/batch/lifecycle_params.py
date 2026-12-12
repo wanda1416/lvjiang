@@ -19,8 +19,8 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from ...core.batch.config import BatchWorkflows, lifecycle_parameter_definitions
 from ...i18n import tr
+from ...runtime.batch.config import BatchWorkflows, lifecycle_parameter_definitions
 from ...workflows.builtins._coerce import to_bool
 from ..widgets.combo_box import AutoWidthComboBox, ComboWidthMode
 from .compact_fields import CompactFields
@@ -212,7 +212,7 @@ class LifecycleParamsPanel(QWidget):
         if not any(item.get("require")
                    for params in self._defs.values() for item in params):
             return
-        from ...core.param_require import RequireError, visible_parameter_names
+        from ...workflows.param_require import RequireError, visible_parameter_names
         collected = self.values()
         for phase, params in self._defs.items():
             form = self._forms.get(phase)

@@ -7,7 +7,7 @@
 
 - :func:`fake_hooks`：按需填写字段的 ``AppHooks``，``id``/``name`` 已预置；
 - :func:`use_registered_hooks`：把「已装配插件」替换成给定的 hooks 序列，覆盖
-  ``lvjiang.core.plugins.get_registered_hooks`` 以及所有 ``from ...plugins import
+  ``lvjiang.runtime.plugins.get_registered_hooks`` 以及所有 ``from ...plugins import
   get_registered_hooks`` 绑定了本地名的宿主模块（不用逐个记住模块名）；
 - :func:`install_fake_app`：把假插件模块挂进 ``sys.modules``，让 ``load_app`` /
   ``ensure_loaded`` 能按名加载；
@@ -27,8 +27,8 @@ from typing import Any
 
 import pytest
 
-from lvjiang.core import plugins
-from lvjiang.core.plugins import AppHooks
+from lvjiang.runtime import plugins
+from lvjiang.runtime.plugins import AppHooks
 
 #: 假插件的插件 ID；刻意不与任何真实插件重名。
 FAKE_APP_ID = "demo_app"
@@ -77,7 +77,7 @@ def write_fake_app_package(root: Path, name: str = FAKE_APP_ID, body: str = "") 
     """
     directory = root / name
     directory.mkdir(parents=True, exist_ok=True)
-    source = "from lvjiang.core.plugins import AppHooks\n\n" + textwrap.dedent(body).strip() + "\n"
+    source = "from lvjiang.runtime.plugins import AppHooks\n\n" + textwrap.dedent(body).strip() + "\n"
     if "hooks =" not in source:
         source += f"hooks = AppHooks(id={name!r}, name={name!r})\n"
     (directory / "__init__.py").write_text(source, encoding="utf-8")

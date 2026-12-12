@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from lvjiang.core.batch.models import BatchScript
-from lvjiang.core.batch.stages import StageExecutionMixin
+from lvjiang.runtime.batch.models import BatchScript
+from lvjiang.runtime.batch.stages import StageExecutionMixin
 
 
 class _Stub(StageExecutionMixin):

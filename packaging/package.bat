@@ -40,11 +40,11 @@ rem config\i18n\*.yaml for meta.display_name, so a missing directory silently
 rem degrades the language picker to Chinese only (0.15.11 shipped without it).
 xcopy /e /i /y config\i18n dist\lvjiang\config\i18n >nul
 if errorlevel 1 exit /b 1
-rem External plugins ship as a data directory: copy plugins\ when present so
-rem the host discovers them next to the exe at runtime. A public build has no
+rem External plugins ship as one zip per plugin inside plugins\: the host expands
+rem <name>.zip into the neighboring <name>\ on load. A public build has no
 rem plugins\ checkout, so the released package carries built-in plugins only.
 if exist plugins (
-    xcopy /e /i /y plugins dist\lvjiang\plugins >nul
+    python packaging\build_plugins.py --source plugins --output dist\lvjiang\plugins
     if errorlevel 1 exit /b 1
 )
 xcopy /e /i /y data\adb dist\lvjiang\data\adb >nul

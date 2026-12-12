@@ -6,7 +6,7 @@
 
 - `src/`：通用视觉 RPA 引擎（截图、OCR、输入、场景、DSL 引擎、通用 GUI）
 - `src/lvjiang/apps/<name>/`：内置插件，随包分发
-- `plugins/<name>/`：外置插件默认目录，独立检出（公开仓库不含）
+- `plugins/<name>/` 或 `plugins/<name>.zip`：外置插件默认目录，独立检出（公开仓库不含）
 - `config/`、`data/`：全局共享，所有插件共用
 
 启动方式：
@@ -155,6 +155,15 @@ plugins/<name>/                   # 外置插件（独立检出，公开仓库�
 └── ui/                # 插件专属 UI 组件（Tab 页面、对话框、菜单 builder）
 ```
 
+`plugins/<name>.zip` 与同名目录等价，是外置插件的分发形态：插件名取文件名主干，
+包内保留 `<name>/__init__.py`（把插件目录本身压成 zip）或直接把目录内容压在根上
+都可以。加载器在导入前把它展开成压缩包旁的同名目录，之后与手放的目录插件走同一
+条挂载路径，所以 `__file__`、自带 i18n 与其它相对资源的读取方式完全不变。展开
+目录里带来源标记（`.from-archive`，内容是压缩包摘要）：摘要一致就复用，压缩包换过
+就重新展开；没有标记的同名目录是用户自己放的，目录优先。多个插件各放一个 zip，
+互不影响，也不需要重新打包客户端；发行构建由 `packaging/build_plugins.py` 把
+`plugins/` 下的每个插件目录打成 `<name>.zip` 放进安装目录的 `plugins/`。
+
 插件只保留领域规则和领域状态。已经稳定的通用机制由插件依赖公共层：
 
 - `core.config.document_store.DocumentDirectoryStore`：线程内互斥、版本标记和
@@ -196,12 +205,13 @@ touch src/lvjiang/apps/mygame/__init__.py
 | 级别 | 位置 | 加载方式 | 公开发布包 |
 |---|---|---|---|
 | 内置 | `src/lvjiang/apps/<name>/` | 目录扫描 | 随包携带 |
-| 外置默认 | `plugins/<name>/` | 目录扫描 | 打包时目录存在才携带 |
+| 外置默认 | `plugins/<name>/`、`plugins/<name>.zip` | 目录扫描；压缩包展开后挂载 | 打包时目录存在才携带 |
 | 外置任意 | 任意目录 | `-reg <name>@<path>` 显式声明 | 不携带 |
 
-插件以「子目录 + `__init__.py`」识别，不读取清单文件；目录名必须是合法 Python
-标识符（因此用 `yysls_premium` 而非 `yysls-premium`），非法目录名只记 warning
-跳过，不影响其它插件与主程序启动。
+插件以「子目录 + `__init__.py`」或「`<name>.zip`」识别，不读取清单文件；名称必须
+是合法 Python 标识符（因此用 `yysls_premium` 而非 `yysls-premium`），非法名称只记
+warning 跳过，不影响其它插件与主程序启动。压缩包的插件名取文件名主干，与目录插件
+同名时目录优先，因此分发时一个插件一个 zip 即可，多个插件互不影响。
 
 本地 `dev.sh` / `dev.bat` 与主程序一致：不传 `-reg` 就是纯通用模式，`--all`
 交给宿主扫描内置根与 `plugins/` 默认目录，不在这里维护名册。
@@ -294,7 +304,7 @@ class AutoFarmWorkflow(BaseWorkflow):
 
 | 层 | 位置 | 保护什么 |
 |---|---|---|
-| 发现与加载 | `tests/core/test_plugin_discovery.py` | 内置名册由 `pkgutil.iter_modules` 列举 apps 子包、与源码目录一致（宿主不写死插件名）、三级扫描、"子目录 + `__init__.py`"识别、非法目录名只跳过、`-reg NAME@PATH` 挂载、`--all-plugins` 去重追加 |
+| 发现与加载 | `tests/core/test_plugin_discovery.py` | 内置名册由 `pkgutil.iter_modules` 列举 apps 子包、与源码目录一致（宿主不写死插件名）、三级扫描、"子目录 + `__init__.py`"与 `<name>.zip` 识别、压缩包展开缓存与目录优先、非法名称只跳过、`-reg NAME@PATH` 挂载、`--all-plugins` 去重追加 |
 | 无 Qt 契约 | `tests/core/test_plugin_contracts.py` | 公共插件契约（`AppEvent`、`PluginRuntimePort`、`ProfileProcessor` 等）在屏蔽 PyQt6 的子进程里仍能 import；插件碰到的公共层不得偷偷依赖 Qt |
 | 领域行为 | `tests/yysls/`、外置插件自己的 `tests/` | 装备解析、调律规则、采集流程等业务契约 |
 
@@ -361,7 +371,8 @@ class AutoFarmWorkflow(BaseWorkflow):
 4. **AppHooks 数据类**：插件通过数据声明扩展点，而非覆盖通用代码
 5. **注入式 UI**：插件只能注入 Tab/菜单，不能替换主窗口类，保证多插件共存
 6. **插件即数据目录**：外置插件不打进可执行文件，放在 exe 旁 `plugins/` 即被发现，
-   新增插件无需重新打包
+   新增插件无需重新打包；`plugins/<name>.zip` 是同一条约定的分发形态，一个插件一个
+   压缩包，装与卸都只动那一个文件
 
 ## 现有插件
 

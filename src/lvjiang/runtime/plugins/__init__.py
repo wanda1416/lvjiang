@@ -13,12 +13,14 @@
 1. 内置插件：``src/lvjiang/apps/<name>/``，随本包分发，public 打包自动携带；
    名册由 ``pkgutil.iter_modules`` 列举本包子包得到，宿主不写死任何插件名
    （frozen 下 PyInstaller 的 pkgutil 运行时钩子可列举 PYZ 内的子包）。
-2. 外置默认目录：``<PROJECT_ROOT>/plugins/<name>/``，打包按目录是否存在决定
-   是否携带（public 仓库没有该目录，因此发布包不含外置插件）；
+2. 外置默认目录：``<PROJECT_ROOT>/plugins/<name>/`` 或 ``<name>.zip``，打包按
+   目录是否存在决定是否携带（public 仓库没有该目录，因此发布包不含外置插件）；
 3. 外置任意目录：``-reg <name>@<path>`` 显式声明，目录名不必等于插件名。
 
-外置插件（第 2、3 级）以「子目录 + ``__init__.py``」识别，不读取任何清单文件；
-目录名必须是合法 Python 标识符，否则记 warning 跳过，不影响其它插件与主程序启动。
+外置插件（第 2、3 级）以「子目录 + ``__init__.py``」或「``<name>.zip``」识别，
+不读取任何清单文件；名称必须是合法 Python 标识符，否则记 warning 跳过，不影响
+其它插件与主程序启动。压缩包与同名目录效果一致：加载前展开成压缩包旁的同名目录，
+之后走同一条挂载路径（见 ``.archive``）。
 """
 from __future__ import annotations
 
@@ -37,6 +39,7 @@ from ...core.history.transfer import register_hooks_provider as _register_hooks_
 from ...core.telemetry.heartbeat import (
     register_app_ids_provider as _register_app_ids_provider,
 )
+from .archive import materialize
 from .hooks import AppHooks, TelemetryDisclosure
 
 __all__ = [
@@ -68,26 +71,52 @@ def _is_valid_app_name(name: str) -> bool:
     return bool(name) and name.isascii() and name.isidentifier() and not name.startswith("_")
 
 
+def _entry_name(entry: Path) -> str | None:
+    """一个插件条目对应的插件名；不是插件时返回 None。
+
+    两种形态等价：目录要带 ``__init__.py``，压缩包取文件名主干。
+    """
+    if entry.is_dir():
+        return entry.name if (entry / "__init__.py").is_file() else None
+    if entry.is_file() and entry.suffix.lower() == ".zip":
+        return entry.stem
+    return None
+
+
+def _root_entries(root: Path) -> list[Path]:
+    """插件根目录下的条目，按名排序；目录不可读时返回空表。"""
+    try:
+        return sorted(root.iterdir(), key=lambda entry: entry.name.lower())
+    except OSError:
+        return []
+
+
 def _scan_root(root: Path) -> tuple[str, ...]:
     """扫描一个插件根目录，返回按名排序的插件名。
 
-    只认「子目录 + ``__init__.py``」：``base.py`` 之类的模块文件和
-    ``__pycache__`` 都不会被当成插件。非法目录名只记 warning 跳过，
-    不让一个坏目录拖垮整次扫描或阻止程序启动。
+    只认「子目录 + ``__init__.py``」与「``<name>.zip``」：``base.py`` 之类的模块
+    文件和 ``__pycache__`` 都不会被当成插件。同名时目录排在压缩包之前（目录名
+    短于带扩展名的压缩包），因此只保留目录；非法名称只记 warning 跳过，不让一个
+    坏条目拖垮整次扫描或阻止程序启动。
     """
-    try:
-        entries = sorted(root.iterdir(), key=lambda entry: entry.name.lower())
-    except OSError:
-        return ()
-    names: list[str] = []
-    for entry in entries:
-        if not entry.is_dir() or not (entry / "__init__.py").is_file():
+    names: dict[str, None] = {}
+    for entry in _root_entries(root):
+        name = _entry_name(entry)
+        if name is None:
             continue
-        if not _is_valid_app_name(entry.name):
-            logger.warning("[plugin] 忽略非法插件目录名: {}", entry)
+        if not _is_valid_app_name(name):
+            logger.warning("[plugin] 忽略非法插件名: {}", entry)
             continue
-        names.append(entry.name)
+        names.setdefault(name, None)
     return tuple(names)
+
+
+def _default_plugin_archive(name: str) -> Path | None:
+    """外置默认根里该插件的压缩包；目录形态不走这里。"""
+    for entry in _root_entries(_DEFAULT_PLUGINS_ROOT):
+        if entry.is_file() and entry.suffix.lower() == ".zip" and entry.stem == name:
+            return entry
+    return None
 
 
 def builtin_app_ids() -> tuple[str, ...]:
@@ -158,12 +187,21 @@ def resolve_app_specs(
 def load_app(spec: str) -> AppHooks:
     """加载指定插件并返回其 ``AppHooks``。
 
-    插件模块必须在顶层导出 ``hooks: AppHooks`` 属性。
+    插件模块必须在顶层导出 ``hooks: AppHooks`` 属性。``<name>.zip`` 先展开到
+    缓存目录再挂载，插件自身的 ``__file__`` 与资源读取与目录插件一致。
     """
     name, path = parse_app_spec(spec)
     module_path = f"{APPS_PACKAGE}.{name}"
     if path is not None:
         _mount_app(name, path)
+    elif name not in builtin_app_ids():
+        # 内置插件名册优先；外置默认根里的压缩包展开成同名目录后再挂载。
+        archive = _default_plugin_archive(name)
+        if archive is not None:
+            try:
+                _mount_app(name, materialize(name, archive, root=_DEFAULT_PLUGINS_ROOT))
+            except ValueError as error:
+                raise RuntimeError(f"加载插件 {name!r} 失败: {error}") from error
     try:
         module = importlib.import_module(module_path)
     except ModuleNotFoundError as exc:

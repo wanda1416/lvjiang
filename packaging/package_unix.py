@@ -108,10 +108,16 @@ def _populate_factory_assets(target_root: Path, version: str, adb_bin: Path | No
     # 2. UI 翻译表（缺了会导致语言选择器退化为仅中文）
     _copy_tree(ROOT / "config/i18n", target_root / "config/i18n")
 
-    # 3. 外部插件目录（公开构建无 plugins/ 时跳过）
+    # 3. 外部插件目录（公开构建无 plugins/ 时跳过）：一个插件一个压缩包，
+    #    宿主加载时展开成同名目录。
     plugins_dir = ROOT / "plugins"
     if plugins_dir.is_dir():
-        _copy_tree(plugins_dir, target_root / "plugins")
+        _run([
+            sys.executable,
+            str(ROOT / "packaging/build_plugins.py"),
+            "--source", str(plugins_dir),
+            "--output", str(target_root / "plugins"),
+        ])
 
     # 4. 内置 data/adb（scrcpy-server.jar + 当前平台 adb 可执行文件）
     adb_dst_dir = target_root / "data/adb"

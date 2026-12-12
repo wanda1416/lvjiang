@@ -215,6 +215,8 @@ packaging\package.bat
 - `dist/lvjiang-vX.Y.Z-win64.zip` — 发布压缩包（便携版）
 - `dist/lvjiang-vX.Y.Z-win64-setup.exe` — Windows 安装包（推荐）
 - `dist/lvjiang-agent-vX.Y.Z.zip` — 外部 Agent 的公开文档与接口 schema（不包含本机接入令牌或用户数据）
+- `dist/lvjiang/plugins/<name>.zip` — 外置插件，一个插件一个包（仅开发版检出
+  `plugins/` 时生成；公开构建不含，宿主首次加载时展开成同名目录）
 
 APK 由发布流水线产出（`dist/lvjiang-vX.Y.Z.apk`），本地排障用
 `cd android && ./gradlew :app:assembleDebug`——debug 变体不需要签名密钥。

@@ -51,6 +51,7 @@ from ...core.config import load_available_envs, load_env, load_user_config
 from ...core.config.users import SessionManager
 from ...core.layout.manager import LayoutConfigManager
 from ...core.reference_db import ReferenceDatabase
+from ...core.tasks import submit_task
 from ...core.users.document import UserConfigManager
 from ...i18n import tr
 from ...runtime.plugins.runtime import (
@@ -439,7 +440,6 @@ class MainWindow(
         # 是否真的在工作"，窗口内兜底绝不能与它同时响应同一次按键。
         self._global_hotkeys_active = False
         self._hotkey_listener: Any = None
-        self._hotkey_worker: threading.Thread | None = None
         self._hotkey_notify_pending = False
         self._hotkeys_off = False
         self._hotkey_listener_ready.connect(self._on_hotkey_listener_ready)
@@ -564,14 +564,10 @@ class MainWindow(
         """
         bindings = self._main_global_hotkey_bindings(include_toggle=True)
         self._hotkey_notify_pending = self._hotkey_notify_pending or notify
-        worker = threading.Thread(
-            target=self._run_pynput_start,
-            args=(bindings, old_listener),
-            name="hotkey-start",
-            daemon=True,
+        submit_task(
+            lambda: self._run_pynput_start(bindings, old_listener),
+            lane="io",
         )
-        self._hotkey_worker = worker
-        worker.start()
 
     def _run_pynput_start(self, bindings, old_listener) -> None:
         """后台线程：只做会阻塞的启动动作，不碰任何 Qt 控件状态。"""
@@ -581,12 +577,15 @@ class MainWindow(
         except Exception as exc:  # noqa: BLE001 - 启动失败按窗口内热键继续
             logger.warning(f"全局热键启动失败，使用窗口内热键: {exc}")
             listener = None
-        self._hotkey_listener_ready.emit(listener, old_listener)
+        try:
+            self._hotkey_listener_ready.emit(listener, old_listener)
+        except RuntimeError:
+            # 窗口已被 Qt 销毁时直接卸载晚到的监听器，避免钩子滞留进程。
+            self._stop_listener_safely(listener)
 
     def _on_hotkey_listener_ready(self, listener, old_listener) -> None:
         """GUI 线程：接管新监听器（或保持原状），并同步通道状态。"""
         notify, self._hotkey_notify_pending = self._hotkey_notify_pending, False
-        self._hotkey_worker = None
         if self._hotkeys_off:
             # 启动途中就开始退出：晚到的监听器必须立刻注销，否则钩子留在进程里。
             self._stop_listener_safely(listener)

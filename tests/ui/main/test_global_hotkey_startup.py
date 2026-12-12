@@ -44,7 +44,6 @@ def _host(qtbot):
             self._user_config = SimpleNamespace(hotkeys=HotkeyConfig())
             self._global_hotkeys_active = False
             self._hotkey_listener = None
-            self._hotkey_worker = None
             self._hotkey_notify_pending = False
             self._hotkeys_off = False
             self.refreshed = 0

@@ -12,9 +12,11 @@ from __future__ import annotations
 import json
 import os
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from urllib.request import Request
 
 from loguru import logger
+
+from ..net.http import urlopen
 
 DEFAULT_TELEMETRY_URL = "https://lvjiang-stats.wyxj.net/v1/report"
 TIMEOUT_SECONDS = 5.0

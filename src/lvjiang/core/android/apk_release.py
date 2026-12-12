@@ -15,11 +15,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import Request
 
 from loguru import logger
 
 from ...i18n import tr
+from ..net.http import urlopen
 
 #: 与 release.yml 的产物名一致；改名要两边一起改
 _APK_NAME = "lvjiang-v{version}.apk"

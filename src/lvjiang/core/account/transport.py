@@ -20,6 +20,7 @@ from urllib import request as urlrequest
 
 from loguru import logger
 
+from ..net.http import open_bytes
 from .errors import AccountError
 
 #: 自定义 UA：urllib 默认的 Python-urllib 会被 Cloudflare Bot 防护在边缘直接
@@ -51,9 +52,13 @@ def open_once(
     default_timeout: float,
 ) -> bytes:
     """发一次请求；网络类异常原样抛出，交给调用方决定是否重试。"""
-    with urlrequest.build_opener().open(
-            request, timeout=timeout or default_timeout) as response:
-        return response.read(1_000_001)
+    reuse = not request.full_url.rstrip("/").endswith("/api/refresh")
+    return open_bytes(
+        request,
+        timeout=timeout or default_timeout,
+        max_bytes=1_000_001,
+        reuse_connection=reuse,
+    )
 
 
 def http_error(

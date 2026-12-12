@@ -5,7 +5,9 @@ import json
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, Request
+
+from ..net.http import build_http_opener as build_opener
 
 MAX_RESPONSE = 256 * 1024
 # 客户端的官方授权服务，由发布方随程序交付，不要求用户配置地址。

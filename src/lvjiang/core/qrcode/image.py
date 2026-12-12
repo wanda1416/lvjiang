@@ -6,7 +6,9 @@
 from __future__ import annotations
 
 from urllib.error import HTTPError
-from urllib.request import Request, urlopen
+from urllib.request import Request
+
+from ..net.http import urlopen
 
 #: 二维码图片体积很小，超过该阈值视为异常响应（防止误下载到大文件）。
 MAX_QRCODE_BYTES = 2 * 1024 * 1024

@@ -13,7 +13,7 @@ import sys
 from dataclasses import dataclass
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import Request
 
 from loguru import logger
 from packaging.version import InvalidVersion
@@ -23,6 +23,7 @@ from ...i18n import tr
 # GitHub 仓库信息
 from ..about import GITHUB_REPO
 from ..about import RELEASES_URL as GITHUB_RELEASES_URL
+from ..net.http import urlopen
 from ..version_info import (
     get_version as get_version,
 )

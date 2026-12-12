@@ -8,10 +8,11 @@ from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
 from urllib.error import HTTPError
-from urllib.request import Request, urlopen
+from urllib.request import Request
 
 from loguru import logger
 
+from ..net.http import urlopen
 from ..updates.bundle import digest
 from .member_download import MemberDownload, fetch_member_update, install_staged_member
 from .protected_remote import ProtectedAccess

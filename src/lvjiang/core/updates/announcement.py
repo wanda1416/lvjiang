@@ -13,10 +13,11 @@ from dataclasses import asdict, dataclass
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from urllib.request import Request
 
 from loguru import logger
 
+from ..net.http import urlopen
 from ..version_info import get_version, network_access_error_message, parse_version
 
 ANNOUNCEMENT_URL = "https://wanda1416.github.io/lvjiang/notices.json"

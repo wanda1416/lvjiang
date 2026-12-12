@@ -25,6 +25,7 @@ from urllib import request as urlrequest
 from loguru import logger
 
 from ..account.transport import RETRY_DELAY_S, network_hint
+from ..net.http import build_http_opener, open_bytes
 from .limits import MAX_ATTACHMENT_BYTES, MAX_DIAGNOSTIC_BUNDLE_BYTES
 
 #: 与账号服务同一个域，同一个 Worker。
@@ -141,8 +142,8 @@ def _post(route: str, payload: dict, *, token: str, timeout: float,
         prepared = urlrequest.Request(SERVICE_BASE + route, data=body,
                                       headers=headers, method="POST")
         try:
-            with urlrequest.build_opener().open(prepared, timeout=timeout) as response:
-                return json.loads(response.read(1_000_001).decode("utf-8"))
+            raw = open_bytes(prepared, timeout=timeout, max_bytes=1_000_001)
+            return json.loads(raw.decode("utf-8"))
         except urlerror.HTTPError as exc:
             raise _http_error(exc) from None
         except (urlerror.URLError, TimeoutError, OSError, HTTPException, ValueError) as exc:
@@ -271,7 +272,7 @@ def _put_bytes(url: str, data: bytes, *, headers: dict[str, str],
     req_headers = {"User-Agent": USER_AGENT, "Accept": "application/json", **headers}
     prepared = urlrequest.Request(url, data=data, headers=req_headers, method="PUT")
     try:
-        with urlrequest.build_opener().open(prepared, timeout=timeout) as response:
+        with build_http_opener().open(prepared, timeout=timeout) as response:
             raw = response.read(1_000_001).decode("utf-8")
             if not raw.strip():
                 return {}

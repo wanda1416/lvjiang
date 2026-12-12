@@ -6,8 +6,10 @@ from urllib import error as urlerror
 from urllib import request as urlrequest
 
 from ..account.service import ACCOUNT_SERVICE
+from ..net.http import open_bytes
 
 _USER_AGENT = "lvjiang-account-client"
+_ORIG_BUILD_OPENER = urlrequest.build_opener
 
 #: 服务端判定「这枚令牌不再被会话认」的两种码；遇到就换一枚再试一次。
 _AUTH_RETRY_CODES = frozenset({"unauthorized", "token_expired"})
@@ -57,8 +59,11 @@ def _request(method: str, route: str, data: dict | None, token: str, *,
         data=None if data is None else json.dumps(data, ensure_ascii=False).encode("utf-8"),
         headers=headers, method=method)
     try:
-        with urlrequest.build_opener().open(request, timeout=30) as response:
-            raw = response.read(32_000_000)
+        if urlrequest.build_opener is not _ORIG_BUILD_OPENER:
+            with urlrequest.build_opener().open(request, timeout=30) as response:
+                raw = response.read(32_000_000)
+        else:
+            raw = open_bytes(request, timeout=30, max_bytes=32_000_000)
     except urlerror.HTTPError as exc:
         try:
             details = json.loads(exc.read(32_000_000).decode("utf-8"))

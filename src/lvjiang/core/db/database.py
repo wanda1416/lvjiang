@@ -31,6 +31,7 @@ class Database:
         self.schema = schema
         self._foreign_keys = foreign_keys
         self._row_factory = row_factory
+        self._wal_ready = False
         schema.ensure(self.path, self.connect)
 
     @property
@@ -39,11 +40,16 @@ class Database:
 
     def connect(self) -> ClosingConnection:
         """新建一条短连接（调用方负责关闭）。"""
-        return connect_database(
+        need_wal = not self._wal_ready
+        conn = connect_database(
             self.path,
             foreign_keys=self._foreign_keys,
             row_factory=self._row_factory,
+            ensure_wal=need_wal,
         )
+        if need_wal:
+            self._wal_ready = True
+        return conn
 
     def version(self) -> int:
         conn = self.connect()

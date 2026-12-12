@@ -165,6 +165,11 @@ def db_read_index(username: str) -> dict[str, dict[str, Entry]]:
     return get_profile_db().get_index(username)
 
 
+def db_read_all_index() -> dict[str, dict[str, dict[str, Entry]]]:
+    """一次性读取全部用户的 ``username → type → key → Entry`` 索引。"""
+    return get_profile_db().get_all_index()
+
+
 def db_is_locked(username: str, type_: str, key: str) -> bool:
     return get_profile_db().is_locked(username, type_, key)
 

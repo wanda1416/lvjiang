@@ -173,7 +173,11 @@ class ProfileCellEditingMixin:
         if not name_item:
             return
 
-        user_data = self._load_user_data(name_item.text())
+        cache = getattr(self, "_users_data_cache", None)
+        if isinstance(cache, dict) and name_item.text() in cache:
+            user_data = cache[name_item.text()]
+        else:
+            user_data = self._load_user_data(name_item.text())
         plain, _style = format_profile_cell(
             replace(kd, show_cap=False), model_type, user_data)
         if item.text() == plain:
@@ -321,8 +325,10 @@ class ProfileCellEditingMixin:
             return
         user_name = name_item.text()
 
-        # 获取当前值（从 DB 读取；quota 跨周期按派生值 0 起算，regen 实时推算）
-        profile_data = db_read_index(user_name)
+        # 展示右键菜单只读最近一次渲染的内存快照，不在主线程同步查库；
+        # 真正点击菜单项写入时由后台 profile_action + expected_entry CAS 兜底。
+        cache = getattr(self, "_users_data_cache", None)
+        profile_data = (cache.get(user_name) or {}) if isinstance(cache, dict) else {}
         entry = (profile_data.get(model_type) or {}).get(key_str)
         current_value = (entry.value if entry is not None else None)
         if current_value is None:

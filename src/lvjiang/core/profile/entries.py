@@ -81,6 +81,22 @@ class EntriesMixin(_ProfileDBMixinBase):
             index.setdefault(entry.type, {})[entry.key] = entry
         return index
 
+    def get_all_index(self) -> dict[str, dict[str, dict[str, Entry]]]:
+        """一次性读取全部用户的 ``username → type → key → Entry`` 索引。"""
+        conn = self._borrow_connection()
+        try:
+            rows = conn.execute(
+                f"SELECT {ENTRY_COLUMNS} FROM profile_entries "
+                "ORDER BY username, type, key",
+            ).fetchall()
+        finally:
+            self._release_connection(conn)
+        result: dict[str, dict[str, dict[str, Entry]]] = {}
+        for row in rows:
+            entry = Entry.from_row(row)
+            result.setdefault(entry.username, {}).setdefault(entry.type, {})[entry.key] = entry
+        return result
+
     # ─── 锁定 ───
 
     def is_locked(self, username: str, type_: str, key: str) -> bool:

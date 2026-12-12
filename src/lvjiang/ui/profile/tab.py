@@ -34,7 +34,7 @@ from PyQt6.QtWidgets import (
 )
 
 from ...core.profile.models import MODEL_NOTE, format_sync_label
-from ...core.profile.repository import db_read_index
+from ...core.profile.repository import db_read_all_index, db_read_index
 from ...core.profile.rows import Entry
 from ...core.profile.store import (
     create_overview_group,
@@ -158,6 +158,7 @@ class ProfileTab(ProfileColumnMixin, ProfileCellEditingMixin, QWidget):
         # UI 只展示当前 schema 中可解析的列，但持久化配置必须原样保留。
         # profile.yaml 暂时缺失/尚未加载时，刷新不能把用户配置删空。
         self._visible_column_keys: dict[str, list[str]] = {}
+        self._users_data_cache: dict[str, dict[str, dict[str, Entry]]] = {}
         self._loading = False
         self._editing_cap_cell = False
         self._restoring_widths = False
@@ -443,9 +444,11 @@ class ProfileTab(ProfileColumnMixin, ProfileCellEditingMixin, QWidget):
         return table
 
     def refresh(self):
-        """刷新所有分组的表格数据"""
+        """刷新所有分组的表格数据（整轮共用一次批量查询）"""
+        users_data = self._load_all_users()
+        self._users_data_cache = users_data
         for group_name, table in self._tables.items():
-            self._refresh_group(group_name, table)
+            self._refresh_group(group_name, table, users_data=users_data)
 
     def apply_content_font_size(self, point_size: int) -> None:
         """只调整顶部工具栏下方的分组与表格字号。"""
@@ -472,7 +475,13 @@ class ProfileTab(ProfileColumnMixin, ProfileCellEditingMixin, QWidget):
         if v_header is not None:
             v_header.setDefaultSectionSize(max(24, table.fontMetrics().height() + 8))
 
-    def _refresh_group(self, group_name: str, table: ProfileOverviewTable):
+    def _refresh_group(
+        self,
+        group_name: str,
+        table: ProfileOverviewTable,
+        *,
+        users_data: dict[str, dict] | None = None,
+    ):
         """刷新指定分组的表格数据"""
         from PyQt6.QtGui import QFont
 
@@ -495,7 +504,9 @@ class ProfileTab(ProfileColumnMixin, ProfileCellEditingMixin, QWidget):
         col_count = len(key_defs) + 1
         headers = [tr("用户名")] + [kd.label for kd in key_defs]
 
-        users_data = self._load_all_users()
+        if users_data is None:
+            users_data = self._load_all_users()
+        self._users_data_cache = users_data
 
         self._loading = True
         # 先清空表格内容，再设置新的行列数
@@ -609,19 +620,14 @@ class ProfileTab(ProfileColumnMixin, ProfileCellEditingMixin, QWidget):
     # ─── 用户数据加载 ──────────────────────────────────────
 
     def _load_all_users(self) -> dict[str, dict]:
-        """加载所有用户 profile 数据（从 DB 读取）"""
-        result: dict[str, dict] = {}
-
+        """加载所有用户 profile 数据（单次批量读库）"""
         ordered_names = self._host.user_manager.list_users()
-
-        for user_name in ordered_names:
-            try:
-                result[user_name] = db_read_index(user_name)
-            except Exception as e:
-                logger.warning(f"加载用户 {user_name} profile 失败: {e}")
-                result[user_name] = {}
-
-        return result
+        try:
+            all_data = db_read_all_index()
+        except Exception as e:
+            logger.warning(f"批量加载用户 profile 失败: {e}")
+            return {user_name: {} for user_name in ordered_names}
+        return {user_name: all_data.get(user_name, {}) for user_name in ordered_names}
 
     def _load_user_data(self, user_name: str) -> dict[str, dict[str, Entry]]:
         """加载单个用户 profile 数据（从 DB 读取）"""

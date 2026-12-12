@@ -40,8 +40,14 @@ def connect_database(
     foreign_keys: bool = False,
     row_factory: Callable | None = None,
     timeout: float = DEFAULT_TIMEOUT,
+    ensure_wal: bool = True,
 ) -> ClosingConnection:
-    """建立一条配置好 WAL 与 ``busy_timeout`` 的短连接。"""
+    """建立一条配置好 ``busy_timeout``（及可选 WAL 切换）的短连接。
+
+    ``PRAGMA journal_mode=WAL`` 会触发写锁检查，若在并发写事务期间对每条只读
+    短连接重复执行，会连带占用全局 ``_SETUP_LOCK`` 并阻塞主线程。``Database``
+    仅在实例首次建连时传 ``ensure_wal=True``，后续复用 ``ensure_wal=False``。
+    """
     conn = sqlite3.connect(str(path), timeout=timeout, factory=ClosingConnection)
     try:
         if row_factory is not None:
@@ -49,8 +55,9 @@ def connect_database(
         conn.execute("PRAGMA busy_timeout=5000")
         if foreign_keys:
             conn.execute("PRAGMA foreign_keys=ON")
-        with _SETUP_LOCK:
-            conn.execute("PRAGMA journal_mode=WAL")
+        if ensure_wal:
+            with _SETUP_LOCK:
+                conn.execute("PRAGMA journal_mode=WAL")
     except Exception:
         conn.close()
         raise

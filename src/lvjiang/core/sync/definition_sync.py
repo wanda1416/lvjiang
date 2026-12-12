@@ -17,6 +17,7 @@ import gzip
 import hashlib
 import re
 import shutil
+import threading
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -94,6 +95,7 @@ class _CachedPayload:
     text: str = ""
 
 
+_cache_lock = threading.RLock()
 _payloads: OrderedDict[str, _CachedPayload] = OrderedDict()
 _diffs: OrderedDict[tuple[str, str], DefinitionDiff] = OrderedDict()
 
@@ -103,8 +105,21 @@ def reset_definition_cache() -> None:
 
     测试与临时隔离需要"清内存但不动盘"的语义，所以两者不合并。
     """
-    _payloads.clear()
-    _diffs.clear()
+    with _cache_lock:
+        _payloads.clear()
+        _diffs.clear()
+
+
+def has_cached_version_text(sha: str) -> bool:
+    """该 sha 的正文是否已命中内存或磁盘缓存（不触发网络请求）。"""
+    if not sha:
+        return False
+    with _cache_lock:
+        item = _payloads.get(sha)
+        if item is not None and (item.text or item.gzip_bytes):
+            return True
+    path = _disk_path(sha)
+    return path is not None and path.is_file()
 
 
 def cached_version_text(sha: str) -> str | None:
@@ -112,23 +127,24 @@ def cached_version_text(sha: str) -> str | None:
 
     文本被 LRU 淘汰掉但字节还在时，就地重新解压（本地几毫秒），不要再联网。
     """
-    item = _payloads.get(sha)
-    if item is None:
-        return None
-    if not item.text:
-        if not item.gzip_bytes:
+    with _cache_lock:
+        item = _payloads.get(sha)
+        if item is None:
             return None
-        try:
-            text = gzip.decompress(item.gzip_bytes).decode("utf-8")
-        except (OSError, UnicodeDecodeError):
-            return None
-        item = replace(item, text=text)
-        _payloads[sha] = item
+        if not item.text:
+            if not item.gzip_bytes:
+                return None
+            try:
+                text = gzip.decompress(item.gzip_bytes).decode("utf-8")
+            except (OSError, UnicodeDecodeError):
+                return None
+            item = replace(item, text=text)
+            _payloads[sha] = item
+            _payloads.move_to_end(sha)
+            _trim_payloads()
+            return item.text
         _payloads.move_to_end(sha)
-        _trim_payloads()
         return item.text
-    _payloads.move_to_end(sha)
-    return item.text
 
 
 def remember_version_payload(sha: str, raw: bytes) -> str:
@@ -137,11 +153,11 @@ def remember_version_payload(sha: str, raw: bytes) -> str:
         text = gzip.decompress(raw).decode("utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         raise ValueError(f"版本正文无法解码：{exc}") from exc
-    _payloads[sha] = _CachedPayload(sha, raw, text)
-    _payloads.move_to_end(sha)
-    _trim_payloads()
+    with _cache_lock:
+        _payloads[sha] = _CachedPayload(sha, raw, text)
+        _payloads.move_to_end(sha)
+        _trim_payloads()
     return text
-
 
 def load_version_text(sha: str, fetch: Callable[[], DefinitionVersion | None]) -> str | None:
     """取某版正文文本：内存 → ``_cache`` 磁盘 → 联网，命中哪层就不往下走。
@@ -172,22 +188,23 @@ def load_version_text(sha: str, fetch: Callable[[], DefinitionVersion | None]) -
 
 def cached_definition_diff(old_sha: str | None, new_sha: str) -> DefinitionDiff | None:
     key = (old_sha or "", new_sha)
-    diff = _diffs.get(key)
-    if diff is not None:
-        _diffs.move_to_end(key)
-    return diff
+    with _cache_lock:
+        diff = _diffs.get(key)
+        if diff is not None:
+            _diffs.move_to_end(key)
+        return diff
 
 
 def remember_definition_diff(
     old_sha: str | None, new_sha: str, diff: DefinitionDiff,
 ) -> DefinitionDiff:
     key = (old_sha or "", new_sha)
-    _diffs[key] = diff
-    _diffs.move_to_end(key)
-    while len(_diffs) > _DIFF_LIMIT:
-        _diffs.popitem(last=False)
+    with _cache_lock:
+        _diffs[key] = diff
+        _diffs.move_to_end(key)
+        while len(_diffs) > _DIFF_LIMIT:
+            _diffs.popitem(last=False)
     return diff
-
 
 def diff_version_texts(
     old_sha: str | None, new_sha: str, old_text: str | None, new_text: str | None,

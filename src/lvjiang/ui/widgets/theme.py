@@ -604,6 +604,8 @@ class ThemeManager(QObject):
         app.installEventFilter(self)
 
     def eventFilter(self, watched, event):  # noqa: N802 - Qt override
+        if watched is None or sip.isdeleted(watched):
+            return False
         if (
             event is not None
             and event.type() in (QEvent.Type.Show, QEvent.Type.WinIdChange)

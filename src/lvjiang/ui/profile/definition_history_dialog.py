@@ -12,7 +12,7 @@ import json
 from typing import Any, Callable
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QGuiApplication
+from PyQt6.QtGui import QCloseEvent, QGuiApplication
 from PyQt6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -31,6 +31,7 @@ from ...core.profile.definition_diff import DefinitionDiff
 from ...core.sync import definition_sync
 from ...core.sync.client import SyncError
 from ...i18n import tr
+from ..widgets.async_task import AsyncTaskScope
 from ..widgets.button_styles import apply_button_style
 from ..widgets.layout_helpers import (
     DEFINITION_DIALOG_MIN,
@@ -260,17 +261,46 @@ class DefinitionHistoryDialog(QDialog):
     confirm_button: QPushButton | None
     cancel_button: QPushButton | None
     copy_button: QPushButton
+    retry_button: QPushButton
+    status_label: QLabel
     chosen_version: int | None
+    restored_version: definition_sync.DefinitionVersion | None
+    async_scope: AsyncTaskScope
+    _block_close: Callable[[], bool] | None
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._block_close = None
+
+    def reject(self) -> None:
+        if self._block_close is not None and self._block_close():
+            return
+        super().reject()
+
+    def closeEvent(self, event: QCloseEvent | None) -> None:
+        if self._block_close is not None and self._block_close():
+            if event is not None:
+                event.ignore()
+            return
+        super().closeEvent(event)
 
 
 def build_definition_history_dialog(
     parent: QWidget | None,
-    versions: list[definition_sync.DefinitionVersion],
+    versions: list[definition_sync.DefinitionVersion] | None = None,
     *,
     current_version: int | None = None,
     fetch_detail: Callable[[int], definition_sync.DefinitionVersion | None] | None = None,
+    load_versions: Callable[[], list[definition_sync.DefinitionVersion]] | None = None,
+    restore_version: Callable[[int], definition_sync.DefinitionVersion] | None = None,
+    has_unsaved_drafts: bool = False,
+    async_detail: bool | None = None,
 ) -> DefinitionHistoryDialog:
-    """构造定义历史版本对话框。测试只构造它，不调用 ``exec``。"""
+    """构造定义历史版本对话框。测试只构造它，不调用 ``exec``。
+
+    传入 ``load_versions`` 时对话框会立即打开并在后台线程拉取版本列表与差异；
+    直接传入 ``versions``（例如单测）时默认保持同步预览，除非显式传 ``async_detail=True``。
+    """
     dialog = DefinitionHistoryDialog(parent)
     dialog.setWindowTitle(tr("定义历史版本"))
     dialog.setModal(True)
@@ -304,33 +334,15 @@ def build_definition_history_dialog(
     body.addWidget(preview, stretch=618)
     root.addLayout(body, stretch=1)
 
-    latest_version = versions[0].version if versions else None
-    # 同一份内容可能出现在不相邻的版本上（恢复一次又推回旧内容就是这样）。只在
-    # 「更早有同一份内容」时打标：那正是「这版为什么看起来是回退」的答案。
-    sha_versions: dict[str, list[int]] = {}
-    for item in versions:
-        sha_versions.setdefault(item.sha256, []).append(item.version)
-    for item in versions:
-        older = [v for v in sha_versions.get(item.sha256, []) if v < item.version]
-        same_as = None
-        if older:
-            same_as = next(v for v in versions if v.version == min(older))
-        is_latest = item.version == latest_version
-        is_current = current_version is not None and item.version == current_version
-        row = QListWidgetItem(_row_label(
-            item, is_latest=is_latest, is_current=is_current, same_as=same_as))
-        row.setData(Qt.ItemDataRole.UserRole, item.version)
-        row.setToolTip(_row_tooltip(
-            item, is_latest=is_latest, is_current=is_current, same_as=same_as))
-        version_list.addItem(row)
-
     status = QLabel()
-    set_status_tone(status, tr("共 {n} 个版本").format(n=len(versions)))
     copy_button = QPushButton(tr("复制本版 YAML"))
     # 它不是 QDialogButtonBox 的成员，add_dialog_footer 只会样式化标准按钮；
     # 不在这里显式套共享样式，就会退回主题里最泛的 QPushButton 规则，看着像系统默认按钮。
     apply_button_style(copy_button, variant="neutral")
     copy_button.setEnabled(False)
+    retry_button = QPushButton(tr("重试"))
+    apply_button_style(retry_button, variant="neutral")
+    retry_button.setVisible(False)
     box = QDialogButtonBox(
         QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
     confirm_btn = box.button(QDialogButtonBox.StandardButton.Ok)
@@ -340,18 +352,75 @@ def build_definition_history_dialog(
         confirm_btn.setEnabled(False)
     if cancel_btn is not None:
         cancel_btn.setText(tr("取消"))
-    add_dialog_footer(root, box, leading_widgets=[copy_button], status_label=status)
+    add_dialog_footer(
+        root, box, leading_widgets=[copy_button, retry_button], status_label=status)
 
-    by_version = {item.version: item for item in versions}
+    scope = AsyncTaskScope(dialog)
+    use_async_detail = (load_versions is not None) if async_detail is None else bool(async_detail)
+
+    loaded_versions: list[definition_sync.DefinitionVersion] = []
+    by_version: dict[int, definition_sync.DefinitionVersion] = {}
     selected_text: dict[str, str] = {}
+    retry_action: list[Callable[[], None] | None] = [None]
 
     def _show(message: str, tone: str = "muted") -> None:
         preview.clear()
         preview.setHtml(
             f'<p style="color:{_tone_color(tone)}">{html.escape(message)}</p>')
 
+    def _set_retry(handler: Callable[[], None] | None) -> None:
+        retry_action[0] = handler
+        retry_button.setVisible(handler is not None)
+        retry_button.setEnabled(handler is not None)
+
+    def _on_retry() -> None:
+        handler = retry_action[0]
+        if handler is not None:
+            handler()
+
+    retry_button.clicked.connect(_on_retry)
+
+    def _render_loaded_detail(
+        current: definition_sync.DefinitionVersion,
+        previous: definition_sync.DefinitionVersion | None,
+        text: str | None,
+        diff: DefinitionDiff | None,
+    ) -> None:
+        if text is None or diff is None:
+            _show(tr("云端不存在该版本。"), "danger")
+            return
+        selected_text["text"] = text
+        copy_button.setEnabled(True)
+        preview.setHtml(render_diff_html(diff, current=current, previous=previous))
+
+    def _load_detail_sync(
+        current: definition_sync.DefinitionVersion,
+        previous: definition_sync.DefinitionVersion | None,
+    ) -> tuple[str | None, DefinitionDiff | None]:
+        assert fetch_detail is not None
+        text = definition_sync.load_version_text(
+            current.sha256, lambda: fetch_detail(current.version))
+        if text is None:
+            return None, None
+        old_text = None
+        if previous is not None:
+            old_text = definition_sync.load_version_text(
+                previous.sha256, lambda: fetch_detail(previous.version))
+        diff = definition_sync.diff_version_texts(
+            previous.sha256 if previous is not None else None,
+            current.sha256,
+            old_text,
+            text,
+        )
+        return text, diff
+
     def _on_select(row_idx: int) -> None:
+        if scope.has_active("restore"):
+            return
+        scope.cancel_key("detail")
         copy_button.setEnabled(False)
+        selected_text.clear()
+        _set_retry(None)
         if row_idx < 0:
             if confirm_btn is not None:
                 confirm_btn.setEnabled(False)
@@ -366,7 +435,7 @@ def build_definition_history_dialog(
             return
         if confirm_btn is not None:
             confirm_btn.setEnabled(True)
-        previous = versions[row_idx + 1] if row_idx + 1 < len(versions) else None
+        previous = loaded_versions[row_idx + 1] if row_idx + 1 < len(loaded_versions) else None
 
         if fetch_detail is None:
             _show(tr("（无预览）"))
@@ -375,28 +444,108 @@ def build_definition_history_dialog(
             # 内容完全相同（例如恢复后又被推回旧内容）：连正文都不用取。
             preview.setHtml(render_same_content_html(current=current, previous=previous))
             return
-        try:
-            text = definition_sync.load_version_text(
-                current.sha256, lambda: fetch_detail(current.version))
-            old_text = None
-            if previous is not None:
-                old_text = definition_sync.load_version_text(
-                    previous.sha256, lambda: fetch_detail(previous.version))
-        except (SyncError, ValueError, OSError) as error:
+
+        both_cached = (
+            definition_sync.has_cached_version_text(current.sha256)
+            and (previous is None or definition_sync.has_cached_version_text(previous.sha256))
+        )
+        if not use_async_detail or both_cached:
+            try:
+                text, diff = _load_detail_sync(current, previous)
+            except (SyncError, ValueError, OSError) as error:
+                _show(tr("加载版本内容失败：{err}").format(err=error), "danger")
+                _set_retry(lambda idx=row_idx: _on_select(idx))
+                return
+            _render_loaded_detail(current, previous, text, diff)
+            return
+
+        _show(tr("正在加载版本差异…"))
+
+        def _on_detail_ok(payload: tuple[str | None, DefinitionDiff | None]) -> None:
+            text, diff = payload
+            _render_loaded_detail(current, previous, text, diff)
+
+        def _on_detail_err(error: Exception) -> None:
             _show(tr("加载版本内容失败：{err}").format(err=error), "danger")
-            return
-        if text is None:
-            _show(tr("云端不存在该版本。"), "danger")
-            return
-        selected_text["text"] = text
-        copy_button.setEnabled(True)
-        diff = definition_sync.diff_version_texts(
-            previous.sha256 if previous is not None else None, current.sha256, old_text, text)
-        preview.setHtml(render_diff_html(diff, current=current, previous=previous))
+            _set_retry(lambda idx=row_idx: _on_select(idx))
+
+        scope.run(
+            lambda cur=current, prev=previous: _load_detail_sync(cur, prev),
+            on_success=_on_detail_ok,
+            on_error=_on_detail_err,
+            key="detail",
+        )
+
+    def _populate_versions(items: list[definition_sync.DefinitionVersion]) -> None:
+        loaded_versions.clear()
+        loaded_versions.extend(items)
+        by_version.clear()
+        by_version.update({item.version: item for item in items})
+        version_list.blockSignals(True)
+        version_list.clear()
+        latest_version = items[0].version if items else None
+        # 同一份内容可能出现在不相邻的版本上（恢复一次又推回旧内容就是这样）。只在
+        # 「更早有同一份内容」时打标：那正是「这版为什么看起来是回退」的答案。
+        sha_versions: dict[str, list[int]] = {}
+        for item in items:
+            sha_versions.setdefault(item.sha256, []).append(item.version)
+        for item in items:
+            older = [v for v in sha_versions.get(item.sha256, []) if v < item.version]
+            same_as = None
+            if older:
+                same_as = next(v for v in items if v.version == min(older))
+            is_latest = item.version == latest_version
+            is_current = current_version is not None and item.version == current_version
+            row = QListWidgetItem(_row_label(
+                item, is_latest=is_latest, is_current=is_current, same_as=same_as))
+            row.setData(Qt.ItemDataRole.UserRole, item.version)
+            row.setToolTip(_row_tooltip(
+                item, is_latest=is_latest, is_current=is_current, same_as=same_as))
+            version_list.addItem(row)
+        version_list.blockSignals(False)
+
+        if items:
+            set_status_tone(status, tr("共 {n} 个版本").format(n=len(items)))
+            version_list.setCurrentRow(0)
+        else:
+            set_status_tone(status, tr("云端还没有保存过定义版本。"))
+            _show(tr("云端还没有保存过定义版本。"))
+            if confirm_btn is not None:
+                confirm_btn.setEnabled(False)
+
+    def _start_list_load() -> None:
+        assert load_versions is not None
+        _set_retry(None)
+        copy_button.setEnabled(False)
+        if confirm_btn is not None:
+            confirm_btn.setEnabled(False)
+        version_list.setEnabled(False)
+        set_status_tone(status, tr("正在加载历史版本列表…"))
+        _show(tr("正在从云端加载历史版本列表…"))
+
+        def _on_list_ok(items: list[definition_sync.DefinitionVersion]) -> None:
+            version_list.setEnabled(True)
+            _populate_versions(items)
+
+        def _on_list_err(error: Exception) -> None:
+            version_list.setEnabled(True)
+            set_status_tone(
+                status, tr("加载历史版本失败：{err}").format(err=error), "danger")
+            _show(tr("加载历史版本失败：{err}").format(err=error), "danger")
+            _set_retry(_start_list_load)
+
+        scope.run(
+            load_versions,
+            on_success=_on_list_ok,
+            on_error=_on_list_err,
+            key="list",
+        )
 
     version_list.currentRowChanged.connect(_on_select)
-    if versions:
-        version_list.setCurrentRow(0)
+    if load_versions is not None:
+        _start_list_load()
+    else:
+        _populate_versions(list(versions or []))
 
     def _copy_current() -> None:
         text = selected_text.get("text")
@@ -408,19 +557,81 @@ def build_definition_history_dialog(
 
     copy_button.clicked.connect(_copy_current)
 
+    def _block_close_if_restoring() -> bool:
+        if not scope.has_active("restore"):
+            return False
+        set_status_tone(status, tr("正在切换到所选版本，请稍候…"), "warning")
+        return True
+
+    dialog._block_close = _block_close_if_restoring
     dialog.version_list = version_list
     dialog.preview_edit = preview
     dialog.confirm_button = confirm_btn
     dialog.cancel_button = cancel_btn
     dialog.copy_button = copy_button
+    dialog.retry_button = retry_button
+    dialog.status_label = status
     dialog.chosen_version = None
+    dialog.restored_version = None
+    dialog.async_scope = scope
+
+    def _set_restore_busy(busy: bool, target_ver: int | None = None) -> None:
+        version_list.setEnabled(not busy)
+        if confirm_btn is not None:
+            confirm_btn.setEnabled(not busy and version_list.currentItem() is not None)
+        if cancel_btn is not None:
+            cancel_btn.setEnabled(not busy)
+        copy_button.setEnabled(not busy and "text" in selected_text)
+        if busy:
+            _set_retry(None)
+            set_status_tone(
+                status,
+                tr("正在切换到版本 {v}…").format(v=target_ver),
+            )
 
     def accept() -> None:
+        if scope.has_active("restore"):
+            return
         widget_item = version_list.currentItem()
         ver = widget_item.data(Qt.ItemDataRole.UserRole) if widget_item is not None else None
-        dialog.chosen_version = ver if isinstance(ver, int) else None
-        if dialog.chosen_version is not None:
-            dialog.accept()
+        if not isinstance(ver, int):
+            return
+        if restore_version is None:
+            dialog.chosen_version = ver
+            QDialog.accept(dialog)
+            return
+
+        if has_unsaved_drafts:
+            answer = QMessageBox.question(
+                dialog,
+                tr("放弃未保存修改？"),
+                tr("切换历史版本会丢弃当前编辑框里未保存的修改，是否继续？"),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+
+        scope.cancel_key("detail")
+        _set_restore_busy(True, ver)
+
+        def _on_restore_ok(restored: definition_sync.DefinitionVersion) -> None:
+            dialog.chosen_version = ver
+            dialog.restored_version = restored
+            QDialog.accept(dialog)
+
+        def _on_restore_err(error: Exception) -> None:
+            _set_restore_busy(False)
+            msg = tr("切换版本失败：{error}").format(error=error)
+            set_status_tone(status, msg, "danger")
+            QMessageBox.warning(dialog, tr("历史版本"), msg)
+
+        scope.run(
+            lambda target=ver: restore_version(target),
+            on_success=_on_restore_ok,
+            on_error=_on_restore_err,
+            key="restore",
+        )
 
     box.accepted.connect(accept)
     box.rejected.connect(dialog.reject)
@@ -429,53 +640,45 @@ def build_definition_history_dialog(
 
 def prompt_definition_history(
     parent: QWidget | None,
-    token: str,
+    token: str = "",
     *,
     has_unsaved_drafts: bool = False,
 ) -> definition_sync.DefinitionVersion | None:
-    """打开定义历史版本对话框并按用户选择恢复。"""
-    try:
-        versions = definition_sync.list_definition_versions(token)
-    except SyncError as error:
-        QMessageBox.warning(parent, tr("历史版本"), str(error))
-        return None
-    if not versions:
-        QMessageBox.information(parent, tr("历史版本"), tr("云端还没有保存过定义版本。"))
-        return None
-
+    """打开定义历史版本对话框并按用户选择异步恢复（全链路不阻塞主线程）。"""
     from ...core.account.service import profile_sync_state
+    from .layout_transfer import access_token
 
     raw_cur = profile_sync_state().get("definition_version")
-    current_version = raw_cur if isinstance(raw_cur, int) and not isinstance(raw_cur, bool) else None
+    current_version = (
+        raw_cur if isinstance(raw_cur, int) and not isinstance(raw_cur, bool) else None
+    )
+
+    token_holder: list[str] = [token]
+
+    def _resolve_token() -> str:
+        if token_holder[0]:
+            return token_holder[0]
+        fresh = access_token()
+        if not fresh:
+            raise SyncError(tr("请先在「账号」里登录后再查看历史版本。"))
+        token_holder[0] = fresh
+        return fresh
 
     dialog = build_definition_history_dialog(
         parent,
-        versions,
         current_version=current_version,
-        fetch_detail=lambda ver: definition_sync.fetch_definition_version(token, ver),
+        load_versions=lambda: definition_sync.list_definition_versions(_resolve_token()),
+        fetch_detail=lambda ver: definition_sync.fetch_definition_version(_resolve_token(), ver),
+        restore_version=lambda ver: definition_sync.restore_definition_version(
+            _resolve_token(), ver),
+        has_unsaved_drafts=has_unsaved_drafts,
+        async_detail=True,
     )
     if dialog.exec() != QDialog.DialogCode.Accepted:
         return None
     chosen = dialog.chosen_version
-    if not isinstance(chosen, int):
-        return None
-
-    if has_unsaved_drafts:
-        answer = QMessageBox.question(
-            parent,
-            tr("放弃未保存修改？"),
-            tr("切换历史版本会丢弃当前编辑框里未保存的修改，是否继续？"),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-        )
-        if answer != QMessageBox.StandardButton.Yes:
-            return None
-
-    try:
-        restored = definition_sync.restore_definition_version(token, chosen)
-    except (SyncError, ValueError, OSError) as error:
-        QMessageBox.warning(
-            parent, tr("历史版本"), tr("切换版本失败：{error}").format(error=error))
+    restored = dialog.restored_version
+    if not isinstance(chosen, int) or restored is None:
         return None
 
     QMessageBox.information(

@@ -646,22 +646,20 @@ class ProfileTab(ProfileColumnMixin, ProfileCellEditingMixin, QWidget):
         HistoryDialog(HistoryScope(), self).exec()
 
     def _open_definition_history(self) -> None:
-        """云端定义历史版本：恢复等于写一个新版本并替换本机定义，所以先确认再动。"""
+        """云端定义历史版本：本地判登录态后立刻开窗，拉列表/差异/恢复全走后台线程。"""
         from ...core.profile import reload_profile_config
         from .definition_history_dialog import prompt_definition_history
-        from .layout_transfer import access_token
+        from .layout_transfer import has_local_session
 
-        token = access_token()
-        if not token:
+        if not has_local_session():
             QMessageBox.information(
                 self, tr("定义历史版本"), tr("请先在「账号」里登录后再查看历史版本。"))
             return
-        if prompt_definition_history(self, token) is None:
+        if prompt_definition_history(self) is None:
             return
         # 恢复会改写 profile.yaml 并清掉指向被删 key 的引用，总览要跟着重建。
         reload_profile_config()
         self._build_groups()
-
     def _create_snapshot(self) -> None:
         """把本机当前全部角色数据上传为云端总览基线（原账户管理页的动作）。"""
         from .layout_transfer import create_snapshot

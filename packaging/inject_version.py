@@ -49,7 +49,7 @@ def main():
                 f"按 pyproject.toml 覆写"
             )
 
-    version_file.write_text(TEMPLATE.format(version=version), encoding="utf-8")
+    version_file.write_text(TEMPLATE.format(version=version), encoding="utf-8", newline="\n")
     print(f"已写入: {version_file}")
     return 0
 

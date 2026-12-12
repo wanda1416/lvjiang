@@ -620,9 +620,11 @@ class _AndroidRecoveryMixin(_MainWindowMixinBase):
                 detail = str(exc)
             bridge.finished.emit(target_id, ok, detail)
 
-        from ...core.tasks import submit_task
+        from ...core.tasks import spawn_daemon_thread
 
-        submit_task(work, lane="io")
+        # 重建画面流要跑 adb push/连接，最坏几十秒；结果靠 finished 回调交付，
+        # 没人等待它，不该把进程退出拖到重建结束。
+        spawn_daemon_thread(work, name="stream-recheck")
         return True
 
     def _stream_recheck_bridges(self) -> dict[str, _StreamRecheckBridge]:

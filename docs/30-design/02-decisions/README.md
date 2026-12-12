@@ -86,6 +86,7 @@
 | [36-local-control-plane-and-thin-cli.md](04-platform/36-local-control-plane-and-thin-cli.md) | 本地控制面与纯 Python 薄壳 `lvjiang-cli`：跨进程目标锁、按目标排队与瘦身打包 |
 | [37-execution-convergence-and-gate.md](04-platform/37-execution-convergence-and-gate.md) | 执行入口收口与统一并发拦截层：SingleTaskExecutor 底层原语、批量失败/终态修复与无 UI ExecutionGate |
 | [39-run-control-and-job-outcome.md](04-platform/39-run-control-and-job-outcome.md) | 运行控制与作业结果：业务结果与用户控制事件分离、单租约生命周期并入运行实例与清理失败分级计数 |
+| [40-transport-and-async-layers.md](04-platform/40-transport-and-async-layers.md) | 四层单向依赖、`core.tasks`/`ui.async_ops` 两级异步原语与 `core.net` 单一 HTTP 栈（httpx + Happy Eyeballs） |
 
 ## editor（编辑器域：WF 编辑器插件、任务历史、运行态与保存边界）
 

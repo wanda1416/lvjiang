@@ -8,6 +8,7 @@
 *.py   text eol=lf
 *.pyi  text eol=lf
 *.toml text eol=lf
+*.kt   text eol=lf
 *.md   text eol=lf
 *.txt  text eol=lf
 *.ini  text eol=lf

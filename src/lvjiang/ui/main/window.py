@@ -51,7 +51,7 @@ from ...core.config import load_available_envs, load_env, load_user_config
 from ...core.config.users import SessionManager
 from ...core.layout.manager import LayoutConfigManager
 from ...core.reference_db import ReferenceDatabase
-from ...core.tasks import submit_task
+from ...core.tasks import spawn_daemon_thread
 from ...core.users.document import UserConfigManager
 from ...i18n import tr
 from ...runtime.plugins.runtime import (
@@ -564,9 +564,10 @@ class MainWindow(
         """
         bindings = self._main_global_hotkey_bindings(include_toggle=True)
         self._hotkey_notify_pending = self._hotkey_notify_pending or notify
-        submit_task(
+        # 启动 pynput 钩子可能卡在系统调用里；这是 fire-and-forget 任务，不该拖住进程退出。
+        spawn_daemon_thread(
             lambda: self._run_pynput_start(bindings, old_listener),
-            lane="io",
+            name="hotkey-start",
         )
 
     def _run_pynput_start(self, bindings, old_listener) -> None:
@@ -1925,6 +1926,7 @@ class MainWindow(
         scope = getattr(self, "_ui_async_scope", None)
         if scope is not None:
             scope.dispose()
+
     def _stop_running_qthreads(self, *, timeout_ms: int = 3000) -> None:
         """关闭前停掉仍在运行的 QThread。
 

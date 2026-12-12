@@ -14,6 +14,7 @@ from .executor import (
     get_executor,
     reset_executors,
     shutdown_all,
+    spawn_daemon_thread,
     submit_task,
 )
 
@@ -27,5 +28,6 @@ __all__ = [
     "get_executor",
     "reset_executors",
     "shutdown_all",
+    "spawn_daemon_thread",
     "submit_task",
 ]

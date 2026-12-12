@@ -213,6 +213,19 @@ def active_task_count(lane: str | None = None) -> int:
     return sum(ex.active_count() for ex in executors)
 
 
+def spawn_daemon_thread(fn: Callable[[], None], *, name: str) -> threading.Thread:
+    """启动一个退出期不该被等待的 fire-and-forget 线程。
+
+    只给「结果靠回调交付、没人会等待、底层可能阻塞在 C/套接字调用」的任务用：
+    ``ThreadPoolExecutor`` 的线程是非 daemon 的，解释器退出时 atexit 会逐个 join，
+    这类任务会把进程退出拖到它自己结束为止。这些任务从来不参与通道计数，
+    也不该被 ``shutdown_all`` 收线。
+    """
+    thread = threading.Thread(target=fn, name=name, daemon=True)
+    thread.start()
+    return thread
+
+
 def shutdown_all(*, wait: bool = False) -> None:
     """应用退出时统一收线：取消在途任务并关闭所有通道线程池。"""
     global _SHUTDOWN

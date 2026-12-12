@@ -22,7 +22,10 @@ from ..subprocess_env import subprocess_clean_env_kwargs
 
 # 与 .gitattributes 的 eol=lf 规则配套；tests/core/test_preset_sources.py 校验
 # 两处不漂移——漏一个后缀，跨机器摘要就又开始飘。
-TEXT_SUFFIXES = frozenset({".json", ".yaml", ".yml", ".wf", ".sh", ".md", ".txt"})
+TEXT_SUFFIXES = frozenset({
+    ".cfg", ".ini", ".json", ".kt", ".md", ".py", ".pyi",
+    ".sh", ".toml", ".txt", ".wf", ".yaml", ".yml",
+})
 
 _EXCLUDED_PREVIEW = 10
 

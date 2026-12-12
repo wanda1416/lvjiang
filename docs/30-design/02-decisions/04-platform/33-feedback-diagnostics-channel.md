@@ -2,7 +2,7 @@
 
 > 状态：阶段 A/B/C/D 已实现（本地模拟 + mock R2 / mock token；C 为 Agent 排查通道，D 含 PRIVACY、用户指南与诊断包到期清理）。本文规划「反馈时指定诊断包、打包上传、后方 Agent 拉取排查」通道。
 > 已实现的反馈通道见 [29-feedback-channel.md](29-feedback-channel.md)；
-> 已实现的识别帧内存 FIFO 与现行手动落盘（目录内为原 WebP + `frames.jsonl`）见 `src/lvjiang/core/task_diagnostics.py`、
+> 已实现的识别帧内存 FIFO 与现行手动落盘（目录内为原 WebP + `frames.jsonl`）见 `src/lvjiang/runtime/task_diagnostics.py`、
 > `task_diagnostics_dump.py` 与 `ui/task_diagnostics_dialog.py`。本通道的**目标落盘格式是新的**（见第 4 节），废弃 `frames.jsonl`，不与旧目录双写或迁移。
 > 本通道已落地统一落盘（`meta.jsonl`）与 R2 上传，早期 `frames.jsonl` / D1 分块草案已退役不再沿用。
 > 与 [03-ai-exception-recovery.md](../../../20-plans/03-ai-exception-recovery.md)（仅源码检出） 正交：03 是任务**运行中**的有限动作接管；本文是问题发生**之后**的证据提交与离线排查，Agent 不得接管活任务。

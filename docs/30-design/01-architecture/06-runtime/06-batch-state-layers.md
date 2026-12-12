@@ -46,7 +46,7 @@
 - 生命周期参数随快照深拷贝自运行草稿，按阶段存。参数定义仍从 wf 文件头实时读取，
   快照合成时用实际声明的参数名过滤：换工作流后草稿里的残留键不会生效。wf 脚本文件
   不缓存，运行中修改脚本仍作用于后续阶段。
-- `excluded` 是「用户声明跳过」在启动那一刻的冻结结果：`core/batch/exclusions.py`
+- `excluded` 是「用户声明跳过」在启动那一刻的冻结结果：`runtime/batch/exclusions.py`
   读用户资料里的 `skipped_task_ids`，与本次勾选的脚本求交集后写进快照（排序元组，
   便于 `asdict()` 稳定序列化），并同时写进批次历史的 `input_snapshot`。运行期不再
   回读用户资料；被跳过的组合仍生成任务列与进度行，只是执行时直接记「跳过」。
@@ -62,9 +62,9 @@ ID、`selected_*` 读进 `default_*`（只保留「初始值」这一半语义�
 
 | 关注点 | 位置 |
 |---|---|
-| 定义层模型与持久化 | `core/batch/config.py` |
-| 运行草稿、协调规则、session 读写 | `core/batch/run.py` |
-| 执行快照 | `core/batch/scheduler.py`（`BatchRunSpec`） |
+| 定义层模型与持久化 | `runtime/batch/config.py` |
+| 运行草稿、协调规则、session 读写 | `runtime/batch/run.py` |
+| 执行快照 | `runtime/batch/scheduler.py`（`BatchRunSpec`） |
 | 定义层唯一入口 | `ui/batch/batch_config_dialog.py` |
 | 生命周期参数编辑面板 | `ui/batch/lifecycle_params.py` |
 | 运行草稿唯一入口 | `ui/batch/batch_tab.py` |
@@ -72,4 +72,4 @@ ID、`selected_*` 读进 `default_*`（只保留「初始值」这一半语义�
 一个可以直接检查的结构性证据：`batch_tab.py` **不再导入** `save_batch_config`，
 `batch_config_dialog.py` **不再有**任何读盘反向合并。
 
-公共调度器与报告位于 `core/batch/scheduler.py`、`core/batch/report.py`。桌面 `BatchWorker` 只适配 Qt 线程及信号，手机适配器使用后台线程与同一套编排；详情见 [Android 批量执行架构](../05-platform/10-android-batch.md)。
+公共调度器与报告位于 `runtime/batch/scheduler.py`、`runtime/batch/report.py`。桌面 `BatchWorker` 只适配 Qt 线程及信号，手机适配器使用后台线程与同一套编排；详情见 [Android 批量执行架构](../05-platform/10-android-batch.md)。

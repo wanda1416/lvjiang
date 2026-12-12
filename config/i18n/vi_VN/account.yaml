@@ -74,3 +74,4 @@ account_dialog:
   "已登录（待连网恢复）": "Đã đăng nhập (đang chờ mạng khôi phục)"
 common:
   用户: Người dùng
+  "当前未登录或登录态尚未就绪，请先重新登录": "Chưa đăng nhập hoặc phiên chưa sẵn sàng. Vui lòng đăng nhập lại."

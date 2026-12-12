@@ -1,13 +1,13 @@
 # 离线安装契约（PC → Android 配置同步）
 
 本文描述 PC 打包与 Android 端安装离线同步包的当前事实。权威实现在
-`src/lvjiang/core/offline_bundle.py`（打包与安装）、`src/lvjiang/core/ondevice/offline.py`
+`src/lvjiang/runtime/offline_bundle.py`（打包与安装）、`src/lvjiang/runtime/ondevice/offline.py`
 （设备端入口）、`src/lvjiang/core/config/workflow_document.py`（任务参数提交）、
 `src/lvjiang/core/fs_util.py`（锁与原子写）。
 
 ## 打包：进入离线包的内容
 
-`build_offline_bundle`（`src/lvjiang/core/offline_bundle.py`）按消费契约白名单收集文件，
+`build_offline_bundle`（`src/lvjiang/runtime/offline_bundle.py`）按消费契约白名单收集文件，
 不递归复制整个配置层：
 
 - `system` / `local` 两层按 `_LAYER_PATTERNS` 白名单收集（app.yaml、ocr.yaml、场景、布局、
@@ -53,7 +53,7 @@
 **校验失败发生在 staging 阶段，此时手机配置一个字节都没有被改动**，错误信息为
 「原配置未覆盖」。
 
-**读取手机状态发生在 staging 校验全部通过之后**：`src/lvjiang/core/offline_bundle.py`
+**读取手机状态发生在 staging 校验全部通过之后**：`src/lvjiang/runtime/offline_bundle.py`
 在 staging 校验完成处有显式分界注释（「从这里才读取/计算手机最终状态」）。此后才在
 `configuration_lock`、`config_write_lock` 与 `session.json`/`workflow.json`/`batch.json`
 的 `locked_paths` 保护下读取手机当前 `WorkflowSource` 并开始写入。
@@ -100,8 +100,8 @@
 ### 失败后的核对与重试
 
 安装提交后失败时，异常携带 `offline_configuration_changed = True`
-（`src/lvjiang/core/offline_bundle.py` 在 except 中标记；staging 校验失败则为 False）。
-设备端 `apply_sync`（`src/lvjiang/core/ondevice/offline.py`）据此给出不同提示：
+（`src/lvjiang/runtime/offline_bundle.py` 在 except 中标记；staging 校验失败则为 False）。
+设备端 `apply_sync`（`src/lvjiang/runtime/ondevice/offline.py`）据此给出不同提示：
 
 - 校验失败（未落盘）：「原配置未覆盖」，直接重试即可。
 - 提交后失败：「配置可能已部分应用，请重试；参数原件保留在本机」。设备端会先尝试

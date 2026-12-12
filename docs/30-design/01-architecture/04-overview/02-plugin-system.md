@@ -23,7 +23,7 @@ python -m lvjiang --all-plugins        # 内置插件 + plugins/ 默认目录全
 插件通过 `AppHooks` 数据类向引擎声明扩展点：
 
 ```python
-# src/lvjiang/core/plugins/hooks.py（节选；完整字段见下面的扩展点全表；旧路径 lvjiang.apps.base 保留再导出）
+# src/lvjiang/runtime/plugins/hooks.py（节选；完整字段见下面的扩展点全表；旧路径 lvjiang.apps.base 保留再导出）
 @dataclass
 class AppHooks:
     id: str = ""                              # 稳定机器标识：小写 ASCII、不可翻译（如 "yysls"）
@@ -57,7 +57,7 @@ builder 约定：
 - `host.active_user_name() -> str`：当前活跃用户名
 - `host.plugin_runtime: PluginRuntimePort`：查询目标、预检启动、切换目标、启动工作流、
   查询运行记录与人工提示、暂停/恢复/停止任务，以及读取热键快照和插件页。
-  契约位于 `core/plugins/runtime.py`，桌面适配位于 `ui/main/plugin_runtime.py`。
+  契约位于 `runtime/plugins/runtime.py`，桌面适配位于 `ui/main/plugin_runtime.py`。
   插件通过适配器访问目标登记、运行管理与界面恢复，不直接读取这些宿主私有入口。
   `run/current_run` 仍返回原运行对象，`engine/worker` 是供进度及结果读取的原对象引用；
   `pages()` 返回全部左栏控件，由插件筛选自己的页面。目前统一的是访问入口，并未隔离对象。
@@ -81,7 +81,7 @@ builder 约定：
 
 | 字段 | 默认 | 用途 | 消费方 / 写错的后果 |
 |---|---|---|---|
-| `id` | `""` | 稳定机器标识，小写 ASCII、不可翻译 | `core/plugins/__init__.py:register_hooks` 记入 `registry["app_ids"]`（完整声明存 `registry["hooks"]`，消费方经 `get_registered_hooks()` 读取）；被 `requires_app_ids`、`AppEvent.app_id`、菜单登记引用。留空则插件不进名册，依赖它的插件加载失败 |
+| `id` | `""` | 稳定机器标识，小写 ASCII、不可翻译 | `runtime/plugins/__init__.py:register_hooks` 记入 `registry["app_ids"]`（完整声明存 `registry["hooks"]`，消费方经 `get_registered_hooks()` 读取）；被 `requires_app_ids`、`AppEvent.app_id`、菜单登记引用。留空则插件不进名册，依赖它的插件加载失败 |
 | `name` | `""` | 显示名（可翻译） | 日志、插件页标签、窗口标题回退。**不要用它做任何匹配** |
 | `requires_app_ids` | `()` | 必须先注册的插件 ID | `register_hooks` 首步校验；缺失时抛 `RuntimeError`，整个插件拒绝注册（不是降级加载） |
 | `startup_callbacks` | `[]` | 注册后、其余扩展装配前的无 UI 初始化（一次性数据迁移等） | `register_hooks` 逐个执行；**单个回调异常只记日志**，不阻断本插件其余扩展，也不影响其他插件 |
@@ -113,9 +113,9 @@ builder 约定：
 |---|---|---|---|
 | `config_policy_modules` | `[]` | 声明哪些列表是登记表、哪些系统条目不可删 | `core.config.resolver`（`register_registry_list_paths` / `register_protected_list_paths`） |
 | `sync_document_modules` | `[]` | 声明插件用户文档的 kind 与文件后缀 | `core.sync.registry.register_user_document_kind` |
-| `i18n_directory` | `None` | 插件自带词表目录（含 `<lang>.yaml`），词表随插件分发 | `core/plugins/__init__.py:register_hooks` 调 `i18n.load_app_i18n`；未声明时回退内置约定 `config/i18n/apps/<app>` |
-| `configuration_reload_callbacks` | `[]` | 外部完整配置快照应用后清理插件自己的只读缓存 | `core/ondevice/offline.py`（装包后调用） |
-| `offline_configuration_patterns` | `()` | PC→手机同步的配置白名单，路径相对 `system`/`local` | `core/offline_bundle.py` |
+| `i18n_directory` | `None` | 插件自带词表目录（含 `<lang>.yaml`），词表随插件分发 | `runtime/plugins/__init__.py:register_hooks` 调 `i18n.load_app_i18n`；未声明时回退内置约定 `config/i18n/apps/<app>` |
+| `configuration_reload_callbacks` | `[]` | 外部完整配置快照应用后清理插件自己的只读缓存 | `runtime/ondevice/offline.py`（装包后调用） |
+| `offline_configuration_patterns` | `()` | PC→手机同步的配置白名单，路径相对 `system`/`local` | `runtime/offline_bundle.py` |
 | `offline_session_files` | `None` | 额外会话文件，相对 `session` | 同上 |
 | `offline_database_files` | `()` | `session` 内的 SQLite，公共同步器做 backup 与完整性检查 | 同上 |
 | `history_channels` | `None` | 手机历史独立回传通道 | `core/history/transfer.py`（聚合各插件的声明） |

@@ -1,9 +1,9 @@
-"""对话框后台 QThread 生命周期回归测试（离屏）。
+"""对话框后台异步任务生命周期回归测试（离屏）。
 
-模态 QDialog.exec() 返回后，PyQt6 会将 C++ 所有权交回 Python；一旦局部变量离开
-作用域或被销毁，挂在对话框下的子 QThread 会因仍在运行触发
-``QThread: Destroyed while thread is still running`` 直接 abort 进程。
-本测试集通过 ``close()`` / ``reject()`` + ``sip.delete(dialog)`` 精准复现这一析构路径。
+模态 QDialog.exec() 返回后，对话框关闭或被销毁时若仍有后台任务在途，
+``AsyncTaskScope.dispose()`` 必须拦截延迟回调并协作取消任务，防止对已销毁
+控件执行回调触发崩溃。本测试集通过 ``close()`` / ``reject()`` + ``sip.delete(dialog)``
+精准复现这一析构路径。
 """
 from __future__ import annotations
 

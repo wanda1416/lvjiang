@@ -39,6 +39,12 @@ install_project_config_write_guard(Path(__file__).parents[1] / "config")
 from lvjiang.runtime.plugins import builtin_app_ids, load_config_policies  # noqa: E402
 
 load_config_policies(builtin_app_ids())
+from lvjiang.core.users.document import register_user_deleted_hook  # noqa: E402
+from lvjiang.runtime.batch.config import (  # noqa: E402
+    remove_username_from_batch_configs,
+)
+
+register_user_deleted_hook(remove_username_from_batch_configs)
 
 # 框架测试共用的假插件夹具（``fake_app``）；框架测试不借真实插件当载体。
 from tests.fake_plugin import fake_app  # noqa: E402,F401
@@ -433,3 +439,16 @@ def _isolate_workflow_diagnostic_images(tmp_path, monkeypatch):
     """WF 失败分支会真实留图，全部写入本用例临时目录，禁止污染项目 logs。"""
     # engine.core 的 PROJECT_ROOT 仅用于 screenshot 输出；配置读取根不变。
     monkeypatch.setattr("lvjiang.workflows.engine.core.PROJECT_ROOT", tmp_path)
+
+
+@pytest.fixture(autouse=True)
+def _reset_task_executors():
+    """用例结束后统一收线并重置 core.tasks 全局执行器，避免跨用例污染或残留线程。"""
+    yield
+    import sys
+
+    if "lvjiang.core.tasks.executor" not in sys.modules:
+        return
+    from lvjiang.core.tasks import reset_executors
+
+    reset_executors(wait=True)

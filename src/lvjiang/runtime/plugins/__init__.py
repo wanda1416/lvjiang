@@ -429,5 +429,5 @@ def get_registered_app_ids() -> tuple[str, ...]:
     return tuple(str(item) for item in _GLOBAL_REGISTRY.get("app_ids", ()))
 
 
-_register_hooks_provider(get_registered_hooks)
-_register_app_ids_provider(get_registered_app_ids)
+_register_hooks_provider(lambda: get_registered_hooks())
+_register_app_ids_provider(lambda: get_registered_app_ids())

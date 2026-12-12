@@ -212,3 +212,4 @@ settings_dialog:
   "会员配置包：已安装 v{version}": "Pack membre : v{version} installé"
   "正在后台检查并下载更新…": "Vérification et téléchargement des mises à jour en arrière-plan…"
   "激活成功。会员内容会在后台下载（需开启「接收在线配置更新」且不在完全离线模式），下载完成后重启一次生效；部分功能需要重新定位窗口后生效。": "Activation réussie. Le contenu membre se télécharge en arrière-plan (nécessite « Recevoir les mises à jour de configuration en ligne » et l'absence de mode totalement hors ligne) ; redémarrez une fois le téléchargement terminé. Certaines fonctions prennent effet après avoir repositionné la fenêtre."
+  "AI 请求已取消": "Requête IA annulée"

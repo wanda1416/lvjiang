@@ -75,3 +75,4 @@ account_dialog:
   "已登录（待连网恢复）": "Signed in (pending network recovery)"
 common:
   "用户": "User"
+  "当前未登录或登录态尚未就绪，请先重新登录": "Not signed in or session is not ready yet. Please sign in again."

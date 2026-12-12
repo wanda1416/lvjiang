@@ -104,3 +104,5 @@ def test_process_wide_submit_and_shutdown_all():
         time.sleep(0.01)
     assert active_task_count("network") == 0
     shutdown_all(wait=True)
+    with pytest.raises(RuntimeError, match="shut down"):
+        submit_task(lambda: "late", lane="io")

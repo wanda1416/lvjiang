@@ -12,6 +12,7 @@ from .executor import (
     TaskHandle,
     active_task_count,
     get_executor,
+    reset_executors,
     shutdown_all,
     submit_task,
 )
@@ -24,6 +25,7 @@ __all__ = [
     "TaskHandle",
     "active_task_count",
     "get_executor",
+    "reset_executors",
     "shutdown_all",
     "submit_task",
 ]

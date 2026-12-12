@@ -24,7 +24,7 @@
 
 ## 二、插件发现（框架）
 
-插件代码位于命名空间包 `lvjiang.apps`（`src/lvjiang/core/plugins/__init__.py`，
+插件代码位于命名空间包 `lvjiang.apps`（`src/lvjiang/runtime/plugins/__init__.py`，
 `src/lvjiang/apps/__init__.py`），宿主只按 `lvjiang.apps.<name>` 这一约定导入，
 不认识任何具体插件。发现分三级：
 
@@ -44,7 +44,7 @@
 ### 声明方式
 
 插件的 `AppHooks.config_policy_modules` 列出「import 即注册」的配置策略模块
-（`src/lvjiang/core/plugins/hooks.py`）。这些模块在导入时调用 `core.config` 的注册函数
+（`src/lvjiang/runtime/plugins/hooks.py`）。这些模块在导入时调用 `core.config` 的注册函数
 声明本插件的合并策略与版本化路径，import 之外不做任何事。
 
 `core.config.resolver` 是 system/local 两层配置的唯一读写入口（`src/lvjiang/core/config/resolver.py`）。
@@ -59,9 +59,9 @@ local 只存 `__added__` / `__removed__` / `__order__` 增量）、哪些列表�
 - `load_merged` / `save_merged` 在合并与写回时按上述注册表决定合并语义、删除白名单与
   版本递增；`save_merged` 的入参必须是完整文档，diff 语义把缺失键判成用户删除。
 - 配置策略有一个独立于完整装配的轻量入口 `load_config_policies(app_specs)`
-  （`src/lvjiang/core/plugins/__init__.py`）：只加载各插件的配置声明，不注册 Tab、
+  （`src/lvjiang/runtime/plugins/__init__.py`）：只加载各插件的配置声明，不注册 Tab、
   工作流、识别器与内置函数，供离线工具（如内容版本检查脚本）与配置层单测使用。
-- 离线快照同步（`src/lvjiang/core/ondevice/offline.py`、`src/lvjiang/core/offline_bundle.py`）
+- 离线快照同步（`src/lvjiang/runtime/ondevice/offline.py`、`src/lvjiang/runtime/offline_bundle.py`）
   通过 `get_registered_hooks()` 读取各插件声明的 `offline_configuration_patterns` 等字段，
   不各自重新加载插件。
 
@@ -72,8 +72,8 @@ local 只存 `__added__` / `__removed__` / `__order__` 增量）、哪些列表�
 
 ## 四、注册（框架）：`register_hooks`
 
-`AppHooks`（`src/lvjiang/core/plugins/hooks.py`）是插件向通用引擎声明扩展点的唯一形态。
-`register_hooks`（`src/lvjiang/core/plugins/__init__.py`）按固定顺序处理：
+`AppHooks`（`src/lvjiang/runtime/plugins/hooks.py`）是插件向通用引擎声明扩展点的唯一形态。
+`register_hooks`（`src/lvjiang/runtime/plugins/__init__.py`）按固定顺序处理：
 
 1. **依赖检查**：`requires_app_ids` 中有未注册 ID 时整个插件拒绝注册并抛错（这是少数
    会中断当前插件装配的路径）。
@@ -94,8 +94,8 @@ local 只存 `__added__` / `__removed__` / `__order__` 增量）、哪些列表�
 
 | hook / 阶段 | 失败时的行为 | 依据 |
 |---|---|---|
-| 目录扫描遇到非法名 | warning 跳过该目录 | `core/plugins/__init__.py` `_scan_root` |
-| `load_app` 导入失败 / 缺 `hooks` | 抛错终止**该插件**的装配；主程序以异常结束本次插件加载，其余已注册插件保持已注册状态（加载循环在 `__main__.py` 内未捕获单个插件的导入异常） | `core/plugins/__init__.py` `load_app` |
+| 目录扫描遇到非法名 | warning 跳过该目录 | `runtime/plugins/__init__.py` `_scan_root` |
+| `load_app` 导入失败 / 缺 `hooks` | 抛错终止**该插件**的装配；主程序以异常结束本次插件加载，其余已注册插件保持已注册状态（加载循环在 `__main__.py` 内未捕获单个插件的导入异常） | `runtime/plugins/__init__.py` `load_app` |
 | `requires_app_ids` 缺失 | 该插件拒绝注册，抛 RuntimeError | `register_hooks` 依赖检查 |
 | `config_policy_modules` 单个模块导入失败 | 记日志跳过，其余声明继续 | `register_config_policies` |
 | `startup_callbacks` 单个回调失败 | 记日志继续其余回调 | `register_hooks` |
@@ -121,7 +121,7 @@ local 只存 `__added__` / `__removed__` / `__order__` 增量）、哪些列表�
   `core.workflows.implementations`、内置函数经 `@builtin_func` 进入 DSL 内置函数表；
   脚本/任务运行期与通用引擎消费这些注册表，不感知插件来源。
 - **外部 Agent 运行接口**：主窗口暴露 `PluginRuntimePort` 适配器
-  （`src/lvjiang/core/plugins/runtime.py` 协议、`src/lvjiang/ui/main/plugin_runtime.py` 实现），
+  （`src/lvjiang/runtime/plugins/runtime.py` 协议、`src/lvjiang/ui/main/plugin_runtime.py` 实现），
   向插件页面提供目标选择、任务状态、运行控制与工作流启动的受限通道。
 
 ## 六、yysls 插件专属事实

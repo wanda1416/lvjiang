@@ -10,7 +10,7 @@
 
 ## 二、条目生命周期并入运行实例
 
-Flow 单任务的 `prepare_item → 主任务 → finish_item` 在同一个 `ExecutionRunContext`、`WorkflowWorker` 与 `WorkflowEngine` 内串行执行（实现见 `core/execution/single_task.py:run_item_with_lifecycle`）：
+Flow 单任务的 `prepare_item → 主任务 → finish_item` 在同一个 `ExecutionRunContext`、`WorkflowWorker` 与 `WorkflowEngine` 内串行执行（实现见 `runtime/execution/single_task.py:run_item_with_lifecycle`）：
 
 1. **单租约贯通**：经 `ExecutionGate` 一次获取目标与用户租约，直到收尾结束才释放，避免阶段切换期间被插队。
 2. **上下文共享**：三段共用 `stop_event`、`pause_event`、`session`、`users_dir`、用户属性快照与 `unattended`。

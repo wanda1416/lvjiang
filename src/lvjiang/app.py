@@ -34,10 +34,14 @@ from .core.restart import (
 from .core.restart import (
     spawn_restarted_process as spawn_restarted_process,
 )
+from .core.users.document import register_user_deleted_hook
+from .runtime.batch.config import remove_username_from_batch_configs
 from .ui.main import MainWindow
 from .ui.main.title_marks import mark_title
 from .ui.widgets.misc import install_wheel_guard
 from .ui.widgets.theme import get_theme_manager, reset_theme_manager
+
+register_user_deleted_hook(remove_username_from_batch_configs)
 
 # ── 模块级 Qt 对象引用 ──────────────────────────────────────────────
 # 必须保持在模块级（而非函数局部），确保 QApplication 比窗口及其他

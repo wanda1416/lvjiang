@@ -268,7 +268,7 @@ class AsyncTaskScope:
                     if on_error is not None:
                         on_error(error)
                     else:
-                        logger.warning(
+                        logger.opt(exception=error).warning(
                             "[async_ops] 后台任务失败（未注册 on_error）key={} lane={}: {}",
                             key,
                             lane,
@@ -294,12 +294,21 @@ class AsyncTaskScope:
         scoped_dedup_key = (
             f"{self._scope_id}:{dedup_key}" if dedup_key is not None else None
         )
-        handle = submit_task(
-            lambda: fn(token, dispatcher.post_progress),
-            lane=lane,
-            dedup_key=scoped_dedup_key,
-            cancel_token=token,
-        )
+        try:
+            handle = submit_task(
+                lambda: fn(token, dispatcher.post_progress),
+                lane=lane,
+                dedup_key=scoped_dedup_key,
+                cancel_token=token,
+            )
+        except Exception:
+            remaining = self._active_counts.get(key, 1) - 1
+            if remaining <= 0:
+                self._active_counts.pop(key, None)
+            else:
+                self._active_counts[key] = remaining
+            _ACTIVE_DISPATCHERS.discard(dispatcher)
+            raise
         handle_box.append(handle)
         self._handles.setdefault(key, set()).add(handle)  # type: ignore[arg-type]
         handle.add_done_callback(dispatcher.post)

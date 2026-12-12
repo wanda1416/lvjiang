@@ -1,6 +1,6 @@
 # 工作流返回协议
 
-> 对应实现：`src/lvjiang/workflows/result_protocol.py`、`src/lvjiang/core/execution/single_task.py`、`src/lvjiang/core/batch/stages.py`。
+> 对应实现：`src/lvjiang/workflows/result_protocol.py`、`src/lvjiang/runtime/execution/single_task.py`、`src/lvjiang/runtime/batch/stages.py`。
 
 本协议统一约束所有 DSL 工作流（单任务脚本、批量业务脚本、批量/Flow 生命周期脚本）的**顶层返回值**，单次运行、批量与 Flow 调度共用同一解析器 `parse_workflow_return()`。
 

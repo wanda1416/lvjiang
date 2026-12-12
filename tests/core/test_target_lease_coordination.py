@@ -7,10 +7,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from lvjiang.core import access, task_cli
+from lvjiang.core import access
 from lvjiang.core.android.agent import AgentInput
 from lvjiang.core.android.target_id import android_target_id
 from lvjiang.core.config.models import AndroidRecoveryConfig
+from lvjiang.runtime import task_cli
 from lvjiang.ui.main.adb_device_ops import _AdbDeviceOpsMixin
 from lvjiang.ui.main.execution_runs import RunState
 from lvjiang.ui.main.execution_targets import ExecutionTarget, ExecutionTargetRegistry

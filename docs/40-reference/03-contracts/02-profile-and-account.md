@@ -47,7 +47,7 @@
    同一约束）。
 4. 云端一份快照都没有而本机有数据时，`_ensure_baseline` 自动建立首份基线。
 
-Android 镜像端同序（`src/lvjiang/core/ondevice/account_api.py` `_sync_round`），
+Android 镜像端同序（`src/lvjiang/runtime/ondevice/account_api.py` `_sync_round`），
 但定义只拉不推；**PC 端镜像模式整体跳过上行**——手机 db 是 PC 的镜像，推了必污染；
 云端模式下手机照常 push 本机产生的行。
 

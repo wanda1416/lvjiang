@@ -38,7 +38,7 @@
 
 ## 3. 编排层选择器（`select_user` 独立工作流）
 
-### 3.1 配置模型（主仓库 `src/lvjiang/core/batch/config.py`）
+### 3.1 配置模型（主仓库 `src/lvjiang/runtime/batch/config.py`）
 - `BatchWorkflows` 新增可选槽位 `select_user: str = ""`，纳入 `WORKFLOW_PHASES`（3 行 × 2 列：`批次准备 / 批次收尾`、`用户准备 / 用户收尾`、`用户选择 / 异常恢复`）：
   - `execution_unit_key == "user"`：`select_user == ""` 表示恒等映射 `unit -> username`（默认）。
   - `execution_unit_key != "user"`：必须配置 `select_user`（启动前与静态校验直接拦截）；不保留旧属性准备兼容路径。
@@ -83,7 +83,7 @@
   - **冻结属性优先**：批量运行中传入启动时冻结的用户属性快照（遵循 `02-batch-execution-units.md` 运行中不再回读磁盘用户资料的约束），避免锁域与 `$batch_unit_members` 里的冻结属性分叉；单任务/CLI 未提供快照时再读一次用户属性并随本次执行冻结。
   - 当用户的目标属性为空时，自动退化为仅锁 `user:<username>`。
 
-### 4.3 加锁顺序、回滚、跨进程探测与暂停借用（`src/lvjiang/core/execution/gate.py`）
+### 4.3 加锁顺序、回滚、跨进程探测与暂停借用（`src/lvjiang/runtime/execution/gate.py`）
 - **固定加锁顺序**：始终「先目标锁 → 再按规范化键字典序排序的用户资源组合锁」。任一资源键申请失败时，`CompositeLease` 原子回滚已拿到的键，门禁同步释放目标锁，绝不持目标锁空等用户锁（与 `open_adb_target_with_leases` 契约一致）。
 - **跨进程探测**：`is_any_resource_held(lock_keys) -> tuple[bool, str]` 与 `gate.is_user_conflicting(username, *, users_dir=None, frozen_attributes=None) -> tuple[bool, str]` 优先 O(1) 查进程内 `_held`，跨进程探测沿用 `is_target_locked_externally` 的「试锁即释放」语义，探测期间不保留任何一把键。
 - **暂停态借用整份交接**：`ExecutionGate.release` 将暂停任务的 `user_lease` 移交给同进程借用者时，**整份 `CompositeLease`（含 `attr:account:*` 等资源键）一并交接**，确保借用期间 `is_user_conflicting` 仍能看到该账号被占用，直到所有借用与主任务全部释放。
@@ -96,7 +96,7 @@
   - 若 `batch_check` 后仍有业务可执行成员，但全部因互斥锁冲突暂不可用 → **不调用 `select_user` 脚本**，主程序批量走现有「60 秒延期、连续 30 次放弃」机制，`flow_schedule` 保持 `pending`（defer）并顺延扫描队列下一项。
   - 若存在未冲突的业务可执行成员 → 将该子集交由 `select_user` 选出 `username`。
 
-### 5.2 主程序批量（`src/lvjiang/core/batch/scheduler.py`）与 TOCTOU 语义
+### 5.2 主程序批量（`src/lvjiang/runtime/batch/scheduler.py`）与 TOCTOU 语义
 1. 进入单元 `entry` → 按 `batch_check` 过滤业务可执行成员 `eligible_members`（为空则直接记业务 `skipped`）。
 2. 维护本轮尝试的 `conflict_excluded: set[str] = set()` 循环执行：
    - 计算当前未冲突候选：`available = [m for m in eligible_members if m.username not in conflict_excluded and not is_user_conflicting(m.username, ...)]`。
@@ -140,7 +140,7 @@
 
 ### Phase 2：主仓库编排层选择器（`select_user`）
 - 新增 `config/system/workflows/batch/select_user_by_attr.wf`（含具名 `def`）与共享无设备执行函数 `run_select_user_workflow(...)`，重构 `prepare_item_by_attr.wf` 复用之；`prepare_item.wf` 支持优先读 `$batch_selected_username`。
-- 更新 `src/lvjiang/core/batch/{config,preflight,stages,scheduler}.py`（含选人后加锁 TOCTOU 排除重选循环）、`src/lvjiang/core/ondevice/batch.py`、`src/lvjiang/ui/batch/{batch_config_dialog,batch_tab,lifecycle_params}.py` 及 12 语言 i18n（含 `select_user` 与 `batch_unit_prepare` 互斥拦截、引导切换时 `profile_key` 承接与默认值差异提示）。
+- 更新 `src/lvjiang/runtime/batch/{config,preflight,stages,scheduler}.py`（含选人后加锁 TOCTOU 排除重选循环）、`src/lvjiang/runtime/ondevice/batch.py`、`src/lvjiang/ui/batch/{batch_config_dialog,batch_tab,lifecycle_params}.py` 及 12 语言 i18n（含 `select_user` 与 `batch_unit_prepare` 互斥拦截、引导切换时 `profile_key` 承接与默认值差异提示）。
 
 ### Phase 3：插件仓库 `flow_schedule` 选择器对齐
 - `DispatchPolicy` 增加 `select_user` 字段与 UI 展示。

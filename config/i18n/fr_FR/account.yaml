@@ -74,3 +74,4 @@ account_dialog:
   "已登录（待连网恢复）": "Connecté (en attente de réseau)"
 common:
   用户: Utilisateur
+  "当前未登录或登录态尚未就绪，请先重新登录": "Non connecté ou session pas encore prête. Veuillez vous reconnecter."

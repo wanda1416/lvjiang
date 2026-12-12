@@ -216,8 +216,6 @@ notices:
 提交补充说明: Submit additional notes
 归到当前账号: Link to current account
 正在加载…: Loading…
-"加载失败：{error}": "Failed to load: {error}"
-"操作失败：{error}": "Operation failed: {error}"
 "共 {n} 条反馈": "{n} feedback item(s)"
 还没有可查看的反馈: No feedback to show yet
 已准备诊断包，请选择要补传的反馈后点击「补传诊断包」。: A diagnostic bundle is ready. Select a ticket, then click “Upload diagnostic bundle”.
@@ -263,3 +261,4 @@ notices:
 "你有 {n} 条反馈回复，可在「帮助 → 我的反馈」中查看。": "You have {n} feedback reply(ies). Open Help → My Feedback to read them."
 查看回复: View replies
 稍后: Later
+"打包诊断包失败：": "Error al empaquetar el diagnóstico: "

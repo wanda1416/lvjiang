@@ -1,7 +1,7 @@
 # 截图与输入后端矩阵
 
 > Layer owner：L6 后端选择（`run_control` 按方案连接模式与设备状态挑选）
-> Feeds/Affects：`core/desktop/*`、`core/android/*`、`core/ondevice/*`、`core/input/base.py`；DSL 各指令在不同后端上的实际行为
+> Feeds/Affects：`core/desktop/*`、`core/android/*`、`runtime/ondevice/*`、`core/input/base.py`；DSL 各指令在不同后端上的实际行为
 > Stability：随后端实现演进；新增/删除后端或改变某条能力时必须同步本表
 
 同一条 DSL 在不同连接方式下落到的物理机制差别很大：`drag ... hold` 在 a11y

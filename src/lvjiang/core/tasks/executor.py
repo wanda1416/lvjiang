@@ -3,7 +3,8 @@
 设计目标：
 1. 按通道（``network`` / ``io`` / ``compute`` / ``default``）隔离并发上限，
    避免弱网点击堆积大量 OS 线程或拖慢其它类型任务；
-2. 支持按 ``dedup_key`` 做在途去重（同一资源短时间重复触发复用同一次在途 Future）；
+2. 支持按 ``dedup_key`` 做通道内在途去重（同一通道内相同键复用同一次在途 Future；
+   UI 层的 ``AsyncTaskScope`` 会自动附加作用域前缀，避免不同对话框关闭时误取消彼此任务）；
 3. 所有在途任务统一登记，支持协作取消（``CancelToken``）与应用退出时集中收线；
 4. 关闭收线时向在途任务发出协作取消信号并取消未开始排队任务，同时记录仍未
    结束的在途任务（底层 ``ThreadPoolExecutor`` 线程在 Python 退出阶段会由
@@ -173,12 +174,15 @@ class TaskExecutor:
 
 _REGISTRY_LOCK = threading.Lock()
 _EXECUTORS: dict[str, TaskExecutor] = {}
+_SHUTDOWN = False
 
 
 def get_executor(lane: str = "default") -> TaskExecutor:
     """获取指定命名通道的进程级单例执行器。"""
     key = lane or "default"
     with _REGISTRY_LOCK:
+        if _SHUTDOWN:
+            raise RuntimeError("TaskExecutor registry is already shut down")
         executor = _EXECUTORS.get(key)
         if executor is None:
             executor = TaskExecutor(key)
@@ -211,8 +215,21 @@ def active_task_count(lane: str | None = None) -> int:
 
 def shutdown_all(*, wait: bool = False) -> None:
     """应用退出时统一收线：取消在途任务并关闭所有通道线程池。"""
+    global _SHUTDOWN
+    with _REGISTRY_LOCK:
+        _SHUTDOWN = True
+        executors = list(_EXECUTORS.values())
+        _EXECUTORS.clear()
+    for executor in executors:
+        executor.shutdown(wait=wait)
+
+
+def reset_executors(*, wait: bool = True) -> None:
+    """关闭所有执行器并重新开放注册表（仅供测试夹具复用进程时重置状态）。"""
+    global _SHUTDOWN
     with _REGISTRY_LOCK:
         executors = list(_EXECUTORS.values())
         _EXECUTORS.clear()
+        _SHUTDOWN = False
     for executor in executors:
         executor.shutdown(wait=wait)

@@ -214,7 +214,7 @@ Android 关闭 CPU arena，与 PC 默认一致；rec/cls 单条批次，输入 d
 
 ## 手机任务设置桥（应用内部，不改变代理线协议）
 
-`core.ondevice.task_settings` 通过 `list_settings`、`get_settings`、
+`runtime.ondevice.task_settings` 通过 `list_settings`、`get_settings`、
 `preview_parameters`、`save_settings` 向原生列表/详情页提供用户上下文、参数定义、
 生效值、联动可见字段和逐字段错误。编辑用户由调用方显式传入，不修改活动执行用户。
 写入与手机任务启动、配置同步共享 `CONTROL_LOCK`，Kotlin 桥同时拒绝 PC 代理控制期间写入。

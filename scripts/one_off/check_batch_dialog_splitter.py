@@ -12,8 +12,8 @@ from unittest.mock import patch
 from PyQt6.QtWidgets import QApplication, QSplitter
 
 import lvjiang.ui.batch.batch_config_dialog as m
-from lvjiang.runtime.batch.config import BatchConfig, BatchConfigItem, BatchWorkflows
 from lvjiang.core.profile.schema import ProfileSchema
+from lvjiang.runtime.batch.config import BatchConfig, BatchConfigItem, BatchWorkflows
 
 app = QApplication(sys.argv)
 users = SimpleNamespace(list_users=lambda: ['tester'],

@@ -294,6 +294,10 @@ class AccountHolder(QObject):
             return
         self.restore_async(manual=True)
 
+    def handle_session_invalidated(self, code: str, message: str) -> None:
+        """同步服务端会话失效到 UI 持有层（供账户对话框与后台信号共用）。"""
+        self._handle_session_invalidated(code, message)
+
     def _handle_session_invalidated(self, code: str, message: str) -> None:
         text = message or session_rejection_message(code)
         if (
@@ -1402,7 +1406,7 @@ class AccountManagerDialog(QDialog):
             self._render_sync()
             return
         if self.holder.session.last_auth_rejection_code:
-            self.holder._handle_session_invalidated(
+            self.holder.handle_session_invalidated(
                 self.holder.session.last_auth_rejection_code,
                 self.holder.session.last_auth_rejection_message,
             )

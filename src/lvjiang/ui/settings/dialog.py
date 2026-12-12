@@ -1752,7 +1752,7 @@ class SettingsDialog(QDialog):
 
         code = self._license_edit.toPlainText().strip()
         if not code:
-            self._license_status.setText(tr("请先粘贴激活码。"))
+            self._license_status.setText(tr("请先粘贴激活码"))
             return
         try:
             issued = verify_code(code)

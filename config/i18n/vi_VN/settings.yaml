@@ -212,3 +212,4 @@ settings_dialog:
   "会员配置包：已安装 v{version}": "Gói thành viên: đã cài đặt v{version}"
   "正在后台检查并下载更新…": "Đang kiểm tra và tải cập nhật ở chế độ nền…"
   "激活成功。会员内容会在后台下载（需开启「接收在线配置更新」且不在完全离线模式），下载完成后重启一次生效；部分功能需要重新定位窗口后生效。": "Kích hoạt thành công. Nội dung thành viên sẽ được tải ở chế độ nền (cần bật “Nhận cập nhật cấu hình trực tuyến” và không ở chế độ ngoại tuyến hoàn toàn); sau khi tải xong hãy khởi động lại một lần để áp dụng. Một số tính năng chỉ có hiệu lực sau khi chỉ định lại cửa sổ."
+  "AI 请求已取消": "Đã hủy yêu cầu AI"

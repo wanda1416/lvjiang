@@ -64,7 +64,7 @@ PC 端写系统临时目录（写完立刻由 `import_history` 读掉）。按�
 |------|------|----------|------|
 | `logs/output/{用户}/{年-月}/DD/` | 工作流结果 JSON | `core/fs_util.task_result_path` | 历史库以相对 `PROJECT_ROOT` 的路径记录（`result_path`）；旧版本写在 `config/session/output`，旧记录直接指向旧目录，照旧打得开 |
 | `logs/daily/{用户}/{年-月}/DD/` | 逐任务日志 | `core/history/daily.py` 的 `default_log_root` | 历史库以 `log_path` 指向 |
-| `logs/batch/{年-月}/DD/` | 批量报告 | `core/batch/report.py` | 历史库以 `report_path` 指向 |
+| `logs/batch/{年-月}/DD/` | 批量报告 | `runtime/batch/report.py` | 历史库以 `report_path` 指向 |
 | `logs/tuning/{用户}/{年-月}/DD/` | 调律说明 Markdown | `apps/yysls/workflows/tuning_doc.py` | 历史库以 `markdown_path` 指向 |
 
 这四类路径都存在历史库里，移动目录要让旧记录继续可用：历史库记录的是相对 `PROJECT_ROOT`
@@ -77,7 +77,7 @@ PC 端写系统临时目录（写完立刻由 `import_history` 读掉）。按�
 | `session.json` | `users`（用户名册与顺序）、`settings`、`daily.scripts`（脚本顺序/启停/显示名）、`plans`（不分发的机器级方案） | `SessionStore`（`core/config/session.py`） | 节点语义见 04-config-layering；写入口是 `get_node`/`set_node`/`update_node`/`mutate_node`，禁止外部直接读写文件 |
 | `interface.json` | `actives`（当前用户/布局/空间/环境/方案）、`daily`（当前脚本与分组）、`ui_state`（窗口、分栏、页签、活跃分组、手机页回传勾选）、`batch`（活动组 ID 与草稿）、`alert_info`、`alert_history`、`server_config`（公告、遥测、在线配置状态） | `InterfaceStore`（`core/config/interface.py`） | 页面级状态唯一写入口是 `update_ui_page_state`，不得整节点替换 |
 | `workflow.json` | 全局任务参数：`workflow_params`（按 wf_id，日常/批量/调律共享） | `core/config/wf_configs.py` | 账户级同步文档（kind=workflow），冲突按云端最新覆盖、不留副本；旧 session.json 的 wf_configs 节点已一次性迁出 |
-| `batch.json` | 批量活动组的**定义**（groups） | `core/batch/run.py` | 账户级同步文档（kind=batch），冲突同样不留副本；与 interface.json.batch 分工：定义在 batch.json，当前选中与草稿在 interface.json |
+| `batch.json` | 批量活动组的**定义**（groups） | `runtime/batch/run.py` | 账户级同步文档（kind=batch），冲突同样不留副本；与 interface.json.batch 分工：定义在 batch.json，当前选中与草稿在 interface.json |
 | `_cache/content.json` | 内容修订索引：按实体记 revision | `core/config/content.py` | 可重建；任务读取不依赖它，缺失或损坏只影响这份记录本身 |
 
 `session.json` 与 `users/{名}.session.json` 只是名字像，归属完全不同：前者是 App/UI 状态，
@@ -88,8 +88,8 @@ PC 端写系统临时目录（写完立刻由 `import_history` 读掉）。按�
 | 路径 | 内容 | 咽喉模块 | 备注 |
 |------|------|----------|------|
 | `baseline.json` | 官方预置基底身份 | `core/updates/system_preset.py`、`core/config/remote.py` | 只用于生成和确认预置，不参与远端比对 |
-| `preset.json` | 预置已初始化的标记 | `core/updates/system_preset.py`、`core/ondevice/offline.py` | 安卓端据此判断「用预置配置」而不是「已从 PC 同步」 |
-| `offline.json` | 手机离线同步的来源与时间 | `core/ondevice/offline.py` | 只读状态，无同步记录表示从未同步 |
+| `preset.json` | 预置已初始化的标记 | `core/updates/system_preset.py`、`runtime/ondevice/offline.py` | 安卓端据此判断「用预置配置」而不是「已从 PC 同步」 |
+| `offline.json` | 手机离线同步的来源与时间 | `runtime/ondevice/offline.py` | 只读状态，无同步记录表示从未同步 |
 | `mcp.json` | 外部 Agent 接入：端口、启用开关、`token`、`agent_key`、导出路径 | `core/ai/agent_connection.py` | **含凭据**，见第十节 |
 | `agent/results.json`、`agent/tasks.json` | 外部 Agent 的生成结果与任务表 | `apps/yysls/core/agent/service.py` | 经 `DocumentDirectoryStore`（`_meta.json` + 可恢复事务） |
 | `screenshots/{布局}/{场景}(__{视图}).(png|webp)` | 布局参考截图 | `core/layout/screenshots.py` | 目录体积第一大项，删掉重截即可 |

@@ -15,7 +15,7 @@
 | 云端 kind | 本地落点 | 结构 | 咽喉模块 |
 |-----------|----------|------|----------|
 | `workflow`（label `__global__`） | `session/workflow.json` | `{"workflow_params": {wf_id: 参数}}` | `core/config/wf_configs.py` |
-| `batch`（label `__global__`） | `session/batch.json`（既有文件，结构不变） | `lvjiang.batch` v2 配置组定义 | `core/batch/config.py` |
+| `batch`（label `__global__`） | `session/batch.json`（既有文件，结构不变） | `lvjiang.batch` v2 配置组定义 | `runtime/batch/config.py` |
 
 - 两者都是 core 固有账户级文档：`core/sync/core_documents.py` 在包导入时登记，
   kind 加入 `RESERVED_KINDS`（插件不得抢占）。同步枚举、增量、水位、落盘全部复用
@@ -71,10 +71,10 @@
 直接把离线包产物送进 mtime 裁决。
 
 **现状（事实）**：手机上的 `workflow.json` / `batch.json` / `users/*.json` 由 PC
-离线包直接覆盖落盘（`core/offline_bundle.py`），文件 mtime 是**打包/落盘时刻**；
+离线包直接覆盖落盘（`runtime/offline_bundle.py`），文件 mtime 是**打包/落盘时刻**；
 手机侧不写 `account.json` 的 `document_sync`（离线包明确排除 `session/account.json`，
 见 `LOCAL_ONLY_CONFIG_FILES`），也没有 `sync_documents` 入口——`_sync_round`
-（`core/ondevice/account_api.py`）只走 `/api/sync/state` 与 `/api/sync/profile/*`，
+（`runtime/ondevice/account_api.py`）只走 `/api/sync/state` 与 `/api/sync/profile/*`，
 这四个受 `X-Lvjiang-E2E-Docs` 门禁的文档端点手机根本不碰。
 
 **接入时会踩的坑**：`sync_documents` 首次运行 `first_run` 强制走

@@ -281,7 +281,50 @@ def test_portrait_start_recovers_to_login_and_forces_lifecycle(
     recovery = stages[0][1]
     assert recovery["batch_recover_pending"] is False
     assert recovery["batch_recover_username"] == "u1"
+    assert recovery["batch_recover_candidates"] == ["u1"]
     assert executed == ["task0"]
+
+
+def test_portrait_start_passes_candidates_without_business_attribute_filter(
+    tmp_path, monkeypatch, qapp,
+):
+    """起步恢复不按业务属性筛人：始终透传默认首位和保序去重候选列表，由恢复 wf 自行判定。"""
+    import lvjiang.core.history.daily as history
+    monkeypatch.setattr(history, "try_create_batch_run", lambda **_kw: None)
+    monkeypatch.setattr(history, "try_create_task_run", lambda **_kw: None)
+    monkeypatch.setattr(BatchReport, "write", lambda self: None)
+
+    save_user_metadata(User("u_incomplete", attributes={}), tmp_path)
+    save_user_metadata(
+        User("u_full", attributes={"account": "acc", "tail": ".com"}), tmp_path)
+    layout = Layout(
+        key="android", name="安卓", canvas=CanvasConfig(),
+        aspect="20:9", aspect_tolerance=0.015)
+    worker = BatchWorker(
+        _spec(
+            entries=("u_incomplete", "u_full"),
+            scripts=[BatchScript("task0", "任务0")],
+            prepare_wf=_PREPARE_WF,
+            allow_portrait=True,
+        ),
+        BatchContext(_SizedCapture((1080, 2400)), None, None, layout,
+                     target_kind="adb"),
+        SessionManager(tmp_path), lambda: False)
+    stages: list[tuple[str, dict]] = []
+
+    def run_stage(phase, _wf, _idx, _username, _state, *_args, **kwargs):
+        stages.append((phase, kwargs.get("extra_variables") or {}))
+        return BatchStageResult(state={})
+
+    monkeypatch.setattr(worker, "_run_script", lambda *_a, **_kw: {})
+    monkeypatch.setattr(worker, "_run_stage", run_stage)
+    monkeypatch.setattr(worker, "_save_result", lambda *_args: None)
+    worker.run()
+
+    recovery = stages[0][1]
+    assert stages[0][0] == "recover_unattended"
+    assert recovery["batch_recover_username"] == "u_incomplete"
+    assert recovery["batch_recover_candidates"] == ["u_incomplete", "u_full"]
 
 
 def test_landscape_start_keeps_single_user_shortcut(

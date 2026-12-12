@@ -36,15 +36,10 @@ batch:
   指定顺序排序: Sắp xếp theo thứ tự chỉ định
   排序键属于配置组定义；在用户列表右键「按 Profile 排序」执行一次，排完的顺序只属于本次运行: Khóa sắp xếp thuộc định nghĩa nhóm cấu hình; nhấp chuột phải vào danh sách người dùng và chọn "Sắp xếp theo Profile" để chạy một lần — thứ tự sau khi sắp xếp chỉ áp dụng cho lượt chạy này
   新建配置: Tạo cấu hình mới
-  无人值守撞上异常暂停后，用它把游戏收回登录主页。主页面的「无人值守」要等这里配好才能勾选: Dùng để đưa trò chơi về màn hình đăng nhập sau khi chế độ không giám sát gặp tạm dừng bất thường. Cần cấu hình mục này trước mới bật được "Không giám sát" ở trang chính
   无法开始批量任务: Không thể bắt đầu tác vụ hàng loạt
   暂无启用的单元，请到「单元」页勾选: Chưa có đơn vị nào được bật, vui lòng chọn ở trang "Đơn vị"
   暂无配置组，请先通过「工具 → 批量配置」添加: Chưa có nhóm cấu hình nào, vui lòng thêm qua "Công cụ → Cấu hình hàng loạt" trước
-  本次长时间无人看守时勾选：任务遇到异常暂停时不再等人，该任务按失败记录并跳过，随后由配置组的「异常恢复 wf」把游戏收回登录主页，再继续下一个任务。确认、输入和选择仍等待用户交互: 'Đánh dấu khi để máy chạy lâu không người trông: khi tác vụ gặp tạm dừng bất thường sẽ không chờ người dùng mà ghi nhận thất bại và bỏ qua, sau đó "quy trình khôi phục sự cố" của nhóm cấu hình sẽ đưa trò chơi về màn hình đăng nhập rồi chạy tác vụ tiếp theo. Các hộp thoại xác nhận, nhập liệu và lựa chọn vẫn chờ người dùng tương tác'
-  同角色免切: Bỏ chuyển (cùng nhân vật)
   每次必切: Luôn chuyển
-  不切号直跑: Chạy không chuyển
-  切号模式: Chế độ chuyển tài khoản
   浏览...: Duyệt...
   点击查看本轮任务参数: Nhấp để xem tham số tác vụ lượt này
   用户独立参数: Tham số riêng của người dùng
@@ -61,7 +56,6 @@ batch:
   配置名称已存在: Tên cấu hình đã tồn tại
   重命名配置: Đổi tên cấu hình
   随机打乱顺序: Xáo trộn thứ tự
-  需要先在「工具 → 批量配置」为本配置组配置「异常恢复 wf」：无人值守撞上异常暂停后要靠它把游戏收回登录主页: 'Cần cấu hình "quy trình khôi phục sự cố" cho nhóm cấu hình này trong "Công cụ → Cấu hình hàng loạt" trước: chế độ không giám sát cần nó để đưa trò chơi về màn hình đăng nhập khi gặp tạm dừng bất thường'
   默认执行: Chạy mặc định
   配置名称: Tên cấu hình
   上一轮: Lượt trước
@@ -80,21 +74,27 @@ batch:
   实际只选择一个用户单元时，直接执行任务，不调用调度流程: Khi chỉ chọn một đơn vị người dùng, chạy thẳng tác vụ không gọi luồng điều phối
   按属性调度时不适用：一个属性值可能对应多名用户，必须由用户准备流程选定并回传用户名，所以调度流程始终执行。切回「用户名」会恢复你原来的选择: 'Không áp dụng khi điều phối theo thuộc tính: một giá trị thuộc tính có thể ứng với nhiều người dùng nên luồng Chuẩn bị người dùng phải chọn và trả về tên người dùng, do đó luồng điều phối luôn chạy. Chuyển lại sang Tên người dùng sẽ khôi phục lựa chọn cũ.'
   按用户名调度，还是按用户资料的某个属性调度。它决定主页面候选列表的内容、调度流程契约和用户准备流程的合法性，所以属于配置组定义: Điều phối theo tên người dùng hay theo một thuộc tính hồ sơ. Nó quyết định danh sách ứng viên, hợp đồng luồng điều phối và tính hợp lệ của luồng Chuẩn bị người dùng nên thuộc định nghĩa nhóm cấu hình.
-  同角色免切：同组同角色且用户准备/收尾及参数一致时跳过切号；每次必切：每个单元都重新执行用户准备/收尾；不切号直跑：保留已选流程和参数，运行时屏蔽用户准备与用户收尾: 'Cùng nhân vật: bỏ qua đổi khi nhóm, nhân vật, chuẩn bị/kết thúc người dùng và tham số khớp; Luôn đổi: chạy lại chuẩn bị/kết thúc người dùng cho mỗi đơn vị; Chạy thẳng không đổi: giữ cấu hình nhưng ẩn chuẩn bị/kết thúc người dùng khi chạy'
-  安卓目标批量开始时若处于竖屏，只要交换宽高后与布局画布比例一致就允许启动；启动后先由配置组的「异常恢复」流程回到登录主页，再由「用户准备」流程把人送回游戏。两者的流程都要在「工具 → 批量配置」里配置: Nếu thiết bị Android đang ở màn hình dọc, vẫn cho phép chạy khi đổi rộng/cao khớp tỷ lệ bố cục; luồng Khôi phục sẽ đưa về màn hình đăng nhập trước rồi luồng Chuẩn bị người dùng đưa vào game. Cấu hình cả hai trong Công cụ → Cấu hình hàng loạt.
-  需要先在「工具 → 批量配置」为本配置组配置「异常恢复」与「用户准备」流程：允许竖屏启动会先把游戏收回登录主页，没有用户准备就无法再把人送回游戏: 'Cần cấu hình luồng Khôi phục và Chuẩn bị người dùng trong Công cụ → Cấu hình hàng loạt trước: Cho phép màn hình dọc sẽ đưa về màn hình đăng nhập khi bắt đầu nên cần Chuẩn bị người dùng để vào lại game.'
   允许竖屏需要先配置用户准备流程: Cho phép màn hình dọc cần cấu hình luồng Chuẩn bị người dùng trước
-  「允许竖屏」启动时会先由异常恢复流程把客户端收回登录主页，需要用户准备流程再把人送回游戏。请先在「工具 → 批量配置」为该配置组配置用户准备流程。: «Cho phép màn hình dọc» sẽ dùng luồng Khôi phục đưa về màn hình đăng nhập khi bắt đầu và cần luồng Chuẩn bị người dùng để vào lại game. Vui lòng cấu hình luồng Chuẩn bị người dùng trong Công cụ → Cấu hình hàng loạt.
   占用目标 {target}，用户 {user}: Mục tiêu {target} đang được giữ bởi {user}
   留空时直接使用当前单元用户名: Để trống để dùng trực tiếp tên người dùng của đơn vị
   用户选择: Chọn người dùng
   用户选择流程不存在，请到批量配置中修改: Luồng chọn người dùng không tồn tại; hãy sửa trong Cấu hình hàng loạt
   配置的用户选择「{wf}」不存在，请到「工具 → 批量配置」中重新选择。: Luồng chọn người dùng đã cấu hình "{wf}" không tồn tại. Hãy chọn lại trong Công cụ -> Cấu hình hàng loạt.
   默认（直接使用单元用户名）: Mặc định (Dùng tên người dùng của đơn vị)
-  属性单元需要选人键：让任务文件头声明 batch_unit_profile_keys，或在「用户选择」参数里填写 profile_key: "Đơn vị thuộc tính cần khóa chọn: khai báo batch_unit_profile_keys ở đầu tác vụ hoặc điền profile_key trong tham số \"Chọn người dùng\""
-  "当前按属性「{key}」调度，请先在「工具 → 批量配置」中配置用户选择流程。": "Hiện đang lập lịch theo thuộc tính \"{key}\". Vui lòng cấu hình quy trình Chọn người dùng trong Công cụ -> Cấu hình hàng loạt trước."
+  属性单元需要选人键：让任务文件头声明 batch_unit_profile_keys，或在「用户选择」参数里填写 profile_key: 'Đơn vị thuộc tính cần khóa chọn: khai báo batch_unit_profile_keys ở đầu tác vụ hoặc điền profile_key trong tham số "Chọn người dùng"'
+  当前按属性「{key}」调度，请先在「工具 → 批量配置」中配置用户选择流程。: Hiện đang lập lịch theo thuộc tính "{key}". Vui lòng cấu hình quy trình Chọn người dùng trong Công cụ -> Cấu hình hàng loạt trước.
   按属性调度时必须配置用户选择流程，用于从当前属性单元中选出执行用户: Bắt buộc khi lập lịch theo thuộc tính để chọn người dùng thực thi từ đơn vị thuộc tính hiện tại
   请在「工具 → 批量配置」中配置用户选择流程: Vui lòng cấu hình quy trình Chọn người dùng trong Công cụ -> Cấu hình hàng loạt
+  同用户免切: Bỏ chuyển (cùng người dùng)
+  不切换直跑: Chạy thẳng không chuyển
+  切换模式: Chế độ chuyển
+  同用户免切：同组同用户且用户准备/收尾及参数一致时跳过切换；每次必切：每个单元都重新执行用户准备/收尾；不切换直跑：保留已选流程和参数，运行时屏蔽用户准备与用户收尾: 'Cùng người dùng: bỏ qua chuyển khi nhóm, người dùng, chuẩn bị/kết thúc người dùng và tham số khớp; Luôn chuyển: chạy lại chuẩn bị/kết thúc cho mỗi đơn vị; Chạy thẳng không chuyển: giữ cấu hình nhưng ẩn chuẩn bị/kết thúc khi chạy'
+  无人值守撞上异常暂停后，用它把目标恢复到公共初始界面。主页面的「无人值守」要等这里配好才能勾选: Dùng để đưa mục tiêu về màn hình khởi đầu chung sau khi tạm dừng bất thường ở chế độ tự động. Cần cấu hình trước khi bật Tự động
+  本次长时间无人看守时勾选：任务遇到异常暂停时不再等人，该任务按失败记录并跳过，随后由配置组的「异常恢复 wf」把目标恢复到公共初始界面，再继续下一个任务。确认、输入和选择仍等待用户交互: 'Chọn khi chạy tự động dài hạn: khi tạm dừng bất thường, tác vụ sẽ ghi thất bại và bỏ qua, luồng khôi phục đưa mục tiêu về màn hình khởi đầu chung rồi chạy tác vụ kế tiếp. Xác nhận, nhập liệu và lựa chọn vẫn chờ người dùng'
+  需要先在「工具 → 批量配置」为本配置组配置「异常恢复 wf」：无人值守撞上异常暂停后要靠它把目标恢复到公共初始界面: Cần cấu hình luồng khôi phục cho nhóm này trong Công cụ → Cấu hình hàng loạt trước để đưa mục tiêu về màn hình khởi đầu chung sau tạm dừng bất thường
+  安卓目标批量开始时若处于竖屏，只要交换宽高后与布局画布比例一致就允许启动；启动后先由配置组的「异常恢复」流程回到公共初始界面，再由「用户准备」流程进入目标状态。两者的流程都要在「工具 → 批量配置」里配置: 'Cho phép chạy hàng loạt ở chế độ dọc trên Android nếu đổi rộng/cao khớp tỷ lệ bố cục: Khôi phục đưa về màn hình khởi đầu chung rồi Chuẩn bị người dùng đưa vào trạng thái mục tiêu. Cấu hình cả hai trong Công cụ → Cấu hình hàng loạt'
+  需要先在「工具 → 批量配置」为本配置组配置「异常恢复」与「用户准备」流程，且切换模式不为「不切换直跑」：允许竖屏启动会先回到公共初始界面，没有用户准备就无法进入目标状态: Cần cấu hình Khôi phục và Chuẩn bị người dùng trong Công cụ → Cấu hình hàng loạt với chế độ khác Chạy thẳng không chuyển
+  「允许竖屏」启动时会先由异常恢复流程把目标恢复到公共初始界面，需要用户准备流程再进入目标状态。请先在「工具 → 批量配置」为该配置组配置用户准备流程。: Cho phép dọc sẽ đưa mục tiêu về màn hình khởi đầu chung qua Khôi phục và cần Chuẩn bị người dùng để vào trạng thái mục tiêu. Hãy cấu hình trong Công cụ → Cấu hình hàng loạt.
 batch_report:
   （执行通道中断，整批中止）: ' (kênh thực thi bị gián đoạn, toàn bộ lô đã hủy)'
   （用户中断）: (Người dùng ngắt)
@@ -109,10 +109,10 @@ batch_scheduler:
   批量可执行性子过程必须返回 dict: Thủ tục con kiểm tra khả năng chạy hàng loạt phải trả về dict
   批量可执行性检查只支持 DSL 工作流: Kiểm tra khả năng chạy hàng loạt chỉ hỗ trợ quy trình DSL
   生命周期 wf 的 state 必须是 dict: Trường state của quy trình vòng đời phải là dict
-  生命周期 wf 返回了无效角色: Quy trình vòng đời trả về nhân vật không hợp lệ
   用户结束当前任务，继续下一项: Người dùng đã kết thúc tác vụ hiện tại, tiếp tục mục tiếp theo
   通道中断: Gián đoạn kênh
   未执行: Chưa chạy
+  生命周期 wf 返回了无效用户: Luồng vòng đời trả về người dùng không hợp lệ
 common:
   停止中: Đang dừng
   全不选: Bỏ chọn tất cả

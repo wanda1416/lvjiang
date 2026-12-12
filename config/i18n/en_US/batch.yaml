@@ -36,15 +36,10 @@ batch:
   指定顺序排序: Sort by Specified Order
   排序键属于配置组定义；在用户列表右键「按 Profile 排序」执行一次，排完的顺序只属于本次运行: The sort key is a configuration-group definition; right-click the user list and "Sort by Profile" to sort once — the order belongs to that run only
   新建配置: New Config
-  无人值守撞上异常暂停后，用它把游戏收回登录主页。主页面的「无人值守」要等这里配好才能勾选: Used to return the game to the login page after an unattended abnormal pause. The main window's "Unattended" checkbox needs this configured first
   无法开始批量任务: Cannot start the batch
   暂无启用的单元，请到「单元」页勾选: No enabled units; check some on the "Units" page
   暂无配置组，请先通过「工具 → 批量配置」添加: No configuration groups; add one via "Tools → Batch Configuration" first
-  本次长时间无人看守时勾选：任务遇到异常暂停时不再等人，该任务按失败记录并跳过，随后由配置组的「异常恢复 wf」把游戏收回登录主页，再继续下一个任务。确认、输入和选择仍等待用户交互: 'Check when leaving the machine unattended for a long time: on an abnormal pause the task no longer waits — it''s recorded as failed and skipped, then the group''s recovery workflow returns the game to the login page and the next task runs. Confirmations, inputs and choices still wait for interaction'
-  同角色免切: Skip switch (same character)
   每次必切: Always switch
-  不切号直跑: Run without switching
-  切号模式: Account-switch mode
   浏览...: Browse...
   点击查看本轮任务参数: Click to view this round's task parameters
   用户独立参数: Per-user Parameters
@@ -61,7 +56,6 @@ batch:
   配置名称已存在: Configuration name already exists
   重命名配置: Rename Configuration
   随机打乱顺序: Shuffle Order
-  需要先在「工具 → 批量配置」为本配置组配置「异常恢复 wf」：无人值守撞上异常暂停后要靠它把游戏收回登录主页: 'First configure this group''s "recovery workflow" in "Tools → Batch Configuration": unattended mode relies on it to return the game to the login page after an abnormal pause'
   默认执行: Run by default
   配置名称: Configuration Name
   上一轮: Previous round
@@ -80,21 +74,27 @@ batch:
   实际只选择一个用户单元时，直接执行任务，不调用调度流程: Run tasks directly without schedule flows when only one user unit is selected
   按属性调度时不适用：一个属性值可能对应多名用户，必须由用户准备流程选定并回传用户名，所以调度流程始终执行。切回「用户名」会恢复你原来的选择: 'Not applicable for attribute scheduling: one attribute value may map to multiple users, so the User Prepare flow must select and return a username and schedule flows always run. Switching back to Username restores your previous choice.'
   按用户名调度，还是按用户资料的某个属性调度。它决定主页面候选列表的内容、调度流程契约和用户准备流程的合法性，所以属于配置组定义: Schedule by username or by a user profile attribute. It determines the candidate list, schedule flow contract, and User Prepare flow validity, so it belongs to the group definition.
-  同角色免切：同组同角色且用户准备/收尾及参数一致时跳过切号；每次必切：每个单元都重新执行用户准备/收尾；不切号直跑：保留已选流程和参数，运行时屏蔽用户准备与用户收尾: 'Skip switch for same character: reuse when group, character, user prepare/finish, and params match; Always switch: re-run user prepare/finish for every unit; Run without switching: keep selected flows/params but mask user prepare/finish at runtime'
-  安卓目标批量开始时若处于竖屏，只要交换宽高后与布局画布比例一致就允许启动；启动后先由配置组的「异常恢复」流程回到登录主页，再由「用户准备」流程把人送回游戏。两者的流程都要在「工具 → 批量配置」里配置: If an Android target starts in portrait mode, batch execution is allowed when swapping width/height matches the layout aspect ratio; the group's Recovery flow first returns to the login screen, then the User Prepare flow enters the game. Configure both in Tools → Batch Config.
-  需要先在「工具 → 批量配置」为本配置组配置「异常恢复」与「用户准备」流程：允许竖屏启动会先把游戏收回登录主页，没有用户准备就无法再把人送回游戏: 'Configure both Recovery and User Prepare flows for this group in Tools → Batch Config first: Allow Portrait returns to the login screen on startup and requires User Prepare to re-enter the game.'
   允许竖屏需要先配置用户准备流程: Allow Portrait requires a User Prepare flow
-  「允许竖屏」启动时会先由异常恢复流程把客户端收回登录主页，需要用户准备流程再把人送回游戏。请先在「工具 → 批量配置」为该配置组配置用户准备流程。: Allow Portrait uses the Recovery flow to return to the login screen on startup and requires a User Prepare flow to re-enter the game. Please configure a User Prepare flow for this group in Tools → Batch Config.
   占用目标 {target}，用户 {user}: Target {target} held by user {user}
   留空时直接使用当前单元用户名: Leave empty to use the unit username directly
   用户选择: User Selection
   用户选择流程不存在，请到批量配置中修改: Select User workflow does not exist; update it in Batch Config
   配置的用户选择「{wf}」不存在，请到「工具 → 批量配置」中重新选择。: Configured Select User workflow "{wf}" does not exist. Re-select it under Tools -> Batch Config.
   默认（直接使用单元用户名）: Default (Use unit username directly)
-  属性单元需要选人键：让任务文件头声明 batch_unit_profile_keys，或在「用户选择」参数里填写 profile_key: "Attribute unit requires a selector key: declare batch_unit_profile_keys in the task header or set profile_key in User Selection parameters"
-  "当前按属性「{key}」调度，请先在「工具 → 批量配置」中配置用户选择流程。": "Currently scheduling by attribute \"{key}\". Please configure a User Selection workflow under Tools -> Batch Config first."
+  属性单元需要选人键：让任务文件头声明 batch_unit_profile_keys，或在「用户选择」参数里填写 profile_key: 'Attribute unit requires a selector key: declare batch_unit_profile_keys in the task header or set profile_key in User Selection parameters'
+  当前按属性「{key}」调度，请先在「工具 → 批量配置」中配置用户选择流程。: Currently scheduling by attribute "{key}". Please configure a User Selection workflow under Tools -> Batch Config first.
   按属性调度时必须配置用户选择流程，用于从当前属性单元中选出执行用户: Required when scheduling by attribute to select the execution user from the current attribute unit
   请在「工具 → 批量配置」中配置用户选择流程: Please configure a User Selection workflow under Tools -> Batch Config
+  同用户免切: Skip switch (same user)
+  不切换直跑: Run without switching
+  切换模式: Switch mode
+  同用户免切：同组同用户且用户准备/收尾及参数一致时跳过切换；每次必切：每个单元都重新执行用户准备/收尾；不切换直跑：保留已选流程和参数，运行时屏蔽用户准备与用户收尾: 'Skip switch (same user): reuse when group, user, user prepare/finish, and params match; Always switch: re-run user prepare/finish for every unit; Run without switching: keep selected flows/params but mask user prepare/finish at runtime'
+  无人值守撞上异常暂停后，用它把目标恢复到公共初始界面。主页面的「无人值守」要等这里配好才能勾选: Used to restore the target to the common initial screen after an unattended abnormal pause. The main window's "Unattended" checkbox needs this configured first
+  本次长时间无人看守时勾选：任务遇到异常暂停时不再等人，该任务按失败记录并跳过，随后由配置组的「异常恢复 wf」把目标恢复到公共初始界面，再继续下一个任务。确认、输入和选择仍等待用户交互: 'Check when leaving the machine unattended for a long time: on an abnormal pause the task no longer waits — it''s recorded as failed and skipped, then the group''s recovery workflow restores the target to the common initial screen and the next task runs. Confirmations, inputs and choices still wait for interaction'
+  需要先在「工具 → 批量配置」为本配置组配置「异常恢复 wf」：无人值守撞上异常暂停后要靠它把目标恢复到公共初始界面: 'First configure this group''s "recovery workflow" in "Tools → Batch Configuration": unattended mode relies on it to restore the target to the common initial screen after an abnormal pause'
+  安卓目标批量开始时若处于竖屏，只要交换宽高后与布局画布比例一致就允许启动；启动后先由配置组的「异常恢复」流程回到公共初始界面，再由「用户准备」流程进入目标状态。两者的流程都要在「工具 → 批量配置」里配置: If an Android target starts in portrait mode, batch execution is allowed when swapping width/height matches the layout aspect ratio; the group's Recovery flow first returns to the common initial screen, then the User Prepare flow enters the target state. Configure both in Tools → Batch Config.
+  需要先在「工具 → 批量配置」为本配置组配置「异常恢复」与「用户准备」流程，且切换模式不为「不切换直跑」：允许竖屏启动会先回到公共初始界面，没有用户准备就无法进入目标状态: 'Configure both Recovery and User Prepare flows for this group in Tools → Batch Config first, with switch mode not set to Run without switching: Allow Portrait returns to the common initial screen on startup and requires User Prepare to enter the target state.'
+  「允许竖屏」启动时会先由异常恢复流程把目标恢复到公共初始界面，需要用户准备流程再进入目标状态。请先在「工具 → 批量配置」为该配置组配置用户准备流程。: Allow Portrait uses the Recovery flow to restore the target to the common initial screen on startup and requires a User Prepare flow to enter the target state. Please configure a User Prepare flow for this group in Tools → Batch Config.
 batch_report:
   （执行通道中断，整批中止）: ' (execution channel lost, batch aborted)'
   （用户中断）: (User Interrupted)
@@ -109,10 +109,10 @@ batch_scheduler:
   批量可执行性子过程必须返回 dict: The batch executability subroutine must return a dict
   批量可执行性检查只支持 DSL 工作流: Batch executability checks support DSL workflows only
   生命周期 wf 的 state 必须是 dict: The lifecycle wf's state must be a dict
-  生命周期 wf 返回了无效角色: The lifecycle workflow returned an invalid role
   用户结束当前任务，继续下一项: User ended the current task; continue with the next one
   通道中断: Channel interrupted
   未执行: Not run
+  生命周期 wf 返回了无效用户: The lifecycle workflow returned an invalid user
 common:
   停止中: Stopping
   全不选: Deselect All

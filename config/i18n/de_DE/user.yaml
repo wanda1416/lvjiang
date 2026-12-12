@@ -60,4 +60,4 @@ user_toolbar:
   "新增配置": "Einstellung hinzufügen"
   "删除配置": "Einstellung löschen"
   "保存配置": "Einstellungen speichern"
-  "高隐私配置（如账号、角色、尾号等）：云同步端到端加密，绝不随备战方案对外分享": "Hochsensible Einstellungen (Konto, Charakter, Endziffern usw.): Ende-zu-Ende-verschlüsselt in der Cloud und niemals in Build-Links geteilt"
+  "高隐私用户属性（如业务侧登录凭据等，区别于律匠同步账户）：云同步端到端加密，绝不对外分享": "Hochsensible Benutzerattribute (z. B. Ziel-App-Zugangsdaten, getrennt vom Lvjiang-Synchronisationskonto): in der Cloud Ende-zu-Ende-verschlüsselt, niemals extern geteilt"

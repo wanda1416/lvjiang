@@ -161,7 +161,7 @@ def run_select_user_workflow(
     if not isinstance(chosen, str):
         return SelectUserResult(
             status=RESULT_FAILED,
-            message="选人流程返回了无效角色",
+            message="选人流程返回了无效用户",
             state=next_state,
             source=str(wf_path),
         )
@@ -206,7 +206,7 @@ class StageExecutionMixin(_BatchMixinBase):
             )
         if not isinstance(username, str):
             return BatchStageResult(
-                status=RESULT_FAILED, message=tr("生命周期 wf 返回了无效角色"),
+                status=RESULT_FAILED, message=tr("生命周期 wf 返回了无效用户"),
                 state=current_state)
         return BatchStageResult(
             status=parsed.status, message=parsed.message, state=state,

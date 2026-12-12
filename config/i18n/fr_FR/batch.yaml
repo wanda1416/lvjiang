@@ -36,15 +36,10 @@ batch:
   指定顺序排序: Trier selon l'ordre défini
   排序键属于配置组定义；在用户列表右键「按 Profile 排序」执行一次，排完的顺序只属于本次运行: La clé de tri appartient au groupe de configuration ; cliquez avec le bouton droit sur la liste des utilisateurs et choisissez « Trier par profil » pour trier une fois — l'ordre ne s'applique qu'à cette exécution
   新建配置: Nouvelle configuration
-  无人值守撞上异常暂停后，用它把游戏收回登录主页。主页面的「无人值守」要等这里配好才能勾选: Utilisé pour ramener le jeu à l'écran de connexion après une pause anormale en mode autonome. La case « Autonome » de la fenêtre principale nécessite d'abord ce réglage
   无法开始批量任务: Impossible de démarrer le lot
   暂无启用的单元，请到「单元」页勾选: Aucune unité activée ; cochez-en dans l'onglet « Unités »
   暂无配置组，请先通过「工具 → 批量配置」添加: Aucun groupe de configuration ; ajoutez-en un via « Outils → Configuration par lots »
-  本次长时间无人看守时勾选：任务遇到异常暂停时不再等人，该任务按失败记录并跳过，随后由配置组的「异常恢复 wf」把游戏收回登录主页，再继续下一个任务。确认、输入和选择仍等待用户交互: 'Cochez cette option pour une exécution autonome prolongée : en cas de pause anormale, la tâche n''attend plus — elle est marquée en échec et ignorée, puis le workflow de récupération du groupe ramène le jeu à l''écran de connexion avant la tâche suivante. Les confirmations, saisies et choix attendent toujours une interaction'
-  同角色免切: Sans bascule (même perso)
   每次必切: Toujours basculer
-  不切号直跑: Lancer sans bascule
-  切号模式: Mode de bascule de compte
   浏览...: Parcourir...
   点击查看本轮任务参数: Cliquez pour afficher les paramètres de ce tour
   用户独立参数: Paramètres dédiés par utilisateur
@@ -61,7 +56,6 @@ batch:
   配置名称已存在: Ce nom de configuration existe déjà
   重命名配置: Renommer la configuration
   随机打乱顺序: Mélanger l'ordre
-  需要先在「工具 → 批量配置」为本配置组配置「异常恢复 wf」：无人值守撞上异常暂停后要靠它把游戏收回登录主页: 'Configurez d''abord le « workflow de récupération » de ce groupe dans « Outils → Configuration par lots » : le mode autonome en a besoin pour ramener le jeu à l''écran de connexion après une pause anormale'
   默认执行: Exécuter par défaut
   配置名称: Nom de la configuration
   上一轮: Tour précédent
@@ -80,21 +74,27 @@ batch:
   实际只选择一个用户单元时，直接执行任务，不调用调度流程: Avec une seule unité utilisateur, exécute directement les tâches sans appeler les flux de planification
   按属性调度时不适用：一个属性值可能对应多名用户，必须由用户准备流程选定并回传用户名，所以调度流程始终执行。切回「用户名」会恢复你原来的选择: 'Non applicable à la planification par attribut : une valeur peut correspondre à plusieurs utilisateurs, le flux Préparer l''utilisateur doit donc choisir et renvoyer un nom d''utilisateur et les flux s''exécutent toujours. Revenir à Nom d''utilisateur restaure votre choix.'
   按用户名调度，还是按用户资料的某个属性调度。它决定主页面候选列表的内容、调度流程契约和用户准备流程的合法性，所以属于配置组定义: Planifier par nom d'utilisateur ou par attribut de profil. Cela détermine la liste des candidats, le contrat des flux et la validité de Préparer l'utilisateur, et appartient donc à la définition du groupe.
-  同角色免切：同组同角色且用户准备/收尾及参数一致时跳过切号；每次必切：每个单元都重新执行用户准备/收尾；不切号直跑：保留已选流程和参数，运行时屏蔽用户准备与用户收尾: 'Même personnage : ignorer le changement si groupe, personnage, préparation/clôture utilisateur et paramètres correspondent ; Toujours changer : réexécuter préparation/clôture utilisateur à chaque unité ; Lancer sans changer : conserver la configuration mais masquer préparation/clôture utilisateur à l''exécution'
-  安卓目标批量开始时若处于竖屏，只要交换宽高后与布局画布比例一致就允许启动；启动后先由配置组的「异常恢复」流程回到登录主页，再由「用户准备」流程把人送回游戏。两者的流程都要在「工具 → 批量配置」里配置: Si une cible Android démarre en portrait, le lancement est autorisé si l'inversion largeur/hauteur correspond au ratio de mise en page ; Récupération revient d'abord à l'écran de connexion, puis Préparer l'utilisateur entre en jeu. Configurez les deux dans Outils → Configuration par lots.
-  需要先在「工具 → 批量配置」为本配置组配置「异常恢复」与「用户准备」流程：允许竖屏启动会先把游戏收回登录主页，没有用户准备就无法再把人送回游戏: 'Configurez d''abord Récupération et Préparer l''utilisateur dans Outils → Configuration par lots : Autoriser le portrait revient à la connexion et nécessite Préparer l''utilisateur pour rentrer en jeu.'
   允许竖屏需要先配置用户准备流程: Autoriser le portrait nécessite un flux Préparer l'utilisateur
-  「允许竖屏」启动时会先由异常恢复流程把客户端收回登录主页，需要用户准备流程再把人送回游戏。请先在「工具 → 批量配置」为该配置组配置用户准备流程。: « Autoriser le portrait » utilise Récupération pour revenir à la connexion et nécessite Préparer l'utilisateur pour rentrer en jeu. Configurez le flux Préparer l'utilisateur dans Outils → Configuration par lots.
   占用目标 {target}，用户 {user}: Cible {target} occupée par l'utilisateur {user}
   留空时直接使用当前单元用户名: Laisser vide pour utiliser directement le nom d'utilisateur de l'unité
   用户选择: Sélection d'utilisateur
   用户选择流程不存在，请到批量配置中修改: Le flux de sélection est introuvable ; modifiez-le dans Configuration par lots
   配置的用户选择「{wf}」不存在，请到「工具 → 批量配置」中重新选择。: Le flux de sélection configuré « {wf} » n'existe pas. Veuillez le resélectionner dans Outils -> Configuration par lots.
   默认（直接使用单元用户名）: Par défaut (Utiliser l'utilisateur de l'unité)
-  属性单元需要选人键：让任务文件头声明 batch_unit_profile_keys，或在「用户选择」参数里填写 profile_key: "L'unité d'attribut nécessite une clé de sélection : déclarez batch_unit_profile_keys dans l'en-tête de la tâche ou renseignez profile_key dans les paramètres de Sélection d'utilisateur"
-  "当前按属性「{key}」调度，请先在「工具 → 批量配置」中配置用户选择流程。": "Planification actuelle par attribut « {key} ». Veuillez d'abord configurer un workflow de Sélection d'utilisateur dans Outils -> Configuration par lots."
-  按属性调度时必须配置用户选择流程，用于从当前属性单元中选出执行用户: "Requis lors de la planification par attribut pour sélectionner l'utilisateur d'exécution dans l'unité d'attribut actuelle"
-  请在「工具 → 批量配置」中配置用户选择流程: "Veuillez configurer un workflow de Sélection d'utilisateur dans Outils -> Configuration par lots"
+  属性单元需要选人键：让任务文件头声明 batch_unit_profile_keys，或在「用户选择」参数里填写 profile_key: 'L''unité d''attribut nécessite une clé de sélection : déclarez batch_unit_profile_keys dans l''en-tête de la tâche ou renseignez profile_key dans les paramètres de Sélection d''utilisateur'
+  当前按属性「{key}」调度，请先在「工具 → 批量配置」中配置用户选择流程。: Planification actuelle par attribut « {key} ». Veuillez d'abord configurer un workflow de Sélection d'utilisateur dans Outils -> Configuration par lots.
+  按属性调度时必须配置用户选择流程，用于从当前属性单元中选出执行用户: Requis lors de la planification par attribut pour sélectionner l'utilisateur d'exécution dans l'unité d'attribut actuelle
+  请在「工具 → 批量配置」中配置用户选择流程: Veuillez configurer un workflow de Sélection d'utilisateur dans Outils -> Configuration par lots
+  同用户免切: Ignorer le changement (même utilisateur)
+  不切换直跑: Lancer sans changer
+  切换模式: Mode de changement
+  同用户免切：同组同用户且用户准备/收尾及参数一致时跳过切换；每次必切：每个单元都重新执行用户准备/收尾；不切换直跑：保留已选流程和参数，运行时屏蔽用户准备与用户收尾: 'Même utilisateur : ignorer le changement si groupe, utilisateur, préparation/clôture utilisateur et paramètres correspondent ; Toujours changer : réexécuter préparation/clôture utilisateur à chaque unité ; Lancer sans changer : conserver la configuration mais masquer préparation/clôture à l''exécution'
+  无人值守撞上异常暂停后，用它把目标恢复到公共初始界面。主页面的「无人值守」要等这里配好才能勾选: Ramène la cible vers l'écran initial commun après une pause anormale sans surveillance. Doit être configuré avant de cocher « Sans surveillance »
+  本次长时间无人看守时勾选：任务遇到异常暂停时不再等人，该任务按失败记录并跳过，随后由配置组的「异常恢复 wf」把目标恢复到公共初始界面，再继续下一个任务。确认、输入和选择仍等待用户交互: 'À cocher pour une exécution sans surveillance : en cas de pause anormale, la tâche est marquée en échec et ignorée, le flux de récupération ramène la cible à l''écran initial commun puis passe à la suite. Confirmations, saisies et choix restent interactifs'
+  需要先在「工具 → 批量配置」为本配置组配置「异常恢复 wf」：无人值守撞上异常暂停后要靠它把目标恢复到公共初始界面: Configurez d'abord le flux de récupération de ce groupe dans « Outils → Configuration par lot » pour ramener la cible à l'écran initial commun après une pause anormale
+  安卓目标批量开始时若处于竖屏，只要交换宽高后与布局画布比例一致就允许启动；启动后先由配置组的「异常恢复」流程回到公共初始界面，再由「用户准备」流程进入目标状态。两者的流程都要在「工具 → 批量配置」里配置: 'Autorise le démarrage en portrait sur Android si l''inversion largeur/hauteur correspond au ratio du layout : Récupération revient à l''écran initial commun, puis Préparer l''utilisateur entre dans l''état cible. Configurez les deux dans Outils → Configuration par lot'
+  需要先在「工具 → 批量配置」为本配置组配置「异常恢复」与「用户准备」流程，且切换模式不为「不切换直跑」：允许竖屏启动会先回到公共初始界面，没有用户准备就无法进入目标状态: Configurez d'abord Récupération et Préparer l'utilisateur dans Outils → Configuration par lot, avec un mode autre que « Lancer sans changer »
+  「允许竖屏」启动时会先由异常恢复流程把目标恢复到公共初始界面，需要用户准备流程再进入目标状态。请先在「工具 → 批量配置」为该配置组配置用户准备流程。: « Autoriser portrait » ramène d'abord la cible à l'écran initial commun via Récupération et nécessite Préparer l'utilisateur pour entrer dans l'état cible. Veuillez le configurer dans Outils → Configuration par lot.
 batch_report:
   （执行通道中断，整批中止）: ' (canal d''exécution interrompu, lot annulé)'
   （用户中断）: (Interrompu par l'utilisateur)
@@ -109,10 +109,10 @@ batch_scheduler:
   批量可执行性子过程必须返回 dict: La sous-routine d'exécutabilité du lot doit renvoyer un dict
   批量可执行性检查只支持 DSL 工作流: La vérification d'exécutabilité par lots ne prend en charge que les workflows DSL
   生命周期 wf 的 state 必须是 dict: Le champ state du workflow de cycle de vie doit être un dict
-  生命周期 wf 返回了无效角色: Le workflow de cycle de vie a renvoyé un rôle invalide
   用户结束当前任务，继续下一项: L'utilisateur a terminé la tâche actuelle ; passage à la suivante
   通道中断: Canal interrompu
   未执行: Non exécuté
+  生命周期 wf 返回了无效用户: Le flux de cycle de vie a renvoyé un utilisateur invalide
 common:
   停止中: Arrêt en cours
   全不选: Tout désélectionner

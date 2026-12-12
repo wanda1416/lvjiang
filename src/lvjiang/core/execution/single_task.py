@@ -324,7 +324,7 @@ def run_item_with_lifecycle(
     if lifecycle is not None and lifecycle.require_prepare:
         if not lifecycle.prepare_wf:
             outcome.failed_stage = "prepare"
-            outcome.main_result = {"error": "切号失败: 未配置条目准备工作流"}
+            outcome.main_result = {"error": "用户准备失败: 未配置条目准备工作流"}
             return outcome
         try:
             prep_status, prep_msg = _execute_lifecycle_phase(

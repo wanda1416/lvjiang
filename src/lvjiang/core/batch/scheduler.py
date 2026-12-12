@@ -452,11 +452,11 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
             or portrait_start
         )
         if portrait_start and not self._spec.workflows.prepare_item:
-            # 启动会先把客户端收回登录主页；没有条目准备就没人把它送回游戏，
-            # 整批只会在登录页上逐条失败。UI 与快照都会先拦，这里是外部入口的兜底。
+            # 启动会先把目标恢复到公共初始界面；没有条目准备就无法进入目标状态，
+            # 整批只会在初始界面上逐条失败。UI 与快照都会先拦，这里是外部入口的兜底。
             raise RuntimeError(
-                "允许竖屏需要条目准备工作流：启动会先回到登录主页，"
-                "没有条目准备无法把客户端送回游戏。"
+                "允许竖屏需要条目准备工作流：启动会先回到公共初始界面，"
+                "没有条目准备无法进入目标状态。"
                 "请先在「工具 → 批量配置」为该配置组配置条目准备 wf")
         self._log(f"[批量] 开始：{len(self._usernames)} 用户 × "
                       f"{len(self._scripts)} 脚本 × {rounds} 轮")
@@ -465,7 +465,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
             script.name for script in self._scripts))
         if portrait_start:
             self._log("[批量] 启动画面为竖屏：本次强制使用批量生命周期，"
-                      "先执行异常恢复再按条目进入游戏")
+                      "先执行异常恢复再按条目执行准备")
         elif not use_lifecycle:
             self._log("[批量] 单用户直通：跳过批量生命周期工作流")
         for run_idx, username in enumerate(self._usernames):
@@ -1112,7 +1112,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                         f"[批量] {unit} 没有可执行任务"
                         "（已按用户声明跳过全部任务）"
                         if all_declared_skipped
-                        else f"[批量] {unit} 内所有角色均无可执行任务")
+                        else f"[批量] {unit} 内所有用户均无可执行任务")
                     done.add(unit)
                     for script in self._scripts:
                         statuses = [checks[script.id].status
@@ -1124,7 +1124,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                                    for checks in checks_by_member.values()
                                    if checks[script.id].message]
                         reason = (reasons[0] if reasons else
-                                  ("没有可执行角色" if not all_declared_skipped
+                                  ("没有可执行用户" if not all_declared_skipped
                                    else _SKIP_REASON))
                         self._emit_progress(
                             round_number, run_idx, label, script.id, status,

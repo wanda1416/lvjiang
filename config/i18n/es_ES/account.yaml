@@ -18,7 +18,7 @@ account_dialog:
   当前密码: Contraseña actual
   当前设备不是初始同步设备: Este dispositivo no es el dispositivo de sincronización inicial
   总览: Resumen
-  "把本机当前全部角色数据上传为云端总览基线。\n初始同步会自动创建一次；之后需要时手动点。": "Sube todos los datos locales de personajes como línea base de resumen en la nube.\nLa sincronización inicial crea una automáticamente; haz clic aquí manualmente cuando la necesites más adelante."
+  "把本机当前全部用户数据上传为云端总览基线。\n初始同步会自动创建一次；之后需要时手动点。": "Sube todos los datos locales de usuarios como línea base de resumen en la nube.\nSe crea automáticamente en la sincronización inicial; haz clic manualmente cuando sea necesario."
   操作未完成: Operación no completada
   数据同步: Sincronización de datos
   文档: Documentos
@@ -38,7 +38,7 @@ account_dialog:
   清除同步: Borrar sincronización
   登出: Cerrar sesión
   登录: Iniciar sesión
-  登录后可同步角色名册、文档与总览数据: Inicia sesión para sincronizar la lista de personajes, los documentos y los datos de resumen
+  "登录后可同步用户名册、文档与总览数据": "Inicia sesión para sincronizar la lista de usuarios, documentos y datos de resumen"
   确定让该设备下线？该设备上的全部会话会立即失效。: ¿Seguro que quieres desconectar este dispositivo? Todas sus sesiones se invalidarán de inmediato.
   确认后会先把本机 profile 数据备份到 config/session/_sync-backup-<时间戳>/，再应用云端快照；可在该目录恢复。: Tras confirmar, primero se respaldarán los datos locales de perfiles en config/session/_sync-backup-<marca_de_tiempo>/ y luego se aplicará la instantánea en la nube; podrás restaurarlos desde esa carpeta.
   立即同步: Sincronizar ahora

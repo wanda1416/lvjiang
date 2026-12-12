@@ -1,11 +1,11 @@
 """无人值守：起步画面恢复与中止后的收尾。
 
-无人值守模式下没人盯着屏幕，客户端一旦停在竖屏/登录前状态，后续每一轮都会
+无人值守模式下没人盯着屏幕，客户端一旦停在竖屏或非预期界面，后续每一轮都会
 失败。这里负责两件事：
 
-- 起步：批量从竖屏画面开始、或恢复 wf 已配好时，先借异常恢复 wf 把客户端带
-  回登录主页（``_recover_to_login_at_start``、``_needs_portrait_recovery``）；
-- 中止：无人值守被异常打断后，把游戏收回公共初始页（``_recover_unattended``）。
+- 起步：批量从竖屏画面开始、且恢复 wf 已配好时，先借异常恢复 wf 把目标带回
+  公共初始界面（``_recover_to_login_at_start``、``_needs_portrait_recovery``）；
+- 中止：无人值守被异常打断后，把目标恢复到公共初始界面（``_recover_unattended``）。
 
 这些方法通过 ``self`` 使用编排器的引擎、用户表与消息回调。
 """
@@ -48,7 +48,7 @@ class UnattendedMixin(_BatchMixinBase):
 
 
     def _needs_portrait_recovery(self) -> bool:
-        """批量起步画面是竖屏、且交换宽高后才匹配布局时，先收回登录主页。
+        """批量起步画面是竖屏、且交换宽高后才匹配布局时，先恢复到公共初始界面。
 
         与启动门禁共用 ``canvas_aspect_matches``：本来就按竖屏设计的布局
         在正常比较时就已匹配，不会被误判成临时竖屏而多跑一次恢复。
@@ -73,37 +73,36 @@ class UnattendedMixin(_BatchMixinBase):
         return bool(passed and portrait_used)
 
 
-    def _start_recovery_username(self) -> str:
-        """挑一个能支撑客户端重启的用户：优先带账号和区服后缀的候选。"""
+    def _start_recovery_candidates(self) -> list[str]:
+        """收集起步异常恢复可用的候选用户名列表（保序去重，不含业务属性假设）。"""
         if self._spec.execution_unit_key == "user":
-            candidates = list(self._usernames)
+            raw = list(self._usernames)
         else:
-            candidates = []
+            raw = []
             for unit in self._usernames:
-                candidates.extend(self._unit_members.get(unit, []))
-        for name in candidates:
-            attributes = self._user_attributes.get(name, {})
-            if attributes.get("account") and attributes.get("tail"):
-                return name
-        return candidates[0] if candidates else ""
+                raw.extend(self._unit_members.get(unit, []))
+        return list(dict.fromkeys(name for name in raw if name))
 
 
     def _recover_to_login_at_start(self, batch_state: dict) -> dict:
-        """批量起步于竖屏时，先借异常恢复 wf 把客户端带到登录主页。
+        """批量起步于竖屏时，先借异常恢复 wf 把目标带回公共初始界面。
 
-        只回登录主页（pending=False），不代登录当前角色：具体用户由随后的
-        prepare_item 按本次批量的第一条目正常选择。
+        只恢复到公共初始界面（pending=False），不代执行条目准备：具体用户由随后
+        的 prepare_item 按本次批量的第一条目正常准备。具体如何从候选中选取凭据由
+        恢复 wf 自行决定，框架只透传默认首位与完整候选列表。
         """
         wf_name = self._spec.workflows.recover_unattended
         if not wf_name:
             return batch_state
-        username = self._start_recovery_username()
-        self._log("[批量] 启动画面为竖屏，执行异常恢复 wf 回到登录主页")
+        candidates = self._start_recovery_candidates()
+        username = candidates[0] if candidates else ""
+        self._log("[批量] 启动画面为竖屏，执行异常恢复 wf 回到公共初始界面")
         result = self._run_stage(
             "recover_unattended", wf_name, -1, username, batch_state,
             extra_variables={
                 "batch_recover_pending": False,
                 "batch_recover_username": username,
+                "batch_recover_candidates": candidates,
             })
         if result.status == RESULT_STOPPED:
             self._stopped = True
@@ -116,17 +115,16 @@ class UnattendedMixin(_BatchMixinBase):
 
     def _recover_unattended(self, run_idx: int, username: str,
                             batch_state: dict, *, pending: bool) -> BatchStageResult | None:
-        """无人值守中止后把游戏收回公共初始页（登录页 - 登录主页视图）。
+        """无人值守中止后把目标恢复到公共初始界面。
 
-        所有批量任务都从这个视图起步，所以恢复目标只有这一个。具体怎么收——
-        先看是不是已经在登录主页、启动页点返回、还是强制重启客户端——交给
-        配置的恢复 wf：重启是框架能力，不该写进某个业务任务里。
+        所有批量任务都从该初始界面起步，所以恢复目标只有这一个。具体怎么收——
+        页面检测、返回或强制重启客户端——全部交给配置的恢复 wf。
 
         只在确实撞了弹窗时动作：任务因别的原因失败时画面通常还在可用状态，
         没有理由顺手重启一次客户端。
 
         ``pending`` 为真表示本条目还有未执行的任务，恢复 wf 据此决定要不要
-        继续登录回游戏主页。
+        继续恢复到当前用户的可执行状态。
         """
         if not self._unattended_hit:
             return None
@@ -136,13 +134,13 @@ class UnattendedMixin(_BatchMixinBase):
             self._log(
                 f"[批量] 无人值守中止（{text}）；未配置恢复 wf，直接继续下一个任务")
             return None
-        self._log(f"[批量] 无人值守中止（{text}）；执行恢复 wf 收回登录主页")
+        self._log(f"[批量] 无人值守中止（{text}）；执行恢复 wf 回到公共初始界面")
         result = self._run_stage(
             "recover_unattended", wf_name, run_idx, username, batch_state,
             extra_variables={
-                # 本条目还有没跑的任务时，恢复流程不止回登录主页，还要用当前
-                # 角色重新登录到游戏主页，调度器才能接着跑下一项；全跑完了就
-                # 停在登录主页等下一个用户。
+                # 本条目还有没跑的任务时，恢复流程除回到公共初始界面外，还需恢复
+                # 到当前用户的可执行状态，调度器才能接着跑下一项；全跑完了就停在
+                # 公共初始界面等待下一个用户。
                 "batch_recover_pending": bool(pending),
                 "batch_recover_username": username,
             })

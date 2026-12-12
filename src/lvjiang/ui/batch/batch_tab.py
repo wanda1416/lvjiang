@@ -303,17 +303,17 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         self._summary_form = summary_form
         summary_form.addRow(self._profile_sort_label, self._profile_sort_value)
         self._switch_mode_combo = AutoWidthComboBox()
-        self._switch_mode_combo.addItem(tr("同角色免切"), "auto")
+        self._switch_mode_combo.addItem(tr("同用户免切"), "auto")
         self._switch_mode_combo.addItem(tr("每次必切"), "always")
-        self._switch_mode_combo.addItem(tr("不切号直跑"), "never")
+        self._switch_mode_combo.addItem(tr("不切换直跑"), "never")
         self._switch_mode_combo.setToolTip(tr(
-            "同角色免切：同组同角色且用户准备/收尾及参数一致时跳过切号；"
+            "同用户免切：同组同用户且用户准备/收尾及参数一致时跳过切换；"
             "每次必切：每个单元都重新执行用户准备/收尾；"
-            "不切号直跑：保留已选流程和参数，运行时屏蔽用户准备与用户收尾"
+            "不切换直跑：保留已选流程和参数，运行时屏蔽用户准备与用户收尾"
         ))
         self._switch_mode_combo.currentIndexChanged.connect(
             self._on_switch_mode_changed)
-        summary_form.addRow(tr_label('切号模式'), self._switch_mode_combo)
+        summary_form.addRow(tr_label('切换模式'), self._switch_mode_combo)
         self._unattended_check = QCheckBox()
         self._unattended_check.toggled.connect(self._on_unattended_toggled)
         summary_form.addRow(tr_label('无人值守'), self._unattended_check)
@@ -809,12 +809,12 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         self._unattended_check.setEnabled(bool(recover_wf))
         self._unattended_check.setToolTip(tr(
             "本次长时间无人看守时勾选：任务遇到异常暂停时不再等人，该任务按"
-            "失败记录并跳过，随后由配置组的「异常恢复 wf」把游戏收回登录主页，"
+            "失败记录并跳过，随后由配置组的「异常恢复 wf」把目标恢复到公共初始界面，"
             "再继续下一个任务。确认、输入和选择仍等待用户交互"
         ) if recover_wf else tr(
             "需要先在「工具 → 批量配置」为本配置组配置「异常恢复 wf」：无人值守"
-            "撞上异常暂停后要靠它把游戏收回登录主页"))
-        # 允许竖屏必然先把客户端收回登录页，所以还要有条目准备把它送进游戏。
+            "撞上异常暂停后要靠它把目标恢复到公共初始界面"))
+        # 允许竖屏会先把目标恢复到公共初始界面，所以还要有用户准备将其切入目标状态。
         portrait_ready = bool(
             recover_wf and prepare_wf and self._draft.switch_mode != "never"
         )
@@ -825,12 +825,12 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         self._allow_portrait_check.setEnabled(portrait_ready)
         self._allow_portrait_check.setToolTip(tr(
             "安卓目标批量开始时若处于竖屏，只要交换宽高后与布局画布比例一致就"
-            "允许启动；启动后先由配置组的「异常恢复」流程回到登录主页，再由"
-            "「用户准备」流程把人送回游戏。两者的流程都要在「工具 → 批量配置」里配置"
+            "允许启动；启动后先由配置组的「异常恢复」流程回到公共初始界面，再由"
+            "「用户准备」流程进入目标状态。两者的流程都要在「工具 → 批量配置」里配置"
         ) if portrait_ready else tr(
             "需要先在「工具 → 批量配置」为本配置组配置「异常恢复」与"
-            "「用户准备」流程：允许竖屏启动会先把游戏收回登录主页，"
-            "没有用户准备就无法再把人送回游戏"))
+            "「用户准备」流程，且切换模式不为「不切换直跑」：允许竖屏启动会先回到"
+            "公共初始界面，没有用户准备就无法进入目标状态"))
         for key, label in self._workflow_labels.items():
             path = getattr(item.workflows, key) if item is not None else ""
             if key == "select_user" and not path and user_unit:

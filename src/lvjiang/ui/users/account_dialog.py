@@ -861,7 +861,7 @@ class AccountManagerDialog(QDialog):
         outer.addStretch(2)
         card = QVBoxLayout()
         card.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        subtitle = QLabel(tr("登录后可同步角色名册、文档与总览数据"))
+        subtitle = QLabel(tr("登录后可同步用户名册、文档与总览数据"))
         subtitle.setStyleSheet("color: palette(mid); font-size: 12px;")
         subtitle.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         card.addWidget(subtitle)

@@ -276,6 +276,44 @@ def test_recovery_restart_updates_original_batch_state(monkeypatch):
     assert actions == ["start"]
 
 
+def test_recovery_restart_falls_back_to_candidate_with_credentials(monkeypatch):
+    """首位用户名缺少 account/tail 时，恢复 wf 自行顺延到 batch_recover_candidates 中首个可用用户。"""
+    engine = make_engine(run_env="desktop")
+    program = parse_text((_BATCH_DIR / "recover_to_login.wf").read_text(encoding="utf-8"))
+    engine._procs = {**program.procs, **parse_text(_LOGIN.read_text(encoding="utf-8")).procs}
+    engine._procs.update(parse_text(
+        'def is_in_login_page()\nreturn 0\nend\n'
+        'def is_in_startup_page()\nreturn 0\nend\n'
+        'def wait_for_switch_users_page()\nreturn 1\nend\n'
+        'def select_account_and_login($tail, $max, $target)\nreturn 1\nend\n'
+        'def leave_startup_page()\nreturn 1\nend\n').procs)
+    state = {"account": "", "role": "", "page_state": 0}
+    engine.variables.update({
+        "batch_state": state,
+        "batch_recover_username": "u_empty",
+        "batch_recover_candidates": ["u_empty", "u_valid"],
+    })
+    engine.user_attributes_snapshot = {
+        "u_empty": {},
+        "u_valid": {"account": "fallback_acc", "tail": "5678"},
+    }
+    workflow = engine._ensure_workflow()
+    original_call = workflow.call_function
+
+    def call_function(name, args, engine=None):
+        if name == "app_is_running":
+            return False
+        return original_call(name, args, engine=engine)
+
+    monkeypatch.setattr(workflow, "call_function", call_function)
+    monkeypatch.setattr(engine, "_exec_android_app", lambda node: None)
+    monkeypatch.setattr(engine, "_exec_screenshot", lambda **kwargs: None)
+    with pytest.raises(_ReturnSignal) as returned:
+        engine._exec_body(program.body)
+    assert returned.value.value["status"] == "success"
+    assert state == {"account": "fallback_acc", "role": "", "page_state": 1}
+
+
 def test_prepare_item_prefers_batch_selected_username():
     """显式注入 $batch_selected_username 时优先使用它，避免属性模式下拿单元值当用户名。"""
     program = parse_text(_PREPARE.read_text(encoding="utf-8"))

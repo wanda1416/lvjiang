@@ -32,12 +32,12 @@ account_dialog:
   当前密码: Mot de passe actuel
   当前设备不是初始同步设备: Cet appareil n'est pas l'appareil de synchronisation initiale
   总览: Vue d'ensemble
-  ? '把本机当前全部角色数据上传为云端总览基线。
+  ? '把本机当前全部用户数据上传为云端总览基线。
 
     初始同步会自动创建一次；之后需要时手动点。'
-  : 'Téléversez toutes les données locales des personnages comme référence de vue d''ensemble dans le cloud.
+  : 'Téléverser toutes les données locales des utilisateurs comme base de vue d''ensemble cloud.
 
-    La synchronisation initiale en crée une automatiquement ; cliquez manuellement plus tard si nécessaire.'
+    Créée automatiquement lors de la synchronisation initiale ; cliquez manuellement ensuite si nécessaire.'
   操作未完成: Opération inachevée
   数据同步: Synchronisation des données
   文档: Documentation
@@ -57,7 +57,7 @@ account_dialog:
   清除同步: Effacer la synchronisation
   登出: Se déconnecter
   登录: Se connecter
-  登录后可同步角色名册、文档与总览数据: Connectez-vous pour synchroniser les listes de personnages, documents et données de vue d'ensemble
+  登录后可同步用户名册、文档与总览数据: Connectez-vous pour synchroniser la liste des utilisateurs, les documents et les données de vue d'ensemble
   确定让该设备下线？该设备上的全部会话会立即失效。: Déconnecter cet appareil ? Toutes les sessions sur cet appareil seront immédiatement invalidées.
   确认后会先把本机 profile 数据备份到 config/session/_sync-backup-<时间戳>/，再应用云端快照；可在该目录恢复。: Après confirmation, les données de profil locales seront sauvegardées dans config/session/_sync-backup-<horodatage>/ avant d'appliquer l'instantané cloud ; vous pourrez les restaurer depuis ce dossier.
   立即同步: Synchroniser maintenant
@@ -313,11 +313,9 @@ batch:
   指定顺序排序: Trier selon l'ordre spécifié
   排序键属于配置组定义；在用户列表右键「按 Profile 排序」执行一次，排完的顺序只属于本次运行: La clé de tri appartient à la définition du groupe de configuration ; faites un clic droit sur la liste des utilisateurs puis « Trier par profil » pour trier une fois — l'ordre ne vaut que pour cette exécution
   新建配置: Nouvelle configuration
-  无人值守撞上异常暂停后，用它把游戏收回登录主页。主页面的「无人值守」要等这里配好才能勾选: Utilisé pour ramener le jeu à l'écran de connexion après une pause anormale sans surveillance. La case « Sans surveillance » de la fenêtre principale exige que ce champ soit configuré
   无法开始批量任务: Impossible de démarrer le lot
   暂无启用的单元，请到「单元」页勾选: Aucune unité activée ; veuillez en cocher dans l'onglet « Unités »
   暂无配置组，请先通过「工具 → 批量配置」添加: Aucun groupe de configuration ; ajoutez-en un d'abord via « Outils → Configuration par lots »
-  本次长时间无人看守时勾选：任务遇到异常暂停时不再等人，该任务按失败记录并跳过，随后由配置组的「异常恢复 wf」把游戏收回登录主页，再继续下一个任务。确认、输入和选择仍等待用户交互: 'Cochez lors d''une exécution prolongée sans surveillance : en cas de pause anormale, la tâche n''attend plus, elle est marquée en échec et ignorée, puis le flux de reprise du groupe ramène le jeu à l''écran de connexion avant de passer à la tâche suivante. Les confirmations, saisies et choix attendent toujours l''utilisateur'
   浏览...: Parcourir...
   点击查看本轮任务参数: Cliquer pour voir les paramètres de ce tour
   用户独立参数: Paramètres individuels
@@ -334,7 +332,6 @@ batch:
   配置名称已存在: Ce nom de configuration existe déjà
   重命名配置: Renommer la configuration
   随机打乱顺序: Mélanger l'ordre
-  需要先在「工具 → 批量配置」为本配置组配置「异常恢复 wf」：无人值守撞上异常暂停后要靠它把游戏收回登录主页: 'Veuillez d''abord configurer le « flux de reprise » de ce groupe dans « Outils → Configuration par lots » : le mode sans surveillance s''appuie dessus pour ramener le jeu à l''écran de connexion après une pause anormale'
   默认执行: Exécuter par défaut
 batch_report:
   '## 汇总': '## Résumé'
@@ -354,7 +351,6 @@ batch_scheduler:
   批量可执行性子过程必须返回 dict: Le sous-programme d'exécutabilité par lots doit renvoyer un dict
   批量可执行性检查只支持 DSL 工作流: La vérification d'exécutabilité par lots ne prend en charge que les flux DSL
   生命周期 wf 的 state 必须是 dict: L'attribut state du flux de cycle de vie doit être un dict
-  生命周期 wf 返回了无效角色: Le flux de cycle de vie a renvoyé un rôle invalide
   用户结束当前任务，继续下一项: L'utilisateur a terminé la tâche en cours ; passage à la suivante
   运行中: En cours
   通道中断: Canal interrompu

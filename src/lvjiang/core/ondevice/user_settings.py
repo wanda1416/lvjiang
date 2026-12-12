@@ -32,7 +32,7 @@ def create_user(username: str) -> str:
                 raise ValueError("停止任务后可修改用户资料")
             if not UserConfigManager().create_user(username):
                 raise ValueError("用户名称已存在或格式无效（1～32 个字母、数字、汉字、下划线或连字符）")
-            return _json({"ok": True, "message": "用户已创建，请确认执行资料与游戏角色一致"})
+            return _json({"ok": True, "message": "用户已创建，请确认执行资料与目标用户一致"})
         except Exception as exc:
             return _json({"ok": False, "message": str(exc)})
 

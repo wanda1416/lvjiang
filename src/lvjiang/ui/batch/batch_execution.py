@@ -153,8 +153,8 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
             self._show_start_error(unit_key_error)
             return
 
-        # 允许竖屏会先把客户端收回登录主页，只有条目准备能再把人送进游戏；
-        # 缺它时整批会在登录页上逐条失败，所以在动客户端之前就拦住。
+        # 允许竖屏会先把目标恢复到公共初始界面，只有用户准备能再将其切入目标状态；
+        # 缺它时整批会在初始界面上逐条失败，所以在动目标之前就拦住。
         if (
             self._draft.allow_portrait
             and config.workflows.recover_unattended
@@ -164,8 +164,8 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
             self._show_start_error(tr("允许竖屏需要先配置用户准备流程"))
             QMessageBox.warning(
                 self, tr("无法开始批量任务"),
-                tr("「允许竖屏」启动时会先由异常恢复流程把客户端收回登录主页，"
-                   "需要用户准备流程再把人送回游戏。请先在「工具 → 批量配置」"
+                tr("「允许竖屏」启动时会先由异常恢复流程把目标恢复到公共初始界面，"
+                   "需要用户准备流程再进入目标状态。请先在「工具 → 批量配置」"
                    "为该配置组配置用户准备流程。"),
             )
             return

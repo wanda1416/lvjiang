@@ -536,7 +536,7 @@ def select_user(username: str) -> str:
             if username not in local_user_names():
                 raise ValueError("该用户资料不可用，请在用户管理中检查")
             get_interface_store().set_active("user", username)
-            return json.dumps({"ok": True, "message": "执行用户已切换，请确认游戏角色一致"}, ensure_ascii=False)
+            return json.dumps({"ok": True, "message": "执行用户已切换，请确认目标状态与当前用户一致"}, ensure_ascii=False)
         except Exception as exc:
             return json.dumps({"ok": False, "message": str(exc)}, ensure_ascii=False)
 

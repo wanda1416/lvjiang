@@ -61,4 +61,4 @@ user_toolbar:
   "新增配置": "Add Setting"
   "删除配置": "Delete Setting"
   "保存配置": "Save Settings"
-  "高隐私配置（如账号、角色、尾号等）：云同步端到端加密，绝不随备战方案对外分享": "High-privacy settings (account, character, suffix, etc.): end-to-end encrypted in cloud sync and never shared with loadout links"
+  "高隐私用户属性（如业务侧登录凭据等，区别于律匠同步账户）：云同步端到端加密，绝不对外分享": "High-privacy user attributes (e.g. target app credentials, distinct from your Lvjiang sync account): end-to-end encrypted in cloud sync, never shared externally"

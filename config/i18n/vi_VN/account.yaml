@@ -18,7 +18,7 @@ account_dialog:
   当前密码: Mật khẩu hiện tại
   当前设备不是初始同步设备: Thiết bị này không phải thiết bị đồng bộ ban đầu
   总览: Tổng quan
-  "把本机当前全部角色数据上传为云端总览基线。\n初始同步会自动创建一次；之后需要时手动点。": "Tải toàn bộ dữ liệu nhân vật hiện tại trên máy này lên làm mốc cơ sở tổng quan trên đám mây.\nĐồng bộ ban đầu sẽ tự động tạo một lần; sau đó có thể bấm thủ công khi cần."
+  "把本机当前全部用户数据上传为云端总览基线。\n初始同步会自动创建一次；之后需要时手动点。": "Tải toàn bộ dữ liệu người dùng cục bộ lên làm mốc tổng quan đám mây.\nTự động tạo khi đồng bộ lần đầu; sau đó nhấn thủ công khi cần."
   操作未完成: Thao tác chưa hoàn tất
   数据同步: Đồng bộ dữ liệu
   文档: Tài liệu
@@ -38,7 +38,7 @@ account_dialog:
   清除同步: Xóa đồng bộ
   登出: Đăng xuất
   登录: Đăng nhập
-  登录后可同步角色名册、文档与总览数据: "Đăng nhập để đồng bộ danh sách nhân vật, tài liệu và dữ liệu tổng quan"
+  "登录后可同步用户名册、文档与总览数据": "Đăng nhập để đồng bộ danh sách người dùng, tài liệu và dữ liệu tổng quan"
   确定让该设备下线？该设备上的全部会话会立即失效。: "Bạn có chắc muốn đăng xuất thiết bị này? Mọi phiên trên thiết bị sẽ hết hiệu lực ngay lập tức."
   "确认后会先把本机 profile 数据备份到 config/session/_sync-backup-<时间戳>/，再应用云端快照；可在该目录恢复。": "Sau khi xác nhận, dữ liệu hồ sơ cục bộ sẽ được sao lưu vào config/session/_sync-backup-<dấu thời gian>/ trước khi áp dụng bản chụp đám mây; bạn có thể khôi phục từ thư mục đó."
   立即同步: Đồng bộ ngay

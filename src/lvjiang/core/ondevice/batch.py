@@ -189,7 +189,7 @@ def save(group_id: str, payload: str, reset: bool = False) -> str:
                 if (draft.allow_portrait and item.workflows.recover_unattended
                         and not item.workflows.prepare_item):
                     raise ValueError(
-                        "允许竖屏需要配置条目准备工作流：启动会先把客户端收回登录主页")
+                        "允许竖屏需要配置条目准备工作流：启动会先把目标恢复到公共初始界面")
             draft.reconcile(task_candidates=[i for i in item.task_ids if i in tasks],
                             task_defaults=item.default_task_ids, entry_candidates=current["entry_candidates"],
                             entry_defaults=(item.default_usernames if item.execution_unit_key == "user" else item.default_units.get(item.execution_unit_key, [e["id"] for e in current["entries"]])),

@@ -60,4 +60,4 @@ user_toolbar:
   "新增配置": "Thêm cấu hình"
   "删除配置": "Xóa cấu hình"
   "保存配置": "Lưu cấu hình"
-  "高隐私配置（如账号、角色、尾号等）：云同步端到端加密，绝不随备战方案对外分享": "Cấu hình riêng tư cao (tài khoản, nhân vật, số đuôi...): mã hóa đầu cuối khi đồng bộ đám mây và không bao giờ chia sẻ theo phương án"
+  "高隐私用户属性（如业务侧登录凭据等，区别于律匠同步账户）：云同步端到端加密，绝不对外分享": "Thuộc tính người dùng riêng tư cao (như thông tin đăng nhập ứng dụng mục tiêu, tách biệt với tài khoản đồng bộ Lvjiang): mã hóa đầu cuối khi đồng bộ đám mây, không chia sẻ ra ngoài"

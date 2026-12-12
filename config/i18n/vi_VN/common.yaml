@@ -32,12 +32,12 @@ account_dialog:
   当前密码: Mật khẩu hiện tại
   当前设备不是初始同步设备: Thiết bị hiện tại không phải là thiết bị đồng bộ lần đầu
   总览: Tổng quan
-  ? '把本机当前全部角色数据上传为云端总览基线。
+  ? '把本机当前全部用户数据上传为云端总览基线。
 
     初始同步会自动创建一次；之后需要时手动点。'
-  : 'Tải toàn bộ dữ liệu nhân vật hiện tại trên máy này lên làm đường cơ sở tổng quan trên đám mây.
+  : 'Tải toàn bộ dữ liệu người dùng cục bộ lên làm mốc tổng quan đám mây.
 
-    Đồng bộ lần đầu sẽ tự động tạo một lần; sau đó có thể nhấn thủ công khi cần.'
+    Tự động tạo khi đồng bộ lần đầu; sau đó nhấn thủ công khi cần.'
   操作未完成: Thao tác chưa hoàn tất
   数据同步: Đồng bộ dữ liệu
   文档: Tài liệu
@@ -57,7 +57,7 @@ account_dialog:
   清除同步: Xóa đồng bộ
   登出: Đăng xuất
   登录: Đăng nhập
-  登录后可同步角色名册、文档与总览数据: Đăng nhập để đồng bộ danh sách nhân vật, tài liệu và dữ liệu tổng quan
+  登录后可同步用户名册、文档与总览数据: Đăng nhập để đồng bộ danh sách người dùng, tài liệu và dữ liệu tổng quan
   确定让该设备下线？该设备上的全部会话会立即失效。: Bạn có chắc muốn cho thiết bị này ngoại tuyến không? Mọi phiên đăng nhập trên thiết bị này sẽ lập tức mất hiệu lực.
   确认后会先把本机 profile 数据备份到 config/session/_sync-backup-<时间戳>/，再应用云端快照；可在该目录恢复。: Sau khi xác nhận, dữ liệu profile cục bộ sẽ được sao lưu vào config/session/_sync-backup-<dấu thời gian>/ trước khi áp dụng bản chụp đám mây; bạn có thể khôi phục từ thư mục đó.
   立即同步: Đồng bộ ngay
@@ -313,11 +313,9 @@ batch:
   指定顺序排序: Sắp xếp theo thứ tự chỉ định
   排序键属于配置组定义；在用户列表右键「按 Profile 排序」执行一次，排完的顺序只属于本次运行: Khóa sắp xếp thuộc định nghĩa nhóm cấu hình; nhấp chuột phải vào danh sách người dùng rồi chọn "Sắp xếp theo Profile" để chạy một lần, thứ tự mới chỉ áp dụng cho lần chạy này
   新建配置: Tạo cấu hình mới
-  无人值守撞上异常暂停后，用它把游戏收回登录主页。主页面的「无人值守」要等这里配好才能勾选: Dùng để đưa trò chơi về trang đăng nhập sau khi chế độ không giám sát gặp tạm dừng bất thường. Tùy chọn "Không giám sát" ở cửa sổ chính chỉ bật được sau khi cấu hình mục này
   无法开始批量任务: Không thể bắt đầu tác vụ hàng loạt
   暂无启用的单元，请到「单元」页勾选: Chưa có đơn vị nào được bật, vui lòng chọn trong trang "Đơn vị"
   暂无配置组，请先通过「工具 → 批量配置」添加: Chưa có nhóm cấu hình nào, vui lòng thêm qua "Công cụ → Cấu hình hàng loạt" trước
-  本次长时间无人看守时勾选：任务遇到异常暂停时不再等人，该任务按失败记录并跳过，随后由配置组的「异常恢复 wf」把游戏收回登录主页，再继续下一个任务。确认、输入和选择仍等待用户交互: 'Chọn khi chạy không người giám sát trong thời gian dài: nếu tác vụ gặp tạm dừng bất thường sẽ không chờ mà ghi nhận thất bại rồi bỏ qua, sau đó "wf khôi phục bất thường" của nhóm cấu hình sẽ đưa trò chơi về trang đăng nhập rồi chạy tiếp tác vụ kế tiếp. Các bước xác nhận, nhập liệu và lựa chọn vẫn chờ người dùng tương tác'
   浏览...: Duyệt...
   点击查看本轮任务参数: Nhấp để xem tham số tác vụ lượt này
   用户独立参数: Tham số riêng của người dùng
@@ -334,7 +332,6 @@ batch:
   配置名称已存在: Tên cấu hình đã tồn tại
   重命名配置: Đổi tên cấu hình
   随机打乱顺序: Xáo trộn thứ tự
-  需要先在「工具 → 批量配置」为本配置组配置「异常恢复 wf」：无人值守撞上异常暂停后要靠它把游戏收回登录主页: 'Trước tiên cần cấu hình "wf khôi phục bất thường" cho nhóm cấu hình này trong "Công cụ → Cấu hình hàng loạt": chế độ không giám sát dựa vào đó để đưa trò chơi về trang đăng nhập sau khi tạm dừng bất thường'
   默认执行: Chạy mặc định
 batch_report:
   '## 汇总': '## Tóm tắt'
@@ -354,7 +351,6 @@ batch_scheduler:
   批量可执行性子过程必须返回 dict: Quy trình con kiểm tra khả năng chạy hàng loạt phải trả về dict
   批量可执行性检查只支持 DSL 工作流: Kiểm tra khả năng chạy hàng loạt chỉ hỗ trợ quy trình DSL
   生命周期 wf 的 state 必须是 dict: state của wf vòng đời phải là dict
-  生命周期 wf 返回了无效角色: wf vòng đời đã trả về nhân vật không hợp lệ
   用户结束当前任务，继续下一项: Người dùng đã kết thúc tác vụ hiện tại, chuyển sang mục tiếp theo
   运行中: Đang chạy
   通道中断: Gián đoạn kênh

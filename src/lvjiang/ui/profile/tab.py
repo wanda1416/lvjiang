@@ -287,7 +287,7 @@ class ProfileTab(ProfileColumnMixin, ProfileCellEditingMixin, QWidget):
         btn_create_snapshot.setStyleSheet(USER_ACTION_BTN_STYLE)
         btn_create_snapshot.setMinimumHeight(32)
         btn_create_snapshot.setToolTip(tr(
-            "把本机当前全部角色数据上传为云端总览基线。\n"
+            "把本机当前全部用户数据上传为云端总览基线。\n"
             "初始同步会自动创建一次；之后需要时手动点。"))
         btn_create_snapshot.clicked.connect(self._create_snapshot)
         toolbar.addWidget(btn_create_snapshot)

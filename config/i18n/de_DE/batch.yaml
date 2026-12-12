@@ -36,15 +36,10 @@ batch:
   指定顺序排序: Nach festgelegter Reihenfolge sortieren
   排序键属于配置组定义；在用户列表右键「按 Profile 排序」执行一次，排完的顺序只属于本次运行: Der Sortierschlüssel gehört zur Konfigurationsgruppe; im Kontextmenü der Benutzerliste „Nach Profil sortieren“ einmalig ausführen – die sortierte Reihenfolge gilt nur für diesen Lauf
   新建配置: Neue Konfiguration
-  无人值守撞上异常暂停后，用它把游戏收回登录主页。主页面的「无人值守」要等这里配好才能勾选: Bringt das Spiel nach einer unerwarteten Pause im unbeaufsichtigten Betrieb zurück zum Anmeldebildschirm. Das Kontrollkästchen „Unbeaufsichtigt“ im Hauptfenster kann erst nach dieser Konfiguration aktiviert werden
   无法开始批量任务: Stapellauf kann nicht gestartet werden
   暂无启用的单元，请到「单元」页勾选: Keine aktivierten Einheiten; wählen Sie auf der Seite „Einheiten“ welche aus
   暂无配置组，请先通过「工具 → 批量配置」添加: Keine Konfigurationsgruppen vorhanden; fügen Sie zuerst eine unter „Werkzeuge → Stapelkonfiguration“ hinzu
-  本次长时间无人看守时勾选：任务遇到异常暂停时不再等人，该任务按失败记录并跳过，随后由配置组的「异常恢复 wf」把游戏收回登录主页，再继续下一个任务。确认、输入和选择仍等待用户交互: 'Aktivieren, wenn das Gerät längere Zeit unbeaufsichtigt läuft: Bei einer unerwarteten Pause wartet die Aufgabe nicht mehr, sondern wird als fehlgeschlagen erfasst und übersprungen; anschließend bringt der Wiederherstellungs-Workflow der Gruppe das Spiel zum Anmeldebildschirm zurück und die nächste Aufgabe startet. Bestätigungen, Eingaben und Auswahlen warten weiterhin auf Benutzereingaben'
-  同角色免切: Wechsel überspringen (gleicher Charakter)
   每次必切: Immer wechseln
-  不切号直跑: Ohne Wechsel starten
-  切号模式: Kontowechsel-Modus
   浏览...: Durchsuchen...
   点击查看本轮任务参数: Klicken, um die Aufgabenparameter dieser Runde anzuzeigen
   用户独立参数: Benutzerspezifische Parameter
@@ -61,7 +56,6 @@ batch:
   配置名称已存在: Konfigurationsname existiert bereits
   重命名配置: Konfiguration umbenennen
   随机打乱顺序: Reihenfolge mischen
-  需要先在「工具 → 批量配置」为本配置组配置「异常恢复 wf」：无人值守撞上异常暂停后要靠它把游戏收回登录主页: 'Konfigurieren Sie zuerst den „Wiederherstellungs-Workflow“ für diese Gruppe unter „Werkzeuge → Stapelkonfiguration“: Der unbeaufsichtigte Modus benötigt ihn, um das Spiel nach einer unerwarteten Pause zum Anmeldebildschirm zurückzubringen'
   默认执行: Standardmäßig ausführen
   配置名称: Konfigurationsname
   上一轮: Vorherige Runde
@@ -80,21 +74,27 @@ batch:
   实际只选择一个用户单元时，直接执行任务，不调用调度流程: Bei nur einer Benutzereinheit Aufgaben direkt ohne Ablaufprozesse ausführen
   按属性调度时不适用：一个属性值可能对应多名用户，必须由用户准备流程选定并回传用户名，所以调度流程始终执行。切回「用户名」会恢复你原来的选择: 'Bei Attribut-Planung nicht anwendbar: Ein Attributwert kann mehreren Benutzern entsprechen, daher muss der Ablauf Benutzer-Vorbereitung einen Benutzernamen auswählen und zurückgeben; Ablaufprozesse laufen immer. Beim Wechsel zurück zu Benutzername wird Ihre Auswahl wiederhergestellt.'
   按用户名调度，还是按用户资料的某个属性调度。它决定主页面候选列表的内容、调度流程契约和用户准备流程的合法性，所以属于配置组定义: Planung nach Benutzername oder Profilattribut. Bestimmt die Kandidatenliste, den Ablaufvertrag und die Gültigkeit der Benutzer-Vorbereitung und gehört daher zur Gruppendefinition.
-  同角色免切：同组同角色且用户准备/收尾及参数一致时跳过切号；每次必切：每个单元都重新执行用户准备/收尾；不切号直跑：保留已选流程和参数，运行时屏蔽用户准备与用户收尾: 'Bei gleichem Charakter überspringen: wenn Gruppe, Charakter, Benutzer-Vorbereitung/Abschluss und Parameter übereinstimmen; Immer wechseln: Benutzer-Vorbereitung/Abschluss für jede Einheit neu ausführen; Ohne Wechsel starten: Auswahl behalten, aber Benutzer-Vorbereitung/Abschluss zur Laufzeit ausblenden'
-  安卓目标批量开始时若处于竖屏，只要交换宽高后与布局画布比例一致就允许启动；启动后先由配置组的「异常恢复」流程回到登录主页，再由「用户准备」流程把人送回游戏。两者的流程都要在「工具 → 批量配置」里配置: Wenn ein Android-Ziel im Hochformat startet, wird der Batch erlaubt, sofern das getauschte Seitenverhältnis zum Layout passt; zuerst kehrt der Ablauf Wiederherstellung zum Login zurück, dann bringt Benutzer-Vorbereitung den Charakter ins Spiel. Beide unter Werkzeuge → Batch-Konfiguration einstellen.
-  需要先在「工具 → 批量配置」为本配置组配置「异常恢复」与「用户准备」流程：允许竖屏启动会先把游戏收回登录主页，没有用户准备就无法再把人送回游戏: 'Bitte konfigurieren Sie zuerst Wiederherstellung und Benutzer-Vorbereitung unter Werkzeuge → Batch-Konfiguration: Hochformat zulassen kehrt zum Login zurück und benötigt Benutzer-Vorbereitung zum Wiedereinstieg.'
   允许竖屏需要先配置用户准备流程: Hochformat zulassen erfordert einen Ablauf Benutzer-Vorbereitung
-  「允许竖屏」启动时会先由异常恢复流程把客户端收回登录主页，需要用户准备流程再把人送回游戏。请先在「工具 → 批量配置」为该配置组配置用户准备流程。: „Hochformat zulassen“ kehrt beim Start per Wiederherstellung zum Login zurück und benötigt Benutzer-Vorbereitung zum Wiedereinstieg. Bitte konfigurieren Sie Benutzer-Vorbereitung unter Werkzeuge → Batch-Konfiguration.
   占用目标 {target}，用户 {user}: Ziel {target} belegt durch Benutzer {user}
   留空时直接使用当前单元用户名: Leer lassen, um den Benutzernamen der Einheit direkt zu verwenden
   用户选择: Benutzerauswahl
   用户选择流程不存在，请到批量配置中修改: Benutzerauswahl-Workflow existiert nicht; in der Stapelkonfiguration ändern
   配置的用户选择「{wf}」不存在，请到「工具 → 批量配置」中重新选择。: Der konfigurierte Benutzerauswahl-Workflow „{wf}“ existiert nicht. Bitte unter „Werkzeuge → Stapelkonfiguration“ neu wählen.
   默认（直接使用单元用户名）: Standard (Einheiten-Benutzernamen direkt verwenden)
-  属性单元需要选人键：让任务文件头声明 batch_unit_profile_keys，或在「用户选择」参数里填写 profile_key: "Attributeinheit erfordert einen Auswahlschlüssel: batch_unit_profile_keys im Aufgabenkopf deklarieren oder profile_key in den Parametern von Benutzerauswahl angeben"
-  "当前按属性「{key}」调度，请先在「工具 → 批量配置」中配置用户选择流程。": "Derzeit wird nach Attribut \"{key}\" geplant. Bitte konfigurieren Sie zuerst einen Benutzerauswahl-Workflow unter Werkzeuge -> Stapelkonfiguration."
+  属性单元需要选人键：让任务文件头声明 batch_unit_profile_keys，或在「用户选择」参数里填写 profile_key: 'Attributeinheit erfordert einen Auswahlschlüssel: batch_unit_profile_keys im Aufgabenkopf deklarieren oder profile_key in den Parametern von Benutzerauswahl angeben'
+  当前按属性「{key}」调度，请先在「工具 → 批量配置」中配置用户选择流程。: Derzeit wird nach Attribut "{key}" geplant. Bitte konfigurieren Sie zuerst einen Benutzerauswahl-Workflow unter Werkzeuge -> Stapelkonfiguration.
   按属性调度时必须配置用户选择流程，用于从当前属性单元中选出执行用户: Bei Planung nach Attribut erforderlich, um den Ausführungsbenutzer aus der aktuellen Attributeinheit auszuwählen
   请在「工具 → 批量配置」中配置用户选择流程: Bitte konfigurieren Sie einen Benutzerauswahl-Workflow unter Werkzeuge -> Stapelkonfiguration
+  同用户免切: Wechsel überspringen (gleicher Benutzer)
+  不切换直跑: Ohne Wechsel starten
+  切换模式: Wechselmodus
+  同用户免切：同组同用户且用户准备/收尾及参数一致时跳过切换；每次必切：每个单元都重新执行用户准备/收尾；不切换直跑：保留已选流程和参数，运行时屏蔽用户准备与用户收尾: 'Gleicher Benutzer: Wechsel überspringen, wenn Gruppe, Benutzer, Benutzer-Vorbereitung/Abschluss und Parameter übereinstimmen; Immer wechseln: Benutzer-Vorbereitung/Abschluss für jede Einheit neu ausführen; Ohne Wechsel starten: Auswahl behalten, aber Benutzer-Vorbereitung/Abschluss zur Laufzeit ausblenden'
+  无人值守撞上异常暂停后，用它把目标恢复到公共初始界面。主页面的「无人值守」要等这里配好才能勾选: Setzt das Ziel nach einer unerwarteten Pause im unbeaufsichtigten Modus auf die gemeinsame Startoberfläche zurück. Erst danach lässt sich „Unbeaufsichtigt“ aktivieren
+  本次长时间无人看守时勾选：任务遇到异常暂停时不再等人，该任务按失败记录并跳过，随后由配置组的「异常恢复 wf」把目标恢复到公共初始界面，再继续下一个任务。确认、输入和选择仍等待用户交互: 'Für längeren unbeaufsichtigten Betrieb aktivieren: Bei einer Fehlerpause wird die Aufgabe als fehlgeschlagen übersprungen, der Wiederherstellungs-Workflow setzt das Ziel auf die gemeinsame Startoberfläche zurück und die nächste Aufgabe startet. Bestätigungen, Eingaben und Auswahlen warten weiterhin'
+  需要先在「工具 → 批量配置」为本配置组配置「异常恢复 wf」：无人值守撞上异常暂停后要靠它把目标恢复到公共初始界面: Konfigurieren Sie zuerst den Wiederherstellungs-Workflow dieser Gruppe unter „Werkzeuge → Batch-Konfiguration“, damit das Ziel nach einer Fehlerpause auf die gemeinsame Startoberfläche zurückgesetzt werden kann
+  安卓目标批量开始时若处于竖屏，只要交换宽高后与布局画布比例一致就允许启动；启动后先由配置组的「异常恢复」流程回到公共初始界面，再由「用户准备」流程进入目标状态。两者的流程都要在「工具 → 批量配置」里配置: 'Erlaubt den Batch-Start im Hochformat auf Android-Zielen, wenn das getauschte Seitenverhältnis zum Layout passt: Erst stellt „Wiederherstellung“ die gemeinsame Startoberfläche her, dann führt „Benutzer-Vorbereitung“ in den Zielzustand. Beide unter Werkzeuge → Batch-Konfiguration einrichten'
+  需要先在「工具 → 批量配置」为本配置组配置「异常恢复」与「用户准备」流程，且切换模式不为「不切换直跑」：允许竖屏启动会先回到公共初始界面，没有用户准备就无法进入目标状态: Konfigurieren Sie zuerst „Wiederherstellung“ und „Benutzer-Vorbereitung“ unter Werkzeuge → Batch-Konfiguration und wählen Sie einen anderen Modus als „Ohne Wechsel starten“
+  「允许竖屏」启动时会先由异常恢复流程把目标恢复到公共初始界面，需要用户准备流程再进入目标状态。请先在「工具 → 批量配置」为该配置组配置用户准备流程。: „Hochformat erlauben“ setzt das Ziel beim Start per Wiederherstellung auf die gemeinsame Startoberfläche zurück und benötigt „Benutzer-Vorbereitung“ für den Zielzustand. Bitte unter Werkzeuge → Batch-Konfiguration einrichten.
 batch_report:
   （执行通道中断，整批中止）: ' (Ausführungskanal unterbrochen, Stapel abgebrochen)'
   （用户中断）: (Vom Benutzer unterbrochen)
@@ -109,10 +109,10 @@ batch_scheduler:
   批量可执行性子过程必须返回 dict: Das Unterprogramm zur Stapel-Ausführbarkeitsprüfung muss ein dict zurückgeben
   批量可执行性检查只支持 DSL 工作流: Stapel-Ausführbarkeitsprüfungen unterstützen nur DSL-Workflows
   生命周期 wf 的 state 必须是 dict: Das Feld state des Lebenszyklus-Workflows muss ein dict sein
-  生命周期 wf 返回了无效角色: Der Lebenszyklus-Workflow hat eine ungültige Rolle zurückgegeben
   用户结束当前任务，继续下一项: Benutzer hat die aktuelle Aufgabe beendet; weiter mit der nächsten
   通道中断: Kanal unterbrochen
   未执行: Nicht ausgeführt
+  生命周期 wf 返回了无效用户: Der Lebenszyklus-Workflow hat einen ungültigen Benutzer zurückgegeben
 common:
   停止中: Wird gestoppt
   全不选: Alle abwählen

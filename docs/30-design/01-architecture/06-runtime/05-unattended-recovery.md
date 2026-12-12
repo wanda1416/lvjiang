@@ -39,6 +39,7 @@
 |---|---|
 | `batch_recover_pending` | 本条目是否还有未执行的任务；为真时恢复要走第二阶段 |
 | `batch_recover_username` | 本轮用户名；重启后重新选账号、以及回写 `batch_state.role` 要用 |
+| `batch_recover_candidates` | 起步恢复注入的候选用户名列表（保序去重）；首位缺少凭据时由恢复 wf 自行顺延 |
 
 ## 配置层的兜底
 

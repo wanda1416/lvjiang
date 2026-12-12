@@ -36,15 +36,10 @@ batch:
   指定顺序排序: Ordenar por ordem especificada
   排序键属于配置组定义；在用户列表右键「按 Profile 排序」执行一次，排完的顺序只属于本次运行: A chave de ordenação faz parte da definição do grupo de configuração; clique com o botão direito na lista de usuários em "Ordenar por Profile" para ordenar uma vez — a ordem vale apenas para esta execução
   新建配置: Nova configuração
-  无人值守撞上异常暂停后，用它把游戏收回登录主页。主页面的「无人值守」要等这里配好才能勾选: Usado para devolver o jogo à tela inicial de login após uma pausa anormal no modo autônomo. A opção "Modo autônomo" na tela principal só pode ser marcada depois de configurar isto
   无法开始批量任务: Não foi possível iniciar a tarefa em lote
   暂无启用的单元，请到「单元」页勾选: Nenhuma unidade habilitada; marque algumas na aba "Unidades"
   暂无配置组，请先通过「工具 → 批量配置」添加: Nenhum grupo de configuração; adicione um em "Ferramentas → Configuração em lote" primeiro
-  本次长时间无人看守时勾选：任务遇到异常暂停时不再等人，该任务按失败记录并跳过，随后由配置组的「异常恢复 wf」把游戏收回登录主页，再继续下一个任务。确认、输入和选择仍等待用户交互: 'Marque ao deixar sem supervisão por longos períodos: ao ocorrer uma pausa anormal, a tarefa não espera — ela é registrada como falha e ignorada, o fluxo de recuperação de falhas do grupo devolve o jogo à tela de login e a próxima tarefa continua. Confirmações, entradas e escolhas ainda aguardam interação do usuário'
-  同角色免切: Sem troca (mesmo personagem)
   每次必切: Trocar sempre
-  不切号直跑: Executar sem trocar
-  切号模式: Modo de troca de conta
   浏览...: Procurar...
   点击查看本轮任务参数: Clique para ver os parâmetros das tarefas desta rodada
   用户独立参数: Parâmetros próprios do usuário
@@ -61,7 +56,6 @@ batch:
   配置名称已存在: O nome da configuração já existe
   重命名配置: Renomear configuração
   随机打乱顺序: Embaralhar ordem
-  需要先在「工具 → 批量配置」为本配置组配置「异常恢复 wf」：无人值守撞上异常暂停后要靠它把游戏收回登录主页: 'Configure primeiro o "fluxo de recuperação de falhas" deste grupo em "Ferramentas → Configuração em lote": o modo autônomo depende dele para devolver o jogo à tela de login após uma pausa anormal'
   默认执行: Executar por padrão
   配置名称: Nome da configuração
   上一轮: Rodada anterior
@@ -80,21 +74,27 @@ batch:
   实际只选择一个用户单元时，直接执行任务，不调用调度流程: Com apenas uma unidade de usuário, executa as tarefas diretamente sem chamar os fluxos de agendamento
   按属性调度时不适用：一个属性值可能对应多名用户，必须由用户准备流程选定并回传用户名，所以调度流程始终执行。切回「用户名」会恢复你原来的选择: 'Não aplicável ao agendamento por atributo: um valor pode corresponder a vários usuários, portanto o fluxo Preparar usuário deve selecionar e retornar um nome de usuário e os fluxos sempre são executados. Voltar para Nome de usuário restaura sua escolha.'
   按用户名调度，还是按用户资料的某个属性调度。它决定主页面候选列表的内容、调度流程契约和用户准备流程的合法性，所以属于配置组定义: Agendar por nome de usuário ou por um atributo do perfil. Define a lista de candidatos, o contrato dos fluxos e a validade de Preparar usuário, pertencendo à definição do grupo.
-  同角色免切：同组同角色且用户准备/收尾及参数一致时跳过切号；每次必切：每个单元都重新执行用户准备/收尾；不切号直跑：保留已选流程和参数，运行时屏蔽用户准备与用户收尾: 'Mesmo personagem: pular troca quando grupo, personagem, preparar/finalizar usuário e parâmetros coincidirem; Sempre trocar: reexecutar preparar/finalizar usuário em cada unidade; Executar sem trocar: manter seleção mas ignorar preparar/finalizar usuário na execução'
-  安卓目标批量开始时若处于竖屏，只要交换宽高后与布局画布比例一致就允许启动；启动后先由配置组的「异常恢复」流程回到登录主页，再由「用户准备」流程把人送回游戏。两者的流程都要在「工具 → 批量配置」里配置: Se um alvo Android iniciar em retrato, o lote é permitido se a troca de largura/altura corresponder à proporção do layout; primeiro Recuperação volta ao login e depois Preparar usuário entra no jogo. Configure ambos em Ferramentas → Configuração em lote.
-  需要先在「工具 → 批量配置」为本配置组配置「异常恢复」与「用户准备」流程：允许竖屏启动会先把游戏收回登录主页，没有用户准备就无法再把人送回游戏: 'Configure primeiro Recuperação e Preparar usuário em Ferramentas → Configuração em lote: Permitir retrato volta ao login e precisa de Preparar usuário para entrar novamente no jogo.'
   允许竖屏需要先配置用户准备流程: Permitir retrato requer um fluxo Preparar usuário
-  「允许竖屏」启动时会先由异常恢复流程把客户端收回登录主页，需要用户准备流程再把人送回游戏。请先在「工具 → 批量配置」为该配置组配置用户准备流程。: «Permitir retrato» usa Recuperação para voltar ao login e precisa de Preparar usuário para entrar no jogo. Configure o fluxo Preparar usuário em Ferramentas → Configuração em lote.
   占用目标 {target}，用户 {user}: Alvo {target} ocupado pelo usuário {user}
   留空时直接使用当前单元用户名: Deixe vazio para usar diretamente o usuário da unidade
   用户选择: Seleção de usuário
   用户选择流程不存在，请到批量配置中修改: Fluxo de seleção inexistente; altere em Config. em Lote
   配置的用户选择「{wf}」不存在，请到「工具 → 批量配置」中重新选择。: O fluxo de seleção configurado "{wf}" não existe. Selecione-o novamente em Ferramentas -> Config. em Lote.
   默认（直接使用单元用户名）: Padrão (Usar usuário da unidade)
-  属性单元需要选人键：让任务文件头声明 batch_unit_profile_keys，或在「用户选择」参数里填写 profile_key: "A unidade de atributo requer uma chave de seleção: declare batch_unit_profile_keys no cabeçalho da tarefa ou preencha profile_key nos parâmetros de Seleção de usuário"
-  "当前按属性「{key}」调度，请先在「工具 → 批量配置」中配置用户选择流程。": "Atualmente agendando pelo atributo \"{key}\". Configure primeiro um fluxo de Seleção de usuário em Ferramentas -> Configuração em lote."
+  属性单元需要选人键：让任务文件头声明 batch_unit_profile_keys，或在「用户选择」参数里填写 profile_key: 'A unidade de atributo requer uma chave de seleção: declare batch_unit_profile_keys no cabeçalho da tarefa ou preencha profile_key nos parâmetros de Seleção de usuário'
+  当前按属性「{key}」调度，请先在「工具 → 批量配置」中配置用户选择流程。: Atualmente agendando pelo atributo "{key}". Configure primeiro um fluxo de Seleção de usuário em Ferramentas -> Configuração em lote.
   按属性调度时必须配置用户选择流程，用于从当前属性单元中选出执行用户: Obrigatório ao agendar por atributo para selecionar o usuário de execução da unidade de atributo atual
   请在「工具 → 批量配置」中配置用户选择流程: Configure um fluxo de Seleção de usuário em Ferramentas -> Configuração em lote
+  同用户免切: Pular troca (mesmo usuário)
+  不切换直跑: Executar sem trocar
+  切换模式: Modo de troca
+  同用户免切：同组同用户且用户准备/收尾及参数一致时跳过切换；每次必切：每个单元都重新执行用户准备/收尾；不切换直跑：保留已选流程和参数，运行时屏蔽用户准备与用户收尾: 'Mesmo usuário: pular troca quando grupo, usuário, preparar/finalizar usuário e parâmetros coincidirem; Sempre trocar: reexecutar preparar/finalizar usuário em cada unidade; Executar sem trocar: manter seleção mas ignorar preparar/finalizar usuário na execução'
+  无人值守撞上异常暂停后，用它把目标恢复到公共初始界面。主页面的「无人值守」要等这里配好才能勾选: Restaura o alvo para a tela inicial comum após uma pausa anormal autônoma. Configure antes de marcar "Autônomo"
+  本次长时间无人看守时勾选：任务遇到异常暂停时不再等人，该任务按失败记录并跳过，随后由配置组的「异常恢复 wf」把目标恢复到公共初始界面，再继续下一个任务。确认、输入和选择仍等待用户交互: 'Marque para execução autônoma prolongada: em pausa anormal a tarefa é marcada como falha e pulada, o fluxo de recuperação restaura o alvo para a tela inicial comum e segue para a próxima tarefa. Confirmações, entradas e escolhas continuam aguardando interação'
+  需要先在「工具 → 批量配置」为本配置组配置「异常恢复 wf」：无人值守撞上异常暂停后要靠它把目标恢复到公共初始界面: Configure primeiro o fluxo de recuperação deste grupo em "Ferramentas → Configuração em lote" para restaurar o alvo à tela inicial comum após uma pausa anormal
+  安卓目标批量开始时若处于竖屏，只要交换宽高后与布局画布比例一致就允许启动；启动后先由配置组的「异常恢复」流程回到公共初始界面，再由「用户准备」流程进入目标状态。两者的流程都要在「工具 → 批量配置」里配置: 'Permite iniciar em retrato no Android se trocar largura/altura corresponder à proporção do layout: Recuperação retorna à tela inicial comum e Preparar usuário entra no estado alvo. Configure ambos em Ferramentas → Configuração em lote'
+  需要先在「工具 → 批量配置」为本配置组配置「异常恢复」与「用户准备」流程，且切换模式不为「不切换直跑」：允许竖屏启动会先回到公共初始界面，没有用户准备就无法进入目标状态: Configure Recuperação e Preparar usuário em Ferramentas → Configuração em lote com modo diferente de "Executar sem trocar"
+  「允许竖屏」启动时会先由异常恢复流程把目标恢复到公共初始界面，需要用户准备流程再进入目标状态。请先在「工具 → 批量配置」为该配置组配置用户准备流程。: '"Permitir retrato" usa Recuperação para voltar à tela inicial comum ao iniciar e exige Preparar usuário para entrar no estado alvo. Configure em Ferramentas → Configuração em lote.'
 batch_report:
   （执行通道中断，整批中止）: ' (canal de execução interrompido, lote abortado)'
   （用户中断）: (Interrompido pelo usuário)
@@ -109,10 +109,10 @@ batch_scheduler:
   批量可执行性子过程必须返回 dict: A sub-rotina de verificação de executabilidade em lote deve retornar um dict
   批量可执行性检查只支持 DSL 工作流: A verificação de executabilidade em lote suporta apenas fluxos de trabalho DSL
   生命周期 wf 的 state 必须是 dict: O campo state do fluxo de ciclo de vida deve ser um dict
-  生命周期 wf 返回了无效角色: O fluxo de ciclo de vida retornou um personagem inválido
   用户结束当前任务，继续下一项: O usuário encerrou a tarefa atual; continuando para a próxima
   通道中断: Canal interrompido
   未执行: Não executado
+  生命周期 wf 返回了无效用户: O fluxo de ciclo de vida retornou um usuário inválido
 common:
   停止中: Parando
   全不选: Desmarcar tudo

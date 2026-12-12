@@ -60,4 +60,4 @@ user_toolbar:
   "新增配置": "Añadir configuración"
   "删除配置": "Eliminar configuración"
   "保存配置": "Guardar configuración"
-  "高隐私配置（如账号、角色、尾号等）：云同步端到端加密，绝不随备战方案对外分享": "Configuración de alta privacidad (cuenta, personaje, sufijo, etc.): cifrada de extremo a extremo en la nube y nunca compartida en enlaces"
+  "高隐私用户属性（如业务侧登录凭据等，区别于律匠同步账户）：云同步端到端加密，绝不对外分享": "Atributos de usuario de alta privacidad (p. ej., credenciales de la app objetivo, distintos de tu cuenta de sincronización de Lvjiang): cifrados de extremo a extremo en la nube, nunca compartidos externamente"

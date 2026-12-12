@@ -26,13 +26,14 @@
 # 参数：
 #   max_roll_account       — 账号列表单轮滚动步数上限
 #   batch_recover_pending  — 调度器注入：1=本条目还有未执行的任务，需继续登回主页
-#   batch_recover_username — 调度器注入：本轮用户名（重启恢复与重新登录都用它）
+#   batch_recover_username   — 调度器注入：本轮用户名（重启恢复与重新登录都用它）
+#   batch_recover_candidates — 调度器注入：可选候选用户名列表（首位缺账号/尾号时顺延）
 # 前置：现场可能停在任意页面，且后续没有人能点击弹窗。
 # 后置：已回到登录主页；pending 为真时进一步用当前角色登回游戏主页。
 # 返回：{"status": "success"|"failed", "message": str, "state": $batch_state}
 #
 # 包含过程（阶段一/阶段二各一个，正文按 $batch_recover_pending 串联）：
-#   recover_to_login_page($username, $max_roll_account, $batch_state) — 收回登录主页（1=成功 / 0=失败）
+#   recover_to_login_page($username, $candidates, $max_roll_account, $batch_state) — 收回登录主页（1=成功 / 0=失败）
 #   relogin_current_role($username, $batch_state) — 用当前角色重新登录（1=成功 / 0=失败）
 
 import "subcall/login.wf"
@@ -41,8 +42,10 @@ import "subcall/page_detection.wf"
 default $max_roll_account = 50
 default $batch_recover_pending = 0
 default $batch_recover_username = ""
+default $batch_recover_candidates = []
 
-call $at_login = recover_to_login_page($batch_recover_username, $max_roll_account, $batch_state)
+call $at_login = recover_to_login_page(
+    $batch_recover_username, $batch_recover_candidates, $max_roll_account, $batch_state)
 if not $at_login
     return {
         "status": "failed",
@@ -86,7 +89,8 @@ return {
 # 把客户端收回公共初始页「登录页 - 登录主页」。
 #
 # 参数：
-#   $username        — 本轮用户名；重启恢复时要读它的 account / tail
+#   $username         — 本轮用户名；重启恢复时优先读它的 account / tail
+#   $candidates       — 可选候选用户名列表；首位缺 account / tail 时依次顺延
 #   $max_roll_account — 账号列表单轮滚动步数上限
 #   $batch_state     — 本轮批量状态，重启恢复时就地更新
 # 前置：现场可能停在登录主页、启动页或其他任意页面。
@@ -95,7 +99,7 @@ return {
 #
 # 按代价从低到高收：已经在登录主页就什么都不做，在启动页点一次返回，
 # 两处都不在才动用重启——重启要等客户端起来、还要重新选账号，是最后手段。
-def recover_to_login_page($username, $max_roll_account, $batch_state)
+def recover_to_login_page($username, $candidates, $max_roll_account, $batch_state)
     call $in_login = is_in_login_page()
     if $in_login
         log "已在登录主页，无需恢复"
@@ -111,14 +115,31 @@ def recover_to_login_page($username, $max_roll_account, $batch_state)
     end
 
     log warn "登录主页与启动页均未命中，重启客户端恢复"
-    if not $username
-        log error "调度器未提供本轮用户名，无法在重启后选定账号"
+    eval $target_user = $username
+    eval $account = ""
+    eval $tail = ""
+    if $target_user
+        eval $account = user_get($target_user, "account")
+        eval $tail = user_get($target_user, "tail")
+    end
+    if not $account or not $tail
+        for cand in $candidates
+            eval $cand_account = user_get($cand, "account")
+            eval $cand_tail = user_get($cand, "tail")
+            if $cand_account and $cand_tail
+                eval $target_user = $cand
+                eval $account = $cand_account
+                eval $tail = $cand_tail
+                break
+            end
+        end
+    end
+    if not $target_user
+        log error "调度器未提供可用用户名，无法在重启后选定账号"
         return 0
     end
-    eval $account = user_get($username, "account")
-    eval $tail = user_get($username, "tail")
     if not $account or not $tail
-        log error "用户 " + $username + " 缺少账号或尾号，无法在重启后选定账号"
+        log error "用户 " + $target_user + " 缺少账号或尾号，无法在重启后选定账号"
         return 0
     end
     eval $login_target = "账号 " + $account + "（尾号 " + $tail + "）"

@@ -328,7 +328,7 @@ class UserManagerDialog(QDialog):
         attr_layout.setSpacing(10)
         attr_layout.addWidget(self._section_title(tr("用户配置")))
         attr_privacy_hint = QLabel(
-            tr("高隐私配置（如账号、角色、尾号等）：云同步端到端加密，绝不随备战方案对外分享")
+            tr("高隐私用户属性（如业务侧登录凭据等，区别于律匠同步账户）：云同步端到端加密，绝不对外分享")
         )
         attr_privacy_hint.setWordWrap(True)
         attr_privacy_hint.setStyleSheet("color: palette(mid); font-size: 11px;")

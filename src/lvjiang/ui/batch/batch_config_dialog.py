@@ -193,7 +193,7 @@ class BatchConfigDialog(QDialog):
         recover_widget, recover_combo = create_workflow_selector(self, populate_candidates=False)
         self._selectors["recover_unattended"] = recover_combo
         recover_combo.setToolTip(tr(
-            "无人值守撞上异常暂停后，用它把游戏收回登录主页。"
+            "无人值守撞上异常暂停后，用它把目标恢复到公共初始界面。"
             "主页面的「无人值守」要等这里配好才能勾选"))
         wf_form.add_field(tr_label('异常恢复'), recover_widget)
         wf_form.add_field(None, self._skip_single_lifecycle, new_row=True, full_row=True)

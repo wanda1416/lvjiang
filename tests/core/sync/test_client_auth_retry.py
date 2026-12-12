@@ -15,20 +15,6 @@ import pytest
 from lvjiang.core.sync import client
 
 
-class _Response:
-    def __init__(self, payload: dict):
-        self._raw = json.dumps(payload).encode("utf-8")
-
-    def read(self, _n: int) -> bytes:
-        return self._raw
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_exc):
-        return False
-
-
 def _http_error(status: int, body: dict) -> urlerror.HTTPError:
     return urlerror.HTTPError(
         "https://account.invalid", status, "err", {}, io.BytesIO(json.dumps(body).encode()))
@@ -38,14 +24,14 @@ def _install(monkeypatch, script: list) -> None:
     """让下一次（及后续）HTTP 调用按 script 顺序返回或抛错。"""
     pending = list(script)
 
-    class _Opener:
-        def open(self, _request, timeout=30):
-            action = pending.pop(0)
-            if isinstance(action, Exception):
-                raise action
-            return _Response(action)
+    def fake_open_bytes(_request, *, timeout=30, max_bytes=None, reuse_connection=True,
+                        ssl_context=None, follow_redirects=True):
+        action = pending.pop(0)
+        if isinstance(action, Exception):
+            raise action
+        return json.dumps(action).encode("utf-8")
 
-    monkeypatch.setattr(client.urlrequest, "build_opener", lambda: _Opener())
+    monkeypatch.setattr(client, "open_bytes", fake_open_bytes)
 
 
 def test_retries_once_after_refreshing_the_token(monkeypatch):

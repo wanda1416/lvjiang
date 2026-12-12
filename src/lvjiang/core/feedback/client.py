@@ -25,7 +25,7 @@ from urllib import request as urlrequest
 from loguru import logger
 
 from ..account.transport import RETRY_DELAY_S, network_hint
-from ..net.http import build_http_opener, open_bytes
+from ..net.http import open_bytes, urlopen
 from .limits import MAX_ATTACHMENT_BYTES, MAX_DIAGNOSTIC_BUNDLE_BYTES
 
 #: 与账号服务同一个域，同一个 Worker。
@@ -272,7 +272,7 @@ def _put_bytes(url: str, data: bytes, *, headers: dict[str, str],
     req_headers = {"User-Agent": USER_AGENT, "Accept": "application/json", **headers}
     prepared = urlrequest.Request(url, data=data, headers=req_headers, method="PUT")
     try:
-        with build_http_opener().open(prepared, timeout=timeout) as response:
+        with urlopen(prepared, timeout=timeout) as response:
             raw = response.read(1_000_001).decode("utf-8")
             if not raw.strip():
                 return {}

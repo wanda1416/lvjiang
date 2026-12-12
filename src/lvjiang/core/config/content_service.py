@@ -5,9 +5,9 @@ import json
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, Request
+from urllib.request import Request
 
-from ..net.http import build_http_opener as build_opener
+from ..net.http import urlopen
 
 MAX_RESPONSE = 256 * 1024
 # 客户端的官方授权服务，由发布方随程序交付，不要求用户配置地址。
@@ -20,11 +20,6 @@ class ServiceError(RuntimeError):
         self.status = status
         self.code = code
         self.reason = reason
-
-
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
 
 
 def service_url(value: str) -> str:
@@ -45,7 +40,7 @@ def request_json(base: str, route: str, data: dict[str, Any], *,
     request = Request(url, data=json.dumps(data, ensure_ascii=False).encode("utf-8"),
                       headers=headers, method="POST")
     try:
-        with build_opener(NoRedirect()).open(request, timeout=timeout) as response:
+        with urlopen(request, timeout=timeout, follow_redirects=False) as response:
             raw = response.read(MAX_RESPONSE + 1)
     except HTTPError as error:
         code = ""

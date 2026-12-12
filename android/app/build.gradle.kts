@@ -190,6 +190,9 @@ chaquopy {
             install("packaging==26.2")
             // 授权码 Ed25519 验签及会员配置 AES-GCM 解密；使用 Chaquopy 的 Android wheel。
             install("cryptography==42.0.8")
+            // 通用 HTTP 栈（core.net 统一走 httpx）；依赖 httpcore/h11/anyio/sniffio/certifi/idna
+            // 均为纯 Python，由 Chaquopy 依赖解析自动拉取，版本钉死与 pyproject 保持一致。
+            install("httpx==0.28.1")
         }
     }
 

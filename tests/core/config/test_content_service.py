@@ -8,16 +8,33 @@ import pytest
 from lvjiang.core.config import content_service
 
 
+class _Response:
+    def __init__(self, body: bytes):
+        self._stream = io.BytesIO(body)
+
+    def read(self, amt: int | None = None) -> bytes:
+        return self._stream.read(-1 if amt is None else amt)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        return False
+
+
 def test_identifies_application_and_distinguishes_edge_from_authorization_error(monkeypatch):
     response = b'{"accepted":true}'
-    class Opener:
-        def open(self, request, **kwargs):
-            assert request.get_header("User-agent")
-            assert not request.get_header("User-agent").startswith("Python-urllib")
-            if response.startswith(b'{"accepted"'):
-                return io.BytesIO(response)
-            raise HTTPError(request.full_url, 403, "Forbidden", {}, io.BytesIO(response))
-    monkeypatch.setattr(content_service, "build_opener", lambda *args: Opener())
+
+    def fake_urlopen(request, *, timeout, follow_redirects=True):
+        assert request.get_header("User-agent")
+        assert not request.get_header("User-agent").startswith("Python-urllib")
+        # 内容服务必须禁用重定向跟随（原 NoRedirect 的语义）。
+        assert follow_redirects is False
+        if response.startswith(b'{"accepted"'):
+            return _Response(response)
+        raise HTTPError(request.full_url, 403, "Forbidden", {}, io.BytesIO(response))
+
+    monkeypatch.setattr(content_service, "urlopen", fake_urlopen)
     assert content_service.request_json("https://service.example.invalid", "/v1/key", {}) == {"accepted": True}
     response = b'error code: 1010'
     with pytest.raises(content_service.ServiceError) as edge:

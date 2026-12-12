@@ -1,73 +1,133 @@
-"""core.net.http 的 Happy Eyeballs 与 Keep-Alive 连接复用单测。"""
+"""core.net 传输层测试：httpx 统一栈下的 Keep-Alive、重定向、TLS 与 Happy Eyeballs 注入。"""
 from __future__ import annotations
 
+import datetime
+import ipaddress
 import socket
+import ssl
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib import error as urlerror
 from urllib import request as urlrequest
 
 import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
 
 from lvjiang.core.net import http as net_http
 
 
-class _KeepAliveHandler(BaseHTTPRequestHandler):
+class _Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     client_ports: set[int] = set()
+    seen_authorization: list[str | None] = []
     lock = threading.Lock()
+    redirect_to: str = ""
 
     def log_message(self, format: str, *args: object) -> None:  # noqa: A002
         return
 
-    def do_GET(self) -> None:
+    def _record(self) -> None:
         with self.lock:
             self.client_ports.add(self.client_address[1])
-        if self.path == "/error":
-            body = b'{"error":"bad_request"}'
-            self.send_response(400)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            self.seen_authorization.append(self.headers.get("Authorization"))
+
+    def _send(self, status: int, body: bytes = b"", *, headers: dict[str, str] | None = None) -> None:
+        self.send_response(status)
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler 约定
+        self._record()
+        if self.path == "/redirect":
+            self._send(302, b"", headers={"Location": "/final"})
             return
-        body = f"ok:{self.path}".encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "text/plain")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def do_POST(self) -> None:
-        length = int(self.headers.get("Content-Length", "0"))
-        payload = self.rfile.read(length) if length else b""
-        with self.lock:
-            self.client_ports.add(self.client_address[1])
-        body = b"echo:" + payload
-        self.send_response(200)
-        self.send_header("Content-Type", "application/octet-stream")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        if self.path == "/cross-origin":
+            self._send(302, b"", headers={"Location": _Handler.redirect_to})
+            return
+        if self.path == "/not-modified":
+            self._send(304)
+            return
+        if self.path == "/error":
+            self._send(400, b'{"error":"bad_request"}')
+            return
+        self._send(200, f"ok:{self.path}".encode())
 
 
-@pytest.fixture()
-def local_http_server():
-    _KeepAliveHandler.client_ports = set()
-    server = ThreadingHTTPServer(("127.0.0.1", 0), _KeepAliveHandler)
-    port = server.server_address[1]
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
+class _Server:
+    def __init__(self, tls: bool = False, cert: tuple[str, str] | None = None) -> None:
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+        if tls:
+            assert cert is not None
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(cert[0], cert[1])
+            self.httpd.socket = context.wrap_socket(self.httpd.socket, server_side=True)
+        self.port = self.httpd.server_address[1]
+        self.scheme = "https" if tls else "http"
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+
+    def __enter__(self) -> "_Server":
+        self.thread.start()
+        return self
+
+    def __exit__(self, *_exc: object) -> bool:
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        self.thread.join(timeout=2)
+        return False
+
+
+@pytest.fixture(autouse=True)
+def _reset_transport_state():
+    _Handler.client_ports = set()
+    _Handler.seen_authorization = []
+    _Handler.redirect_to = ""
     net_http.clear_connection_pool()
     net_http.clear_family_preference()
-    try:
-        yield f"http://127.0.0.1:{port}", port
-    finally:
-        net_http.clear_connection_pool()
-        net_http.clear_family_preference()
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=2)
+    yield
+    net_http.clear_connection_pool()
+    net_http.clear_family_preference()
+
+
+def _self_signed(tmp_path) -> tuple[str, str]:
+    """生成 127.0.0.1 的自签证书（仅用于本地 TLS 用例）。"""
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "127.0.0.1")])
+    now = datetime.datetime.now(datetime.timezone.utc)
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - datetime.timedelta(minutes=5))
+        .not_valid_after(now + datetime.timedelta(days=1))
+        .add_extension(
+            x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]),
+            critical=False,
+        )
+        .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+        .sign(key, hashes.SHA256())
+    )
+    cert_path = tmp_path / "server.crt"
+    key_path = tmp_path / "server.key"
+    cert_path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    key_path.write_bytes(
+        key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+    )
+    return str(cert_path), str(key_path)
+
+
+# ── Happy Eyeballs 原语 ────────────────────────────────────────────
 
 
 def test_interleave_addrinfos_alternates_families() -> None:
@@ -120,68 +180,101 @@ def test_happy_eyeballs_falls_back_and_caches_family(monkeypatch: pytest.MonkeyP
         net_http.clear_family_preference()
 
 
-def test_open_bytes_reuses_keep_alive_connection(local_http_server: tuple[str, int]) -> None:
-    base_url, _ = local_http_server
-    req1 = urlrequest.Request(f"{base_url}/first", method="GET")
-    req2 = urlrequest.Request(f"{base_url}/second", data=b"hello", method="POST")
+def test_httpx_transport_uses_happy_eyeballs_backend(monkeypatch: pytest.MonkeyPatch) -> None:
+    """请求真正经过自定义 network backend，而不是 httpx 默认的 create_connection。"""
+    calls: list[tuple[str, int]] = []
+    original = net_http.happy_eyeballs_connect
 
-    assert net_http.open_bytes(req1, timeout=5.0) == b"ok:/first"
-    assert net_http.open_bytes(req2, timeout=5.0) == b"echo:hello"
-    assert len(_KeepAliveHandler.client_ports) == 1
+    def counting(address, timeout=None, source_address=None, **kwargs):
+        calls.append(address)
+        return original(address, timeout, source_address, **kwargs)
 
-
-def test_open_bytes_recovers_from_stale_pooled_connection(
-    local_http_server: tuple[str, int],
-) -> None:
-    base_url, port = local_http_server
-    req1 = urlrequest.Request(f"{base_url}/one", method="GET")
-    assert net_http.open_bytes(req1, timeout=5.0) == b"ok:/one"
-    assert len(_KeepAliveHandler.client_ports) == 1
-
-    # 模拟服务端静默关闭空闲连接
-    key = ("http", "127.0.0.1", port)
-    with net_http._POOL._lock:
-        pooled = net_http._POOL._idle.get(key)
-        assert pooled
-        conn = pooled[-1][0]
-        assert conn.sock is not None
-        conn.sock.close()
-
-    req2 = urlrequest.Request(f"{base_url}/two", method="GET")
-    assert net_http.open_bytes(req2, timeout=5.0) == b"ok:/two"
-    assert len(_KeepAliveHandler.client_ports) == 2
+    monkeypatch.setattr(net_http, "happy_eyeballs_connect", counting)
+    with _Server() as server:
+        assert net_http.open_bytes(urlrequest.Request(f"{server.scheme}://127.0.0.1:{server.port}/x"),
+                                   timeout=5.0) == b"ok:/x"
+    assert calls == [("127.0.0.1", server.port)]
 
 
-def test_open_bytes_without_reuse_uses_fresh_connection(
-    local_http_server: tuple[str, int],
-) -> None:
-    base_url, _ = local_http_server
-    req1 = urlrequest.Request(f"{base_url}/a", method="GET")
-    req2 = urlrequest.Request(f"{base_url}/b", method="GET")
-
-    assert net_http.open_bytes(req1, timeout=5.0, reuse_connection=False) == b"ok:/a"
-    assert net_http.open_bytes(req2, timeout=5.0, reuse_connection=False) == b"ok:/b"
-    assert len(_KeepAliveHandler.client_ports) == 2
+# ── httpx 统一栈：Keep-Alive / 错误口径 / 重定向 ──────────────────
 
 
-def test_open_bytes_raises_http_error_with_readable_body(
-    local_http_server: tuple[str, int],
-) -> None:
-    base_url, _ = local_http_server
-    req = urlrequest.Request(f"{base_url}/error", method="GET")
-
-    with pytest.raises(urlerror.HTTPError) as exc_info:
-        net_http.open_bytes(req, timeout=5.0)
-    assert exc_info.value.code == 400
-    assert exc_info.value.read() == b'{"error":"bad_request"}'
+def test_keepalive_connection_is_reused() -> None:
+    with _Server() as server:
+        base = f"{server.scheme}://127.0.0.1:{server.port}"
+        assert net_http.open_bytes(urlrequest.Request(f"{base}/first"), timeout=5.0) == b"ok:/first"
+        assert net_http.open_bytes(urlrequest.Request(f"{base}/second"), timeout=5.0) == b"ok:/second"
+    assert len(_Handler.client_ports) == 1
 
 
-def test_open_bytes_respects_max_bytes_and_urlopen_works(
-    local_http_server: tuple[str, int],
-) -> None:
-    base_url, _ = local_http_server
-    req = urlrequest.Request(f"{base_url}/abcdef", method="GET")
-    assert net_http.open_bytes(req, timeout=5.0, max_bytes=4) == b"ok:/"
+def test_error_response_raises_http_error_with_readable_body() -> None:
+    with _Server() as server:
+        request = urlrequest.Request(f"{server.scheme}://127.0.0.1:{server.port}/error")
+        with pytest.raises(urlerror.HTTPError) as info:
+            net_http.open_bytes(request, timeout=5.0)
+    assert info.value.code == 400
+    assert info.value.read() == b'{"error":"bad_request"}'
 
-    with net_http.urlopen(f"{base_url}/via-urlopen", timeout=5.0) as resp:
-        assert resp.read() == b"ok:/via-urlopen"
+
+def test_max_bytes_is_respected() -> None:
+    with _Server() as server:
+        request = urlrequest.Request(f"{server.scheme}://127.0.0.1:{server.port}/abcdef")
+        assert net_http.open_bytes(request, timeout=5.0, max_bytes=4) == b"ok:/"
+
+
+def test_redirect_is_followed_and_final_url_is_exposed() -> None:
+    with _Server() as server:
+        base = f"{server.scheme}://127.0.0.1:{server.port}"
+        assert net_http.open_bytes(urlrequest.Request(f"{base}/redirect"), timeout=5.0) == b"ok:/final"
+        with net_http.urlopen(f"{base}/redirect", timeout=5.0) as response:
+            assert response.status == 200
+            assert response.geturl().endswith("/final")
+            assert response.read() == b"ok:/final"
+
+
+def test_cross_origin_redirect_strips_authorization() -> None:
+    with _Server() as target, _Server() as origin:
+        _Handler.redirect_to = f"{target.scheme}://127.0.0.1:{target.port}/final"
+        request = urlrequest.Request(
+            f"{origin.scheme}://127.0.0.1:{origin.port}/cross-origin",
+            headers={"Authorization": "Bearer secret-token"},
+        )
+        assert net_http.open_bytes(request, timeout=5.0) == b"ok:/final"
+    assert _Handler.seen_authorization[0] == "Bearer secret-token"
+    assert _Handler.seen_authorization[-1] is None
+
+
+def test_not_modified_and_unfollowed_redirect_raise_http_error() -> None:
+    with _Server() as server:
+        base = f"{server.scheme}://127.0.0.1:{server.port}"
+        # 304 必须走 HTTPError：公告/在线配置靠它判定「未修改」。
+        with pytest.raises(urlerror.HTTPError) as not_modified:
+            net_http.open_bytes(urlrequest.Request(f"{base}/not-modified"), timeout=5.0)
+        assert not_modified.value.code == 304
+        # 内容服务等场景显式禁用跟随：3xx 也是 HTTPError。
+        with pytest.raises(urlerror.HTTPError) as redirect:
+            net_http.open_bytes(
+                urlrequest.Request(f"{base}/redirect"), timeout=5.0, follow_redirects=False,
+            )
+        assert redirect.value.code == 302
+
+
+# ── TLS：注入自签 CA，且默认上下文必须严格校验 ─────────────────────
+
+
+def test_https_uses_injected_context_and_reuses_connection(tmp_path) -> None:
+    cert, key = _self_signed(tmp_path)
+    context = ssl.create_default_context(cafile=cert)
+    with _Server(tls=True, cert=(cert, key)) as server:
+        url = f"https://127.0.0.1:{server.port}/secure"
+        assert net_http.open_bytes(urlrequest.Request(url), timeout=5.0, ssl_context=context) == b"ok:/secure"
+        assert net_http.open_bytes(urlrequest.Request(url), timeout=5.0, ssl_context=context) == b"ok:/secure"
+    assert len(_Handler.client_ports) == 1
+
+
+def test_https_rejects_untrusted_certificate(tmp_path) -> None:
+    cert, key = _self_signed(tmp_path)
+    with _Server(tls=True, cert=(cert, key)) as server:
+        url = f"https://127.0.0.1:{server.port}/secure"
+        with pytest.raises(urlerror.URLError):
+            net_http.open_bytes(urlrequest.Request(url), timeout=5.0)

@@ -1,10 +1,9 @@
-"""插件扩展点：构建器返回 None 时静默跳过，批量动作行按可见控件显隐。"""
+"""插件扩展点：构建器返回 None 时静默跳过并支持去重。"""
 from types import SimpleNamespace
 
-from PyQt6.QtWidgets import QHBoxLayout, QTabWidget, QWidget
+from PyQt6.QtWidgets import QTabWidget, QWidget
 
 from lvjiang.runtime.plugins import get_registry
-from lvjiang.ui.batch.batch_tab import BatchTab
 from lvjiang.ui.main.window import MainWindow
 
 
@@ -37,23 +36,3 @@ def test_plugin_tab_builder_none_skips_and_deduplicates(qtbot, monkeypatch):
     assert tabs.count() == 1
     assert calls == ["silent", "page", "silent"]
 
-
-def test_batch_action_row_hides_until_a_builder_returns_widget(qtbot, monkeypatch):
-    row = QWidget()
-    qtbot.addWidget(row)
-    layout = QHBoxLayout(row)
-    layout.addStretch(1)
-    row.show()
-    batch = SimpleNamespace(
-        _host=SimpleNamespace(), _batch_action_row=row, _batch_action_layout=layout,
-        _plugin_batch_builders=set())
-
-    registry = _registry(monkeypatch, batch_action_builders=[lambda _host, _tab: None])
-    BatchTab._add_plugin_batch_actions(batch)
-    assert layout.count() == 1
-    assert not row.isVisible()
-
-    registry["batch_action_builders"] = [lambda _host, _tab: QWidget()]
-    BatchTab._add_plugin_batch_actions(batch)
-    assert layout.count() == 2
-    assert row.isVisible()

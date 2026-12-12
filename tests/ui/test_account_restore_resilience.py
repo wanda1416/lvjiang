@@ -212,6 +212,29 @@ def test_self_revoke_device_invalidates_session_with_device_revoked_notice(monke
     assert invalidated == ["当前设备已下线，请重新登录"]
 
 
+def test_external_mark_auth_rejected_notifies_holder_from_worker_thread(qtbot, monkeypatch):
+    """绕过 AccountHolder 直接调用 session.mark_auth_rejected() 时，UI 持有者也必须退回未登录态。"""
+    import threading
+
+    _account_dialog, holder = _make_holder(monkeypatch)
+    holder.apply({"account": {"login": "wang", "display_name": "王某"},
+                  "devices": [], "instance_id": "inst-1"})
+    holder._sync_timer.stop()
+    holder._heartbeat_timer.stop()
+    invalidated: list[str] = []
+    holder.session_invalidated.connect(invalidated.append)
+
+    worker = threading.Thread(
+        target=lambda: holder.session.mark_auth_rejected("invalid_credentials"),
+    )
+    worker.start()
+    worker.join(3.0)
+
+    qtbot.waitUntil(lambda: holder.summary is None, timeout=3000)
+    assert holder.local_account is None
+    assert invalidated == ["当前登录状态已失效，请重新登录"]
+
+
 def _raise(exc: BaseException):
     raise exc
 

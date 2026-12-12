@@ -299,6 +299,7 @@ def _request(method: str, route: str, data: dict | None = None,
         method, ACCOUNT_SERVICE + route, data,
         token=token, timeout=timeout, default_timeout=_REQUEST_TIMEOUT_S,
         open_once=_open_once, http_error=_http_error,
+        retry=route != "/api/refresh",
     )
 
 
@@ -359,6 +360,24 @@ class AccountSession:
         # 线程同时刷新会互相把对方的令牌顶掉（2026-11-11 事件）。同一会话的刷新
         # 必须串行，见 refresh_token_for。
         self._refresh_lock = threading.RLock()
+        self._listeners_lock = threading.Lock()
+        self._auth_rejected_listeners: list[Callable[[str, str], None]] = []
+
+    def observe_auth_rejected(
+        self, callback: Callable[[str, str], None],
+    ) -> Callable[[], None]:
+        """订阅服务端明确拒绝登录态的事件，返回取消订阅函数。"""
+        with self._listeners_lock:
+            self._auth_rejected_listeners.append(callback)
+
+        def _unsubscribe() -> None:
+            with self._listeners_lock:
+                try:
+                    self._auth_rejected_listeners.remove(callback)
+                except ValueError:
+                    pass
+
+        return _unsubscribe
 
     def mark_auth_rejected(self, code: str, fallback: str = "") -> str:
         """记录服务端明确拒绝会话的结论并清理本地登录态，返回可展示的中文提示。"""
@@ -368,6 +387,13 @@ class AccountSession:
         self.last_auth_rejection_message = message
         self.access_token = ""
         self.access_expires_at = ""
+        with self._listeners_lock:
+            listeners = list(self._auth_rejected_listeners)
+        for listener in listeners:
+            try:
+                listener(code, message)
+            except Exception as exc:  # noqa: BLE001 - 观察者异常不能阻断清理
+                logger.warning("通知登录态失效观察者失败：{}", exc)
         return message
 
     def clear_auth_rejection(self) -> None:
@@ -449,23 +475,28 @@ class AccountSession:
         "这次问不到"，不代表登录态失效。``fetch_summary=False`` 时只换令牌、
         不取账号详情（同步路径用得上，少一次 TLS 握手）。
         """
-        token = _stored_refresh_token()
-        if not token:
-            return None
+        had_access = bool(self.access_token)
         with self._refresh_lock:
-            try:
-                result = _request("POST", "/api/refresh", {"refresh_token": token},
-                                  timeout=_AUTH_TIMEOUT_S)
-            except AccountError as error:
-                if error.code in AUTH_REJECTED_CODES:
-                    logger.warning("登录态已被服务端拒绝（{}），清除本地令牌", error.code)
-                    self.mark_auth_rejected(error.code, str(error))
+            if not had_access and self.access_token:
+                # 等待锁期间另一条线程已完成刷新，直接复用新令牌避免二次轮换
+                pass
+            else:
+                token = _stored_refresh_token()
+                if not token:
                     return None
-                raise
-            self.clear_auth_rejection()
-            _store_refresh_token(result["refresh_token"])
-            self.access_token = result["access_token"]
-            self.access_expires_at = result["access_expires_at"]
+                try:
+                    result = _request("POST", "/api/refresh", {"refresh_token": token},
+                                      timeout=_AUTH_TIMEOUT_S)
+                except AccountError as error:
+                    if error.code in AUTH_REJECTED_CODES:
+                        logger.warning("登录态已被服务端拒绝（{}），清除本地令牌", error.code)
+                        self.mark_auth_rejected(error.code, str(error))
+                        return None
+                    raise
+                self.clear_auth_rejection()
+                _store_refresh_token(result["refresh_token"])
+                self.access_token = result["access_token"]
+                self.access_expires_at = result["access_expires_at"]
         # restore 不经口令：E2E 密钥从 account.json 缓存加载
         import lvjiang.core.account.e2e as e2e
         if self.e2e_key is None:

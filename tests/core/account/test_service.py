@@ -536,3 +536,66 @@ def test_authorized_refresh_network_failure_propagates_without_clearing(monkeypa
     assert info.value.code == "network"
     assert cleared == []
     assert session.last_auth_rejection_code == ""
+
+
+def test_refresh_does_not_retry_on_network_timeout(monkeypatch) -> None:
+    """/api/refresh 非幂等（会轮换令牌），超时绝不能自动重试，否则第二次必撞 invalid_credentials。"""
+    attempts = 0
+
+    def timeout_once(_request, timeout=None):
+        nonlocal attempts
+        attempts += 1
+        raise TimeoutError("read timed out")
+
+    monkeypatch.setattr(account_service, "_open_once", timeout_once)
+    with pytest.raises(AccountError) as info:
+        account_service._request("POST", "/api/refresh", {"refresh_token": "t1"})
+    assert info.value.code == "network"
+    assert attempts == 1
+
+
+def test_concurrent_restore_reuses_rotated_token_without_stale_refresh(monkeypatch) -> None:
+    """双线程同时 restore() 时不能在锁外读同一枚旧 refresh_token，避免后者撞出假拒绝。"""
+    import threading
+
+    current_refresh = ["t1"]
+    started = threading.Event()
+    release = threading.Event()
+    refresh_calls: list[str] = []
+
+    monkeypatch.setattr(account_service, "_stored_refresh_token", lambda: current_refresh[0])
+    monkeypatch.setattr(account_service, "_store_refresh_token",
+                        lambda token: current_refresh.__setitem__(0, token))
+
+    def fake_request(method, route, data=None, token="", timeout=None):
+        assert route == "/api/refresh"
+        sent = (data or {}).get("refresh_token", "")
+        refresh_calls.append(sent)
+        if sent != current_refresh[0]:
+            raise AccountError("invalid", code="invalid_credentials")
+        started.set()
+        assert release.wait(3.0)
+        return {
+            "refresh_token": "t2",
+            "access_token": "acc-2",
+            "access_expires_at": "2099-01-01T00:00:00Z",
+        }
+
+    monkeypatch.setattr(account_service, "_request", fake_request)
+    session = AccountSession()
+    results: list[dict | None] = []
+
+    t1 = threading.Thread(target=lambda: results.append(session.restore(fetch_summary=False)))
+    t2 = threading.Thread(target=lambda: results.append(session.restore(fetch_summary=False)))
+    t1.start()
+    assert started.wait(3.0)
+    t2.start()
+    threading.Event().wait(0.05)
+    release.set()
+    t1.join(3.0)
+    t2.join(3.0)
+
+    assert refresh_calls == ["t1"]
+    assert results == [{"ok": True}, {"ok": True}]
+    assert session.access_token == "acc-2"
+    assert session.last_auth_rejection_code == ""

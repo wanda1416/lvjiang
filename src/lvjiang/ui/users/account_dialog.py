@@ -208,6 +208,7 @@ class AccountHolder(QObject):
     avatars_finished = pyqtSignal(bool, object)     # 手动「同步全部头像」
     admin_feedback_changed = pyqtSignal(int)        # 管理员待确认反馈数（未关闭且尚未确认；非管理员为 0）
     session_invalidated = pyqtSignal(str)           # 服务端明确拒绝/下线后的提示文案
+    _session_rejected_signal = pyqtSignal(str, str)  # 跨线程接收底层 AccountSession 拒签通知
 
     def __init__(self):
         super().__init__()
@@ -243,6 +244,20 @@ class AccountHolder(QObject):
         self._heartbeat_timer = QTimer(self)
         self._heartbeat_timer.setInterval(600_000)
         self._heartbeat_timer.timeout.connect(self._on_heartbeat)
+        self._session_rejected_signal.connect(self._handle_session_invalidated)
+        self._unobserve_auth_rejected = self.session.observe_auth_rejected(
+            self._on_session_rejected
+        )
+        self.destroyed.connect(self._detach_auth_observer)
+
+    def _detach_auth_observer(self, *_args: object) -> None:
+        self._unobserve_auth_rejected()
+
+    def _on_session_rejected(self, code: str, message: str) -> None:
+        try:
+            self._session_rejected_signal.emit(code, message)
+        except RuntimeError:
+            pass
 
     # ─── 状态 ───────────────────────────────────────────
 
@@ -281,6 +296,12 @@ class AccountHolder(QObject):
 
     def _handle_session_invalidated(self, code: str, message: str) -> None:
         text = message or session_rejection_message(code)
+        if (
+            self.summary is None
+            and self.local_account is None
+            and self.session_invalid_notice == text
+        ):
+            return
         self.local_account = None
         self.offline_error = ""
         self._stop_restore_retry()
@@ -1379,6 +1400,14 @@ class AccountManagerDialog(QDialog):
             return
         if self.holder.sync_async():
             self._render_sync()
+            return
+        if self.holder.session.last_auth_rejection_code:
+            self.holder._handle_session_invalidated(
+                self.holder.session.last_auth_rejection_code,
+                self.holder.session.last_auth_rejection_message,
+            )
+        elif not self.holder.session.access_token:
+            self._set_sync_note(tr("当前未登录或登录态尚未就绪，请先重新登录"))
 
     def _render_sync_pause(self) -> None:
         """按钮文案反映当前暂停状态（account.json 持久化，重启保持）。"""

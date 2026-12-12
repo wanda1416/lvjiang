@@ -124,15 +124,19 @@ def request(
     default_timeout: float,
     open_once: Callable[..., bytes],
     http_error: Callable[[urlerror.HTTPError], AccountError],
+    retry: bool = True,
 ) -> dict:
     """发一次业务请求并解析 JSON 响应。
 
     网络类失败重试一次：手机（尤其 IPv6-only 的 5G）握手超时、短暂不可达很常见，
-    一次失败就报错会让用户看到「什么都没发生」。服务端返回的错误不重试。
+    一次失败就报错会让用户看到「什么都没发生」。服务端返回的错误不重试；
+    非幂等接口（如轮换令牌的 ``/api/refresh``）传 ``retry=False`` 避免重试撞出
+    ``invalid_credentials`` 假拒绝。
     """
     prepared = build_request(method, url, data, token)
     errors: list[Exception] = []
-    for attempt in range(2):
+    attempts = 2 if retry else 1
+    for attempt in range(attempts):
         try:
             raw = open_once(prepared, timeout)
             break
@@ -140,11 +144,11 @@ def request(
             raise http_error(exc) from None
         except (urlerror.URLError, TimeoutError, OSError, HTTPException) as exc:
             errors.append(exc)
-            if attempt == 0:
+            if attempt + 1 < attempts:
                 logger.warning("账号服务连接失败（重试一次）：{}", exc)
                 time.sleep(RETRY_DELAY_S)
-    else:                                        # 两次都是网络类失败
-        logger.warning("账号服务连接失败（重试后仍失败）：{}", errors[-1])
+    else:                                        # 网络类失败
+        logger.warning("账号服务连接失败：{}", errors[-1])
         raise AccountError(f"{network_hint(errors[-1])}，请检查网络后重试",
                            code="network") from None
     try:

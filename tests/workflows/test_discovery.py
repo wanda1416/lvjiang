@@ -11,6 +11,7 @@ from lvjiang.workflows.discovery import (
     _discover_class_scripts,
     _discover_wf_scripts,
     discover_scripts,
+    invalidate_script_discovery_cache,
     last_discovery_problems,
 )
 from lvjiang.workflows.metadata import METADATA_WARNING
@@ -281,3 +282,54 @@ class TestDiscoverScripts:
         result = discover_scripts()
         assert result[0]["name"] == "本地版本"
         assert result[0]["source_layer"] == "local"
+
+    def test_cache_reuses_memory_until_invalidated_or_refreshed(
+        self, tmp_path, monkeypatch,
+    ):
+        wf = _write(tmp_path, "demo.wf", "#% name: 旧名称\n#% runnable: true\n")
+        resolver = _fake_resolver({"demo.wf": wf})
+        monkeypatch.setattr(
+            "lvjiang.workflows.discovery.implementations.list_workflows",
+            lambda: [],
+        )
+        monkeypatch.setattr(
+            "lvjiang.workflows.discovery.get_root_resolver",
+            lambda: resolver,
+        )
+        scan_count = 0
+        orig_scan = _discover_wf_scripts
+
+        def counting_scan(problems=None):
+            nonlocal scan_count
+            scan_count += 1
+            return orig_scan(problems)
+
+        monkeypatch.setattr(
+            "lvjiang.workflows.discovery._discover_wf_scripts",
+            counting_scan,
+        )
+        invalidate_script_discovery_cache()
+
+        first = discover_scripts()
+        assert scan_count == 1
+        assert first[0]["name"] == "旧名称"
+        # 返回值修改不能污染内存缓存
+        first[0]["name"] = "被外部改写"
+
+        # 磁盘改动但未刷新时命中内存缓存，不重新扫盘
+        wf.write_text("#% name: 新名称\n#% runnable: true\n", encoding="utf-8")
+        second = discover_scripts()
+        assert scan_count == 1
+        assert second[0]["name"] == "旧名称"
+
+        # 显式 invalidate 后重新扫盘
+        invalidate_script_discovery_cache()
+        third = discover_scripts()
+        assert scan_count == 2
+        assert third[0]["name"] == "新名称"
+
+        # refresh=True 直接强制重扫
+        wf.write_text("#% name: 第三版\n#% runnable: true\n", encoding="utf-8")
+        fourth = discover_scripts(refresh=True)
+        assert scan_count == 3
+        assert fourth[0]["name"] == "第三版"

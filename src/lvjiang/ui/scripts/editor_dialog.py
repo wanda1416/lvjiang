@@ -528,11 +528,16 @@ class ScriptEditorDialog(EscapeCloseConfirmationMixin, QDialog):
 
     def _reload_list(self, select_id: str | None = None):
         """重建目录树。``select_id`` 是 workflows 内相对路径（含 .wf）"""
-        from ...workflows.discovery import discover_scripts, last_discovery_problems
+        from ...workflows.discovery import (
+            discover_scripts,
+            invalidate_script_discovery_cache,
+            last_discovery_problems,
+        )
 
         self._entries = list_script_files()
         # 树不过滤，但要把元数据错误和 id 冲突标出来——否则用户在主界面
         # 找不到脚本，或不知道同 id 的哪一份正在生效。
+        invalidate_script_discovery_cache()
         discover_scripts()
         problems = {item.wf_file: item for item in last_discovery_problems()}
         expanded = self._expanded_dirs()        # 重建会丢展开状态，先记下来

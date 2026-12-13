@@ -20,9 +20,12 @@ batchable, batch_check, scope, hidden, source_layer}``。
 """
 from __future__ import annotations
 
+import copy
+import threading
+import weakref
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-
+from typing import Any
 from loguru import logger
 
 from ..core.config.resolver import get_root_resolver
@@ -52,6 +55,39 @@ class DiscoveryProblem:
 #: 最近一次 ``discover_scripts()`` 记录的问题；UI 在刷新列表后读取。
 _last_problems: list[DiscoveryProblem] = []
 
+#: 进程内脚本元数据缓存：首次扫描后常驻内存，显式刷新（日常刷新、脚本编辑器
+#: 保存/增删改、路径失效兜底）或切换配置根时失效重扫。
+_cache_lock = threading.Lock()
+_cached_resolver_ref: Any = None
+_cached_key: tuple[str, str, tuple[str, ...]] | None = None
+_cached_scripts: list[dict] | None = None
+_cached_problems: list[DiscoveryProblem] = []
+
+
+def invalidate_script_discovery_cache() -> None:
+    """清空脚本发现层内存缓存，下次 ``discover_scripts()`` 将重新扫描磁盘。"""
+    global _cached_resolver_ref, _cached_key, _cached_scripts, _cached_problems
+    with _cache_lock:
+        _cached_resolver_ref = None
+        _cached_key = None
+        _cached_scripts = None
+        _cached_problems = []
+
+
+def _discovery_cache_key(resolver: Any) -> tuple[str, str, tuple[str, ...]]:
+    return (
+        str(getattr(resolver, "local_dir", "")),
+        str(getattr(resolver, "system_dir", "")),
+        tuple(implementations.list_workflows()),
+    )
+
+
+def _resolver_matches(cached_ref: Any, resolver: Any) -> bool:
+    if cached_ref is None:
+        return False
+    if isinstance(cached_ref, weakref.ReferenceType):
+        return cached_ref() is resolver
+    return cached_ref is resolver
 
 def last_discovery_problems() -> list[DiscoveryProblem]:
     """最近一次脚本发现中存在问题的文件及原因（按路径排序）。"""
@@ -206,21 +242,49 @@ def script_display_name(config: dict) -> str:
     return str(config.get("name") or config.get("id") or "")
 
 
-def discover_scripts() -> list[dict]:
+def discover_scripts(*, refresh: bool = False) -> list[dict]:
     """自动发现全部可独立启动的脚本（.wf + 内置类）。
+
+    首次扫描后结果常驻内存，避免高频 UI 交互反复递归解析全树 ``.wf``；
+    外部文件更新可通过 ``refresh=True`` 或 :func:`invalidate_script_discovery_cache`
+    触发重扫。
 
     Returns:
         脚本配置列表，每项 shape 见模块文档。按 id 排序，保证结果稳定
         （展示顺序由 list_exposed_scripts 决定）。
     """
+    global _cached_resolver_ref, _cached_key, _cached_scripts, _cached_problems
+
+    resolver = get_root_resolver()
+    key = _discovery_cache_key(resolver)
+    if not refresh:
+        with _cache_lock:
+            if (
+                _cached_scripts is not None
+                and _cached_key == key
+                and _resolver_matches(_cached_resolver_ref, resolver)
+            ):
+                _last_problems[:] = _cached_problems
+                return [copy.deepcopy(cfg) for cfg in _cached_scripts]
+
     problems: list[DiscoveryProblem] = []
     merged = _discover_wf_scripts(problems)
     for cfg in _discover_class_scripts().values():
         # 同 id 时 class 与 .wf 之间同样走优先级仲裁，不再无条件覆盖
         _merge_candidate(merged, cfg, problems)
-    _last_problems[:] = problems
-    return [merged[k] for k in sorted(merged)]
+    ordered = [merged[k] for k in sorted(merged)]
 
+    try:
+        resolver_ref: Any = weakref.ref(resolver)
+    except TypeError:
+        resolver_ref = resolver
+    with _cache_lock:
+        _cached_resolver_ref = resolver_ref
+        _cached_key = key
+        _cached_scripts = ordered
+        _cached_problems = list(problems)
+        _last_problems[:] = problems
+    return [copy.deepcopy(cfg) for cfg in ordered]
 
 def script_supports_env(config: dict, run_env: str | None) -> bool:
     """脚本 ``env`` 声明的静态判定，语义与 ``check_env`` 一致。
@@ -311,6 +375,7 @@ def resolve_workflow_path(
     if not script_id:
         return None, wf_file
 
+    invalidate_script_discovery_cache()
     fresh = next(
         (cfg for cfg in discover_scripts()
          if cfg.get("id") == script_id and cfg.get("wf_file")),

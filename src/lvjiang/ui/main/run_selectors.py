@@ -153,10 +153,12 @@ class _RunSelectorsMixin(_MainWindowMixinBase):
             logger.warning("保存日常展示分组失败: {}", exc)
 
     def _on_refresh_workflows(self):
+        from ...workflows.discovery import invalidate_script_discovery_cache
+
         self._save_displayed_params()
+        invalidate_script_discovery_cache()
         self._load_workflow_configs()
         self._rebuild_param_panel()
-
     def _show_ignored_scripts(self, problems) -> None:
         """把发现层忽略的 .wf 及原因显示在脚本下拉框下方。"""
         label = getattr(self, "_ignored_scripts_warning", None)

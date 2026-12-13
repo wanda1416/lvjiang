@@ -1,0 +1,34 @@
+#% id: wait_idle
+#% name: 等待空闲时间
+#% group: 调度
+#% runnable: true
+#% batchable: false
+#% note: |-
+#%   纯空等任务，专门用于任务调度中制造执行间隔。
+#%   不做任何截屏、识别、扫描或点击操作，仅按 1 秒步进循环等待直至到达设定时长，
+#%   方便随时响应暂停或停止。
+#% parameters:
+#%   - name: wait_seconds
+#%     label: 等待时长（秒）
+#%     type: number
+#%     default: 900
+#%     min: 0
+
+# 等待空闲时间：纯 1 秒步进循环等待，不做任何设备/画面操作。
+#
+# 参数：
+#   wait_seconds — 总等待时长（秒），默认 900（15 分钟）。
+# 返回：{"status": "success", "message": ...}
+
+default $wait_seconds = 900
+
+eval $elapsed = 0
+log "等待空闲时间：开始等待 " + $wait_seconds + " 秒"
+
+loop while $elapsed < $wait_seconds
+    wait 1
+    eval $elapsed = $elapsed + 1
+end
+
+log "等待空闲时间：等待完成（" + $elapsed + " 秒）"
+return {"status": "success", "message": "已等待 " + $elapsed + " 秒"}

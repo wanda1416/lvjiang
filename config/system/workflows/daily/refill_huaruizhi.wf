@@ -3,6 +3,7 @@
 #% group: 日常
 #% runnable: true
 #% batchable: true
+#% batch_check: check_refill_huaruizhi_batch
 #% env: [android]
 #% note: |-
 #%   不肝 → 花蕊织 的「每周获得」未满 4000 时，进 包裹 → 道具 → 普通道具，
@@ -20,9 +21,11 @@
 #      出现确认弹窗就点确认
 #   4. 复核：再回 不肝 → 花蕊织 读一次进度，满 4000 才算成功
 #
-# 为什么以游戏内进度为准：profile 里的 huaruizhi_of_week 只是上一次同步的读数，
-# 拿它判断会出现「已满还去开箱」与「未满被跳过」两种结果——礼盒开出的代币计入
-# 每周获取上限，读数偏差要么让任务白跑一趟，要么漏掉本该补足的角色。
+# 为什么批量前置用 profile、开箱前仍以游戏内进度为准：
+#   huaruizhi_of_week 是本周单调递增的周配额，profile 已记录 >= 4000 时游戏内不可能
+#   退回未满，batch_check 直接跳过既安全又能省掉登录；而 profile < 4000 时可能只是
+#   上次同步滞后（游戏内已通过其它途径打满），因此正文仍先读一次游戏内进度再决定
+#   是否开箱。
 #
 # 实测：礼盒比差额多时，游戏只开够补满上限的那几个（例：只开 6 个，57 点入账、
 # 3 点作废），并先弹「还有 N 点将超出上限无法获取，是否继续使用？」的确认框；
@@ -203,4 +206,27 @@ def open_all_boxes()
     call record_item("huaruizhi_box", "花蕊织·礼盒", "opened", "已点击全部打开", {"item": $name, "quantity": $count})
     log "补足花蕊织：已点击「全部打开」，持有 " + $count + " 个礼盒"
     return 0
+end
+
+# ─── check_refill_huaruizhi_batch ─────────────────────────
+# 批量执行前置判定：本周花蕊织获取已满 4000 就不必为它登录。
+#
+# 参数：
+#   $params — 批量调度器冻结的任务参数字典（本判定不读它）
+# 前置：无。
+# 后置：无副作用（只读 profile）。
+# 返回：{"status", "message"}；skipped=本周已满 4000，success=仍需登录。
+#
+# huaruizhi_of_week 是周内单调递增配额，>= 4000 不会回退，可安全跳过；
+# Profile 定义失败时保守返回 success，交给正文重试。
+def check_refill_huaruizhi_batch($params)
+    call $profile_ok = declare_profiles(["huaruizhi_of_week"])
+    if $profile_ok < 0
+        return {"status": "success", "message": "Profile 定义失败，保守执行并在正文重试"}
+    end
+    eval $week_progress = profile_get("huaruizhi_of_week")
+    if $week_progress >= 4000
+        return {"status": "skipped", "message": "本周花蕊织已满 4000/4000"}
+    end
+    return {"status": "success", "message": ""}
 end

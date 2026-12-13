@@ -1020,6 +1020,7 @@ class LingerDialog(QDialog):
         if self._store is None or ref.slot is None:
             return
         key = item_key(ref.region.id, ref.item.id)
+        old_done = self._state.resolve_done(key, ref.item)
         slots = self._state.slot_view(key, ref.item.count)
         if ref.slot >= len(slots):
             return
@@ -1047,7 +1048,8 @@ class LingerDialog(QDialog):
             self._refresh_item(ref.region, ref.item)
             return
         self._set_status("")
-        self._settle_booking(ref.region, ref.item)
+        new_done = self._state.resolve_done(key, ref.item)
+        self._settle_booking(ref.region, ref.item, new_done - old_done)
         self._refresh_item(ref.region, ref.item)
         self._refresh_region_labels(ref.region)
         self._refresh_summary()
@@ -1059,15 +1061,7 @@ class LingerDialog(QDialog):
             self._commit_periodic(region, item, value)
             return
         key = item_key(region.id, item.id)
-        booked = self._state.booked(key)
-        # 改小到低于已入账数量时先冲销账本：账本不能凭空多出来，
-        # 冲销失败就这次改动整体不生效，避免「记录少了、账本没动」。
-        if value < booked:
-            error = self._reverse_booking(region, item, booked, value)
-            if error is not None:
-                self._set_status(tr("保存失败"), error=True)
-                self._refresh_item(region, item)
-                return
+        old_done = self._state.resolve_done(key, item)
         try:
             self._state = self._store.set_done(key, value, item.count)
         except Exception as exc:  # 写盘失败要让人看见，不能静默
@@ -1076,7 +1070,8 @@ class LingerDialog(QDialog):
             self._refresh_item(region, item)
             return
         self._set_status("")
-        self._settle_booking(region, item)
+        new_done = self._state.resolve_done(key, item)
+        self._settle_booking(region, item, new_done - old_done)
         self._refresh_item(region, item)
         self._refresh_region_labels(region)
         self._refresh_summary()
@@ -1104,45 +1099,48 @@ class LingerDialog(QDialog):
         self._refresh_region_labels(region)
         self._refresh_summary()
 
-    def _reverse_booking(self, region: LingerRegion, item: LingerItem,
-                         booked: int, target: int) -> str | None:
-        """把账本冲销到 ``target`` 枚；成功返回 ``None``。"""
-        if self._store is None or not booking.target_available(item.target):
-            return None
-        key = item_key(region.id, item.id)
-        error = booking.write_delta(
-            self._store.username, item.target, target - booked, f"撤销：{item.source}")
-        if error is not None:
-            logger.warning(f"冲销袅袅之音入账失败：{error}")
-            return error
-        done = max(self._state.resolve_done(key, item), booked)
-        self._state = self._store.set_booked(key, target, done)
-        return None
+    def _settle_booking(
+        self, region: LingerRegion, item: LingerItem, delta: int,
+    ) -> None:
+        """仅对本次新增量做二次确认并写入账本；不补旧账，也不自动冲销。
 
-    def _settle_booking(self, region: LingerRegion, item: LingerItem) -> None:
-        """把「已得」与「已入账」的差额写进账本；失败留在待入账。
-
-        先记录后入账：这里读的是刚写好的记录，写账本成功才推进 ``booked``，
-        所以任何失败都表现为「待入账」，不会出现账本有、记录没有。
+        先记录后入账：这里只处理本次操作产生的正增量 ``delta``，确认后写账本成功
+        才按 ``delta`` 推进 ``booked``。关闭同步记账期间勾选的旧记录不会被后续操作
+        连带补记；减少或取消勾选也只改清单记录，不向账本写负向冲销。
         """
-        if self._store is None or not self._booking_enabled:
+        if delta <= 0 or self._store is None or not self._booking_enabled:
             return
         if item.target == NO_SYNC_TARGET:
             return  # 显式不同步：只记录
         if not booking.target_available(item.target):
             logger.warning(f"入账目标 {item.target} 不在定义里，本次只记录")
             return
-        key = item_key(region.id, item.id)
-        done = self._state.resolve_done(key, item)
-        booked = self._state.booked(key)
-        if done <= booked:
-            return  # 减少已在 _commit 里预先冲销，这里只管新增
+        from .item_dialog import candidate_label
+
+        target_label = candidate_label(item.target)
+        answer = QMessageBox.question(
+            self,
+            tr("同步记账"),
+            tr("已记录「{source}」+{delta}，是否同步写入 {user} 的档案（{target} +{delta}）？").format(
+                source=item.source,
+                delta=delta,
+                user=self._store.username,
+                target=target_label,
+            ),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.Yes,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
         error = booking.write_delta(
-            self._store.username, item.target, done - booked, item.source)
+            self._store.username, item.target, delta, item.source)
         if error is not None:
             self._set_status(tr("保存失败"), error=True)
             return
-        self._state = self._store.set_booked(key, done, done)
+        key = item_key(region.id, item.id)
+        done = self._state.resolve_done(key, item)
+        new_booked = min(done, self._state.booked(key) + delta)
+        self._state = self._store.set_booked(key, new_booked, done)
 
     def _refresh_item(self, region: LingerRegion, item: LingerItem) -> None:
         """把某个条目及其已展开的子项写回控件，期间屏蔽信号。"""

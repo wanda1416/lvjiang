@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 from PyQt6.QtCore import QPointF, Qt
-from PyQt6.QtWidgets import QDialog, QWidget
+from PyQt6.QtWidgets import QDialog, QMessageBox, QWidget
 
 from lvjiang.apps.yysls.core.linger import overrides
 from lvjiang.apps.yysls.core.linger.models import catalog_from_doc
@@ -84,10 +84,63 @@ def test_edit_preserves_follow_default_and_books_to_new_target(dialog, monkeypat
     overrides.set_target_candidates([old, new], new)
     dialog._refresh_data()
     assert _item(key).target == new
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *_a, **_kw: QMessageBox.StandardButton.Yes,
+    )
     dialog.booking_switch.setChecked(True)
     dialog.table.item(_row(dialog, key), COL_ITEM).setCheckState(Qt.CheckState.Checked)
     assert profile_read("test-user", new.partition(":")[2]) == 1
     assert profile_read("test-user", old.partition(":")[2]) is None
+
+
+def test_booking_only_writes_current_delta_after_confirm_and_never_reverses(
+    dialog, monkeypatch,
+):
+    """开启同步记账前已勾过的子项不得被补记；新增前需二次确认；取消勾选不做冲销。"""
+    key = overrides.add_item(
+        "qinghe",
+        {"label": "四海豪客", "kind": "roster", "count": 3, "names": ["甲", "乙", "丙"]},
+    )
+    dialog._refresh_data()
+    dialog._expanded.add(key)
+    dialog._fill_table()
+
+    def _slot_row(slot_index: int) -> int:
+        return next(
+            row for row, ref in dialog._rows.items()
+            if ref.item.id == key and ref.slot == slot_index
+        )
+
+    # 1) 关闭同步记账时勾选第 1 位：只记清单，不写档案
+    dialog.table.item(_slot_row(0), COL_DONE).setCheckState(Qt.CheckState.Checked)
+    assert profile_read("test-user", "niaoniao") is None
+
+    # 2) 开启同步记账后再勾选第 2 位，确认写入 → 只记 +1，不把第 1 位补进去
+    prompts: list[str] = []
+
+    def _confirm_yes(_parent, _title, text, *_a, **_kw):
+        prompts.append(text)
+        return QMessageBox.StandardButton.Yes
+
+    monkeypatch.setattr(QMessageBox, "question", _confirm_yes)
+    dialog.booking_switch.setChecked(True)
+    dialog.table.item(_slot_row(1), COL_DONE).setCheckState(Qt.CheckState.Checked)
+    assert len(prompts) == 1
+    assert "+1" in prompts[0]
+    assert profile_read("test-user", "niaoniao") == 1
+
+    # 3) 勾选第 3 位时点「否」→ 清单保留已勾，但档案不写入
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *_a, **_kw: QMessageBox.StandardButton.No,
+    )
+    dialog.table.item(_slot_row(2), COL_DONE).setCheckState(Qt.CheckState.Checked)
+    assert dialog._state.resolve_done(key, _item(key)) == 3
+    assert profile_read("test-user", "niaoniao") == 1
+
+    # 4) 取消勾选第 2 位或整体减小时，不做任何冲销
+    dialog.table.item(_slot_row(1), COL_DONE).setCheckState(Qt.CheckState.Unchecked)
+    assert dialog._state.resolve_done(key, _item(key)) == 2
+    assert profile_read("test-user", "niaoniao") == 1
 
 
 def test_editor_preserves_explicit_targets_and_can_return_to_follow(dialog, monkeypatch):

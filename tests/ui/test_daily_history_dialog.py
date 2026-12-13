@@ -115,6 +115,35 @@ def test_batch_drilldown_clears_stale_filters_and_covers_midnight(qtbot, tmp_pat
     assert dialog._batch_records == []
 
 
+def test_focus_task_run_clears_filters_and_shows_execution_log(qtbot, tmp_path):
+    """外部按任务记录 id 定位时，筛选条件与日期窗口必须为定位让路。"""
+    repository, _, _ = _history(tmp_path)
+    dialog = DailyHistoryDialog(repository=repository)
+    qtbot.addWidget(dialog)
+    # 先制造一个既排除目标记录、又停在另一页的状态。
+    dialog._start_date.setDate(QDate(2026, 1, 2))
+    dialog._end_date.setDate(QDate(2026, 1, 2))
+    dialog._task_status.setCurrentIndex(dialog._task_status.findData("completed"))
+    dialog._task_target_kind.setCurrentIndex(dialog._task_target_kind.findData("windows"))
+    dialog.refresh_tasks()
+    assert dialog._task_records == []
+    dialog._tabs.setCurrentIndex(1)
+
+    target = next(
+        record for record in repository.list_task_runs()
+        if record.username == "用户甲")
+    assert dialog.focus_task_run(target.task_run_id) is True
+    assert dialog._tabs.currentIndex() == 0
+    row = dialog._task_table.currentRow()
+    assert dialog._task_records[row].task_run_id == target.task_run_id
+    assert dialog._task_viewer.tabs.currentIndex() == 0
+    assert "开始 用户甲" in dialog._task_viewer.log.toPlainText()
+
+    # 记录不存在（已被清理）时保持原状并明确返回失败。
+    assert dialog.focus_task_run("missing-run") is False
+    assert dialog.focus_task_run("") is False
+
+
 def test_preview_refresh_missing_files_invalid_json_and_large_log(qtbot, tmp_path, monkeypatch):
     from lvjiang.ui.execution import history_viewer
 

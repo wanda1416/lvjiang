@@ -587,6 +587,48 @@ class DailyHistoryDialog(QDialog):
     def _open_task_result(self) -> None:
         self._task_viewer.show_content()
 
+    def focus_task_run(self, task_run_id: str) -> bool:
+        """定位到指定任务记录并展示其执行日志；筛选条件与日期窗口为定位让路。"""
+        task_run_id = str(task_run_id or "").strip()
+        if not task_run_id:
+            return False
+        try:
+            record = self._repo().get_task_run(task_run_id)
+        except Exception as exc:  # noqa: BLE001
+            self._show_read_error(exc)
+            return False
+        if record is None:
+            return False
+        self._batch_filter = ""
+        self._batch_filter_label.setVisible(False)
+        self._clear_batch_filter_button.setVisible(False)
+        self._users.clear_checks()
+        self._tasks.clear_checks()
+        self._task_status.setCurrentIndex(0)
+        self._task_target_kind.setCurrentIndex(0)
+        try:
+            day = datetime.fromisoformat(record.started_at).date()
+        except (TypeError, ValueError):
+            day = None
+        if day is not None:
+            # 记录可能落在上一次查看的日期窗口之外（比如停在更早的一天）。
+            self._start_date.setDate(
+                _qdate(min(day, self._start_date.date().toPyDate())))
+            self._end_date.setDate(
+                _qdate(max(day, self._end_date.date().toPyDate())))
+        self.refresh_tasks()
+        for row, task in enumerate(self._task_records):
+            if task.task_run_id != task_run_id:
+                continue
+            self._tabs.setCurrentIndex(0)
+            self._task_table.selectRow(row)
+            self._task_table.scrollToItem(
+                self._task_table.item(row, 0),
+                QAbstractItemView.ScrollHint.PositionAtCenter)
+            self._task_viewer.tabs.setCurrentIndex(0)
+            return True
+        return False
+
     def _valid_dates(self, start: date, end: date) -> bool:
         if start <= end:
             return True

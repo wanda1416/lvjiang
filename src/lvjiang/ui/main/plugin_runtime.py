@@ -146,6 +146,12 @@ class PluginRuntime:
         if bar is not None:
             bar.showMessage(text, timeout_ms)
 
+    def open_task_history(self, task_run_id: str = "") -> bool:
+        opener = getattr(self._host, "_open_task_history", None)
+        if not callable(opener):
+            return False
+        return bool(opener(task_run_id=task_run_id))
+
     def current_run_snapshot(self) -> RunSnapshot | None:
         host = self._host
         run = host._current_run_context

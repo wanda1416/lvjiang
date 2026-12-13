@@ -442,11 +442,17 @@ class MenuOpsMixin(_MainWindowMixinBase):
         self._show_modeless_tool(
             "task_params", lambda: TaskParamsDialog(self))
 
-    def _open_task_history(self):
-        """打开日常与专用任务共用的历史查询窗口。"""
+    def _open_task_history(self, task_run_id: str = "") -> bool:
+        """打开日常与专用任务共用的历史查询窗口；可定位到指定任务记录。"""
         from ..daily_history_dialog import DailyHistoryDialog
-        self._show_modeless_tool(
+        dialog = self._show_modeless_tool(
             "task_history", lambda: DailyHistoryDialog(self))
+        if dialog is None:
+            return False
+        locate = getattr(dialog, "focus_task_run", None)
+        if not task_run_id or not callable(locate):
+            return False
+        return bool(locate(task_run_id))
 
     def _open_scene_editor(self):
         from ..scene_editor import SceneEditorDialog

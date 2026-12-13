@@ -2654,6 +2654,7 @@ linger:
   已入账 {booked}/{total} 枚 · 待入账 {pending} 枚: Booked {booked}/{total} · Pending {pending}
   第 {index} 位: No. {index}
   同步记账: Sync to profile
+  "已记录「{source}」+{delta}，是否同步写入 {user} 的档案（{target} +{delta}）？": "Recorded “{source}” +{delta}. Also write it to {user}'s profile ({target} +{delta})?"
   固定: Fixed
   删除后列表里不再显示这一条，已记录的历史保留。: It will be hidden from this list; recorded history is kept.
   逐位: By entry

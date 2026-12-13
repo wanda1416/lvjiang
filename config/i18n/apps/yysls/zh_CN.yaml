@@ -2710,6 +2710,7 @@ linger:
   "已入账 {booked}/{total} 枚 · 待入账 {pending} 枚": "已入账 {booked}/{total} 枚 · 待入账 {pending} 枚"
   第 {index} 位: 第 {index} 位
   同步记账: 同步记账
+  "已记录「{source}」+{delta}，是否同步写入 {user} 的档案（{target} +{delta}）？": "已记录「{source}」+{delta}，是否同步写入 {user} 的档案（{target} +{delta}）？"
   固定: 固定
   删除后列表里不再显示这一条，已记录的历史保留。: 删除后列表里不再显示这一条，已记录的历史保留。
   逐位: 逐位

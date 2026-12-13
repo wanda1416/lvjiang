@@ -2652,6 +2652,7 @@ linger:
   "已入账 {booked}/{total} 枚 · 待入账 {pending} 枚": "入帳済み {booked}/{total} 枚 · 未入帳 {pending} 枚"
   第 {index} 位: '{index} 番目'
   同步记账: プロフィールに記帳
+  "已记录「{source}」+{delta}，是否同步写入 {user} 的档案（{target} +{delta}）？": "「{source}」+{delta} を記録しました。{user} のプロフィールにも書き込みますか（{target} +{delta}）？"
   固定: 固定
   删除后列表里不再显示这一条，已记录的历史保留。: 一覧から非表示になります。記録済みの履歴は残ります。
   逐位: 個別

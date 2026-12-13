@@ -26,6 +26,7 @@ import weakref
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
+
 from loguru import logger
 
 from ..core.config.resolver import get_root_resolver

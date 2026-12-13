@@ -191,9 +191,12 @@ class ScreenRecorder:
             # 待定文件后缀非 .mp4，需显式指定格式
             container = av.open(str(self._part_path), mode="w", format="mp4")
             stream = container.add_stream("libx264", rate=self._fps)
-            stream.width = self._width
-            stream.height = self._height
-            stream.pix_fmt = "yuv420p"
+            # PyAV 19.1 起 stream.width/height/pix_fmt 透传属性已弃用；codec_context
+            # 在 18.x/19.0/19.1 都可用，且与 19.1 的 stream.cctx 是同一对象。
+            codec_context = stream.codec_context
+            codec_context.width = self._width
+            codec_context.height = self._height
+            codec_context.pix_fmt = "yuv420p"
 
             while True:
                 try:

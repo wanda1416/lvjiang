@@ -2658,6 +2658,7 @@ linger:
   "已入账 {booked}/{total} 枚 · 待入账 {pending} 枚": "Registrados {booked}/{total} · Pendientes {pending}"
   第 {index} 位: N.º {index}
   同步记账: Sincronizar con perfil
+  "已记录「{source}」+{delta}，是否同步写入 {user} 的档案（{target} +{delta}）？": "Se registró «{source}» +{delta}. ¿Escribirlo también en el perfil de {user} ({target} +{delta})?"
   固定: Fijo
   "删除后列表里不再显示这一条，已记录的历史保留。": "Tras eliminarlo dejará de mostrarse en esta lista; se conserva el historial registrado."
   逐位: Por entrada

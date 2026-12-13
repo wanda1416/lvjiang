@@ -668,6 +668,13 @@
       "sha256": "6b45dbc7fb27b24f38a0d981218d0856ec159aa42033acf904d7fae739336cab"
     },
     {
+      "id": "30-design:02-decisions:01-batch:06-unit-selector-and-lock-domain",
+      "path": "30-design/02-decisions/01-batch/06-unit-selector-and-lock-domain.md",
+      "title": "编排层选人（Unit → Username）与资源互斥锁域架构方案",
+      "category": "30-architecture",
+      "sha256": "bcd28b96c4143be7f151b772937e4d941427705d32e518076de1d39bf3adc236"
+    },
+    {
       "id": "30-design:02-decisions:02-editor:01-wf-editor-plugin",
       "path": "30-design/02-decisions/02-editor/01-wf-editor-plugin.md",
       "title": "VS Code 工作流编辑支持",
@@ -1009,6 +1016,13 @@
       "title": "运行控制与作业结果",
       "category": "30-architecture",
       "sha256": "a14eec011782c8e578676cffbe5504069b8a65ed9b9fb1ec41e9a749311d83ae"
+    },
+    {
+      "id": "30-design:02-decisions:04-platform:40-transport-and-async-layers",
+      "path": "30-design/02-decisions/04-platform/40-transport-and-async-layers.md",
+      "title": "分层依赖、异步任务与统一传输层",
+      "category": "30-architecture",
+      "sha256": "70386496baca8923e5da0c3e2f14647eeb7d692e9b6e5eac2b7836c11c77a854"
     },
     {
       "id": "30-design:02-decisions:05-profile:01-graduation-rate",

@@ -44,7 +44,7 @@ def materialize(name: str, archive: Path, *, root: Path) -> Path:
                 "（把插件目录本身压成 zip）"
             )
         # 标记先写进包内再改名，并发的另一实例看到的目录就是完整的。
-        (package / SOURCE_MARKER).write_text(f"{digest}\n", encoding="utf-8")
+        (package / SOURCE_MARKER).write_text(f"{digest}\n", encoding="utf-8", newline="\n")
         _install(package, target, digest)
     except (zipfile.BadZipFile, RuntimeError, OSError) as error:
         raise ValueError(f"插件压缩包无法展开: {error}") from error

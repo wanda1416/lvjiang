@@ -2652,6 +2652,7 @@ linger:
   "已入账 {booked}/{total} 枚 · 待入账 {pending} 枚": "장부 반영 {booked}/{total} 개 · 미반영 {pending} 개"
   第 {index} 位: '{index}번째'
   同步记账: 프로필에 기록
+  "已记录「{source}」+{delta}，是否同步写入 {user} 的档案（{target} +{delta}）？": "「{source}」+{delta}을(를) 기록했습니다. {user}의 프로필에도 기록할까요({target} +{delta})?"
   固定: 고정
   删除后列表里不再显示这一条，已记录的历史保留。: 목록에서 숨겨집니다. 기록된 이력은 유지됩니다.
   逐位: 개별

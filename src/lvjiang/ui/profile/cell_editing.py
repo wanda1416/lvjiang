@@ -173,8 +173,8 @@ class ProfileCellEditingMixin:
         if not name_item:
             return
 
-        cache = getattr(self, "_users_data_cache", None)
-        if isinstance(cache, dict) and name_item.text() in cache:
+        cache = self._users_data_cache
+        if name_item.text() in cache:
             user_data = cache[name_item.text()]
         else:
             user_data = self._load_user_data(name_item.text())
@@ -327,8 +327,7 @@ class ProfileCellEditingMixin:
 
         # 展示右键菜单只读最近一次渲染的内存快照，不在主线程同步查库；
         # 真正点击菜单项写入时由后台 profile_action + expected_entry CAS 兜底。
-        cache = getattr(self, "_users_data_cache", None)
-        profile_data = (cache.get(user_name) or {}) if isinstance(cache, dict) else {}
+        profile_data = self._users_data_cache.get(user_name) or {}
         entry = (profile_data.get(model_type) or {}).get(key_str)
         current_value = (entry.value if entry is not None else None)
         if current_value is None:

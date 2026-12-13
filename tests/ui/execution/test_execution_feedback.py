@@ -195,10 +195,10 @@ def test_keyword_plugin_launch_rejection_reports_to_owner(qtbot, monkeypatch, tm
         append_log=messages.append,
     )
 
-    def deny(*_args):
+    def deny(*_args, **_kwargs):
         raise AccessDeniedError("执行用户被占用")
 
-    monkeypatch.setattr("lvjiang.ui.main.execution_access.acquire_user", deny)
+    monkeypatch.setattr("lvjiang.ui.main.execution_access.acquire_user_resources", deny)
 
     @guarded_launch
     def launch(self, impl_name, flow_name, configure):

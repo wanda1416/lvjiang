@@ -2655,6 +2655,7 @@ linger:
   "已入账 {booked}/{total} 枚 · 待入账 {pending} 枚": "Đã vào sổ {booked}/{total} · Chờ vào sổ {pending}"
   第 {index} 位: Mục {index}
   同步记账: Ghi vào hồ sơ
+  "已记录「{source}」+{delta}，是否同步写入 {user} 的档案（{target} +{delta}）？": "Đã ghi «{source}» +{delta}. Ghi đồng bộ vào hồ sơ của {user} ({target} +{delta})?"
   固定: Cố định
   "删除后列表里不再显示这一条，已记录的历史保留。": "Dòng này sẽ bị ẩn khỏi danh sách; lịch sử đã ghi vẫn được giữ."
   逐位: Từng mục

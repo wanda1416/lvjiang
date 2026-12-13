@@ -245,6 +245,41 @@ def test_drag_normal_and_cross_region(dialog):
     assert get_resolver().load_local(overrides.LINGER_FILE) == before
 
 
+def test_move_up_and_down_buttons_reorder_within_region(dialog):
+    """上移/下移按钮在所属分组内逐位调整顺序，并在首尾自动禁用。"""
+    region = dialog._catalog.regions[0]
+    first_id, second_id, third_id = (item.id for item in region.items[:3])
+    last_id = region.items[-1].id
+
+    # 选中首条：上移禁用，下移可用
+    dialog._select_item(first_id)
+    assert not dialog.move_up_button.isEnabled()
+    assert dialog.move_down_button.isEnabled()
+
+    # 首条下移一次 → 与第二条互换，且焦点跟随移动后的条目
+    dialog.move_down_button.click()
+    order_after_down = [
+        item.id for item in overrides.load_effective_catalog().region(region.id).items
+    ]
+    assert order_after_down[:3] == [second_id, first_id, third_id]
+    assert dialog._current_ref().item.id == first_id
+    assert dialog.move_up_button.isEnabled()
+    assert dialog.move_down_button.isEnabled()
+
+    # 再上移一次 → 回到首位，上移重新禁用
+    dialog.move_up_button.click()
+    order_after_up = [
+        item.id for item in overrides.load_effective_catalog().region(region.id).items
+    ]
+    assert order_after_up[:3] == [first_id, second_id, third_id]
+    assert dialog._current_ref().item.id == first_id
+    assert not dialog.move_up_button.isEnabled()
+
+    # 选中末尾条：下移禁用，上移可用
+    dialog._select_item(last_id)
+    assert dialog.move_up_button.isEnabled()
+    assert not dialog.move_down_button.isEnabled()
+
 def test_region_progress_excludes_periodic_entries_on_reload_and_refresh(dialog):
     """固定进度的分子分母必须同域；周期分组不显示 0/0，混合分组也不把周期计数混入左栏。"""
     periodic_region = dialog._catalog.region("periodic")

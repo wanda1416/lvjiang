@@ -229,6 +229,10 @@ class LingerDialog(QDialog):
         self.add_button = _make_btn(tr("新增"), self._create_item)
         self.edit_button = _make_btn(tr("编辑"), self._edit_item)
         self.delete_button = _make_btn(tr("删除"), self._delete_item, "danger")
+        self.move_up_button = _make_btn(
+            tr("上移"), lambda: self._move_selected_item(-1))
+        self.move_down_button = _make_btn(
+            tr("下移"), lambda: self._move_selected_item(1))
         self.batch_button = _make_btn(tr("批量绑定"), self._batch_bind)
         self.category_button = _make_btn(tr("管理分类"), self._manage_categories)
         self.refresh_button = QPushButton(tr("刷新"))
@@ -779,6 +783,19 @@ class LingerDialog(QDialog):
         self.add_button.setEnabled(has_user and has_list)
         self.edit_button.setEnabled(editable)
         self.delete_button.setEnabled(editable)
+        can_move_up = False
+        can_move_down = False
+        if editable and selected_count <= 1 and ref is not None:
+            siblings = ref.region.items
+            idx = next(
+                (i for i, item in enumerate(siblings) if item.id == ref.item.id),
+                -1,
+            )
+            if idx >= 0:
+                can_move_up = idx > 0
+                can_move_down = idx < len(siblings) - 1
+        self.move_up_button.setEnabled(can_move_up)
+        self.move_down_button.setEnabled(can_move_down)
         # 批量 = 对多条统一改绑定，天然需要 ≥2；禁用时说明原因，不让用户猜
         self.batch_button.setEnabled(has_user and selected_count >= 2)
         self.batch_button.setToolTip(
@@ -849,6 +866,40 @@ class LingerDialog(QDialog):
             return
         overrides.upsert_item(item_key(ref.region.id, ref.item.id), dialog.values())
         self._refresh_data()
+
+    def _move_selected_item(self, step: int) -> None:
+        """在所属分组（地区）内上移（step=-1）或下移（step=1）当前选中条目。"""
+        ref = self._current_ref()
+        if ref is None or ref.slot is not None or len(self._selected_refs()) > 1:
+            return
+        siblings = ref.region.items
+        idx = next(
+            (i for i, item in enumerate(siblings) if item.id == ref.item.id),
+            -1,
+        )
+        if idx < 0:
+            return
+        target_idx = idx + step
+        if target_idx < 0 or target_idx >= len(siblings):
+            return
+        source_key = item_key(ref.region.id, ref.item.id)
+        if step < 0:
+            before_key: str | None = item_key(ref.region.id, siblings[target_idx].id)
+        else:
+            after_idx = target_idx + 1
+            before_key = (
+                item_key(ref.region.id, siblings[after_idx].id)
+                if after_idx < len(siblings)
+                else None
+            )
+        if not overrides.move_item(source_key, before_key):
+            return
+        self._catalog = load_effective_catalog()
+        self._refresh_region_list()
+        self._fill_table()
+        self._refresh_summary()
+        self._select_item(source_key)
+        self._update_actions()
 
     def _delete_item(self) -> None:
         ref = self._current_ref()

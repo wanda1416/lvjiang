@@ -12,8 +12,7 @@ OCR、OpenCV、numpy、loguru、yaml 等任何重依赖，确保独立打包的 
    - ``--on-busy wait``（默认）：同目标繁忙时入队按序等待执行；
    - ``--on-busy fail``：同目标繁忙时立刻以退出码 7 返回；
 4. 通过 SSE 实时输出日志与进度，捕获 ``SIGINT``/``SIGTERM`` 时发送优雅中止请求；
-5. 返回标准退出码（0 成功 / 2 参数 / 3 未找到 / 4 环境 / 5 运行失败 / 6 中断 / 7 繁忙 / 8 超时），
-   并兼容旧版 ``--list`` / ``--exec`` 扁平参数。
+5. 返回标准退出码（0 成功 / 2 参数 / 3 未找到 / 4 环境 / 5 运行失败 / 6 中断 / 7 繁忙 / 8 超时）。
 """
 from __future__ import annotations
 
@@ -666,20 +665,6 @@ def _cmd_action(args: argparse.Namespace, root: Path) -> int:
     return EXIT_OK if ok else EXIT_RUNTIME
 
 
-def _normalize_legacy_argv(argv: Sequence[str]) -> list[str]:
-    """兼容旧版扁平参数：--list -> list，--exec -> run。"""
-    args = list(argv)
-    if not args:
-        return args
-    if args[0] in {"list", "run", "batch", "status", "stop", "control"}:
-        return args
-    if "--list" in args:
-        return ["list", *[a for a in args if a != "--list"]]
-    if "--exec" in args:
-        return ["run", *[a for a in args if a != "--exec"]]
-    return args
-
-
 def _add_common_flags(p: argparse.ArgumentParser) -> None:
     p.add_argument("--root", default="", help="指定 lvjiang 安装/工作根目录")
     p.add_argument("--json", action="store_true", help="以 JSON 格式输出结果")
@@ -697,9 +682,6 @@ def _add_common_flags(p: argparse.ArgumentParser) -> None:
         help=f"等待无头服务就绪的超时秒数（默认 {int(DEFAULT_START_TIMEOUT)}）",
     )
     p.add_argument("--adb-server-port", type=int, default=None, help="指定 ADB 服务端口")
-    p.add_argument("--read-only", action="store_true", help="兼容参数（控制面无头服务恒为只读）")
-    p.add_argument("-reg", "--register", action="append", dest="apps", default=[], help="兼容参数")
-    p.add_argument("--all", "--all-plugins", action="store_true", dest="all_plugins", help="兼容参数")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -729,7 +711,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--yes", action="store_true", help="自动确认 confirm 弹窗")
     p_run.add_argument("--no-history", action="store_true", help="不写任务历史库（逐任务日志与结果照常保留）")
     p_run.add_argument("--result", default="", help="额外把结果 JSON 写到指定路径")
-    p_run.add_argument("--log-level", default="", help="兼容参数（控制台日志级别）")
     p_run.add_argument("--dry-run", action="store_true", help="仅预检不执行")
     p_run.add_argument("--on-busy", choices=["fail", "wait"], default="wait", help="目标繁忙策略（默认 wait 排队）")
     p_run.add_argument("--wait-timeout", type=float, default=0.0, help="wait 模式最大等待秒数（0 为不限）")
@@ -745,7 +726,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_batch.add_argument("--yes", action="store_true", help="自动确认 confirm 弹窗")
     p_batch.add_argument("--no-history", action="store_true", help="不写任务历史库（逐任务日志与结果照常保留）")
     p_batch.add_argument("--result", default="", help="额外把结果 JSON 写到指定路径")
-    p_batch.add_argument("--log-level", default="", help="兼容参数（控制台日志级别）")
     p_batch.add_argument("--layout", default="", help="布局名称（默认 android）")
     p_batch.add_argument("--target", default="auto", help="执行目标（auto / adb / adb:serial）")
     p_batch.add_argument("--timeout", type=float, default=0.0, help="批量超时秒数（0 表示不限）")
@@ -771,12 +751,11 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     _force_utf8_streams()
     raw_argv = list(sys.argv[1:] if argv is None else argv)
-    norm_argv = _normalize_legacy_argv(raw_argv)
     parser = build_parser()
-    if not norm_argv:
+    if not raw_argv:
         parser.print_help()
         return EXIT_USAGE
-    args = parser.parse_args(norm_argv)
+    args = parser.parse_args(raw_argv)
     root = _resolve_root(getattr(args, "root", ""))
 
     if args.command == "list":

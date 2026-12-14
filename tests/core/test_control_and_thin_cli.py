@@ -111,12 +111,7 @@ def test_control_server_auth_busy_fail_and_wait_retry(tmp_path: Path, capsys):
         assert [s["kind"] for s in cat["scripts"]] == ["wf", "class"]
         assert cat["batches"][0]["name"] == "日常全清"
 
-        # 3. 兼容旧版 --list
-        rc_legacy = cli_client.main(["--list", "--root", str(tmp_path), "--json"])
-        assert rc_legacy == cli_client.EXIT_OK
-        capsys.readouterr()
-
-        # 4. 占住唯一执行槽
+        # 3. 占住唯一执行槽
         t_first = threading.Thread(
             target=lambda: cli_client.main(
                 ["run", "--id", "slow_job", "--root", str(tmp_path), "--quiet"]
@@ -225,7 +220,7 @@ def test_control_server_stop_and_idle_exit(tmp_path: Path, capsys):
         res_code: list[int] = []
         t = threading.Thread(
             target=lambda: res_code.append(
-                cli_client.main(["--exec", "--id", "long_task", "--root", str(tmp_path), "--quiet"])
+                cli_client.main(["run", "--id", "long_task", "--root", str(tmp_path), "--quiet"])
             ),
             daemon=True,
         )
@@ -435,21 +430,32 @@ def test_queue_wait_timeout_cancel_and_cli_compat_flags(tmp_path: Path, capsys):
         srv.stop()
 
 
-def test_main_routes_real_exec_to_cli_client_and_headless_never_takes_instance_lock(tmp_path: Path, monkeypatch):
-    """python -m lvjiang --exec 统一走 cli_client；--headless-server 强制只读且不抢 instance.lock。"""
+def test_main_routes_subcommands_to_cli_client_and_headless_never_takes_instance_lock(tmp_path: Path, monkeypatch):
+    """python -m lvjiang 子命令统一走 cli_client；旧扁平参数已移除；--headless-server 与 instance.lock 隔离。"""
+    import pytest
+
     import lvjiang.__main__ as entry
     from lvjiang.core import access
 
     routed: list[list[str]] = []
     monkeypatch.setattr("lvjiang.cli_client.main", lambda argv: routed.append(list(argv)) or 0)
-    assert entry.main(["--exec", "--id", "demo", "--no-history"]) == 0
-    assert routed == [["--exec", "--id", "demo", "--no-history"]]
+    assert entry.main(["run", "--id", "demo", "--no-history"]) == 0
+    assert entry.main(["list", "--json"]) == 0
+    assert entry.main(["control", "list_flows"]) == 0
+    assert entry.main(["run", "--file", "x.wf", "--dry-run"]) == 0
+    assert routed == [
+        ["run", "--id", "demo", "--no-history"],
+        ["list", "--json"],
+        ["control", "list_flows"],
+        ["run", "--file", "x.wf", "--dry-run"],
+    ]
 
-    # --dry-run 仍走本地快速校验，不经过 cli_client
-    dry_routed: list[list[str]] = []
-    monkeypatch.setattr("lvjiang.runtime.task_cli.cli_main", lambda argv, bootstrap: dry_routed.append(list(argv)) or 0)
-    assert entry.main(["--exec", "--file", "x.wf", "--dry-run"]) == 0
-    assert dry_routed == [["--exec", "--file", "x.wf", "--dry-run"]]
+    # 旧版 --exec / --list 扁平参数已移除，cli_client 直接拒绝
+    parser = cli_client.build_parser()
+    with pytest.raises(SystemExit):
+        parser.parse_args(["--exec", "--id", "demo"])
+    with pytest.raises(SystemExit):
+        parser.parse_args(["--list"])
 
     # control_server_lease 与 instance.lock 互相独立
     l1 = access.control_server_lease(tmp_path)

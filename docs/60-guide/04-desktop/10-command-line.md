@@ -8,29 +8,37 @@
 
 ---
 
-## 1. 两个动作
+## 1. 常用子命令
 
 ```powershell
-# 列出当前可运行的脚本
-lvjiang-cli --list
+# 列出当前可运行的脚本与批量配置组
+lvjiang-cli list
 
-# 查看某个脚本的参数定义
-lvjiang-cli --list --id haoyun_lianji
+# 按 id 过滤列出
+lvjiang-cli list --id haoyun_lianji
 
-# 运行一次
-lvjiang-cli --exec --id haoyun_lianji --user 张三 --target adb --yes
+# 运行单个脚本
+lvjiang-cli run --id haoyun_lianji --user 张三 --target adb --yes
+
+# 运行批量配置组
+lvjiang-cli batch --name 日常全清 --yes
+
+# 查看活跃状态 / 中止任务 / 调用插件动作
+lvjiang-cli status
+lvjiang-cli stop
+lvjiang-cli control <action>
 ```
 
 源码检出下等价写法：
 
 ```powershell
 $env:PYTHONPATH="src"
-python -m lvjiang --list
+python -m lvjiang list
 ```
 
 ---
 
-## 2. 执行（--exec）的常用参数
+## 2. 执行（`run`）的常用参数
 
 | 参数 | 说明 |
 |---|---|
@@ -47,12 +55,15 @@ python -m lvjiang --list
 | `--dry-run` | 只做静态预检（语法、场景绑定、等待参数），不连接设备 |
 | `--json` | 标准输出只打印一行 JSON 结果，便于外部解析 |
 | `--result PATH` | 额外把整份结果写到指定文件 |
+| `--no-history` | 不写任务历史库（逐任务日志与结果照常保留） |
+| `--on-busy wait\|fail` | 目标繁忙策略（默认 `wait` 排队） |
+| `--wait-timeout 秒` | `wait` 模式最大等待秒数（0 为不限） |
 | `--quiet` | 控制台只保留错误，日志文件仍完整 |
 
 参数示例：
 
 ```powershell
-lvjiang-cli --exec --id haoyun_lianji --user 张三 --param max_rolls=10 --json
+lvjiang-cli run --id haoyun_lianji --user 张三 --param max_rolls=10 --json
 ```
 
 未在脚本里声明的参数会直接报错，而不是被静默忽略。
@@ -69,6 +80,8 @@ lvjiang-cli --exec --id haoyun_lianji --user 张三 --param max_rolls=10 --json
 | 4 | 环境问题（无设备、布局缺失、用户不存在、用户/设备被占用） |
 | 5 | 运行异常或预检失败 |
 | 6 | 运行被中断（Ctrl+C 或超时） |
+| 7 | 目标繁忙（`--on-busy fail`） |
+| 8 | 排队等待超时（`--wait-timeout`） |
 
 `--json` 时标准输出形如：
 

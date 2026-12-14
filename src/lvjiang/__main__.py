@@ -273,42 +273,9 @@ def _bootstrap(
     return hooks_list
 
 
-def _query_bootstrap(
-    args: argparse.Namespace, *, console_level: str = "DEBUG", recover: bool = True,
-) -> list:
-    """--list 纯查询入口：跳过插件、崩溃防护、日志与实例锁装配。
-
-    脚本发现（``discover_scripts``）只依赖配置解析器的懒初始化，不需要任何
-    插件注册；不加载插件时 class 脚本（自动调律/自动采集）不在查询范围，
-    命令行本就不能执行它们。因此直接返回空 hooks，让 ``--list`` 最高优先级
-    输出，不打印插件加载等 INFO 噪音。
-    """
-    return []
-
-
-def _dry_run_bootstrap(
-    args: argparse.Namespace, *, console_level: str = "DEBUG", recover: bool = True,
-) -> list:
-    """--exec --dry-run 静态校验：强制只读且跳过在线配置安装，绝不抢 GUI 主实例锁。"""
-    del recover
-    args.read_only = True
-    return _bootstrap(args, console_level=console_level, recover=False)
-
-
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    if argv and argv[0] in {"list", "run", "batch", "status", "stop", "flow"}:
-        from . import cli_client
-        return cli_client.main(argv)
-
-    if "--list" in argv:
-        from .runtime.task_cli import cli_main
-        return cli_main(argv, bootstrap=_query_bootstrap)
-
-    if "--exec" in argv:
-        if "--dry-run" in argv:
-            from .runtime.task_cli import cli_main
-            return cli_main(argv, bootstrap=_dry_run_bootstrap)
+    if argv and argv[0] in {"list", "run", "batch", "status", "stop", "control"}:
         from . import cli_client
         return cli_client.main(argv)
 

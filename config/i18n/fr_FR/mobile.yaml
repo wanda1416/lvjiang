@@ -100,8 +100,8 @@ mobile:
   无法连接设备端代理: Impossible de se connecter à l'agent sur l'appareil
   无障碍服务: Service d'accessibilité
   无障碍服务未开启，无法执行手势测试: Le service d'accessibilité est désactivé ; impossible d'exécuter le test de geste
-  旧版 app 不上报版本，建议升级到与 PC 相同的版本: L'ancienne application ne signale pas sa version ; il est recommandé de la mettre à niveau vers la même version que le PC
-  旧版 app 不上报该值，升级后可见: L'ancienne application ne signale pas cette valeur ; visible après mise à niveau
+  设备端未上报版本号，协议不匹配，请升级手机上的律匠 app: L'appareil n'a pas signalé sa version (incompatibilité de protocole) ; veuillez mettre à jour l'application Lvjiang sur votre téléphone
+  设备端未上报并发手势上限，请升级手机上的律匠 app: L'appareil n'a pas signalé la limite de gestes simultanés ; veuillez mettre à jour l'application Lvjiang sur votre téléphone
   最近一次操作: Dernière opération
   未上报: Non signalé
   未发现可连接的设备: Aucun appareil connectable détecté

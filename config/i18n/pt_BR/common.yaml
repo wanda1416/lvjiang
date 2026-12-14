@@ -811,8 +811,8 @@ mobile:
   无法连接设备端代理: Não foi possível conectar ao agente do dispositivo
   无障碍服务: Serviço de acessibilidade
   无障碍服务未开启，无法执行手势测试: Serviço de acessibilidade desativado; não é possível executar o teste de gestos
-  旧版 app 不上报版本，建议升级到与 PC 相同的版本: A versão antiga do app não informa a versão; recomenda-se atualizar para a mesma versão do PC
-  旧版 app 不上报该值，升级后可见: A versão antiga do app não informa este valor; visível após atualizar
+  设备端未上报版本号，协议不匹配，请升级手机上的律匠 app: O dispositivo não informou a versão (incompatibilidade de protocolo); atualize o app Lvjiang no seu celular
+  设备端未上报并发手势上限，请升级手机上的律匠 app: O dispositivo não informou o limite de gestos simultâneos; atualize o app Lvjiang no seu celular
   最近一次操作: Última operação
   未上报: Não informado
   未发现可连接的设备: Nenhum dispositivo conectável encontrado
@@ -1867,7 +1867,7 @@ scripts:
   记录键盘、鼠标按钮、滚轮以及可选鼠标移动的原始时间线。保存脚本时会同时生成 workflows/lvtrace 下的配套轨迹文件，回放时序更接近录制过程，适合游戏视角等高时序场景。脚本依赖配套轨迹文件，不能只复制 WF 文本进行迁移。: Registra a linha do tempo bruta de teclado, botões do mouse, rolagem e movimento opcional do mouse. Ao salvar, gera também um arquivo de trajetória em workflows/lvtrace para temporização fiel à gravação, ideal para câmera de jogo e cenas sensíveis ao tempo. O script depende do arquivo de trajetória; não migre apenas o texto WF.
   试算: Testar execução
   试算会真的执行脚本再调这个函数：别拿它跑耗时或来源不明的脚本，界面会一直卡到它返回。: 'Testar execução realmente executa o script antes de chamar esta função: não use em scripts lentos ou de origem desconhecida — a interface ficará bloqueada até retornar.'
-  该函数需要引擎注入（_engine/_wf），只能在脚本执行时调用: Esta função requer injeção do motor (_engine/_wf) e só pode ser chamada durante a execução do script
+  该函数需要引擎注入（_engine），只能在脚本执行时调用: Esta função requer injeção do motor (_engine) e só pode ser chamada durante a execução de um script
   语法检查通过（保存后会再做布局引用校验）: Verificação de sintaxe aprovada (referências de layout serão validadas novamente ao salvar)
   请先在“元数据”页点击“应用到代码”，再保存脚本。: Clique primeiro em "Aplicar ao código" na aba "Metadados" antes de salvar o script.
   请先在主窗口定位游戏窗口: Localize a janela do jogo na janela principal primeiro

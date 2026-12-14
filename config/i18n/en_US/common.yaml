@@ -811,8 +811,8 @@ mobile:
   无法连接设备端代理: Cannot connect to the on-device agent
   无障碍服务: Accessibility Service
   无障碍服务未开启，无法执行手势测试: Accessibility service is off; cannot run the gesture test
-  旧版 app 不上报版本，建议升级到与 PC 相同的版本: The old app doesn't report its version; upgrading to match the PC is recommended
-  旧版 app 不上报该值，升级后可见: The old app doesn't report this value; visible after upgrading
+  设备端未上报版本号，协议不匹配，请升级手机上的律匠 app: The device did not report its version (protocol mismatch); please upgrade the Lvjiang app on your phone
+  设备端未上报并发手势上限，请升级手机上的律匠 app: The device did not report max concurrent strokes; please upgrade the Lvjiang app on your phone
   最近一次操作: Last operation
   未上报: Not reported
   未发现可连接的设备: No connectable devices found
@@ -1867,7 +1867,7 @@ scripts:
   记录键盘、鼠标按钮、滚轮以及可选鼠标移动的原始时间线。保存脚本时会同时生成 workflows/lvtrace 下的配套轨迹文件，回放时序更接近录制过程，适合游戏视角等高时序场景。脚本依赖配套轨迹文件，不能只复制 WF 文本进行迁移。: Records the raw timeline of keyboard input, mouse buttons, wheel events, and optional pointer movement. Saving also creates a companion trace under workflows/lvtrace for timing closer to the original recording. This is suitable for timing-sensitive game-camera actions; the WF text cannot be moved without its companion trace file.
   试算: Try Run
   试算会真的执行脚本再调这个函数：别拿它跑耗时或来源不明的脚本，界面会一直卡到它返回。: 'Try Run actually executes the script before calling this function: don''t use it on slow or untrusted scripts — the UI blocks until it returns.'
-  该函数需要引擎注入（_engine/_wf），只能在脚本执行时调用: This function needs engine injection (_engine/_wf) and can only be called while a script runs
+  该函数需要引擎注入（_engine），只能在脚本执行时调用: This function requires engine injection (_engine) and can only be called while a script runs
   语法检查通过（保存后会再做布局引用校验）: Syntax check passed (a layout-reference check runs again on save)
   请先在“元数据”页点击“应用到代码”，再保存脚本。: Click "Apply to Code" on the Metadata page before saving the script.
   请先在主窗口定位游戏窗口: Please locate the game window in the main window first

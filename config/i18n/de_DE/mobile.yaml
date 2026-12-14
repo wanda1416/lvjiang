@@ -104,8 +104,8 @@ mobile:
   无法连接设备端代理: Verbindung zum Geräte-Agenten fehlgeschlagen
   无障碍服务: Bedienungshilfen-Dienst
   "无障碍服务未开启，无法执行手势测试": "Bedienungshilfen-Dienst ist nicht aktiviert; Gestentest nicht möglich"
-  "旧版 app 不上报版本，建议升级到与 PC 相同的版本": "Die alte App meldet keine Version; ein Upgrade auf dieselbe Version wie am PC wird empfohlen"
-  旧版 app 不上报该值，升级后可见: Die alte App meldet diesen Wert nicht; nach dem Upgrade sichtbar
+  设备端未上报版本号，协议不匹配，请升级手机上的律匠 app: Das Gerät hat keine Version gemeldet (Protokollkonflikt); bitte aktualisiere die Lvjiang-App auf dem Handy
+  设备端未上报并发手势上限，请升级手机上的律匠 app: Das Gerät hat kein Maximum für gleichzeitige Gesten gemeldet; bitte aktualisiere die Lvjiang-App auf dem Handy
   最近一次操作: Letzter Vorgang
   未上报: Nicht gemeldet
   未发现可连接的设备: Keine verbindbaren Geräte gefunden

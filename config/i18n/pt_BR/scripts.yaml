@@ -193,7 +193,7 @@ scripts:
   记录键盘、鼠标按钮、滚轮以及可选鼠标移动的原始时间线。保存脚本时会同时生成 workflows/lvtrace 下的配套轨迹文件，回放时序更接近录制过程，适合游戏视角等高时序场景。脚本依赖配套轨迹文件，不能只复制 WF 文本进行迁移。: Registra a linha do tempo bruta de teclado, botões do mouse, rolagem e movimento opcional do ponteiro. Ao salvar o script, cria também o arquivo de rastro complementar em workflows/lvtrace para reprodução com temporização fiel, ideal para cenários sensíveis ao tempo como controle de câmera. O script depende desse arquivo complementar e não pode ser migrado copiando apenas o texto WF.
   试算: Testar
   试算会真的执行脚本再调这个函数：别拿它跑耗时或来源不明的脚本，界面会一直卡到它返回。: 'Testar realmente executa o script antes de chamar esta função: não use com scripts lentos ou de origem desconhecida, pois a interface ficará travada até retornar.'
-  该函数需要引擎注入（_engine/_wf），只能在脚本执行时调用: Esta função requer injeção do motor (_engine/_wf) e só pode ser chamada durante a execução de um script
+  该函数需要引擎注入（_engine），只能在脚本执行时调用: Esta função requer injeção do motor (_engine) e só pode ser chamada durante a execução de um script
   语法检查通过（保存后会再做布局引用校验）: Verificação de sintaxe aprovada (as referências de layout serão validadas novamente ao salvar)
   请先在“元数据”页点击“应用到代码”，再保存脚本。: Clique primeiro em "Aplicar ao código" na aba "Metadados" antes de salvar o script.
   请先在主窗口定位游戏窗口: Localize a janela do jogo na janela principal primeiro

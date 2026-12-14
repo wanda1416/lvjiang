@@ -19,7 +19,7 @@ from typing import Any
 from ...core.config import InputSimConfig
 from ...core.input.base import InputBackend, InputBackendKind
 from ...core.input.gesture_cancel import (
-    is_gesture_cancelled,
+    is_gesture_cancelled_reason,
     retry_budget,
     sample_retry_interval,
     wait_retry_gap,
@@ -200,7 +200,7 @@ class A11yInput(_GestureInput):
             reason = a11y.tap(x, y)
             if not reason:
                 return
-            if is_gesture_cancelled(reason) and attempt < budget:
+            if is_gesture_cancelled_reason(reason) and attempt < budget:
                 attempt += 1
                 interval = getattr(
                     self._gesture_retry_policy, "gesture_cancel_interval", "step_interval")

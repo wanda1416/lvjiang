@@ -4,7 +4,8 @@ from __future__ import annotations
 import pytest
 
 from lvjiang.core.input.gesture_cancel import (
-    is_gesture_cancelled,
+    is_gesture_cancelled_code,
+    is_gesture_cancelled_reason,
     normalize_retry_interval,
 )
 
@@ -74,11 +75,13 @@ def test_gesture_retry_roundtrip_is_not_unsaved(dialog):
     assert dialog._save_btn.isEnabled()
 
 
-def test_gesture_cancelled_matches_code_or_legacy_text():
-    assert is_gesture_cancelled("别的失败", "gesture_cancelled")
-    assert is_gesture_cancelled(
+def test_gesture_cancelled_matches_code_and_reason_separately():
+    assert is_gesture_cancelled_code("gesture_cancelled")
+    assert not is_gesture_cancelled_code("")
+    assert not is_gesture_cancelled_code("other_error")
+    assert is_gesture_cancelled_reason(
         "点击 未成功：手势被系统取消（真实触摸、系统弹窗或其他无障碍服务打断）")
-    assert not is_gesture_cancelled("点击 未成功：无障碍服务未连接")
+    assert not is_gesture_cancelled_reason("点击 未成功：无障碍服务未连接")
 
 
 def test_retry_interval_accepts_delay_name_or_seconds():

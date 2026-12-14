@@ -49,8 +49,8 @@ def build_checks(status: dict, pc_version: str,
     app_version = str(status.get("app") or "")
     if not app_version:
         items.append(CheckItem(
-            tr("设备端版本"), tr("未上报"), _WARN,
-            tr("旧版 app 不上报版本，建议升级到与 PC 相同的版本")))
+            tr("设备端版本"), tr("未上报"), _BAD,
+            tr("设备端未上报版本号，协议不匹配，请升级手机上的律匠 app")))
     elif app_version == pc_version:
         items.append(CheckItem(tr("设备端版本"), app_version, _OK))
     else:
@@ -98,7 +98,7 @@ def build_checks(status: dict, pc_version: str,
     else:
         items.append(CheckItem(
             tr("并发手势上限"), tr("未上报"), _WARN,
-            tr("旧版 app 不上报该值，升级后可见")))
+            tr("设备端未上报并发手势上限，请升级手机上的律匠 app")))
 
     screen = status.get("screen") or {}
     width, height = int(screen.get("w") or 0), int(screen.get("h") or 0)

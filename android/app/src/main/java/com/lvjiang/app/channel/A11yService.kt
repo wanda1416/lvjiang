@@ -100,8 +100,8 @@ data class TimelineStroke(
 
 object A11yBridge {
     /**
-     * onCancelled 的原因文案。PC 旧客户端靠这句话认出失败；新客户端看 error_code。
-     * 改字必须同时改 Python 的 GESTURE_CANCELLED_MARK，否则旧 App 的重试会对不上。
+     * onCancelled 的原因文案。设备端 Python A11yInput 与 AgentServer 据此识别打断。
+     * 改字必须同时改 Python 的 GESTURE_CANCELLED_MARK。
      */
     const val GESTURE_CANCELLED =
         "手势被系统取消（真实触摸、系统弹窗或其他无障碍服务打断）"

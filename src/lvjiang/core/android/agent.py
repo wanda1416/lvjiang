@@ -37,7 +37,7 @@ from ..config.models import AndroidRecoveryConfig
 from ..input.base import InputBackend, InputBackendKind
 from ..input.capture_base import A11yScreenshotThrottle, CaptureBackend
 from ..input.gesture_cancel import (
-    is_gesture_cancelled,
+    is_gesture_cancelled_code,
     retry_budget,
     sample_retry_interval,
     wait_retry_gap,
@@ -300,7 +300,7 @@ class AgentClient:
 
     @property
     def max_strokes(self) -> int | None:
-        """本机同时可注入的手势笔划上限；旧版 app 不上报时为 None。
+        """本机同时可注入的手势笔划上限；未连接或未上报时为 None。
 
         它决定一条输入时间线能写几路并发触点。AOSP 为 10，厂商 ROM 可能不同，
         所以只能问设备，不能假定。
@@ -313,7 +313,7 @@ class AgentClient:
 
     @property
     def app_version(self) -> str:
-        """设备端 app 版本；旧版不上报时为空串。"""
+        """设备端 app 版本；未连接或未上报时为空串。"""
         return str(self._status.get("app") or "")
 
     @property
@@ -326,7 +326,7 @@ class AgentClient:
 
     @property
     def calib_identity(self) -> bool:
-        """设备端屏幕映射是否恒等（旧版 app 没这个字段时视为恒等）"""
+        """设备端屏幕映射是否恒等（未连接时默认恒等）"""
         return bool(self._status.get("calib_identity", True))
 
     def describe(self) -> str:
@@ -1135,7 +1135,7 @@ class AgentInput(InputBackend):
                 budget = retry_budget(self._client.recovery)
                 if (
                     op == "tap"
-                    and is_gesture_cancelled(str(error), error.error_code)
+                    and is_gesture_cancelled_code(error.error_code)
                     and cancel_attempts < budget
                 ):
                     cancel_attempts += 1

@@ -27,17 +27,20 @@ from ..timing import precise_wait
 
 #: 与设备端 ``AgentServer.gestureResult`` 的 error_code 一致。
 GESTURE_CANCELLED_ERROR_CODE = "gesture_cancelled"
-#: 旧版 App 只回这句中文原因，没有 error_code。它是
-#: ``A11yBridge.GESTURE_CANCELLED`` 的稳定子串，改 Kotlin 文案时这里要一起改。
+#: 设备端 Chaquopy 直接调用 ``A11yBridge.tap()`` 返回的失败原因子串，
+#: 改 Kotlin 文案时这里要一起改。
 GESTURE_CANCELLED_MARK = "手势被系统取消"
 #: 冻结的等待参数里找不到所填名字时的固定等待，不是 step_interval 的预置范围。
 _MISSING_INTERVAL_SECONDS = 1.0
 
 
-def is_gesture_cancelled(message: str, error_code: str = "") -> bool:
-    """设备端把这次手势标成被系统取消。"""
-    if error_code == GESTURE_CANCELLED_ERROR_CODE:
-        return True
+def is_gesture_cancelled_code(error_code: str) -> bool:
+    """PC Agent TCP 协议通过 error_code 判定手势是否被系统取消。"""
+    return error_code == GESTURE_CANCELLED_ERROR_CODE
+
+
+def is_gesture_cancelled_reason(message: str) -> bool:
+    """设备端 A11yInput 通过 A11yBridge 返回文案判定手势是否被系统取消。"""
     return GESTURE_CANCELLED_MARK in (message or "")
 
 

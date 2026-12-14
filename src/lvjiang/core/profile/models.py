@@ -103,8 +103,7 @@ class SyncTargetDef:
                 source=str(raw.get("source", "")).strip(),
                 lock_on_cap=bool(raw.get("lock_on_cap", True)),
             )
-        # 兼容裸字符串（隐式 1:1 倍率）
-        return cls(key=str(raw).strip())
+        raise TypeError(f"sync_targets 条目必须是对象，实际为 {type(raw).__name__}")
 
     def to_dict(self) -> dict[str, Any]:
         """序列化：仅输出非默认字段"""
@@ -138,7 +137,7 @@ def note_numeric_value(text: str) -> float | None:
 
 
 def parse_sync_targets(raw) -> list[SyncTargetDef]:
-    """解析 sync_targets 配置（dict / str / SyncTargetDef 混用列表）"""
+    """解析 sync_targets 配置（dict / SyncTargetDef 混用列表）"""
     if not isinstance(raw, list):
         return []
     return [SyncTargetDef.from_raw(s) for s in raw if s]
@@ -184,9 +183,9 @@ def format_sync_label(sync_key: str) -> str:
 class StepDef:
     """快捷增减幅度条目，携带来源描述
 
-    旧格式 int 兼容：仅幅度，source 为空。
+    无来源条目可简写为纯 int，加载后统一展开为逐条 StepDef。
     dict 可使用 value/source 表示单项，也可使用 values/sources
-    表示多项；加载后统一展开为逐条 StepDef。
+    表示多项。
     """
 
     value: int = 0
@@ -407,7 +406,7 @@ class QuotaKeyDef(KeyDef):
     steps:
         自定义增减幅度，正值=增加，负值=减少，每条可携带来源描述。
         例如 [{value: 100, source: 商店}] 右键菜单显示「商店(+100)」。
-        纯 int 条目兼容旧格式，菜单标签退回 ±N。
+        无来源条目可简写为纯 int，菜单标签显示 ±N。
     increment_only:
         单向增加模式。勾选后右键菜单只显示「增加...」，不提供减少功能。
     """

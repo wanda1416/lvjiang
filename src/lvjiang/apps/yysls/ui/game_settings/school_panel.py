@@ -363,12 +363,9 @@ class SchoolPanel(QWidget):
             edit.setText(self._weapon_of(combo.currentText().strip()))
 
     def _weapon_candidates(self) -> list[str]:
-        """武器候选：支持新格式（dict 列表）和旧格式（字符串列表）"""
+        """武器候选列表（dict 列表格式）"""
         raw = self._data.get("weapon_types") or []
-        return [
-            str(t["name"]) if isinstance(t, dict) else str(t)
-            for t in raw
-        ]
+        return [str(t["name"]) for t in raw if isinstance(t, dict) and t.get("name")]
 
     # ── 左侧列表 ──────────────────────────────────────────────
 

@@ -225,10 +225,7 @@ def format_profile_cell(kd: KeyDef, model_type: str,
         return str(int(value)), ""
 
     if model_type == MODEL_NOTE:
-        text = entry.value_text
-        if not text:
-            # 兼容：如果 value_text 为空但有数值 value，显示数值
-            text = str(int(value)) if value else ""
+        text = entry.value_text or ""
         if not text:
             return "", ""
         # 只有值本身是数字时才显示 X/Y：给「已完成」这种自由文本挂个

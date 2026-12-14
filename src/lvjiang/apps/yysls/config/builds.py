@@ -50,7 +50,6 @@ class BuildDefinition:
 
     @classmethod
     def from_dict(cls, key: str, data: dict) -> BuildDefinition:
-        # 兼容早期文件里遗留的 level：等级是模拟计算器的运行时参数，读取时忽略。
         return cls(
             id=key, name=str(data.get("name") or ""), playstyle=str(data.get("playstyle") or ""),
             chengyin=bool(data.get("chengyin", True)),

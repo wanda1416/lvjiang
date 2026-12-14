@@ -557,13 +557,8 @@ class AffixCapsPanel(QWidget):
 
         for row, level in enumerate(levels):
             entry = level_data[level]
-
-            # 兼容旧格式（直接是数值）
-            if isinstance(entry, (int, float)):
-                cap, chengyin = entry, None
-            else:
-                cap = entry.get("cap", 0)
-                chengyin = entry.get("chengyin")
+            cap = entry.get("cap", 0)
+            chengyin = entry.get("chengyin")
             # 缺失时只作展示默认值，用户改过或保存后即为原值
             if not isinstance(chengyin, (int, float)) or isinstance(chengyin, bool):
                 chengyin = derive_chengyin_cap(cap)
@@ -1054,18 +1049,14 @@ class AffixCapsPanel(QWidget):
         return category_data.get("_aliases", []) if isinstance(category_data, dict) else []
 
     def _is_grouped(self) -> bool:
-        """当前词组的词条名称是否分组（优先读 _group 字段，兼容旧数据用 isinstance 推断）"""
+        """当前词组的词条名称是否分组"""
         if not self._current_affix:
             return False
         affix_caps = self._data.get("affix_caps", {})
         category_data = affix_caps.get(self._current_affix, {})
         if not isinstance(category_data, dict):
             return False
-        group_flag = category_data.get("_group")
-        if group_flag is not None:
-            return bool(group_flag)
-        # 兼容旧数据：无 _group 字段时按 _aliases 类型推断
-        return isinstance(category_data.get("_aliases", []), dict)
+        return bool(category_data.get("_group", False))
 
     def _get_alias_groups(self) -> dict[str, list[str]]:
         """获取当前类别的词条分组（组名 → 词条名列表）"""

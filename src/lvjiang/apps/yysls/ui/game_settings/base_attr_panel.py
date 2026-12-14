@@ -122,10 +122,6 @@ class _RangeCell(QWidget):
         if isinstance(q_data, dict):
             self._min.setValue(q_data.get("min") or 0)
             self._max.setValue(q_data.get("max") or 0)
-        elif q_data is not None:
-            # 历史单值兼容展示：min=max
-            self._min.setValue(int(q_data))
-            self._max.setValue(int(q_data))
         else:
             self._min.setValue(0)
             self._max.setValue(0)
@@ -601,24 +597,14 @@ class BaseAttrPanel(QWidget):
     # ── 武器类型（weapon_types 注册表）──────────────────
 
     def _weapon_types(self) -> list[str]:
-        """武器名称列表（支持新旧两种格式）"""
+        """武器名称列表（dict 列表格式）"""
         raw = self._data.get("weapon_types") or []
-        return [
-            str(t["name"]) if isinstance(t, dict) else str(t)
-            for t in raw
-        ]
+        return [str(t["name"]) for t in raw if isinstance(t, dict) and t.get("name")]
 
     def _weapon_types_raw(self) -> list[dict]:
         """武器类型原始数据（dict 列表格式）"""
         raw = self._data.get("weapon_types") or []
-        result = []
-        for t in raw:
-            if isinstance(t, dict):
-                result.append(t)
-            else:
-                # 兼容旧格式：转换为 dict
-                result.append({"name": str(t)})
-        return result
+        return [t for t in raw if isinstance(t, dict)]
 
     def _wuxue_affix_candidates(self) -> list[str]:
         """武学增效词条候选（指定武学增效 类别的 _aliases）"""
@@ -1127,14 +1113,7 @@ class BaseAttrPanel(QWidget):
                     cell.set_value(q_data)
                     self._table.setCellWidget(row, col, cell)
                 else:
-                    if q_data is None:
-                        text = ""
-                    elif isinstance(q_data, dict):
-                        # 历史区间值兼容展示
-                        text = f"{q_data.get('min', '')}~{q_data.get('max', '')}"
-                    else:
-                        # 单值
-                        text = str(q_data)
+                    text = "" if q_data is None else str(q_data)
 
                     item = QTableWidgetItem(text)
                     self._table.setItem(row, col, item)

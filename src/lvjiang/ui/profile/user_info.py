@@ -376,11 +376,7 @@ def _format_detail_value(kd: KeyDef, model_type: str, data: dict) -> str:
 
     if model_type == MODEL_NOTE:
         text = entry.value_text
-        if text:
-            return str(text)
-        # 兼容旧数据：尚未迁入 value_text 时仍可展示原数值。
-        value = entry.value
-        return str(int(value)) if value else ""
+        return str(text) if text else ""
 
     value = entry.value
     if value is None:

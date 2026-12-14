@@ -279,7 +279,7 @@ class TestParseSyncKey:
 
 
 class TestParseSyncTargets:
-    def test_sync_target_lists_accept_both_formats_and_filter_empty(self):
+    def test_sync_target_lists_accept_dict_and_model_and_filter_empty(self):
         # list_of_dicts
         targets = parse_sync_targets([
             {"key": "stock:a", "ratio": 1.0},
@@ -289,10 +289,14 @@ class TestParseSyncTargets:
         assert targets[0].key == "stock:a"
         assert targets[1].ratio == -1.0
 
-        # list_of_strings
-        targets = parse_sync_targets(["stock:a", "stock:b"])
+        # list_of_models
+        targets = parse_sync_targets([SyncTargetDef(key="stock:a"), SyncTargetDef(key="stock:b")])
         assert len(targets) == 2
         assert targets[0].key == "stock:a"
+
+        # rejects bare string
+        with pytest.raises(TypeError, match="sync_targets 条目必须是对象"):
+            parse_sync_targets(["stock:a"])
 
         # filters_empty
         targets = parse_sync_targets([None, "", {"key": "stock:a"}])
@@ -390,6 +394,6 @@ class TestKeyDefSyncTargets:
         assert unchecked.to_dict()["lock_on_cap"] is False
         assert SyncTargetDef.from_raw(unchecked.to_dict()).lock_on_cap is False
 
-        # 裸字符串与实例两种兼容入口同样保持默认值。
-        assert SyncTargetDef.from_raw("stock:credits").lock_on_cap is True
+        with pytest.raises(TypeError, match="sync_targets 条目必须是对象"):
+            SyncTargetDef.from_raw("stock:credits")
         assert SyncTargetDef(key="stock:credits").lock_on_cap is True

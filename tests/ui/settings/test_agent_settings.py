@@ -12,7 +12,7 @@ def test_global_agent_drafts_only_save_agents_node(qtbot, tmp_path, monkeypatch)
     system.mkdir()
     source = {"other": {"keep": True}, "agents": {"download_agent": {"url": "https://example.invalid/download"},
               "items": [{"key": "example", "name": "Agent 示例", "export_path": str(tmp_path / "mcp.json"),
-                         "transport": "streamableHttp"}]}}
+                         "transport": "streamable-http"}]}}
     (system / "app.yaml").write_text(yaml.safe_dump(source, allow_unicode=True), encoding="utf-8")
     store = resolver.ConfigResolver(system, tmp_path / "local", dev_mode=False)
     monkeypatch.setattr(resolver, "_resolver", store)

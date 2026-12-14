@@ -413,9 +413,6 @@ class TuningResultsDialog(QDialog):
         rating = str(item.final_rating or "").strip()
         if self._rating_filter == "unrated":
             return not rating
-        # 历史数据通常保存稳定的英文 key；同时兼容曾保存显示文本的记录。
-        rating = {label: key for key, label in RATING_LABELS.items()}.get(
-            rating, rating)
         return rating == self._rating_filter
 
     def _search_matches(self, item: TuningEquipmentResult) -> bool:

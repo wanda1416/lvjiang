@@ -40,9 +40,8 @@ class AgentSettings:
                 raise ValueError("请填写 Agent 名称和导出文件路径")
             key = item["key"].strip()
             transport = item.get("transport", "streamable-http")
-            if key in keys or transport not in {"streamable-http", "streamableHttp", "http"}:
+            if key in keys or transport != "streamable-http":
                 raise ValueError("Agent 标识重复或接入格式无效")
-            # 这些值是同一协议的客户端拼写，读取旧配置后统一为标准名称。
             target = AgentTarget(key, item["name"].strip(), item["export_path"].strip())
             if not target.path.is_absolute():
                 raise ValueError("Agent 导出路径需为绝对路径或以 ~/ 开头")

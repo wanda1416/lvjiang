@@ -42,13 +42,9 @@ def _load_config() -> tuple[list[str], list[str], set[str]]:
     if not isinstance(raw_weapon_types, list) or not raw_weapon_types:
         raise RuntimeError(f"attributes.yaml 中 weapon_types 缺失或为空: {rel}")
 
-    # 支持两种格式：
-    # - 旧格式：纯字符串列表 ["剑", "枪", ...]
-    # - 新格式：dict 列表 [{name: "剑", wuxue_affix: "剑武学增伤"}, ...]
-    weapon_types = [
-        str(t["name"]) if isinstance(t, dict) else str(t)
-        for t in raw_weapon_types
-    ]
+    if not all(isinstance(t, dict) and t.get("name") for t in raw_weapon_types):
+        raise RuntimeError(f"attributes.yaml 中 weapon_types 条目格式无效: {rel}")
+    weapon_types = [str(t["name"]) for t in raw_weapon_types]
 
     # ── affix_caps ──
     affix_caps = data.get("affix_caps") or {}

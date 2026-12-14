@@ -33,10 +33,13 @@ from .models import StoryEntry, load_all, upsert_entry
 GROUP = "自动剧情"
 
 
-def _blocks(_wf, scene: str, area: str) -> list[dict]:
+def _blocks(_engine, scene: str, area: str) -> list[dict]:
     """取区域内所有文字块；OCR 能力缺失时返回空列表而非抛错。"""
+    if _engine is None:
+        logger.warning(f"story: 读取区域 [{scene}].[{area}] 失败: 缺少工作流引擎")
+        return []
     try:
-        return _wf.ocr_region_blocks(scene, area)
+        return _engine._ensure_workflow().ocr_region_blocks(scene, area)
     except Exception as exc:  # noqa: BLE001
         logger.warning(f"story: 读取区域 [{scene}].[{area}] 失败: {exc}")
         return []
@@ -50,7 +53,7 @@ def _blocks(_wf, scene: str, area: str) -> list[dict]:
     },
 )
 def story_options(
-    _wf,
+    _engine,
     scene: str = "general_chat",
     area: str = "dialogue_options",
 ) -> list[str]:
@@ -62,7 +65,7 @@ def story_options(
             ...
         end
     """
-    return [block["text"] for block in _blocks(_wf, scene, area) if block.get("text")]
+    return [block["text"] for block in _blocks(_engine, scene, area) if block.get("text")]
 
 
 @builtin_func(
@@ -73,7 +76,7 @@ def story_options(
     },
 )
 def story_pick(
-    _wf,
+    _engine,
     scene: str = "general_chat",
     area: str = "dialogue_options",
 ) -> FoundRegion | str:
@@ -90,7 +93,7 @@ def story_pick(
             pause("遇到未收录选项，请手动选择后在「燕云 → 自动剧情」补充")
         end
     """
-    blocks = _blocks(_wf, scene, area)
+    blocks = _blocks(_engine, scene, area)
     options = [block["text"] for block in blocks if block.get("text")]
     if not options:
         logger.debug("story_pick: 当前画面没有识别到选项")

@@ -66,24 +66,6 @@ class ReferenceSpaces:
         }
         return sorted(names)
 
-    @staticmethod
-    def warn_legacy_roster(layer_dir: Path, default_space: str = DEFAULT_SPACE) -> None:
-        """旧版 references.yaml 已作废：存在即提示，内容一律忽略。"""
-        legacy = layer_dir / "references.yaml"
-        if not legacy.exists():
-            return
-        try:
-            data = load_yaml(legacy)
-        except Exception:
-            data = {}
-        if data.get("references") is not None or data.get("meta_schema") is not None:
-            logger.error(
-                f"{legacy} 是更早的单空间覆盖层格式且已不再读取，"
-                f"请手动改名为 references/{default_space}.yaml 以保留数据"
-            )
-        else:
-            logger.info(f"空间名册已作废（空间改为扫描目录得出），可删除: {legacy}")
-
     def read_active(self) -> str:
         """读取 actives.space（interface.json）。"""
         value = self._interface_store().get_active("space")

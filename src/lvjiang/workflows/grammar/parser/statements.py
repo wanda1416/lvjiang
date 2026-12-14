@@ -820,10 +820,6 @@ class _StmtMixin(_StmtMixinBase):
         if isinstance(arg, TupleLiteral):
             # wait_range → TupleLiteral（支持混合数字和变量）
             return Wait(delay=arg, line_no=self._line(items))
-        if isinstance(arg, tuple) and len(arg) == 2:
-            # 向后兼容：旧式 Python tuple
-            return Wait(delay=TupleLiteral(elements=[Literal(value=float(arg[0])), Literal(value=float(arg[1]))]),
-                        line_no=self._line(items))
         if isinstance(arg, VarRef):
             # $var → 动态等待时间
             return Wait(delay=arg, line_no=self._line(items))

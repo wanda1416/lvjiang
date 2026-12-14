@@ -34,7 +34,7 @@ class _PanelMixin(_EngineMixinBase):
     def _resolve_with_func(self, func_name: str) -> Callable[[Any], Any] | None:
         """解析 panel ``with`` 转换函数，补齐与 DSL 一致的首参注入。
 
-        外置脚本函数可以声明 ``_engine`` / ``_wf`` 首参；这里把它当作「吃一个
+        外置脚本函数可以声明 ``_engine`` 首参；这里把它当作「吃一个
         值」的转换器调用，注入规则必须与 ``call_function`` 相同，否则行值会被
         当作 ``_engine`` 传进去，参数静默错位。
         """

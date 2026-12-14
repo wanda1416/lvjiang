@@ -282,7 +282,7 @@ def _get_item_name(_engine, item_id: str) -> str:
 ```
 
 函数名在全局命名空间里唯一：与内置函数或其他插件重名会在加载阶段直接报错（不静默覆盖），
-首参命名为 `_engine` / `_wf` 时分别注入引擎与工作流实例。
+首参命名为 `_engine` 时自动注入引擎实例。
 
 ### 6. 添加复杂工作流（可选）
 
@@ -407,7 +407,7 @@ class AutoFarmWorkflow(BaseWorkflow):
   `config_policy_modules` 的 bootstrap 顺序与门禁
 - [配置分层：system / local](../../../40-reference/01-config/02-config-layering.md)：插件声明自己的合并策略与受保护列表
 - [DSL 模块化与内置函数](../../../40-reference/02-dsl/07-subworkflows.md)：`@builtin_func` 注册、
-  重名拒绝与 `_engine` / `_wf` 注入
+  重名拒绝与 `_engine` 注入
 - [插件国际化](../05-platform/08-i18n.md)：`config/i18n/apps/<app>/<lang>.yaml` 与
   `load_app_i18n`
 - [公共后台服务](../05-platform/11-background-services.md)

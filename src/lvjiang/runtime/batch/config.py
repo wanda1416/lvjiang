@@ -284,7 +284,7 @@ class BatchConfig:
             return BatchConfig()
         version = data.get("version")
         if version != BATCH_CONFIG_VERSION:
-            logger.error("批量配置仅支持 v2，请先在 0.13.15 保存配置或重新配置")
+            logger.error("批量配置仅支持 v2，请重新配置")
             return BatchConfig()
         configs: dict[str, BatchConfigItem] = {}
         groups = data.get("groups", {})

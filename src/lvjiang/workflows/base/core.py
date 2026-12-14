@@ -139,7 +139,6 @@ class BaseWorkflow(
         """调用内置函数或本次 import 的外置脚本函数
 
         若函数第一参数名为 _engine，自动注入当前 Engine 实例。
-        若函数第一参数名为 _wf，自动注入 workflow 实例（兼容旧代码）。
 
         外置脚本函数先在引擎私有命名空间里找：同一份内置函数表被所有引擎
         共享，脚本函数则各引擎各的，重名在加载阶段就已拒绝。
@@ -158,6 +157,4 @@ class BaseWorkflow(
         if inject == 'engine':
             # engine 为 None 时也要占位注入，否则用户参数会错位绑到 _engine 形参上
             return fn(engine, *args)
-        if inject == 'wf':
-            return fn(self, *args)
         return fn(*args)

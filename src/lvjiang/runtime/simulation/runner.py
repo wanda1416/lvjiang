@@ -135,10 +135,8 @@ def _preflight(
             internal_eval = isinstance(value, Eval) and value.func_name in {
                 "__expr__",
                 "__literal__",
-                "__empty_dict__",
                 "__dict__",
                 "__list__",
-                "__range__",
                 "__tuple__",
                 "__default__",
                 "__arith__",

@@ -78,11 +78,7 @@ class _ControlFlowMixin(_EngineMixinBase):
                 continue
 
     def _exec_loop(self, node: Loop):
-        if isinstance(node.count, str):
-            # 兼容旧式裸 NAME 变量：loop execute_times
-            value = self.variables.get(node.count)
-        else:
-            value = self._resolve(node.count)
+        value = self._resolve(node.count)
         try:
             count = int(value) if value is not None else 0
         except (TypeError, ValueError):

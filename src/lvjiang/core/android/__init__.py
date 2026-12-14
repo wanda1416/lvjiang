@@ -7,7 +7,6 @@
 - scrcpy_capture.py: AndroidStreamCapture，继承 CaptureBackend，基于 scrcpy 4.1 server H.264 视频流
 - agent.py         : AgentClient / AgentCapture / AgentInput，经 adb forward 连接手机上的律匠 app，
                      截图与手势由 app 内的无障碍服务（或 Shizuku）落地
-- bootstrap.py     : 已废弃（保留为兼容桩）
 
 工厂函数：
 - connect_agent(device)：建立满足任务执行条件的严格连接

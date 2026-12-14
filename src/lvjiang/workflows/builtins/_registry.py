@@ -47,7 +47,7 @@ def _capture_stack() -> list[dict[str, Callable]]:
 FALLBACK_GROUP = "其他"
 
 #: 引擎自动注入的首参，不在管理界面的参数表里展示
-INJECTED_PARAMS = frozenset({"_engine", "_wf"})
+INJECTED_PARAMS = frozenset({"_engine"})
 
 
 @dataclass(frozen=True)
@@ -101,7 +101,7 @@ def builtin_func(
         def _split(s, *args):
             ...
 
-    变参用 ``"*args"`` / ``"**kwargs"`` 作为 key；``_engine`` / ``_wf``
+    变参用 ``"*args"`` / ``"**kwargs"`` 作为 key；``_engine``
     是引擎注入参数，不要写进 params。
     """
     def decorator(fn: Callable):
@@ -196,7 +196,7 @@ def iter_function_metas() -> list[FunctionMeta]:
 def signature_params(fn: Callable) -> list[ParamSpec]:
     """按真实签名列出参数，含义取自元数据（未声明则为空串）
 
-    引擎注入的 ``_engine`` / ``_wf`` 首参不展示：它们在 DSL 里不是用户参数。
+    引擎注入的 ``_engine`` 首参不展示：它们在 DSL 里不是用户参数。
     """
     meta = getattr(fn, "_meta", None)
     meanings = meta.params if meta is not None else {}
@@ -253,15 +253,13 @@ def validate_function_meta(name: str) -> list[str]:
 
 
 def _inject_kind(fn: Callable) -> str | None:
-    """首参为 _engine / _wf 时记录注入类型，避免每次调用都反射"""
+    """首参为 _engine 时记录注入类型，避免每次调用都反射"""
     try:
         parameters = list(inspect.signature(fn).parameters)
     except (TypeError, ValueError):
         return None
     if parameters and parameters[0] == "_engine":
         return "engine"
-    if parameters and parameters[0] == "_wf":
-        return "wf"
     return None
 
 

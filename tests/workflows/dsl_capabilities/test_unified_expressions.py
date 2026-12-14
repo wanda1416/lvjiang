@@ -127,14 +127,3 @@ end
 ''')
 
     assert values["sum"] == 9
-
-
-def test_legacy_bare_loop_variable_is_executable():
-    values = run('''eval $times = 2
-eval $count = 0
-loop times
-    eval $count = $count + 1
-end
-''')
-
-    assert values["count"] == 2

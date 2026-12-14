@@ -1049,13 +1049,6 @@ class _ActionsMixin(_EngineMixinBase):
             seconds = random.uniform(lo, hi)
             logger.debug(f"元组随机等待 ({lo}, {hi}) → {seconds:.2f}s")
             self._ensure_workflow().wait_seconds(seconds)
-        elif isinstance(delay, tuple) and len(delay) == 2:
-            # 向后兼容：旧式 Python tuple
-            import random
-            lo, hi = float(delay[0]), float(delay[1])
-            seconds = random.uniform(lo, hi)
-            logger.debug(f"随机等待 {lo}~{hi}s → {seconds:.2f}s")
-            self._ensure_workflow().wait_seconds(seconds)
         elif isinstance(delay, VarRef):
             # 动态等待：wait $var → 解析变量值
             val = self.variables.get(delay.name)

@@ -234,8 +234,6 @@ class ReferenceDatabase:
         """
         # 空间列表与激活空间（路径属性依赖 self.spaces.active，必须最先解析）
         self.spaces.refresh()
-        if self._local_spaces_dir_override is None:  # override 场景（测试）不体检真实 config
-            ReferenceSpaces.warn_legacy_roster(get_resolver().local_dir)
         self.spaces.resolve_active()
         self._load_active_space()
 

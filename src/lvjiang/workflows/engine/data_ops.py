@@ -408,13 +408,6 @@ class _DataOpsMixin(_EngineMixinBase):
                 logger.debug(f"eval: {node.target} = {lit_val!r}")
             return
 
-        # 空字典初始化：eval $var = {}（兼容旧规则）
-        if node.func_name == "__empty_dict__":
-            if node.target is not None:
-                self.variables[node.target] = {}
-                logger.debug(f"eval: {node.target} = {{}}")
-            return
-
         # 字典字面量：eval $var = {"k": v, ...}
         if node.func_name == "__dict__":
             raw_dict = node.func_args[0]
@@ -430,16 +423,6 @@ class _DataOpsMixin(_EngineMixinBase):
                 list_val = [self._resolve(item) for item in node.func_args]
                 self.variables[node.target] = list_val
                 logger.debug(f"eval: {node.target} = {list_val!r}")
-            return
-
-        # 范围元组赋值：eval $var = (1, 2) 或 $var = (1, 2)
-        # 注：range_literal 现已改为返回 TupleLiteral，此路径从解析器侧已不可达，
-        # 保留作为防御性兼容，以防旧版本 AST 序列化数据流入
-        if node.func_name == "__range__":
-            if node.target is not None:
-                range_val = node.func_args[0].value  # (float, float)
-                self.variables[node.target] = range_val
-                logger.debug(f"eval: {node.target} = {range_val!r}")
             return
 
         # 泛化元组赋值：eval $var = ($a, $b) / eval $var = (1, $b)

@@ -423,8 +423,8 @@ for_stmt: "for"i NAME "in"i (for_range | expression) _NL (_NL | statement)* "end
 for_range: "[" expression RANGE_OP expression "]"
 RANGE_OP.2: /\.\.\./
 
-// 保留旧式裸 NAME 变量；其余计数值使用完整表达式。
-loop_count_stmt: "loop"i (expression | NAME) _NL (_NL | statement)* "end"i _NL
+// 计数值使用完整表达式。
+loop_count_stmt: "loop"i expression _NL (_NL | statement)* "end"i _NL
 
 loop_while_stmt: "loop"i "while"i expression _NL (_NL | statement)* "end"i _NL
 

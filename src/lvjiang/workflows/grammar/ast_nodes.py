@@ -336,7 +336,7 @@ class ForRange:
 
 @dataclass(frozen=True)
 class Loop:
-    count: Any      # 数值表达式 | str（兼容裸 NAME 变量）
+    count: Any      # 数值表达式
     body: list = field(default_factory=list)
     line_no: int = 0
 

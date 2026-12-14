@@ -18,7 +18,7 @@ from pathlib import Path
 DEFAULT_SCRIPT_GROUP = "本地脚本"
 
 #: 引擎注入的首参，不展示
-INJECTED_PARAMS = frozenset({"_engine", "_wf"})
+INJECTED_PARAMS = frozenset({"_engine"})
 
 
 @dataclass(frozen=True)
@@ -34,7 +34,7 @@ class ScannedFunction:
     path: Path | None = None
     rel_path: str = ""
     line: int = 0
-    #: 首参为 _engine/_wf 时记录注入类型；这类函数不能在面板里试算
+    #: 首参为 _engine 时记录注入类型；这类函数不能在面板里试算
     injected: str | None = None
     #: (参数名, 默认值源码, 类型注解源码)，顺序与函数签名一致
     param_specs: list[tuple[str, str, str]] = field(default_factory=list)
@@ -178,15 +178,13 @@ def _constant_str(node) -> str | None:
 
 
 def _injected_kind(node) -> str | None:
-    """首参为 _engine / _wf 时记录注入类型"""
+    """首参为 _engine 时记录注入类型"""
     args = node.args.args
     if not args:
         return None
     first = args[0].arg
     if first == "_engine":
         return "engine"
-    if first == "_wf":
-        return "wf"
     return None
 
 

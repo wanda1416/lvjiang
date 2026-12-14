@@ -256,8 +256,6 @@ class _ModuleControlMixin(_ModuleControlMixinBase):
             count = int(count_val)  # number 规则产出 float，loop 需要 int
         elif isinstance(count_val, VarRef):
             count = count_val  # 变量引用，运行时解析
-        elif isinstance(count_val, Token):
-            count = str(count_val)
         else:
             count = count_val
         body = self._flatten_body(items[1:])

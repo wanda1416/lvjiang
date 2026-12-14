@@ -560,15 +560,6 @@ class AdbDevice:
             raise RuntimeError(output or f"adb install 失败（{process.returncode}）")
         return output
 
-    def start_shell_process(self, *args: str) -> subprocess.Popen:
-        """启动一个 adb shell 子进程（历史用于常驻 minicap/minitouch，现保留为兼容桩）"""
-        return subprocess.Popen(
-            [*self._base(), "shell", *args],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            **SUBPROCESS_NO_WINDOW,
-            **adb_subprocess_env_kwargs(),
-        )
-
     # ─── 设备属性（带缓存）─────────────────────────────────
 
     def get_resolution(self) -> tuple[int, int]:

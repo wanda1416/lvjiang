@@ -262,7 +262,7 @@ class BuiltinFunctionPanel(QWidget):
         self.preview_button.setEnabled(can_preview)
         self.preview_button.setToolTip(
             "" if can_preview
-            else tr("该函数需要引擎注入（_engine/_wf），只能在脚本执行时调用")
+            else tr("该函数需要引擎注入（_engine），只能在脚本执行时调用")
         )
         self.preview_output.clear()
 
@@ -299,7 +299,7 @@ class BuiltinFunctionPanel(QWidget):
         """试算用：编译执行一次脚本并取回目标函数。
 
         与引擎加载同源（compile + exec + 捕获注册），区别是不经过引擎实例，
-        所以需要 ``_engine`` / ``_wf`` 的函数在界面上已被禁用。
+        所以需要 ``_engine`` 的函数在界面上已被禁用。
         """
         if entry.script_path is None:
             return None

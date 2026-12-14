@@ -84,16 +84,27 @@ def test_guard_allows_writes_outside_protected_config(tmp_path):
 
 
 @pytest.mark.skipif(
-    os.rmdir not in os.supports_dir_fd,
-    reason="当前平台不支持 rmdir(dir_fd=...)，不存在该相对路径场景",
+    os.rmdir not in os.supports_dir_fd or not Path("/proc/self/fd").is_dir(),
+    reason="当前平台不支持基于 /proc/self/fd 的 rmdir(dir_fd=...) 解析",
 )
 def test_guard_resolves_relative_mutation_against_dir_fd(tmp_path):
     """临时目录下同名 config 不能被误判为项目 config。"""
     protected = tmp_path / "workspace" / "config"
+    protected.mkdir(parents=True)
     outside = tmp_path / "pytest-cleanup"
     target = outside / "config"
     target.mkdir(parents=True)
 
+    repo_root = Path(__file__).parents[2]
+    env = {
+        **os.environ,
+        "PYTHONIOENCODING": "utf-8",
+        "PYTHONPATH": (
+            f"{repo_root}{os.pathsep}{os.environ['PYTHONPATH']}"
+            if os.environ.get("PYTHONPATH")
+            else str(repo_root)
+        ),
+    }
     script = f"""
 import os
 from pathlib import Path
@@ -109,7 +120,8 @@ finally:
 """
     result = subprocess.run(
         [sys.executable, "-c", script],
-        cwd=Path(__file__).parents[2],
+        cwd=protected.parent,
+        env=env,
         text=True,
         encoding="utf-8",
         capture_output=True,

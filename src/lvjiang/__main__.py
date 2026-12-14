@@ -67,6 +67,10 @@ class _InterceptHandler(logging.Handler):
             level: str | int = logger.level(record.levelname).name
         except ValueError:  # 自定义 level 不在 loguru 级别表里
             level = record.levelno
+        # httpx 对每次正常请求都以标准库 INFO 打印，统一降为 DEBUG 避免刷屏 INFO，
+        # 同时仍保留在 DEBUG 级别的文件日志中供事后复盘。
+        if level == "INFO" and (record.name == "httpx" or record.name.startswith("httpx.")):
+            level = "DEBUG"
 
         # 直接用 logging record 自带的调用点覆盖 loguru 的 {name}/{function}/{line}。
         # 不用 opt(depth=...)：回溯层数随 Python 版本变化，写死后会把调用方显示成

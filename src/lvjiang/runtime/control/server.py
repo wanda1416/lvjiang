@@ -713,10 +713,14 @@ def _make_handler(server: ControlServer) -> type[BaseHTTPRequestHandler]:
                     self._send_json(HTTPStatus.BAD_REQUEST,
                                     {"ok": False, "error": "缺少动作名"})
                     return
-                from ..plugins import get_registry
+                from ..plugins import get_plugin_host, get_registry
 
-                handler = get_registry().get(
-                    "control_action_handlers", {}).get(action)
+                spec = get_plugin_host().control_action(action)
+                handler = (
+                    spec.handler
+                    if spec is not None
+                    else get_registry().get("control_action_handlers", {}).get(action)
+                )
                 if handler is None:
                     self._send_json(HTTPStatus.NOT_FOUND,
                                     {"ok": False, "error": f"未知动作: {action}"})

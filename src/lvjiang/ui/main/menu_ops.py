@@ -30,7 +30,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from lvjiang.runtime.plugins import get_registry
+from lvjiang.runtime.plugins import get_plugin_host, get_registry
 
 from ...core.config import load_user_config
 from ...i18n import tr
@@ -245,8 +245,10 @@ class MenuOpsMixin(_MainWindowMixinBase):
             getattr(getattr(self, "_user_config", None), "menu_shortcuts", {}) or {})
 
         # ── 插件菜单（一个插件一个菜单，插在帮助之前）──
-        registry = get_registry()
-        for builder in registry.get("menu_builders", []):
+        builders = get_plugin_host().menu_builders() or get_registry().get(
+            "menu_builders", []
+        )
+        for builder in builders:
             try:
                 builder(self, menubar)
             except Exception:  # noqa: BLE001

@@ -28,7 +28,7 @@ from typing import Any
 import pytest
 
 from lvjiang.runtime import plugins
-from lvjiang.runtime.plugins import AppHooks
+from lvjiang.runtime.plugins import AppHooks, PluginHost
 
 #: 假插件的插件 ID；刻意不与任何真实插件重名。
 FAKE_APP_ID = "demo_app"
@@ -40,6 +40,16 @@ def fake_hooks(**fields: Any) -> AppHooks:
     fields.setdefault("id", FAKE_APP_ID)
     fields.setdefault("name", FAKE_APP_NAME)
     return AppHooks(**fields)
+
+
+def use_plugin_host(monkeypatch: pytest.MonkeyPatch, host: PluginHost) -> PluginHost:
+    """用独立的 ``PluginHost`` 替换全局宿主与兼容注册表。"""
+    mirror: dict[str, Any] = {}
+    host._mirror_registry = mirror
+    host.export_legacy_registry(mirror)
+    monkeypatch.setattr(plugins, "_DEFAULT_HOST", host)
+    monkeypatch.setattr(plugins, "_GLOBAL_REGISTRY", mirror)
+    return host
 
 
 def use_registered_hooks(monkeypatch: pytest.MonkeyPatch, *hooks: AppHooks) -> None:

@@ -83,9 +83,13 @@ class TelemetryConsentDialog(QDialog):
 
     @staticmethod
     def _disclosure_markdown() -> str:
-        from ...runtime.plugins import get_registry
+        from ...runtime.plugins import get_plugin_host, get_registry
+
+        disclosures = get_plugin_host().telemetry_disclosures() or get_registry().get(
+            "telemetry_disclosures", ()
+        )
         lines: list[str] = []
-        for item in get_registry().get("telemetry_disclosures", ()):
+        for item in disclosures:
             lines.append(f"- **{tr(item.title)}**：{tr(item.purpose)}")
             lines.extend(f"  - {tr(text)}" for text in item.collected)
             lines.extend(f"  - {tr('不收集')}：{tr(text)}" for text in item.excluded)

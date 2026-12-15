@@ -1936,17 +1936,20 @@ class SettingsDialog(QDialog):
         （ui/notices/telemetry_consent_dialog.py）读的是同一份声明，两处
         描述天然一致，不会各说各的。
         """
-        from ...runtime.plugins import get_registry
+        from ...runtime.plugins import get_plugin_host, get_registry
 
+        disclosures = get_plugin_host().telemetry_disclosures() or get_registry().get(
+            "telemetry_disclosures", ()
+        )
         parts = [
             f"{tr(item.purpose)}；{tr('不收集')}：{'、'.join(tr(text) for text in item.excluded)}"
             if item.excluded else tr(item.purpose)
-            for item in get_registry().get("telemetry_disclosures", ())
+            for item in disclosures
         ]
         history_notices = [
             tr("开启后会补传最近 {days} 天内尚未上报的相关历史数据；关闭期间的记录仍保存在本地。").format(
                 days=vars(item).get("historical_upload_days"))
-            for item in get_registry().get("telemetry_disclosures", ())
+            for item in disclosures
             if vars(item).get("historical_upload_days")
         ]
         if not parts:

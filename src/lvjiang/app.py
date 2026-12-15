@@ -197,19 +197,31 @@ def run_app(hooks_list: list[Any] | None = None) -> int:
     install_wheel_guard(_app)
 
     from .core.access import is_readonly
+    from .runtime.plugins import get_plugin_host
+    from .ui.main.title import compose_window_title
 
     _window = MainWindow()
-    if is_readonly():
+    readonly = is_readonly()
+    elevated = is_process_elevated() is True
+    if readonly or elevated:
+        brandings = get_plugin_host().brandings()
+        if brandings:
+            _window.setWindowTitle(
+                compose_window_title(brandings, readonly=readonly, elevated=elevated)
+            )
+        else:
+            title = _window.windowTitle()
+            if readonly and not title.endswith(" [只读实例]"):
+                title = title + " [只读实例]"
+            if elevated:
+                title = mark_title(title, True)
+            _window.setWindowTitle(title)
+    if readonly:
         from PyQt6.QtWidgets import QLabel
         notice = "只读实例：全局热键由另一实例持有"
-        _window.setWindowTitle(_window.windowTitle() + " [只读实例]")
         status = _window.statusBar()
         if status is not None:
             status.addPermanentWidget(QLabel(notice, _window))
-    # 以管理员权限启动时在标题上标出来：提权后注入/窗口控制的行为与普通启动不同，
-    # 用户需要一眼看到自己现在处在提权状态。读不到令牌（非 Windows/查询失败）不标。
-    if is_process_elevated() is True:
-        _window.setWindowTitle(mark_title(_window.windowTitle(), True))
     _window.setUpdatesEnabled(True)   # 构造期重绘已关闭，show 前恢复
     _window.show()
 

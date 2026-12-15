@@ -44,7 +44,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from lvjiang.runtime.plugins import get_registry
+from lvjiang.runtime.plugins import WindowBranding, get_plugin_host, get_registry
 from lvjiang.ui.widgets.combo_box import AutoWidthComboBox
 
 from ...core.config import load_available_envs, load_env, load_user_config
@@ -78,6 +78,7 @@ from .run_control import (
     RunControlMixin,
 )
 from .startup_ops import StartupOpsMixin
+from .title import DEFAULT_TITLE_KEY, compose_window_title
 from .tray_ops import TrayOpsMixin
 from .ui_state import UiStateMixin
 from .window_ops import WindowOpsMixin, bg_capture_tip
@@ -88,7 +89,7 @@ class _LogBridge(QObject):
     append_log = pyqtSignal(object)
 
 
-DEFAULT_TITLE = tr("律匠 - 通用视觉 RPA 引擎")
+DEFAULT_TITLE = tr(DEFAULT_TITLE_KEY)
 _TOP_COMBO_CHARACTER_CAPACITY = 6
 _PLAN_CONTEXT_LOCK_MESSAGE = tr(
     "当前正在使用方案，如需手动调整请先切换为「自定义」")
@@ -302,9 +303,18 @@ class MainWindow(
         # 在 show() 之前触发 DWM 短暂渲染出一帧小窗口
         self.setUpdatesEnabled(False)
         registry = get_registry()
+        plugin_host = get_plugin_host()
 
         # 标题
-        title = registry.get("window_title") or _get_title_with_version()
+        brandings = plugin_host.brandings()
+        if not brandings and registry.get("window_title"):
+            brandings = (
+                WindowBranding(
+                    title=str(registry["window_title"]),
+                    include_version=False,
+                ),
+            )
+        title = compose_window_title(brandings)
         self.setWindowTitle(title)
         self.setMinimumSize(1000, 700)
 
@@ -381,6 +391,7 @@ class MainWindow(
         self._backend = None
         self._cleanup_callbacks: list = []  # 插件注册的关闭时清理回调
         self._close_guards: list = []  # 插件注册的关闭前确认守卫
+        self._plugin_states: dict[str, dict[str, Any]] = {}
         # 插件的统一投递路由器与运行事件监听器；宿主只做转发，不解析内部结构。
         self._submission_router: SubmissionRouter | None = None
         self._run_event_listeners: list[RunEventListener] = []
@@ -405,6 +416,7 @@ class MainWindow(
         # ── 构建 UI ──
         self._setup_menu()
         self._setup_ui()
+        self._init_plugin_lifecycle()
         self._build_tray_icon()
         # 启动即后台恢复账号登录态并预取数据；账户管理对话框因此开箱即已登录。
         # 只读实例由 restore_async 内部直接跳过（不碰凭据库、不联网）。
@@ -1260,12 +1272,35 @@ class MainWindow(
         self.tabs.currentChanged.connect(self._save_tab_indices)
 
     def _add_plugin_tabs(self, tab_widget: QTabWidget, registry_key: str):
-        """消费注册表中的插件 Tab builder；单个失败只记日志不中断。
+        """消费宿主中的插件 Tab 贡献；单个失败只记日志不中断。
 
         builder 允许返回 ``None``：插件在自身条件不满足时可静默跳过建页签，
         宿主不再添加空页签。
         """
         added = set(getattr(tab_widget, "_plugin_tab_builders", ()))
+        host = get_plugin_host()
+        typed_tabs = (
+            host.left_tabs()
+            if registry_key == "left_tab_builders"
+            else host.right_tabs()
+        )
+        if typed_tabs:
+            for tab in typed_tabs:
+                if tab.builder in added:
+                    continue
+                try:
+                    widget = tab.builder(self)
+                except Exception:  # noqa: BLE001
+                    logger.exception(f"插件 Tab「{tab.label}」构建失败")
+                    continue
+                if widget is not None:
+                    if tab.id and not getattr(widget, "ui_page_key", ""):
+                        widget.ui_page_key = tab.id
+                    tab_widget.addTab(widget, tr(tab.label))
+                    added.add(tab.builder)
+            tab_widget._plugin_tab_builders = added  # type: ignore[attr-defined]
+            return
+
         for label, builder in get_registry().get(registry_key, []):
             if builder in added:
                 continue
@@ -1280,6 +1315,22 @@ class MainWindow(
         tab_widget._plugin_tab_builders = added  # type: ignore[attr-defined]
 
     # ─── 宿主 API（供插件页面使用）──────────────────────
+
+    def plugin_state(self, plugin_id: str) -> dict[str, Any]:
+        """返回指定插件在当前主窗口上的隔离状态字典。"""
+        return self._plugin_states.setdefault(plugin_id, {})
+
+    def _init_plugin_lifecycle(self) -> None:
+        host = get_plugin_host()
+        for guard in host.window_close_guards():
+            self.register_close_guard(guard)
+        for cleanup in host.window_cleanup_callbacks():
+            self.register_cleanup(cleanup)
+        for callback in host.window_ready_callbacks():
+            try:
+                callback(self)
+            except Exception:  # noqa: BLE001
+                logger.exception("插件 window_ready 回调执行失败")
 
     def register_cleanup(self, callback) -> None:
         """注册关闭时清理回调（插件在初始化时调用）"""

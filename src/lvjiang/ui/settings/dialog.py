@@ -116,21 +116,22 @@ def _radio_row(*buttons: QRadioButton) -> QWidget:
 
 
 def _align_radio_columns(*rows: list[QRadioButton]) -> None:
-    """让各行的第二个单选纵向对齐。
+    """按列对齐多行单选按钮，使每列起点与间距在各行间保持一致。
 
-    每行第一个单选的文字长短不一（「前台输入 (SendInput)」比
-    「ADB shell input 指令执行」短），HBoxLayout 紧挨着排，第二个单选的起始位置
-    就各行各样。把第一列按最宽的那个撑成等宽，第二列自然成列。
+    每行各单选的文字长短不一（「前台输入 (SendInput)」比
+    「ADB shell input 指令执行」短），HBoxLayout 紧挨着排，后续列的起始位置
+    就各行各样。按列把每一列撑成该列最宽按钮的宽度，各列自然成列且间距统一。
 
     按 sizeHint 算而不是写死像素：这些文案要过 i18n，英文下宽度完全不同。
     """
-    first_column = [row[0] for row in rows if row]
-    if not first_column:
-        return
-    width = max(button.sizeHint().width() for button in first_column)
-    for button in first_column:
-        button.setMinimumWidth(width)
-
+    max_cols = max((len(row) for row in rows), default=0)
+    for col in range(max_cols):
+        column_buttons = [row[col] for row in rows if col < len(row)]
+        if len(column_buttons) < 2:
+            continue
+        width = max(button.sizeHint().width() for button in column_buttons)
+        for button in column_buttons:
+            button.setMinimumWidth(width)
 
 def _form_divider() -> QFrame:
     """功能分组之间的分隔线"""
@@ -593,7 +594,7 @@ class SettingsDialog(QDialog):
             self._capture_static_radio,
         ))
 
-        # 四行的第二个单选纵向对齐（后台输入 / 后台截图 / 端侧执行 / 省流截图）
+        # 四行单选按列纵向对齐（第 1、2 列等宽对齐，第 3 个选项同排保持统一间距）
         _align_radio_columns(
             [self._input_fg_radio, self._input_bg_radio],
             [self._desktop_capture_fg_radio, self._desktop_capture_bg_radio],

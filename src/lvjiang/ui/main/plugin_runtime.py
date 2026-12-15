@@ -30,9 +30,17 @@ class PluginRuntime:
         return self._host._execution_targets.active_target_id
 
     def _describe(self, target) -> RuntimeTarget:
-        return RuntimeTarget(target.id, target.display_name, str(target.kind), target.ready,
-                             target.id == self.current_target_id,
-                             self._host._run_manager.run_for_target(target.id) is not None)
+        return RuntimeTarget(
+            target.id,
+            target.display_name,
+            str(target.kind),
+            target.ready,
+            target.id == self.current_target_id,
+            self._host._run_manager.run_for_target(target.id) is not None,
+            device_execution=bool(
+                target.kind == "adb" and getattr(target, "agent", None) is not None
+            ),
+        )
 
     def targets(self) -> tuple[RuntimeTarget, ...]:
         return tuple(self._describe(target) for target in self._host._execution_targets.all())
@@ -221,3 +229,39 @@ class PluginRuntime:
     def pages(self) -> tuple[Any, ...]:
         tabs = self._host._left_tabs
         return tuple(tabs.widget(index) for index in range(tabs.count()))
+    # 允许经由设备通道透传的离线查询、运行控制与动态队列指令白名单
+    _DEVICE_OFFLINE_OPS = frozenset({
+        "offline_tasks",
+        "offline_users",
+        "offline_status",
+        "offline_pause",
+        "offline_resume",
+        "offline_queue_push",
+        "offline_queue_start",
+        "offline_queue_status",
+        "offline_queue_skip",
+        "offline_queue_stop",
+        "offline_queue_cancel_all",
+    })
+
+    def device_queue_call(
+        self,
+        target_id: str,
+        op: str,
+        *,
+        timeout: float | None = None,
+        **params: Any,
+    ) -> dict[str, Any]:
+        """向启用设备手势的 Android 目标透传设备离线查询与队列控制指令。"""
+        if op not in self._DEVICE_OFFLINE_OPS:
+            raise ValueError(f"不支持的设备离线/队列操作：{op}")
+        target = self._host._execution_targets.get(target_id or self.current_target_id)
+        if target is None or target.kind != "adb":
+            raise ValueError("当前目标不是已连接的 Android 设备")
+        agent = getattr(target, "agent", None)
+        if agent is None:
+            raise ValueError("当前 Android 设备未启用设备手势（Agent 未连接）")
+        payload, _ = agent.call(op, timeout=timeout, **params)
+        if not isinstance(payload, dict):
+            raise ValueError("设备返回格式无效")
+        return dict(payload)

@@ -41,11 +41,61 @@ def _groups():
     return load_batch_config().configs
 
 
+def android_batch_catalog() -> dict[str, dict]:
+    """返回手机端可批量执行的脚本目录（要求支持 android 且声明 batchable）。"""
+    from ...workflows.discovery import list_exposed_scripts
+    from .plugins import ensure_loaded
+
+    ensure_loaded()
+    return {
+        t["id"]: t
+        for t in list_exposed_scripts("android", device_entry=True)
+        if t.get("batchable") and (not t.get("env") or "android" in t["env"])
+    }
+
+
+def bind_engine_to_batch_context(engine, ctx: BatchContext) -> None:
+    """将手机执行引擎与运行态钩子统一绑定到 ``BatchContext``。"""
+    ctx.capture, ctx.ocr, ctx.input_ctrl, ctx.layout = (
+        engine._capture,
+        engine._ocr,
+        engine._input,
+        engine._layout,
+    )
+    ctx.input_sim, ctx.delay_params = engine._input_sim, engine._delay_params
+    ctx.android_apps, ctx.android_device = engine._android_apps, engine._android_device
+    ctx.pause_event, ctx.ui_callback = (
+        task_runner.get_pause_gate(),
+        task_runner.get_task_ui_callback(),
+    )
+    ctx.layout_name = engine._layout.key
+    ctx.task_run_id = uuid4().hex
+
+
+def attach_thread_log_sink(
+    state,
+    *,
+    forward_android_app_message: bool = False,
+) -> int:
+    """挂载当前线程专属日志汇，供批量与设备队列执行器复用。"""
+    thread_id = threading.get_ident()
+
+    def _capture_log(msg):
+        text = msg.record["message"]
+        state.log(text, msg.record["level"].name)
+        if forward_android_app_message and text.startswith("[AndroidApp]"):
+            state.set_message(text)
+
+    return logger.add(
+        _capture_log,
+        filter=lambda record: record["thread"].id == thread_id,
+    )
+
+
 def _state(group_id: str = ""):
     from ...core.users.document import load_user_metadata
-    from ...workflows.discovery import list_exposed_scripts, script_display_name
-    from .plugins import ensure_loaded
-    ensure_loaded()
+    from ...workflows.discovery import script_display_name
+    tasks = android_batch_catalog()
     groups = _groups()
     key = group_id or active_group_id()
     if key not in groups:
@@ -53,8 +103,6 @@ def _state(group_id: str = ""):
     item = groups.get(key)
     if item is None:
         raise ValueError("尚无批量配置组，可新建配置或从电脑同步")
-    tasks = {t["id"]: t for t in list_exposed_scripts("android", device_entry=True)
-             if t.get("batchable") and (not t.get("env") or "android" in t["env"])}
     available_users = set(task_runner.local_user_names())
     usernames = [name for name in item.usernames if name in available_users]
     members: dict[str, list[str]] = {}
@@ -294,20 +342,8 @@ def _run(worker):
     try:
         engine = task_runner.acquire_engine()
         task_runner.reset_engine_state(engine)
-        ctx = worker._ctx
-        ctx.capture, ctx.ocr, ctx.input_ctrl, ctx.layout = engine._capture, engine._ocr, engine._input, engine._layout
-        ctx.input_sim, ctx.delay_params = engine._input_sim, engine._delay_params
-        ctx.android_apps, ctx.android_device = engine._android_apps, engine._android_device
-        ctx.pause_event, ctx.ui_callback = task_runner.get_pause_gate(), task_runner.get_task_ui_callback()
-        ctx.layout_name = engine._layout.key
-        ctx.task_run_id = uuid4().hex
-        thread_id = threading.get_ident()
-        def capture_log(msg):
-            state.log(msg.record["message"], msg.record["level"].name)
-            if msg.record["message"].startswith("[AndroidApp]"):
-                state.set_message(msg.record["message"])
-        sink = logger.add(capture_log,
-                          filter=lambda record: record["thread"].id == thread_id)
+        bind_engine_to_batch_context(engine, worker._ctx)
+        sink = attach_thread_log_sink(state, forward_android_app_message=True)
         rows = {}
         for number in range(1, worker._spec.rounds + 1):
             for index, entry in enumerate(worker._spec.entries):
@@ -351,7 +387,8 @@ def _run(worker):
         task_runner.get_pause_gate().set()
 
 
-def _recover_interrupted():
+def recover_interrupted_history() -> None:
+    """收口上次进程异常中断遗留在历史库中的 ``running`` 批量/任务记录。"""
     from datetime import datetime
     repo = TaskHistoryRepository()
     for record in repo.list_batch_runs(target_kind="android", status="running"):
@@ -363,6 +400,8 @@ def _recover_interrupted():
         repo.finish_task_run(task_record.task_run_id, status="failed", finished_at=datetime.now().isoformat(),
                              duration_ms=task_record.duration_ms, error_message="上次批量任务中断，结果待核对")
 
+
+_recover_interrupted = recover_interrupted_history
 
 def history(run_id: str = "") -> str:
     with task_runner.CONTROL_LOCK:

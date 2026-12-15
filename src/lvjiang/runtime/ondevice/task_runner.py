@@ -337,6 +337,7 @@ def list_tasks(require_ready: bool = True) -> str:
                 "id": item["id"],
                 "name": script_display_name(item),
                 "source": "class" if item.get("class") else "wf",
+                "batchable": bool(item.get("batchable")),
             }
             for item in items
             if not item.get("env") or "android" in item["env"]
@@ -470,7 +471,12 @@ def get_status() -> str:
     sync = configuration_status()
     if sync.get("ready"):
         sync["execution_username"] = resolve_active_username() or sync.get("username", "")
-    return json.dumps({**_STATE.snapshot(), "sync": sync}, ensure_ascii=False, default=str)
+    from .queue import summary_for_status
+    payload: dict[str, Any] = {**_STATE.snapshot(), "sync": sync}
+    queue_summary = summary_for_status()
+    if queue_summary is not None:
+        payload["queue"] = queue_summary
+    return json.dumps(payload, ensure_ascii=False, default=str)
 
 
 def local_user_names() -> list[str]:

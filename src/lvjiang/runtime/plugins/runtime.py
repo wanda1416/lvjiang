@@ -17,6 +17,7 @@ class RuntimeTarget:
     ready: bool
     selected: bool
     busy: bool
+    device_execution: bool = False
 
 
 @dataclass(frozen=True)
@@ -158,6 +159,20 @@ class PluginRuntimePort(Protocol):
     def show_status_message(self, text: str, timeout_ms: int = 4000) -> None: ...
     def open_task_history(self, task_run_id: str = "") -> bool:
         """打开「工具 → 任务历史」；给出 ``task_run_id`` 时定位到该条记录。"""
+        ...
+    def device_queue_call(
+        self,
+        target_id: str,
+        op: str,
+        *,
+        timeout: float | None = None,
+        **params: Any,
+    ) -> dict[str, Any]:
+        """向启用设备手势的 Android 目标透传设备离线查询与队列控制指令。
+
+        通信或远端执行失败时抛出 ``AgentOpError`` / ``ValueError`` / ``OSError``；
+        成功返回远端 JSON 字典。
+        """
         ...
     def current_run_snapshot(self) -> RunSnapshot | None: ...
     def control_current(

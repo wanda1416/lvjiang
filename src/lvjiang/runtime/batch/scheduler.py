@@ -289,8 +289,40 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                     user.workflow_params.get(script.id)
                     if user is not None and script.id in user.workflow_params
                     else None)
+                spec_overrides = self._spec.param_overrides
+                applied_spec_override = False
+                if spec_overrides:
+                    merged_override: dict[str, Any] = (
+                        dict(override) if isinstance(override, dict) else {}
+                    )
+                    star_override = spec_overrides.get("*", {}).get(script.id)
+                    if isinstance(star_override, dict) and star_override:
+                        merged_override.update(star_override)
+                        applied_spec_override = True
+                    if attr_mode:
+                        entry_value = str(
+                            self._user_attributes[username].get(
+                                self._spec.execution_unit_key, ""
+                            )
+                        ).strip()
+                        entry_override = (
+                            spec_overrides.get(entry_value, {}).get(script.id)
+                            if entry_value
+                            else None
+                        )
+                        if isinstance(entry_override, dict) and entry_override:
+                            merged_override.update(entry_override)
+                            applied_spec_override = True
+                    user_override = spec_overrides.get(username, {}).get(script.id)
+                    if isinstance(user_override, dict) and user_override:
+                        merged_override.update(user_override)
+                        applied_spec_override = True
+                    if merged_override:
+                        override = merged_override
                 params, source = merge_task_params(
                     script.parameters or [], shared[script.id], override)
+                if applied_spec_override:
+                    source = "override"
                 if script.class_name:
                     from ...workflows.implementations import get_workflow_class
                     loader = getattr(get_workflow_class(script.class_name), "CONFIG_SNAPSHOT_LOADER", None)
@@ -472,7 +504,11 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
             for script in self._scripts:
                 planned = self._task_plan[(run_idx, script.id)]
                 params_text = json.dumps(planned.params, ensure_ascii=False, sort_keys=True)
-                source = "用户独立" if planned.parameter_source == "user" else "全局任务"
+                source = (
+                    "队列覆盖" if planned.parameter_source == "override"
+                    else "用户独立" if planned.parameter_source == "user"
+                    else "全局任务"
+                )
                 self._log(
                     f"[批量计划] 用户={username} 任务={script.name} "
                     f"参数来源={source} 输入参数={params_text}"

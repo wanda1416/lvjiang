@@ -222,6 +222,23 @@ object PyBridge {
         if (AgentServer.pcControlsDevice()) JSONObject().put("ok", false).put("message", "PC 正在执行，请先结束")
         else callJson(context, "start", groupId, token, moduleName = BATCH_MODULE)
     }
+    private const val QUEUE_MODULE = "lvjiang.runtime.ondevice.queue"
+    fun pushDeviceQueue(context: Context, planJson: String): JSONObject = synchronized(AgentServer.executionLock) {
+        if (AgentServer.pcControlsDevice()) JSONObject().put("ok", false).put("message", "PC 正在执行，请先结束")
+        else callJson(context, "push", planJson, moduleName = QUEUE_MODULE)
+    }
+    fun startDeviceQueue(context: Context, queueId: String = ""): JSONObject = synchronized(AgentServer.executionLock) {
+        if (AgentServer.pcControlsDevice()) JSONObject().put("ok", false).put("message", "PC 正在执行，请先结束")
+        else callJson(context, "start", queueId, moduleName = QUEUE_MODULE)
+    }
+    fun deviceQueueStatus(context: Context, queueId: String = "", sinceSeq: Int = 0): JSONObject =
+        callJson(context, "status", queueId, sinceSeq, moduleName = QUEUE_MODULE)
+    fun skipDeviceQueueTask(context: Context): JSONObject =
+        callJson(context, "skip_current", moduleName = QUEUE_MODULE)
+    fun stopDeviceQueue(context: Context): JSONObject =
+        callJson(context, "stop", moduleName = QUEUE_MODULE)
+    fun cancelAllDeviceQueue(context: Context): JSONObject =
+        callJson(context, "cancel_all", moduleName = QUEUE_MODULE)
 
     private const val WORKBENCH_MODULE = "lvjiang.runtime.ondevice.workbench"
     private const val LOADOUT_VIEW_MODULE = "lvjiang.apps.yysls.ondevice.loadout_view"

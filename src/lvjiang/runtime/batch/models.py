@@ -10,7 +10,7 @@ from __future__ import annotations
 import copy
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 from ...i18n import tr
 from ...workflows.errors import WorkflowAbort
@@ -125,6 +125,9 @@ class BatchRunSpec:
     #: 用户声明跳过的「用户 × 任务」：{用户名: 排好序的 task id 元组}。
     #: 只影响执行：任务列照旧生成，进度表照旧有这一行，状态记「跳过」。
     excluded: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    #: 可选任务参数覆写：{用户名或 "*": {script_id: {参数名: 值}}}。
+    #: 供动态执行组直接携带已冻结参数，未提供时沿用磁盘配置。
+    param_overrides: dict[str, dict[str, dict[str, Any]]] = field(default_factory=dict)
 
     @property
     def exclusive_attrs(self) -> tuple[str, ...]:

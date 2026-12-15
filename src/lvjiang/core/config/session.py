@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import threading
+from collections.abc import Iterable
 from copy import deepcopy
 from pathlib import Path
 from typing import Any, Callable
@@ -206,3 +207,34 @@ def save_settings(settings: dict[str, Any]) -> None:
         return merged
 
     get_session_store().mutate_node("settings", _merge)
+
+
+def load_disabled_plugins() -> tuple[str, ...]:
+    """读取 session.json 中 ``plugins.disabled`` 停用插件 ID 列表。"""
+    node = get_session_store().get_node("plugins")
+    if not isinstance(node, dict):
+        return ()
+    raw = node.get("disabled")
+    if not isinstance(raw, list):
+        return ()
+    ordered: dict[str, None] = {}
+    for item in raw:
+        text = str(item or "").strip()
+        if text:
+            ordered.setdefault(text, None)
+    return tuple(ordered)
+
+
+def save_disabled_plugins(plugin_ids: Iterable[str]) -> tuple[str, ...]:
+    """保存停用插件 ID 列表到 ``session.json`` 的 ``plugins.disabled``。"""
+    cleaned = tuple(
+        sorted({str(item or "").strip() for item in plugin_ids if str(item or "").strip()})
+    )
+
+    def _merge(existing: Any) -> dict[str, Any]:
+        node = dict(existing) if isinstance(existing, dict) else {}
+        node["disabled"] = list(cleaned)
+        return node
+
+    get_session_store().mutate_node("plugins", _merge)
+    return cleaned

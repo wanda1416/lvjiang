@@ -101,3 +101,27 @@ class PluginFailure:
     spec: str
     stage: str
     error: str
+
+
+@dataclass(frozen=True)
+class PluginSkipped:
+    """单插件因停用配置或依赖停用而被跳过的记录（正常状态，非故障）。"""
+
+    plugin_id: str
+    spec: str
+    reason: str
+    cause: str = "disabled"
+
+
+@dataclass(frozen=True)
+class InstalledPluginInfo:
+    """已安装插件的只读巡检信息（免执行加载，用于插件管理界面展示）。"""
+
+    id: str
+    name: str
+    version: str
+    source: str
+    requires: tuple[str, ...] = ()
+    after: tuple[str, ...] = ()
+    spec: str = ""
+    manifest: PluginManifest | None = None

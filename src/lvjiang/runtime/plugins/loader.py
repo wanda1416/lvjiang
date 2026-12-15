@@ -9,7 +9,7 @@ from typing import Any
 
 from loguru import logger
 
-from .contracts import LoadedPlugin, PluginManifest
+from .contracts import InstalledPluginInfo, LoadedPlugin, PluginManifest
 from .hooks import AppHooks
 from .host import PluginHost
 from .manifest import check_manifest_compatibility, discover_manifest
@@ -93,8 +93,14 @@ def plan_plugins(
     environment: str = "desktop",
     strict_explicit: bool = True,
     host: PluginHost | None = None,
+    disabled_ids: Iterable[str] = (),
 ) -> PluginPlan:
-    """发现插件清单、校验兼容性与环境、按依赖关系拓扑排序。"""
+    """发现插件清单、校验兼容性与环境、按依赖关系拓扑排序。
+
+    ``disabled_ids`` 优先生效：命中停用列表的插件（含 ``--all-plugins`` 与
+    显式 ``-reg``）直接跳过，不导入其 Python 代码；强依赖已停用插件的下游插件
+    同样按级联停用正常跳过（不记为故障）。
+    """
     from . import (
         get_plugin_host,
         load_app,
@@ -104,11 +110,17 @@ def plan_plugins(
 
     target_host = host or get_plugin_host()
     explicit_names = {parse_app_spec(s)[0] for s in explicit_specs}
+    disabled_set = {str(x).strip() for x in disabled_ids if str(x).strip()}
     candidates: list[PluginPlanItem] = []
 
     for spec in specs:
         name, _ = parse_app_spec(spec)
         is_explicit = name in explicit_names
+        if name in disabled_set:
+            logger.info("[plugin] 跳过已停用插件: {}", name)
+            target_host.record_skipped(name, spec, "已由用户配置停用", cause="disabled")
+            continue
+
         try:
             manifest = discover_manifest(spec)
         except Exception as exc:  # noqa: BLE001
@@ -124,6 +136,12 @@ def plan_plugins(
             continue
 
         if manifest is not None:
+            if manifest.id in disabled_set:
+                logger.info("[plugin] 跳过已停用插件: {}", manifest.id)
+                target_host.record_skipped(
+                    manifest.id, spec, "已由用户配置停用", cause="disabled"
+                )
+                continue
             incompat = check_manifest_compatibility(manifest)
             if incompat is not None:
                 _record_or_raise(
@@ -167,17 +185,27 @@ def plan_plugins(
             )
             continue
 
+        hooks_id = hooks.id or name
+        if hooks_id in disabled_set:
+            logger.info("[plugin] 跳过已停用插件: {}", hooks_id)
+            target_host.record_skipped(
+                hooks_id, spec, "已由用户配置停用", cause="disabled"
+            )
+            continue
+
         candidates.append(
             PluginPlanItem(
                 spec=spec,
-                id=hooks.id or name,
+                id=hooks_id,
                 is_explicit=is_explicit,
                 legacy_hooks=hooks,
             )
         )
 
     already_loaded = set(target_host.app_ids())
-    # 在非严格自动发现模式下，剔除缺失硬依赖的插件及其下游依赖者。
+    disabled_effective = set(disabled_set)
+    # 1) 优先处理因前置依赖被停用而级联停用的插件（正常跳过，不抛错、不记故障）。
+    # 2) 在非严格自动发现模式下，剔除缺失硬依赖的插件及其下游依赖者。
     valid = list(candidates)
     while True:
         available = already_loaded | {item.id for item in valid if item.id}
@@ -191,6 +219,20 @@ def plan_plugins(
                 if item.legacy_hooks is not None
                 else ()
             )
+            disabled_reqs = [req for req in reqs if req in disabled_effective]
+            if disabled_reqs:
+                reason = f"依赖插件已停用: {', '.join(disabled_reqs)}"
+                logger.info("[plugin] 跳过插件 {}（{}）", item.id, reason)
+                target_host.record_skipped(
+                    item.id,
+                    item.spec,
+                    reason,
+                    cause="dependency_disabled",
+                )
+                if item.id:
+                    disabled_effective.add(item.id)
+                dropped = True
+                continue
             missing = [req for req in reqs if req not in available]
             if missing:
                 _record_or_raise(
@@ -291,7 +333,7 @@ def load_core_plugins(
                     is_explicit=item.is_explicit,
                     strict_explicit=strict_explicit,
                 )
-        elif item.legacy_hooks is not None:
+        elif item.manifest is None and item.legacy_hooks is not None:
             try:
                 target_host.register_legacy_hooks(
                     item.legacy_hooks,
@@ -309,6 +351,118 @@ def load_core_plugins(
                     strict_explicit=strict_explicit,
                 )
     return list(target_host.hooks())
+
+
+def inspect_installed_plugins(
+    extra_specs: Iterable[str] = (),
+    *,
+    host: PluginHost | None = None,
+) -> tuple[InstalledPluginInfo, ...]:
+    """免执行巡检全部已安装插件的只读信息（含已停用插件）。"""
+    from . import (
+        _DEFAULT_PLUGINS_ROOT,
+        _default_plugin_archive,
+        builtin_app_ids,
+        discover_app_ids,
+        get_plugin_host,
+        parse_app_spec,
+    )
+
+    target_host = host or get_plugin_host()
+    loaded_by_id = {item.id: item for item in target_host.loaded_plugins() if item.id}
+    hooks_by_id = {item.id: item for item in target_host.hooks() if item.id}
+    builtins = set(builtin_app_ids())
+
+    specs_by_id: dict[str, str] = {}
+    for app_id in discover_app_ids():
+        specs_by_id.setdefault(app_id, app_id)
+    for app_id in loaded_by_id:
+        specs_by_id.setdefault(app_id, app_id)
+    for skipped in target_host.skipped_plugins():
+        if not skipped.plugin_id:
+            continue
+        existing_spec = specs_by_id.get(skipped.plugin_id)
+        if existing_spec is None or ("@" not in existing_spec and "@" in skipped.spec):
+            specs_by_id[skipped.plugin_id] = skipped.spec or skipped.plugin_id
+    for raw_spec in extra_specs:
+        try:
+            name, _ = parse_app_spec(raw_spec)
+        except KeyError:
+            continue
+        existing_spec = specs_by_id.get(name)
+        if existing_spec is None or ("@" not in existing_spec and "@" in raw_spec):
+            specs_by_id[name] = raw_spec
+
+    deduped: dict[str, InstalledPluginInfo] = {}
+
+    def _record(info: InstalledPluginInfo) -> None:
+        prev = deduped.get(info.id)
+        if prev is None:
+            deduped[info.id] = info
+            return
+        # 优先保留带 manifest 或已加载的信息
+        prev_score = (1 if prev.manifest is not None else 0) + (1 if prev.id in loaded_by_id else 0)
+        new_score = (1 if info.manifest is not None else 0) + (1 if info.id in loaded_by_id else 0)
+        if new_score > prev_score:
+            deduped[info.id] = info
+
+    for pid, spec in specs_by_id.items():
+        manifest: PluginManifest | None = None
+        try:
+            manifest = discover_manifest(spec)
+        except Exception:  # noqa: BLE001
+            manifest = None
+
+        if manifest is not None:
+            _record(
+                InstalledPluginInfo(
+                    id=manifest.id,
+                    name=manifest.name or manifest.id,
+                    version=manifest.version or "0.0.0",
+                    source=manifest.source,
+                    requires=manifest.requires,
+                    after=manifest.after,
+                    spec=spec,
+                    manifest=manifest,
+                )
+            )
+            continue
+
+        loaded = loaded_by_id.get(pid)
+        legacy_hooks = hooks_by_id.get(pid)
+        if loaded is not None:
+            _record(
+                InstalledPluginInfo(
+                    id=pid,
+                    name=loaded.name or pid,
+                    version=loaded.version or "0.0.0",
+                    source=loaded.source or ("builtin" if pid in builtins else "legacy"),
+                    requires=legacy_hooks.requires_app_ids if legacy_hooks else (),
+                    spec=spec,
+                    manifest=loaded.manifest,
+                )
+            )
+            continue
+
+        if pid in builtins:
+            source = "builtin"
+        elif (_DEFAULT_PLUGINS_ROOT / pid / "__init__.py").is_file():
+            source = "external_dir"
+        elif _default_plugin_archive(pid) is not None:
+            source = "external_zip"
+        else:
+            source = "explicit_path"
+
+        _record(
+            InstalledPluginInfo(
+                id=pid,
+                name=pid,
+                version="0.0.0",
+                source=source,
+                spec=spec,
+            )
+        )
+    return tuple(deduped.values())
 
 
 def load_ui_plugins(

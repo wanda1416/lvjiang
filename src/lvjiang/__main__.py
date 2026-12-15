@@ -241,6 +241,7 @@ def _bootstrap(
     install_crash_handler()
 
     # 延迟导入 PyQt6 / 内部模块，确保 logging 先配置好
+    from lvjiang.core.config import load_disabled_plugins
     from lvjiang.runtime.plugins import (
         load_config_policies,
         load_core_plugins,
@@ -255,12 +256,14 @@ def _bootstrap(
         explicit_specs,
         all_plugins=bool(getattr(args, "all_plugins", False)),
     )
+    disabled_ids = load_disabled_plugins()
 
     plan = plan_plugins(
         app_specs,
         explicit_specs=explicit_specs,
         environment=environment,
         strict_explicit=True,
+        disabled_ids=disabled_ids,
     )
     preload_plugin_i18n(plan)
     load_config_policies(item.spec for item in plan.items)

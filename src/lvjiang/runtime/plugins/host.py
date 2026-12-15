@@ -15,6 +15,7 @@ from .contracts import (
     LoadedPlugin,
     PluginFailure,
     PluginManifest,
+    PluginSkipped,
     TabContribution,
     WindowBranding,
 )
@@ -74,6 +75,7 @@ class PluginHost:
         self._capabilities = capabilities
         self._records: dict[str, _PluginRecord] = {}
         self._failures: list[PluginFailure] = []
+        self._skipped: list[PluginSkipped] = []
         self._mirror_registry = mirror_registry
 
     @property
@@ -87,6 +89,7 @@ class PluginHost:
         """清空所有已登记插件与失败记录（测试隔离用）。"""
         self._records.clear()
         self._failures.clear()
+        self._skipped.clear()
         if self._mirror_registry is not None:
             self._mirror_registry.clear()
 
@@ -110,6 +113,29 @@ class PluginHost:
 
     def failed_plugins(self) -> tuple[PluginFailure, ...]:
         return tuple(self._failures)
+
+    def record_skipped(
+        self,
+        plugin_id: str,
+        spec: str,
+        reason: str,
+        *,
+        cause: str = "disabled",
+    ) -> None:
+        self._skipped.append(
+            PluginSkipped(
+                plugin_id=plugin_id,
+                spec=spec,
+                reason=reason,
+                cause=cause,
+            )
+        )
+
+    def skipped_plugins(self) -> tuple[PluginSkipped, ...]:
+        return tuple(self._skipped)
+
+    def disabled_plugin_ids(self) -> frozenset[str]:
+        return frozenset(item.plugin_id for item in self._skipped if item.plugin_id)
 
     def loaded_plugins(self) -> tuple[LoadedPlugin, ...]:
         return tuple(

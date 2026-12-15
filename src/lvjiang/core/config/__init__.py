@@ -64,7 +64,9 @@ from .resolver import (
 from .session import (
     SessionStore,
     get_session_store,
+    load_disabled_plugins,
     load_settings,
+    save_disabled_plugins,
     save_settings,
 )
 from .users import SessionManager
@@ -107,6 +109,8 @@ __all__ = [
     # 便捷函数
     "load_app_config",
     "save_app_config",
+    "load_disabled_plugins",
+    "save_disabled_plugins",
     "load_settings",
     "save_settings",
     "load_reference_grid",

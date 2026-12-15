@@ -10,7 +10,11 @@
 
 1. 实例锁、日志、状态存储初始化；`init_i18n()` 先于插件加载，避免插件模块级状态固化。
 2. `resolve_app_specs()` 把 `-reg` 参数与 `--all-plugins` 展开成插件名册。
-3. `plan_plugins()` 解析各插件静态清单 `plugin.toml`（无清单时回退到旧版 `AppHooks`），
+3. 从 `session.json` 读取 `plugins.disabled`（`load_disabled_plugins()`，在 `initialize_state_stores()`
+   之后、`plan_plugins()` 之前加载）。`plan_plugins()` 会优先拦截命中停用列表的插件（对
+   `--all-plugins` 与显式 `-reg` 均生效，直接跳过且不执行其代码），并对其强依赖的下游插件
+   执行级联停用（记为 `PluginSkipped`，不记为错误）。
+4. `plan_plugins()` 解析其余插件静态清单 `plugin.toml`（无清单时回退到旧版 `AppHooks`），
    执行 `plugin_api` / `min_host_version` 兼容性校验、`environments` 过滤以及按
    `requires` / `after` 的拓扑排序（`--all-plugins` 自动发现模式下单插件不兼容或缺失依赖会
    记录 `PluginFailure` 并隔离跳过，不阻断启动）。

@@ -167,8 +167,9 @@ class AboutDialog(QDialog):
 
         host = get_plugin_host()
         loaded = host.loaded_plugins()
+        skipped = host.skipped_plugins()
         failed = host.failed_plugins()
-        if not loaded and not failed:
+        if not loaded and not skipped and not failed:
             return ""
         parts: list[str] = []
         if loaded:
@@ -176,6 +177,12 @@ class AboutDialog(QDialog):
                 f"{tr(p.name or p.id)} ({p.version})" for p in loaded
             )
             parts.append(f"{tr('已加载插件')}：{items}")
+        if skipped:
+            skip_items = "、".join(
+                f"{s.plugin_id} ({tr('依赖停用') if s.cause == 'dependency_disabled' else tr('已停用')})"
+                for s in skipped
+            )
+            parts.append(f"{tr('已停用插件')}：{skip_items}")
         if failed:
             err_items = "；".join(
                 f"{f.plugin_id or f.spec}: {f.error}" for f in failed

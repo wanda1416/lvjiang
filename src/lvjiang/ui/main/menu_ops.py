@@ -192,6 +192,10 @@ class MenuOpsMixin(_MainWindowMixinBase):
         map_mgr.triggered.connect(self._open_map_manager)
         settings_menu.addAction(map_mgr)
 
+        plugin_mgmt = QAction(tr("插件管理"), self)
+        plugin_mgmt.triggered.connect(self._open_plugin_manager)
+        settings_menu.addAction(plugin_mgmt)
+
         # ── 工具 ──
         tools_menu = menubar.addMenu(tr("工具"))
 
@@ -662,6 +666,13 @@ class MenuOpsMixin(_MainWindowMixinBase):
                 lambda _username, _filename: user_info_tab._refresh_current_user())
         dialog.exec()
         self._refresh_user_combo()
+
+    def _open_plugin_manager(self) -> None:
+        from ..plugins_dialog import PluginManagerDialog
+
+        dialog = PluginManagerDialog(cast(QWidget, self))
+        dialog.restart_requested.connect(self._on_settings_restart_requested)
+        dialog.exec()
 
     def _open_settings_manager(self):
         from ..settings.dialog import SettingsDialog

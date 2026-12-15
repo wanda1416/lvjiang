@@ -18,6 +18,10 @@ class AIError(Exception):
         self.code = code
 
 
+#: 由服务自己决定的请求字段；``extra`` 覆盖它们会破坏调用方契约。
+_RESERVED_PAYLOAD_KEYS = frozenset({"model", "messages", "stream"})
+
+
 @dataclass(frozen=True)
 class AISettings:
     base_url: str = ""
@@ -107,12 +111,25 @@ class AIService:
             raise AIError("response", "服务未返回有效的模型列表，可手动填写模型名称后测试连接") from None
         return AIModelList(models, time.monotonic() - started)
 
-    async def complete(self, messages: list[dict[str, str]]) -> AIReply:
+    async def complete(self, messages: list[dict[str, str]], *,
+                       extra: dict[str, Any] | None = None) -> AIReply:
+        """发起一次文本对话。
+
+        ``extra`` 透传 OpenAI 兼容服务商的扩展参数（``temperature``、
+        ``max_tokens``、Kimi 的 ``thinking`` 等）；``model``/``messages``/
+        ``stream`` 由本方法决定，不允许覆盖。
+        """
         self.settings.validated()
-        started = time.monotonic()
-        response = await self._request("POST", "/chat/completions", payload={
+        payload: dict[str, Any] = {
             "model": self.settings.model, "messages": messages, "stream": False,
-        })
+        }
+        if extra:
+            reserved = sorted(_RESERVED_PAYLOAD_KEYS.intersection(extra))
+            if reserved:
+                raise ValueError(f"extra 不允许覆盖请求字段: {', '.join(reserved)}")
+            payload.update(extra)
+        started = time.monotonic()
+        response = await self._request("POST", "/chat/completions", payload=payload)
         try:
             data: Any = response.json()
             choice = data["choices"][0]

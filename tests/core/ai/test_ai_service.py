@@ -25,6 +25,39 @@ def test_connection_uses_selected_model_and_requires_text():
     assert result.usage == {"total_tokens": 5}
 
 
+def test_extra_request_fields_are_forwarded_to_chat_completions():
+    captured = {}
+
+    def respond(request):
+        captured.update(json.loads(request.content))
+        return httpx.Response(200, json={
+            "choices": [{"message": {"content": "丙"}}],
+        })
+
+    service = AIService(AISettings("https://example.invalid/v1", "test-model"),
+                        transport=httpx.MockTransport(respond))
+    reply = asyncio.run(service.complete(
+        [{"role": "user", "content": "题目"}],
+        extra={"temperature": 0, "max_tokens": 32,
+               "thinking": {"type": "disabled"}},
+    ))
+    assert reply.text == "丙"
+    assert captured["temperature"] == 0
+    assert captured["max_tokens"] == 32
+    assert captured["thinking"] == {"type": "disabled"}
+    assert captured["model"] == "test-model"
+    assert captured["stream"] is False
+
+
+def test_extra_cannot_override_reserved_fields():
+    service = AIService(AISettings("https://example.invalid/v1", "test-model"),
+                        transport=httpx.MockTransport(
+                            lambda _: httpx.Response(200, json={})))
+    with pytest.raises(ValueError, match="model"):
+        asyncio.run(service.complete(
+            [{"role": "user", "content": "hi"}], extra={"model": "other"}))
+
+
 @pytest.mark.parametrize(("status", "body", "code"), [
     (401, {"error": "private response"}, "auth"),
     (429, {"error": "private response"}, "rate_limit"),

@@ -30,3 +30,9 @@
 - **通用主题层**：[theme.py](../../../../src/lvjiang/ui/widgets/theme.py)（仅源码检出） 独占 `ThemeSpec`、`THEME_SPECS`、基础色板、全局 QSS 与 `current_tokens()`；右上角菜单直接遍历 `THEME_SPECS` 生成，不再各自维护标签与顺序。
 - **插件业务主题层**：[apps/yysls/ui/theme.py](../../../../src/lvjiang/apps/yysls/ui/theme.py)（仅源码检出） 基于通用 `ThemeTokens` 派生燕云专属语义色（装备品阶、词条上限档位、调律评级与结果胶囊、转律目标、黄字属性等），通用层不感知具体游戏业务概念，插件 UI 不再在控件内各自抄写色表。
 - **Windows DWM 标题栏同步**：Qt 调色板与 QSS 不控制操作系统非客户区标题栏，因此在真实 Windows 桌面环境下（通过 `sys.platform == "win32"` 与非 `offscreen`/`minimal` 门控）使用 `dwmapi.DwmSetWindowAttribute` 同步沉浸式深浅模式（属性 `20` / 兼容旧版 Win10 `19`）、标题栏边框（`34`）、底色（`35`）与文字色（`36`）；Linux / macOS 及离屏测试在入口直接跳过，不触发原生句柄创建。
+
+### 2.5 状态横幅、语义文字与弹窗按钮栏约定
+
+- **语义文字（`tone` 动态属性 / `set_status_tone`）**：行内状态文字统一通过 `set_status_tone(label, tone)`（或 `setProperty("tone", ...)`，支持 `muted` / `info` / `success` / `warning` / `danger`）交由全局 QSS 着色，避免在页面里硬编码文字颜色。
+- **状态横幅（`status` 动态属性）**：需要浅底色、细边框与内边距的错误/警示/提示横幅统一使用 `setProperty("status", "info" | "warning" | "danger" | "success")`，随三套主题自动切换底色与对比度，不再在控件内硬编码浅色背景 QSS。
+- **弹窗按钮栏与弹出菜单**：自定义弹窗底部操作栏优先使用 `add_dialog_footer(...)`，标准 `QDialogButtonBox` 统一调用 `apply_dialog_button_box_style(box)`（或逐按钮 `apply_button_style`），保证主/次/危险按钮层级在三套主题下一致；右键菜单等 `QMenu` 直接继承全局主题 QSS，不单独覆写选中态浅色背景。

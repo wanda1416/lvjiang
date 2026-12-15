@@ -1214,11 +1214,6 @@ class CanvasInteractionMixin(CanvasCoordMixin):
             return
         region = self._regions[self._selected_idx]
         menu = QMenu(self)  # type: ignore[call-overload]
-        menu.setStyleSheet(
-            "QMenu { background-color: palette(base); padding: 4px; }"
-            "QMenu::item { padding: 4px 16px; }"
-            "QMenu::item:selected { background-color: #ddd; }"
-        )
         restore_action = None
         copy_action = None
         delete_action = None
@@ -1295,11 +1290,6 @@ class CanvasInteractionMixin(CanvasCoordMixin):
         if target_key is None:
             return
         menu = QMenu(self)  # type: ignore[call-overload]
-        menu.setStyleSheet(
-            "QMenu { background-color: palette(base); padding: 4px; }"
-            "QMenu::item { padding: 4px 16px; }"
-            "QMenu::item:selected { background-color: #ddd; }"
-        )
         copy_action = menu.addAction(tr("复制 DSL 引用"))
         edit_action = menu.addAction(tr("编辑当前布局绑定"))
         delete_action = menu.addAction(tr("解除绑定"))
@@ -1343,11 +1333,6 @@ class CanvasInteractionMixin(CanvasCoordMixin):
     def _show_subscene_ref_context_menu(self, pos: QPointF):
         """显示引用菜单；解除绑定不会删除场景 YAML 中的引用定义。"""
         menu = QMenu(self)  # type: ignore[call-overload]
-        menu.setStyleSheet(
-            "QMenu { background-color: palette(base); padding: 4px; }"
-            "QMenu::item { padding: 4px 16px; }"
-            "QMenu::item:selected { background-color: #ddd; }"
-        )
         copy_action = menu.addAction(tr("复制 DSL 引用"))
         unbind_action = menu.addAction(tr("解除引用绑定"))
         action = menu.exec(self.mapToGlobal(pos.toPoint()))

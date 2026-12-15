@@ -44,7 +44,7 @@ from ...core.account.service import (
 )
 from ...i18n import tr
 from ..async_ops import AsyncTaskScope
-from ..widgets.button_styles import apply_button_style
+from ..widgets.button_styles import apply_button_style, apply_dialog_button_box_style
 from ..widgets.theme import current_tokens
 
 
@@ -1385,6 +1385,7 @@ class AccountManagerDialog(QDialog):
         form.addRow(tr("新密码（至少 8 位）"), new_field.widget())
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        apply_dialog_button_box_style(buttons)
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         form.addRow(buttons)
@@ -1500,6 +1501,7 @@ class AccountManagerDialog(QDialog):
         form.addRow(tr("密码"), field.widget())
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        apply_dialog_button_box_style(buttons)
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         form.addRow(buttons)

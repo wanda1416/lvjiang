@@ -53,27 +53,24 @@
    [设计](../30-design/01-architecture/09-workflows/06-workflow-simulation.md)（诊断帧 FIFO 与 R2 诊断包已落地见 [设计 33](../30-design/02-decisions/04-platform/33-feedback-diagnostics-channel.md)）；
    未实装的模拟门禁增强见 [计划](04-wf-simulation-hardening.md)。
 
-9. **桌面端高密度 UI 收口**：未开始——真机视觉巡检、文字减压、高 DPI / 窄屏弹性、
-   剩余横幅与存量模态弹窗收敛，见 [桌面端高密度 UI 微规范收口计划](05-desktop-ui-polish.md)。
+9. **macOS 平台支持**：部分实现——Phase 1（ADB 模式）与 Phase 3（`.dmg` 打包与只读 `.app` 数据隔离）已落地待 mac 真机验证，
+   Phase 2（窗口模式）未开始，见 [macOS 平台支持计划](06-macos-support.md)。
 
-10. **macOS 平台支持**：部分实现——Phase 1（ADB 模式）与 Phase 3（`.dmg` 打包与只读 `.app` 数据隔离）已落地待 mac 真机验证，
-    Phase 2（窗口模式）未开始，见 [macOS 平台支持计划](06-macos-support.md)。
-
-11. **大世界地图运行时与未实现能力**：地图/地域目录、探查底图与同缩放拼接已落地；
+10. **大世界地图运行时与未实现能力**：地图/地域目录、探查底图与同缩放拼接已落地；
     地域选择与界碑传送运行时函数已并入 [局内导航与大世界运行时计划](02-in-match-navigation.md)，
     整图自动采集、跨缩放视口匹配、POI/玩家位置检测器等见 [地图架构未实现清单](../30-design/01-architecture/06-runtime/02-maps.md#尚未实现)。
 
-12. **Agent MCP 验收与脚本读写工具面**：部分实现——调律 MCP 与文档访问主链路已实现，
+11. **Agent MCP 验收与脚本读写工具面**：部分实现——调律 MCP 与文档访问主链路已实现，
     待 Windows 安装及 WorkBuddy / 真实游戏实机验收（架构见 [07-agent-mcp.md](../30-design/01-architecture/05-platform/07-agent-mcp.md)）；**脚本读写 MCP 工具面**尚未实现
     （见下方 [P2-11](#p2-agent-script-mcp)，当前本机脚本编写契约见 [01-script-authoring.md](../70-agent/20-local-authoring/01-script-authoring.md)）。
 
-13. **场景 Panel `regions` 型语法**：规划中——将多个已定义 Region 合并到同一 Panel 并按 `[name]` 寻址，
+12. **场景 Panel `regions` 型语法**：规划中——将多个已定义 Region 合并到同一 Panel 并按 `[name]` 寻址，
     详见 [场景布局定义](../30-design/01-architecture/07-scene/01-scene-layout-definition.md) 与
     [DSL 概念](../40-reference/02-dsl/02-concepts.md)。
 
-14. **可选远期增量**：
+13. **可选远期增量**：
     - 袅袅之音清单批量补入账、第二块真实清单板与旧笔记懒迁移：[03-linger-checklist.md](../30-design/02-decisions/05-profile/03-linger-checklist.md#5-仍未做)
-    - 主代码解耦与静态扫描恢复（阶段 2+）：[07-coupling-and-static-typing.md](07-coupling-and-static-typing.md)
+    - 主代码远期深拆（`07` 方案 0–4 阶段已全部落地并由 `tests/test_architecture_gate.py` 锁死）：`MainWindow` 拆出独立 `AndroidDeviceController` / `RunCoordinator`、`scene_editor` 移除 `bind_package_scope`，以及存量 67 个旧版 UI 模块的 `check_untyped_defs` 棘轮收口
 
 > 上面 14 条是当前唯一清单（覆盖 `20-plans/` 全部未完成方案及散落在其他文档层的规划项）；下方 P1/P2 是重点事项的详情，重复项只留一处指针。
 
@@ -395,19 +392,6 @@ MVP 已可用（总览 / 调律分析 / 数据同步）。明确不在第一阶�
 - [ ] 局内导航状态机与闭环移动原语（见 `02-in-match-navigation.md`）
 
 **优先级**: 🟢 **中**（依赖具体玩法脚本推进节奏）
-
----
-
-### 14. 桌面端高密度 UI 微规范收口 {#p2-desktop-ui-polish}
-
-**位置**: `docs/20-plans/05-desktop-ui-polish.md`
-
-**待办**:
-- [ ] 真机三主题视觉巡检（人工验收）
-- [ ] 高密度界面“文字减压”与高 DPI / 窄屏弹性适配
-- [ ] 剩余横幅与存量模态弹窗收敛
-
-**优先级**: 🟢 **低**（待排期）
 
 ---
 

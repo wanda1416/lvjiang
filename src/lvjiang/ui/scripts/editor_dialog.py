@@ -426,9 +426,7 @@ class ScriptEditorDialog(EscapeCloseConfirmationMixin, QDialog):
         self.lbl_metadata.setWordWrap(True)
         self.lbl_metadata.setTextInteractionFlags(
             Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.lbl_metadata.setStyleSheet(
-            "color: #b71c1c; background: #ffebee; border: 1px solid #ef9a9a; "
-            "border-radius: 3px; padding: 7px; font-weight: 600;")
+        self.lbl_metadata.setProperty("status", "danger")
         self.lbl_metadata.setVisible(False)
         rl.addWidget(self.lbl_metadata)
         from .metadata_panel import MetadataPanel

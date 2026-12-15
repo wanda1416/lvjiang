@@ -35,7 +35,7 @@ from ...workflows.package import (
     create_package_resolver,
     discover_task_packages,
 )
-from ..widgets.button_styles import apply_button_style
+from ..widgets.button_styles import apply_button_style, apply_dialog_button_box_style
 from ._host import _SceneEditorMixinBase
 from .context import SceneEditorContext
 
@@ -77,6 +77,7 @@ class _TaskPackagePickerDialog(QDialog):
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
+        apply_dialog_button_box_style(buttons)
         buttons.accepted.connect(self._accept_current)
         buttons.rejected.connect(self.reject)
         btn_row.addWidget(buttons)

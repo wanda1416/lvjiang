@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import (
 from lvjiang.ui.widgets.combo_box import AutoWidthComboBox, ComboWidthMode
 
 from .....i18n import tr
+from .....ui.widgets.button_styles import apply_dialog_button_box_style
 from ...config import get_game_config
 from ...config.builds import BuildRepository, check_requirements
 from ...core.loadout.affix_distribution import distribution_counts
@@ -66,6 +67,7 @@ class BuildImportDialog(QDialog):
         note.setWordWrap(True)
         layout.addWidget(note)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        apply_dialog_button_box_style(buttons)
         button = buttons.button(QDialogButtonBox.StandardButton.Ok)
         assert button is not None
         self.import_button = button

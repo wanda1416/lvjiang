@@ -37,7 +37,11 @@ from PyQt6.QtWidgets import (
 from lvjiang.ui.widgets.combo_box import AutoWidthComboBox, ComboWidthMode
 
 from .....i18n import tr, tr_label
-from .....ui.widgets.button_styles import apply_button_style, apply_compact_button_style
+from .....ui.widgets.button_styles import (
+    apply_button_style,
+    apply_compact_button_style,
+    apply_dialog_button_box_style,
+)
 from .....ui.widgets.layout_helpers import fit_combo_to_contents
 from .....ui.widgets.misc import strip_focus_rect
 from .....ui.widgets.theme import current_tokens
@@ -797,6 +801,7 @@ class BuildEditor(QWidget):
         combo.addItems(names)
         layout.addWidget(combo)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        apply_dialog_button_box_style(buttons)
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)

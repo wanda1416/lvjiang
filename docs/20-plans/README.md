@@ -16,6 +16,4 @@
 | [02-in-match-navigation.md](02-in-match-navigation.md) | 平台 | 局内地图目标闭环导航与撤离、大世界地域选择与界碑传送运行时 |
 | [03-ai-exception-recovery.md](03-ai-exception-recovery.md) | 平台 | AI 异常导航恢复：有限动作、检查点续跑与独立验收 |
 | [04-wf-simulation-hardening.md](04-wf-simulation-hardening.md) | 平台 | 离线 WF 模拟的回归门禁增强：无人值守弹窗门禁、状态覆盖断言、失败 Diff、OCR 缓存 |
-| [05-desktop-ui-polish.md](05-desktop-ui-polish.md) | 平台 | 桌面端高密度 UI 收口：真机巡检、文字减压、高 DPI 弹性与横幅/弹窗收敛 |
 | [06-macos-support.md](06-macos-support.md) | 平台 | macOS 平台支持计划与进度：Phase 1 真机验证、Phase 2 窗口模式、Gatekeeper 公证 |
-| [07-coupling-and-static-typing.md](07-coupling-and-static-typing.md) | 架构 | 主代码解耦与静态扫描恢复：mypy 门禁棘轮、Mixin 拆解与循环依赖清理 |

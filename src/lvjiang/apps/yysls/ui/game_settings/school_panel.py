@@ -54,7 +54,10 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from lvjiang.ui.widgets.button_styles import apply_button_style
+from lvjiang.ui.widgets.button_styles import (
+    apply_button_style,
+    apply_dialog_button_box_style,
+)
 from lvjiang.ui.widgets.combo_box import AutoWidthComboBox
 from lvjiang.ui.widgets.layout_helpers import (
     configure_navigation_list,
@@ -739,6 +742,7 @@ class SchoolPanel(QWidget):
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
+        apply_dialog_button_box_style(buttons)
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         form.addRow(buttons)
@@ -794,6 +798,7 @@ class SchoolPanel(QWidget):
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok
             | QDialogButtonBox.StandardButton.Cancel)
+        apply_dialog_button_box_style(buttons)
         buttons.accepted.connect(meta_dialog.accept)
         buttons.rejected.connect(meta_dialog.reject)
         meta_layout.addRow(buttons)

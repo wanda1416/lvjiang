@@ -336,11 +336,6 @@ class CanvasPoiMixin(_RegionCanvasMixinBase):
         self.update()
 
         menu = QMenu(self)  # type: ignore[call-overload]
-        menu.setStyleSheet(
-            "QMenu { background-color: palette(base); padding: 4px; }"
-            "QMenu::item { padding: 4px 16px; }"
-            "QMenu::item:selected { background-color: #ddd; }"
-        )
         point = self._points[idx]
         restore_action = None
         copy_action = None

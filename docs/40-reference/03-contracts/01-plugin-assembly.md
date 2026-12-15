@@ -8,17 +8,22 @@
 
 进程启动序列（`src/lvjiang/__main__.py` 的 `_bootstrap`）：
 
-1. 实例锁、日志、状态存储初始化；`init_i18n()` 先于插件加载，避免插件 hooks 与模块级
-   显示标签按默认语言固化。
-2. `resolve_app_specs()` 把 `-reg` 参数与 `--all-plugins` 展开成按序加载的插件名册。
-3. 对每个插件先 `load_app_i18n()`；随后 `load_config_policies()` 只装配各插件的配置策略
-   声明（不装 UI/工作流）。
-4. `prepare_startup_configuration()` 回滚未完成事务、安装在线配置（须发生在加载插件和
+1. 实例锁、日志、状态存储初始化；`init_i18n()` 先于插件加载，避免插件模块级状态固化。
+2. `resolve_app_specs()` 把 `-reg` 参数与 `--all-plugins` 展开成插件名册。
+3. `plan_plugins()` 解析各插件静态清单 `plugin.toml`（无清单时回退到旧版 `AppHooks`），
+   执行 `plugin_api` / `min_host_version` 兼容性校验、`environments` 过滤以及按
+   `requires` / `after` 的拓扑排序（`--all-plugins` 自动发现模式下单插件不兼容或缺失依赖会
+   记录 `PluginFailure` 并隔离跳过，不阻断启动）。
+4. `preload_plugin_i18n()` 在导入任何插件业务代码前先加载全部插件词表；随后
+   `load_config_policies()` 调用轻量的 `entrypoints.config_policy`（或回退旧版）装配配置策略。
+5. `prepare_startup_configuration()` 回滚未完成事务、安装在线配置（须发生在核心能力装配与
    场景注册表之前）。
-5. 逐个 `load_app(spec)` 取得插件顶层导出的 `hooks: AppHooks`，再 `register_hooks(hooks)`
-   注入各注册表。
-6. 全部插件装配完成后才创建 QApplication 与主窗口；主窗口构造时从全局注册表读取扩展点
-   （`src/lvjiang/ui/main/window.py`）。
+6. `load_core_plugins()` 按拓扑序调用 `entrypoints.core(PluginContext)`（无 Qt 依赖）并
+   原子提交至强类型宿主 `PluginHost`。
+7. 桌面端创建 `QApplication` 并重装 i18n 后，`load_ui_plugins()` 调用
+   `entrypoints.ui(PluginUIContext)` 注入窗口品牌（`WindowBranding`）、页签、菜单与主题；
+   随后构造 `MainWindow`（`src/lvjiang/ui/main/window.py`），由 `compose_window_title`
+   合成标题并触发 `window_ready` 生命周期回调。
 
 即：**发现（第 2 步内）→ 配置声明（第 3 步）→ 注册（第 5 步）→ UI/任务消费（第 6 步及运行期）**。
 
@@ -70,24 +75,21 @@ local 只存 `__added__` / `__removed__` / `__order__` 增量）、哪些列表�
 配置声明在 `register_hooks` 之前由 `load_config_policies` 装配（见第一节第 3 步），
 确保后续的在线配置安装、场景注册表初始化与插件注册都面对完整的合并策略。
 
-## 四、注册（框架）：`register_hooks`
+## 四、注册与宿主容器（框架）：`PluginHost` 与 `register_hooks`
 
-`AppHooks`（`src/lvjiang/runtime/plugins/hooks.py`）是插件向通用引擎声明扩展点的唯一形态。
-`register_hooks`（`src/lvjiang/runtime/plugins/__init__.py`）按固定顺序处理：
+插件支持两种声明形态：
 
-1. **依赖检查**：`requires_app_ids` 中有未注册 ID 时整个插件拒绝注册并抛错（这是少数
-   会中断当前插件装配的路径）。
-2. **配置策略**：`register_config_policies` 导入 `config_policy_modules`。
-3. **i18n**：`i18n_directory` 声明插件自带词表目录；未声明时宿主回退到内置插件的
-   `config/i18n/apps/<app>` 约定（`src/lvjiang/i18n/__init__.py` 的 `load_app_i18n`）。
-4. **启动回调**：逐个执行 `startup_callbacks`（一次性数据迁移等无 UI 初始化）。
-5. **注册表注入**：把 `app_ids` / `hooks` / `window_title` / 左右 Tab 构建器 / 菜单构建器 /
-   主题样式构建器 / 识别器类 / 工作流实现 / 内置函数模块 / Profile 周期模块 / 统计 schema
-   模块 / 同步文档 kind 模块等登记进全局注册表，并同步注入各自领域注册表
-   （`core.recognizers`、`core.workflows.implementations`、`core.workflows.builtins`）。
+1. **v2 清单 + 三阶段入口（推荐）**：插件根目录提供 `plugin.toml`，声明 `id`、`version`、
+   `plugin_api`、`min_host_version`、`requires`、`after`、`environments`、`i18n_dir` 与
+   `[entrypoints]`（`config_policy` / `core` / `ui`）。宿主通过 `ConfigPolicyRegistrar`、
+   `PluginContext`、`PluginUIContext` 接收显式注册，经 `PluginContributionBuffer` 做跨插件
+   冲突校验后原子提交到 `PluginHost`（`src/lvjiang/runtime/plugins/host.py`）。
+2. **v1 兼容适配器（`AppHooks`）**：未提供 `plugin.toml` 的旧插件仍导出 `hooks: AppHooks`，
+   由 `register_hooks` 转译为 `PluginContributionBuffer` 并提交到同一 `PluginHost`；
+   `get_registry()` 保持兼容只读镜像。
 
-全局注册表是进程内的一个 dict（`get_registry()`）；离线同步、历史回传、配置重载等消费方
-通过 `get_registered_hooks()` / `get_registered_app_ids()` 按注册顺序只读访问，不再各自
+`PluginHost` 维护进程内唯一真相：离线同步、历史回传、配置重载、控制面与主窗口通过
+`get_plugin_host()` / `get_registered_hooks()` / `get_registered_app_ids()` 访问，不再各自
 `load_app` 取值。
 
 ### hook 失败边界一览

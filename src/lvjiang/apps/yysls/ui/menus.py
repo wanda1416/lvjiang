@@ -17,7 +17,10 @@ def build_menu(host, menubar) -> None:
     menu = add_plugin_menu(menubar, "yysls", tr("燕云"))
     from .tuning.agent_page import AgentTuningDialog
     agent_dialog = AgentTuningDialog(host)
-    host._agent_tuning_dialog = agent_dialog
+    if callable(getattr(host, "plugin_state", None)):
+        host.plugin_state("yysls")["agent_tuning_dialog"] = agent_dialog
+    else:
+        host._agent_tuning_dialog = agent_dialog
 
     def _open_agent_tuning():
         agent_dialog.show()
@@ -43,10 +46,18 @@ def build_menu(host, menubar) -> None:
         """清单是随手翻看的记录页：首次打开时创建，之后复用同一实例。"""
         from .linger import LingerDialog
 
-        dialog = getattr(host, "_linger_dialog", None)
+        state = (
+            host.plugin_state("yysls")
+            if callable(getattr(host, "plugin_state", None))
+            else None
+        )
+        dialog = state.get("linger_dialog") if state is not None else getattr(host, "_linger_dialog", None)
         if dialog is None:
             dialog = LingerDialog(host)
-            host._linger_dialog = dialog
+            if state is not None:
+                state["linger_dialog"] = dialog
+            else:
+                host._linger_dialog = dialog
         else:
             dialog.reload()
         dialog.show()

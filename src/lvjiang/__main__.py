@@ -19,7 +19,7 @@ import argparse
 import logging
 import os
 import sys
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from loguru import logger
 
@@ -194,8 +194,12 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def _bootstrap(
-    args: argparse.Namespace, *, console_level: str = "DEBUG", recover: bool = True,
-) -> list:
+    args: argparse.Namespace,
+    *,
+    console_level: str = "DEBUG",
+    recover: bool = True,
+    environment: str = "desktop",
+) -> tuple[list, Any]:
     """GUI 与命令行共用的启动序列（不含 Qt）。
 
     ``recover`` 为 False 时只读查询（``list`` / ``schema``）不碰配置目录。
@@ -223,7 +227,7 @@ def _bootstrap(
     from .core.config import get_session_store, save_settings
     from .workflows.profile_triggers import install_profile_trigger_executor
     install_profile_trigger_executor()
-    from .i18n import configure_language_storage, init_i18n, load_app_i18n
+    from .i18n import configure_language_storage, init_i18n
     configure_language_storage(
         loader=lambda: str(
             get_session_store().get_node("settings", {}).get("language", "zh_CN")
@@ -238,23 +242,28 @@ def _bootstrap(
 
     # 延迟导入 PyQt6 / 内部模块，确保 logging 先配置好
     from lvjiang.runtime.plugins import (
-        app_name,
-        get_registered_app_ids,
-        load_app,
         load_config_policies,
-        order_plugins_by_dependencies,
-        register_hooks,
+        load_core_plugins,
+        plan_plugins,
+        preload_plugin_i18n,
         resolve_app_specs,
     )
 
     # -reg 保持出现顺序；--all-plugins 追加内置与 plugins/ 目录扫描结果。
+    explicit_specs = tuple(getattr(args, "apps", None) or ())
     app_specs = resolve_app_specs(
-        getattr(args, "apps", None) or (),
-        all_plugins=bool(getattr(args, "all_plugins", False)))
+        explicit_specs,
+        all_plugins=bool(getattr(args, "all_plugins", False)),
+    )
 
-    for spec in app_specs:
-        load_app_i18n(app_name(spec))
-    load_config_policies(app_specs)
+    plan = plan_plugins(
+        app_specs,
+        explicit_specs=explicit_specs,
+        environment=environment,
+        strict_explicit=True,
+    )
+    preload_plugin_i18n(plan)
+    load_config_policies(item.spec for item in plan.items)
 
     # 回滚未完成事务，并按已保存开关安装公开包和会员包。
     # 必须发生在加载插件和场景注册表之前。网络失败保留当前磁盘配置。
@@ -265,23 +274,8 @@ def _bootstrap(
         except Exception:  # noqa: BLE001
             logger.exception("应用在线配置失败，本次使用现有配置")
 
-    loaded_pairs = []
-    for spec in app_specs:
-        logger.info("加载插件: {}", spec)
-        load_app_i18n(app_name(spec))
-        loaded_pairs.append((spec, load_app(spec)))
-
-    ordered_pairs = order_plugins_by_dependencies(
-        loaded_pairs,
-        get_id=lambda pair: pair[1].id,
-        get_requires=lambda pair: pair[1].requires_app_ids,
-        already_loaded=get_registered_app_ids(),
-    )
-    hooks_list = []
-    for _spec, hooks in ordered_pairs:
-        register_hooks(hooks)
-        hooks_list.append(hooks)
-    return hooks_list
+    hooks_list = load_core_plugins(plan, strict_explicit=True)
+    return hooks_list, plan
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -294,7 +288,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.headless_server:
         return _run_headless_server(args)
 
-    hooks_list = _bootstrap(args)
+    hooks_list, plan = _bootstrap(args, environment="desktop")
 
     # run_app 的导入必须排在插件加载之后：`import lvjiang.app` 会连带导入
     # MainWindow → PyQt6 / scene_registry / core.recognizers，其中场景注册表
@@ -302,7 +296,7 @@ def main(argv: list[str] | None = None) -> int:
     # 会让场景加载和识别器注册都先于插件发生，违背「插件优先」与「延迟导入
     # PyQt6」的约定。
     from .app import run_app
-    return run_app(hooks_list)
+    return run_app(hooks_list, plan=plan)
 
 
 def _run_headless_server(args: argparse.Namespace) -> int:
@@ -312,7 +306,7 @@ def _run_headless_server(args: argparse.Namespace) -> int:
     # 无头服务永远以只读实例身份运行：不抢 instance.lock（绝不把用户新开的 GUI 挤成只读），
     # 也不在 GUI 运行期间替换在线配置。自身单例由独立的 control.lock 保证。
     args.read_only = True
-    _bootstrap(args, recover=False)
+    _bootstrap(args, recover=False, environment="headless")
     import lvjiang.core.layout.references  # noqa: F401
 
     from .core.access import control_server_lease

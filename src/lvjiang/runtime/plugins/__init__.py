@@ -53,9 +53,24 @@ from .contracts import (
 )
 from .hooks import AppHooks, TelemetryDisclosure
 from .host import PluginHost
+from .loader import (
+    PluginPlan,
+    PluginPlanItem,
+    load_core_plugins,
+    load_ui_plugins,
+    plan_plugins,
+    preload_plugin_i18n,
+)
+from .manifest import (
+    MANIFEST_FILENAME,
+    check_manifest_compatibility,
+    discover_manifest,
+    parse_manifest_toml,
+)
 from .registrar import ConfigPolicyRegistrar, PluginContext, PluginUIContext
 
 __all__ = [
+    "MANIFEST_FILENAME",
     "PLUGIN_API_VERSION",
     "AppHooks",
     "ConfigPolicyRegistrar",
@@ -66,21 +81,30 @@ __all__ = [
     "PluginFailure",
     "PluginHost",
     "PluginManifest",
+    "PluginPlan",
+    "PluginPlanItem",
     "PluginUIContext",
     "TabContribution",
     "TelemetryDisclosure",
     "WindowBranding",
     "app_name",
     "builtin_app_ids",
+    "check_manifest_compatibility",
     "discover_app_ids",
+    "discover_manifest",
     "get_plugin_host",
     "get_registered_app_ids",
     "get_registered_hooks",
     "get_registry",
     "load_app",
     "load_config_policies",
+    "load_core_plugins",
+    "load_ui_plugins",
     "order_plugins_by_dependencies",
     "parse_app_spec",
+    "parse_manifest_toml",
+    "plan_plugins",
+    "preload_plugin_i18n",
     "register_config_policies",
     "register_hooks",
     "reset_plugin_host",
@@ -414,24 +438,37 @@ def register_config_policies(hooks: AppHooks) -> None:
 def load_config_policies(app_specs: Iterable[str]) -> None:
     """只加载各已登记插件的配置策略声明，不注入 Tab / 工作流 / 识别器。
 
-    离线工具（`scripts/add_content_version.py`、配置层单测）需要完整的
-    「哪些路径是登记表 / 哪些目录带 content_version」注册表，但不需要——
-    也不该——把插件的 UI 与工作流一并装配起来。走 ``register_hooks`` 会
-    连带注册识别器与内置函数，对一个补字段的脚本是多余的副作用。
-
-    参数沿用 ``-reg`` 的写法（``<name>`` 或 ``<name>@<path>``），同名插件
-    只处理首次出现；单个插件声明出错只记日志跳过，理由同 register_hooks。
+    优先使用 ``plugin.toml`` 的 ``entrypoints.config_policy`` 轻量入口，
+    无清单时回退到旧版 ``load_app(spec)`` + ``register_config_policies(hooks)``。
     """
     seen: set[str] = set()
     for spec in app_specs:
         try:
-            name, _ = parse_app_spec(spec)
+            name, path = parse_app_spec(spec)
         except KeyError:
             logger.exception("[plugin] 解析插件参数失败: {}", spec)
             continue
         if name in seen:
             continue
         seen.add(name)
+        try:
+            manifest = discover_manifest(spec)
+            if manifest is not None and manifest.entrypoints.config_policy:
+                if path is not None:
+                    _mount_app(name, path)
+                elif name not in builtin_app_ids():
+                    archive = _default_plugin_archive(name)
+                    if archive is not None:
+                        _mount_app(name, materialize(name, archive, root=_DEFAULT_PLUGINS_ROOT))
+                ep = manifest.entrypoints.config_policy
+                mod_path, _, attr = ep.partition(":")
+                module = importlib.import_module(mod_path)
+                fn = getattr(module, attr or "register")
+                fn(ConfigPolicyRegistrar(manifest.id))
+                continue
+        except Exception:  # noqa: BLE001
+            logger.exception("[plugin] 加载配置策略入口失败: {}", name)
+            continue
         try:
             hooks = load_app(spec)
         except Exception:  # noqa: BLE001

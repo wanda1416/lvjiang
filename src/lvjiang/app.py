@@ -114,7 +114,11 @@ def _dispose_qt_objects() -> None:
         _app = None
 
 
-def run_app(hooks_list: list[Any] | None = None) -> int:
+def run_app(
+    hooks_list: list[Any] | None = None,
+    *,
+    plan: Any = None,
+) -> int:
     """启动 GUI 应用。
 
     Args:
@@ -182,7 +186,14 @@ def run_app(hooks_list: list[Any] | None = None) -> int:
     init_i18n()
 
     # 主体翻译加载完成后，加载已注册插件的专属翻译
-    from .runtime.plugins import get_registered_hooks
+    from .runtime.plugins import (
+        get_registered_hooks,
+        load_ui_plugins,
+        preload_plugin_i18n,
+    )
+    if plan is not None:
+        preload_plugin_i18n(plan)
+        load_ui_plugins(plan, strict_explicit=True)
     seen_i18n_keys: set[str] = set()
     for h in (*get_registered_hooks(), *hooks_list):
         key = h.id or h.name

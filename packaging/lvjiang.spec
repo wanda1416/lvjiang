@@ -32,6 +32,7 @@ else:
 datas, binaries, hiddenimports = collect_all("rapidocr_onnxruntime")
 datas += [("../src/lvjiang/workflows/grammar", "lvjiang/workflows/grammar")]
 datas += [(str(_ASSETS / "icon.png"), "lvjiang/assets")]
+datas += collect_data_files("lvjiang.apps", includes=["*/plugin.toml"])
 hiddenimports += collect_submodules("lvjiang")
 # keyring 通过运行时发现加载各平台凭据后端。
 if sys.platform == "win32":

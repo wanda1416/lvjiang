@@ -28,6 +28,10 @@ def _write_plugin(root: Path, name: str) -> Path:
     directory = root / name
     (directory / "i18n").mkdir(parents=True)
     (directory / "__pycache__").mkdir()
+    (directory / "plugin.toml").write_text(
+        f'schema_version = 1\nid = "{name}"\nname = "{name}"\nplugin_api = 2\n',
+        encoding="utf-8",
+    )
     (directory / "__init__.py").write_text(
         "from lvjiang.apps.base import AppHooks\n\n"
         f"hooks = AppHooks(id={name!r})\n",
@@ -61,6 +65,7 @@ def test_build_writes_one_archive_per_plugin(tmp_path):
     with zipfile.ZipFile(archives[0]) as bundle:
         names = bundle.namelist()
     assert "demo_plugin/__init__.py" in names
+    assert "demo_plugin/plugin.toml" in names
     assert "demo_plugin/i18n/zh_CN.yaml" in names
     assert not [name for name in names if "__pycache__" in name or name.endswith(".pyc")]
 
@@ -72,3 +77,5 @@ def test_archive_built_for_release_loads_in_host(tmp_path, monkeypatch):
     monkeypatch.delitem(sys.modules, "lvjiang.apps.shipped_plugin", raising=False)
 
     assert load_app("shipped_plugin").id == "shipped_plugin"
+    manifest = apps.discover_manifest("shipped_plugin")
+    assert manifest is not None and manifest.id == "shipped_plugin"

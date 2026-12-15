@@ -90,7 +90,7 @@ builder 约定：
 
 | 字段 | 默认 | 用途 | 消费方 / 约定 |
 |---|---|---|---|
-| `window_title` | `None` | 覆盖主窗口标题 | `ui/main/window.py`；多插件时后注册者覆盖 |
+| `window_title` | `None` | 覆盖主窗口标题（v2 推荐 `WindowBranding`） | `ui/main/title.py`；v2 按 `priority` 裁决并由宿主统一拼版本号，v1 默认 `priority=0` |
 | `left_tab_builders` | `[]` | `[(label, builder)]`，左栏 Tab | `builder(host) -> QWidget`，函数体内延迟 import PyQt6 |
 | `right_tab_builders` | `[]` | `[(label, builder)]`，右栏 Tab | 同上 |
 | `menu_builders` | `[]` | `[fn(host, menubar)]`，插入到「帮助」之前 | 弹窗以 `host` 作 parent；按 `ui.plugin_menus` 的 ID 登记定位 |
@@ -115,8 +115,7 @@ builder 约定：
 | `sync_document_modules` | `[]` | 声明插件用户文档的 kind 与文件后缀 | `core.sync.registry.register_user_document_kind` |
 | `i18n_directory` | `None` | 插件自带词表目录（含 `<lang>.yaml`），词表随插件分发 | `runtime/plugins/__init__.py:register_hooks` 调 `i18n.load_app_i18n`；未声明时回退内置约定 `config/i18n/apps/<app>` |
 | `configuration_reload_callbacks` | `[]` | 外部完整配置快照应用后清理插件自己的只读缓存 | `runtime/ondevice/offline.py`（装包后调用） |
-| `offline_configuration_patterns` | `()` | PC→手机同步的配置白名单，路径相对 `system`/`local` | `runtime/offline_bundle.py` |
-| `offline_session_files` | `None` | 额外会话文件，相对 `session` | 同上 |
+| `offline_session_files` | `None` | 额外会话文件，相对 `session` | `runtime/offline_bundle.py` |
 | `offline_database_files` | `()` | `session` 内的 SQLite，公共同步器做 backup 与完整性检查 | 同上 |
 | `history_channels` | `None` | 手机历史独立回传通道 | `core/history/transfer.py`（聚合各插件的声明） |
 

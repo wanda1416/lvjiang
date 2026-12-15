@@ -41,7 +41,7 @@ class AboutDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle(tr("关于律匠"))
-        self.setFixedSize(420, 520)
+        self.setMinimumSize(420, 540)
         self._async_scope = AsyncTaskScope(self)
         self._setup_ui()
 
@@ -120,6 +120,13 @@ class AboutDialog(QDialog):
             "border-radius: 4px; padding: 6px;")
         layout.addWidget(disclaimer_label)
 
+        plugin_status_text = self._plugin_status_summary()
+        if plugin_status_text:
+            plugin_label = QLabel(plugin_status_text)
+            plugin_label.setWordWrap(True)
+            plugin_label.setStyleSheet("color: gray; font-size: 11px;")
+            layout.addWidget(plugin_label)
+
         layout.addStretch()
 
         # ─── 检查更新按钮 ───
@@ -153,6 +160,28 @@ class AboutDialog(QDialog):
         )
         copyright_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(copyright_label)
+
+    @staticmethod
+    def _plugin_status_summary() -> str:
+        from ...runtime.plugins import get_plugin_host
+
+        host = get_plugin_host()
+        loaded = host.loaded_plugins()
+        failed = host.failed_plugins()
+        if not loaded and not failed:
+            return ""
+        parts: list[str] = []
+        if loaded:
+            items = "、".join(
+                f"{tr(p.name or p.id)} ({p.version})" for p in loaded
+            )
+            parts.append(f"{tr('已加载插件')}：{items}")
+        if failed:
+            err_items = "；".join(
+                f"{f.plugin_id or f.spec}: {f.error}" for f in failed
+            )
+            parts.append(f"{tr('跳过/失败插件')}：{err_items}")
+        return "\n".join(parts)
 
     def _check_update(self):
         """检查 GitHub Release 更新"""

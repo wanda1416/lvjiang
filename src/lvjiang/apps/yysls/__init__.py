@@ -6,7 +6,6 @@
 """
 from __future__ import annotations
 
-from ..._version import __version__
 from ...i18n import tr
 from ...runtime.plugins import AppHooks, TelemetryDisclosure
 
@@ -67,7 +66,7 @@ hooks = AppHooks(
     # 不在这里建会话文件：启动就把 play_styles 等登记文档写成空 {}，会让文档
     # 通道把空文件当成「本地更新」推上去盖掉云端真实数据。改为首次真正访问
     # 该文档时由 DocumentDirectoryStore 懒初始化。
-    window_title=tr("律匠 - 燕云十六声装备调律工具") + f" v{__version__}",
+    window_title=tr("律匠 - 燕云十六声装备调律工具"),
 
     # 注入通用 MainWindow 的 Tab / 菜单
     left_tab_builders=[(tr("调律"), _build_tuning_tab)],

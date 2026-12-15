@@ -54,15 +54,28 @@ def ensure_loaded(app_ids: tuple[str, ...] | list[str] | None = None) -> None:
     """
     targets = tuple(app_ids) if app_ids is not None else _configured_app_ids
     with _lock:
-        from ..plugins import load_app, register_hooks
+        from ..plugins import (
+            get_registered_app_ids,
+            load_core_plugins,
+            plan_plugins,
+            preload_plugin_i18n,
+        )
 
-        for name in targets:
-            if name in _loaded_app_ids:
-                continue
-            try:
-                register_hooks(load_app(name))
-                _loaded_app_ids.add(name)
-                logger.info(f"[ondevice] 插件已加载: {name}")
-            except Exception as e:  # noqa: BLE001
-                logger.error(f"[ondevice] 插件加载失败 {name}: {e}")
-                raise RuntimeError(f"设备端插件 {name} 加载失败: {e}") from e
+        pending = tuple(name for name in targets if name not in _loaded_app_ids)
+        if not pending:
+            return
+        try:
+            plan = plan_plugins(
+                pending,
+                explicit_specs=pending,
+                environment="ondevice",
+                strict_explicit=True,
+            )
+            preload_plugin_i18n(plan)
+            load_core_plugins(plan, strict_explicit=True)
+            _loaded_app_ids.update(get_registered_app_ids())
+            for item in plan.items:
+                logger.info(f"[ondevice] 插件已加载: {item.id}")
+        except Exception as e:  # noqa: BLE001
+            logger.error(f"[ondevice] 插件加载失败: {e}")
+            raise RuntimeError(f"设备端插件加载失败: {e}") from e

@@ -1,0 +1,12 @@
+schema_version = 1
+id = "yysls_story"
+name = "燕云剧情"
+version = "1.0.0"
+plugin_api = 2
+requires = ["yysls"]
+environments = ["desktop", "headless", "ondevice"]
+
+[entrypoints]
+config_policy = "lvjiang.apps.yysls_story.config_policy:register"
+core = "lvjiang.apps.yysls_story.plugin:register_core"
+ui = "lvjiang.apps.yysls_story.plugin:register_ui"

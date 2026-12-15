@@ -42,3 +42,31 @@ def test_discovery_order_puts_yysls_before_story():
     """默认扫描（--all-plugins / dev --all）的顺序天然满足依赖：yysls 在前。"""
     ordered = resolve_app_specs((), all_plugins=True)
     assert ordered.index("yysls") < ordered.index("yysls_story")
+
+
+def test_builtin_yysls_and_story_v2_assembly_in_isolated_host():
+    from lvjiang.runtime.plugins import (
+        PluginHost,
+        load_core_plugins,
+        load_ui_plugins,
+        plan_plugins,
+    )
+
+    host = PluginHost()
+    plan = plan_plugins(
+        ["yysls_story", "yysls"],
+        explicit_specs=["yysls_story", "yysls"],
+        host=host,
+    )
+    assert [item.id for item in plan.items] == ["yysls", "yysls_story"]
+    load_core_plugins(plan, host=host)
+    load_ui_plugins(plan, host=host)
+
+    assert host.app_ids() == ("yysls", "yysls_story")
+    assert host.brandings()
+    assert host.brandings()[0].priority == 100
+    assert [t.id for t in host.left_tabs()] == ["yysls.tuning"]
+    assert [t.id for t in host.right_tabs()] == [
+        "yysls.loadout",
+        "yysls.tuning_management",
+    ]

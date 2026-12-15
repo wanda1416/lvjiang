@@ -11,7 +11,13 @@ core 不再认识任何剧情目录。
 from __future__ import annotations
 
 from lvjiang.core.config.versioning import register_versioned_dir
+from lvjiang.runtime.plugins.registrar import ConfigPolicyRegistrar
 
-register_versioned_dir("yysls/auto_plot", "*.json", depth=1)
 
-__all__ = ["register_versioned_dir"]
+def register(cfg: ConfigPolicyRegistrar) -> None:
+    cfg.versioned_dir("yysls/auto_plot", "*.json", depth=1)
+
+
+register(ConfigPolicyRegistrar("yysls_story"))
+
+__all__ = ["register", "register_versioned_dir"]

@@ -1939,8 +1939,8 @@ class SettingsDialog(QDialog):
         from ...runtime.plugins import get_registry
 
         parts = [
-            f"{item.purpose}；{tr('不收集')}：{'、'.join(item.excluded)}"
-            if item.excluded else item.purpose
+            f"{tr(item.purpose)}；{tr('不收集')}：{'、'.join(tr(text) for text in item.excluded)}"
+            if item.excluded else tr(item.purpose)
             for item in get_registry().get("telemetry_disclosures", ())
         ]
         history_notices = [

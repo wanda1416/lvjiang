@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import inspect
 import threading
 from collections.abc import Callable
 from datetime import datetime
@@ -111,6 +112,8 @@ def list_catalog(
     scripts: list[dict[str, Any]] = []
     batches: list[dict[str, Any]] = []
 
+    actions: list[dict[str, Any]] = []
+
     if kind_filter in {"", "all", "wf", "class"}:
         for item in _discover_all_scripts():
             if kind_filter in {"wf", "class"} and item["kind"] != kind_filter:
@@ -130,10 +133,31 @@ def list_catalog(
                 continue
             batches.append(batch)
 
+    if kind_filter in {"", "all", "action", "actions"}:
+        from ..plugins import get_registry
+
+        registry = get_registry()
+        handlers = registry.get("control_action_handlers", {})
+        owners = registry.get("control_action_owners", {})
+        for action_name in sorted(handlers):
+            if script_id and action_name != script_id:
+                continue
+            if name and action_name != name:
+                continue
+            handler = handlers[action_name]
+            doc = inspect.getdoc(handler) or ""
+            summary = doc.splitlines()[0].strip() if doc else ""
+            actions.append({
+                "name": action_name,
+                "summary": summary,
+                "plugin_id": owners.get(action_name, ""),
+            })
+
     return {
         "ok": True,
         "scripts": scripts,
         "batches": batches,
+        "actions": actions,
     }
 
 

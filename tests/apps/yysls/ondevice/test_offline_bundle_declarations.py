@@ -1,7 +1,7 @@
 """yysls 声明的离线同步范围：调律规则、装备方案、玩法文档随 PC→手机快照下发。
 
 宿主白名单机制由 ``tests/core/test_offline_bundle.py`` 用假插件覆盖；这里只
-验证本插件 ``offline_configuration_patterns`` / ``offline_session_files`` 的实际取值。
+验证本插件 ``offline_session_files`` 等实际声明与打包行为。
 """
 import zipfile
 

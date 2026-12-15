@@ -203,7 +203,7 @@ def test_registered_hooks_are_kept_in_registry_in_order():
     """声明式字段的消费方只读注册表：register_hooks 保存完整 AppHooks。"""
     registry: dict = {}
     first = AppHooks(id="first_app", offline_database_files=("a.db",))
-    second = AppHooks(id="second_app", offline_configuration_patterns=("x/*.yaml",))
+    second = AppHooks(id="second_app", offline_database_files=("b.db",))
     apps.register_hooks(first, registry)
     apps.register_hooks(second, registry)
     apps.register_hooks(AppHooks(name="no-id"), registry)

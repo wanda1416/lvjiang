@@ -127,13 +127,6 @@ hooks = AppHooks(
         "lvjiang.apps.yysls.sync.documents",
     ],
     configuration_reload_callbacks=[_reload_configuration],
-    offline_configuration_patterns=(
-        "yysls/tune_config.yaml", "yysls/game_config/*.yaml",
-        "yysls/tuning_rules/*.yaml", "yysls/gear_sets/*.yaml",
-        "yysls/base_groups/*.yaml", "yysls/damage_model/*.yaml",
-        "yysls/attr_model/**/*.yaml", "yysls/graduation/**/*.json",
-        "yysls/base_attributes/*.yaml", "yysls/lingering.yaml",
-    ),
     offline_session_files=_offline_session_files,
     history_channels=_history_channels,
 )

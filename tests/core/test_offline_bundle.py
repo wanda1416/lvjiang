@@ -10,9 +10,8 @@ from lvjiang.runtime import offline_bundle
 from lvjiang.runtime.offline_bundle import build_offline_bundle, install_offline_bundle
 from tests.fake_plugin import fake_hooks, use_registered_hooks
 
-#: 假插件声明的离线同步范围：配置层一类规则文件 + 会话层一份文档。
+#: 假插件声明的离线同步范围：会话层一份文档。
 DEMO_HOOKS = fake_hooks(
-    offline_configuration_patterns=("demo_app/rules/*.yaml",),
     offline_session_files=lambda: ("demo_app/state.json",),
 )
 

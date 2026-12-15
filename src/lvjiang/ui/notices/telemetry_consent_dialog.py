@@ -86,9 +86,9 @@ class TelemetryConsentDialog(QDialog):
         from ...runtime.plugins import get_registry
         lines: list[str] = []
         for item in get_registry().get("telemetry_disclosures", ()):
-            lines.append(f"- **{item.title}**：{item.purpose}")
-            lines.extend(f"  - {text}" for text in item.collected)
-            lines.extend(f"  - {tr('不收集')}：{text}" for text in item.excluded)
+            lines.append(f"- **{tr(item.title)}**：{tr(item.purpose)}")
+            lines.extend(f"  - {tr(text)}" for text in item.collected)
+            lines.extend(f"  - {tr('不收集')}：{tr(text)}" for text in item.excluded)
             if vars(item).get("historical_upload_days"):
                 lines.append("  - " + tr(
                     "开启后会补传最近 {days} 天内尚未上报的相关历史数据；关闭期间的记录仍保存在本地。"

@@ -239,8 +239,10 @@ def _bootstrap(
     # 延迟导入 PyQt6 / 内部模块，确保 logging 先配置好
     from lvjiang.runtime.plugins import (
         app_name,
+        get_registered_app_ids,
         load_app,
         load_config_policies,
+        order_plugins_by_dependencies,
         register_hooks,
         resolve_app_specs,
     )
@@ -263,11 +265,20 @@ def _bootstrap(
         except Exception:  # noqa: BLE001
             logger.exception("应用在线配置失败，本次使用现有配置")
 
-    hooks_list = []
+    loaded_pairs = []
     for spec in app_specs:
         logger.info("加载插件: {}", spec)
         load_app_i18n(app_name(spec))
-        hooks = load_app(spec)
+        loaded_pairs.append((spec, load_app(spec)))
+
+    ordered_pairs = order_plugins_by_dependencies(
+        loaded_pairs,
+        get_id=lambda pair: pair[1].id,
+        get_requires=lambda pair: pair[1].requires_app_ids,
+        already_loaded=get_registered_app_ids(),
+    )
+    hooks_list = []
+    for _spec, hooks in ordered_pairs:
         register_hooks(hooks)
         hooks_list.append(hooks)
     return hooks_list
@@ -301,7 +312,7 @@ def _run_headless_server(args: argparse.Namespace) -> int:
     # 无头服务永远以只读实例身份运行：不抢 instance.lock（绝不把用户新开的 GUI 挤成只读），
     # 也不在 GUI 运行期间替换在线配置。自身单例由独立的 control.lock 保证。
     args.read_only = True
-    hooks_list = _bootstrap(args, recover=False)
+    _bootstrap(args, recover=False)
     import lvjiang.core.layout.references  # noqa: F401
 
     from .core.access import control_server_lease
@@ -315,7 +326,6 @@ def _run_headless_server(args: argparse.Namespace) -> int:
         stop_control_server,
     )
     from .runtime.control.runner import resolve_target_lane_key
-    from .runtime.plugins import register_config_policies
 
     ctrl_lease = control_server_lease(PROJECT_ROOT)
     if not ctrl_lease.acquire():
@@ -323,8 +333,6 @@ def _run_headless_server(args: argparse.Namespace) -> int:
         return 0
 
     try:
-        for hooks in hooks_list:
-            register_config_policies(hooks)
         resolver = get_resolver()
         prepare_content_split(resolver)
         rebuild_content(resolver)

@@ -126,9 +126,6 @@ def run_app(hooks_list: list[Any] | None = None) -> int:
     global _app, _window, _hooks
 
     hooks_list = hooks_list or []
-    from .runtime.plugins import register_config_policies
-    for hooks in hooks_list:
-        register_config_policies(hooks)
 
     logger.info("[app] 启动主窗口，已加载插件: {}",
                 [getattr(h, "name", "?") for h in hooks_list] or "无")
@@ -185,9 +182,12 @@ def run_app(hooks_list: list[Any] | None = None) -> int:
     init_i18n()
 
     # 主体翻译加载完成后，加载已注册插件的专属翻译
-    for h in hooks_list:
+    from .runtime.plugins import get_registered_hooks
+    seen_i18n_keys: set[str] = set()
+    for h in (*get_registered_hooks(), *hooks_list):
         key = h.id or h.name
-        if key:
+        if key and key not in seen_i18n_keys:
+            seen_i18n_keys.add(key)
             try:
                 load_app_i18n(key, directory=h.i18n_directory)
             except Exception:  # noqa: BLE001

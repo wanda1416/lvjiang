@@ -24,13 +24,14 @@
 """
 from __future__ import annotations
 
+import heapq
 import importlib
 import importlib.util
 import pkgutil
 import sys
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 from loguru import logger
 
@@ -53,6 +54,7 @@ __all__ = [
     "get_registry",
     "load_app",
     "load_config_policies",
+    "order_plugins_by_dependencies",
     "parse_app_spec",
     "register_config_policies",
     "register_hooks",
@@ -164,6 +166,87 @@ def parse_app_spec(spec: str) -> tuple[str, Path | None]:
 def app_name(spec: str) -> str:
     """取 ``-reg`` 参数值里的插件名，供 i18n 等按名索引的消费者使用。"""
     return parse_app_spec(spec)[0]
+
+
+_T = TypeVar("_T")
+
+
+def order_plugins_by_dependencies(
+    items: Iterable[_T],
+    *,
+    get_id: Callable[[_T], str],
+    get_requires: Callable[[_T], Iterable[str]],
+    get_after: Callable[[_T], Iterable[str]] | None = None,
+    already_loaded: Iterable[str] = (),
+) -> list[_T]:
+    """按依赖关系对插件列表做拓扑排序（Kahn 算法，同层保持原输入顺序）。
+
+    - ``requires`` 中的插件必须已加载或在本次待加载集合中，否则抛出 ``RuntimeError``；
+    - ``after`` 中的插件仅当存在于待加载集合时添加顺序边，不存在时忽略；
+    - 检测到循环依赖时抛出 ``RuntimeError``。
+    """
+    item_list = list(items)
+    if not item_list:
+        return []
+
+    loaded_set = {str(x) for x in already_loaded if str(x)}
+    id_to_idx: dict[str, int] = {}
+    for idx, item in enumerate(item_list):
+        pid = get_id(item)
+        if pid and pid not in id_to_idx:
+            id_to_idx[pid] = idx
+
+    in_degree = [0] * len(item_list)
+    dependents: list[list[int]] = [[] for _ in item_list]
+    edges_seen: set[tuple[int, int]] = set()
+
+    for idx, item in enumerate(item_list):
+        pid = get_id(item) or f"#{idx}"
+        missing: list[str] = []
+        for req in get_requires(item):
+            if req in id_to_idx:
+                dep_idx = id_to_idx[req]
+                if dep_idx == idx:
+                    raise RuntimeError(f"插件 {pid!r} 存在自依赖: {req!r}")
+                if (dep_idx, idx) not in edges_seen:
+                    edges_seen.add((dep_idx, idx))
+                    dependents[dep_idx].append(idx)
+                    in_degree[idx] += 1
+            elif req not in loaded_set:
+                missing.append(req)
+        if missing:
+            raise RuntimeError(
+                f"插件 {pid!r} 依赖尚未加载的插件: {', '.join(missing)}；请先加载依赖插件"
+            )
+        if get_after is not None:
+            for aft in get_after(item):
+                if aft in id_to_idx:
+                    dep_idx = id_to_idx[aft]
+                    if dep_idx != idx and (dep_idx, idx) not in edges_seen:
+                        edges_seen.add((dep_idx, idx))
+                        dependents[dep_idx].append(idx)
+                        in_degree[idx] += 1
+
+    heap: list[int] = [idx for idx, deg in enumerate(in_degree) if deg == 0]
+    heapq.heapify(heap)
+    ordered_indices: list[int] = []
+    while heap:
+        cur = heapq.heappop(heap)
+        ordered_indices.append(cur)
+        for nxt in dependents[cur]:
+            in_degree[nxt] -= 1
+            if in_degree[nxt] == 0:
+                heapq.heappush(heap, nxt)
+
+    if len(ordered_indices) != len(item_list):
+        cycled = [
+            get_id(item_list[i]) or f"#{i}"
+            for i in range(len(item_list))
+            if i not in set(ordered_indices)
+        ]
+        raise RuntimeError(f"插件存在循环依赖，无法确定加载顺序: {', '.join(cycled)}")
+
+    return [item_list[i] for i in ordered_indices]
 
 
 def resolve_app_specs(
@@ -308,6 +391,17 @@ def register_hooks(hooks: AppHooks, registry: dict[str, Any] | None = None) -> N
         logger.info("[plugin]   right tabs: {}", [label for label, _ in hooks.right_tab_builders])
 
     if hooks.control_action_handlers:
+        owner = hooks.id or hooks.name or "<unnamed>"
+        owners = registry.setdefault("control_action_owners", {})
+        for action_name in hooks.control_action_handlers:
+            existing_owner = owners.get(action_name)
+            if existing_owner is not None and existing_owner != owner:
+                raise RuntimeError(
+                    f"控制面动作 {action_name!r} 冲突：已由插件 {existing_owner!r} 注册，"
+                    f"不能被 {owner!r} 覆盖"
+                )
+        for action_name in hooks.control_action_handlers:
+            owners[action_name] = owner
         registry.setdefault("control_action_handlers", {}).update(
             hooks.control_action_handlers)
         logger.info("[plugin]   control actions: {}",

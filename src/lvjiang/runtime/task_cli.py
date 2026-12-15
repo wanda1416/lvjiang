@@ -434,7 +434,24 @@ def open_adb_target_with_leases(
 
             method = str(getattr(user_config, "android_capture_method", "screencap") or "screencap")
             capture = create_capture_backend(device=device, method=method)
-            if not capture.start():
+            if method == "scrcpy_eco":
+                from ..core.android import AndroidStreamCapture
+                if isinstance(capture, AndroidStreamCapture):
+                    started, degraded = capture.ensure_stream_for_task()
+                    if started and degraded:
+                        logger.warning(f"Scrcpy 省流截图不可用（{degraded}），已自动降级为单帧截图")
+                else:
+                    started = capture.start()
+            elif method == "scrcpy":
+                started = capture.start()
+                if not started:
+                    reason = str(getattr(capture, "last_error", "") or "scrcpy 视频流不可用")
+                    logger.warning(f"Scrcpy 流式截图不可用（{reason}），自动降级为单帧截图")
+                    capture = create_capture_backend(device=device, method="screencap")
+                    started = capture.start()
+            else:
+                started = capture.start()
+            if not started:
                 reason = str(getattr(capture, "last_error", "") or "")
                 if agent is not None:
                     agent.close()
@@ -488,7 +505,24 @@ def open_adb_target(spec: str, user_config: Any) -> AdbTarget:
 
     method = str(getattr(user_config, "android_capture_method", "screencap") or "screencap")
     capture = create_capture_backend(device=device, method=method)
-    if not capture.start():
+    if method == "scrcpy_eco":
+        from ..core.android import AndroidStreamCapture
+        if isinstance(capture, AndroidStreamCapture):
+            started, degraded = capture.ensure_stream_for_task()
+            if started and degraded:
+                logger.warning(f"Scrcpy 省流截图不可用（{degraded}），已自动降级为单帧截图")
+        else:
+            started = capture.start()
+    elif method == "scrcpy":
+        started = capture.start()
+        if not started:
+            reason = str(getattr(capture, "last_error", "") or "scrcpy 视频流不可用")
+            logger.warning(f"Scrcpy 流式截图不可用（{reason}），自动降级为单帧截图")
+            capture = create_capture_backend(device=device, method="screencap")
+            started = capture.start()
+    else:
+        started = capture.start()
+    if not started:
         reason = str(getattr(capture, "last_error", "") or "")
         if agent is not None:
             agent.close()

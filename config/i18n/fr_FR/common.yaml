@@ -1907,6 +1907,16 @@ settings_dialog:
   AI 设置: Paramètres IA
   Android 连接设置: Paramètres de connexion Android
   Scrcpy 流式截图: Capture en flux Scrcpy
+  Scrcpy 省流截图: Capture éco Scrcpy
+  省流截图: Capture éco
+  截图方式: Méthode de capture
+  scrcpy 视频流不可用: Flux vidéo scrcpy indisponible
+  连接设备时不自动推流；首个任务运行时预留 10 秒自动建流，任务停止超过 1 分钟自动断开；不可用时自动降级为单帧截图。: Pas de flux automatique à la connexion ; 10 s réservées au premier lancement et déconnexion après 1 min d’inactivité. Bascule en capture image unique si indisponible.
+  '[截图降级] Scrcpy 省流截图不可用（{reason}），已自动降级为单帧截图': '[Repli] Capture éco Scrcpy indisponible ({reason}) ; bascule en capture image unique'
+  '[截图降级] Scrcpy 流式截图不可用（{reason}），已自动降级为单帧截图': '[Repli] Capture en flux Scrcpy indisponible ({reason}) ; bascule en capture image unique'
+  '[省流] {serial} 任务已停止超过 1 分钟，自动断开视频流': '[Éco] {serial} inactif depuis plus de 1 min ; flux vidéo déconnecté'
+  '[错误] {method} 截图后端不可用（{reason}），保留原截图方式': '[Erreur] Moteur de capture {method} indisponible ({reason}) ; méthode actuelle conservée'
+  '[录屏] 省流模式当前处于待机状态，请先运行任务建立视频流或切换为 Scrcpy 流式截图': '[Enregistrement] Le mode éco est en veille ; lancez une tâche pour démarrer le flux ou passez en Capture en flux Scrcpy'
   一次性码首次激活需要联网，请先关闭完全离线模式。: Les codes à usage unique nécessitent Internet lors de la première activation ; désactivez d'abord le mode hors ligne complet.
   不公开发布原始数据。: Aucune donnée brute n'est publiée.
   了解详情: En savoir plus

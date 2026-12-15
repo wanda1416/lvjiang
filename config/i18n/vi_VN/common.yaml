@@ -1907,6 +1907,16 @@ settings_dialog:
   AI 设置: Cài đặt AI
   Android 连接设置: Cài đặt kết nối Android
   Scrcpy 流式截图: Chụp luồng Scrcpy
+  Scrcpy 省流截图: Chụp tiết kiệm Scrcpy
+  省流截图: Chụp tiết kiệm
+  截图方式: Chế độ chụp
+  scrcpy 视频流不可用: Luồng video scrcpy không khả dụng
+  连接设备时不自动推流；首个任务运行时预留 10 秒自动建流，任务停止超过 1 分钟自动断开；不可用时自动降级为单帧截图。: Không phát luồng khi kết nối; dành 10 giây tự kết nối khi chạy tác vụ đầu tiên và tự ngắt sau 1 phút dừng tác vụ. Tự chuyển sang chụp từng khung hình nếu không khả dụng.
+  '[截图降级] Scrcpy 省流截图不可用（{reason}），已自动降级为单帧截图': '[Hạ cấp] Chụp tiết kiệm Scrcpy không khả dụng ({reason}); đã chuyển sang chụp từng khung hình'
+  '[截图降级] Scrcpy 流式截图不可用（{reason}），已自动降级为单帧截图': '[Hạ cấp] Chụp luồng Scrcpy không khả dụng ({reason}); đã chuyển sang chụp từng khung hình'
+  '[省流] {serial} 任务已停止超过 1 分钟，自动断开视频流': '[Tiết kiệm] {serial} đã dừng tác vụ quá 1 phút, tự động ngắt luồng video'
+  '[错误] {method} 截图后端不可用（{reason}），保留原截图方式': '[Lỗi] Backend chụp {method} không khả dụng ({reason}); giữ nguyên chế độ cũ'
+  '[录屏] 省流模式当前处于待机状态，请先运行任务建立视频流或切换为 Scrcpy 流式截图': '[Quay màn hình] Chế độ tiết kiệm đang chờ; hãy chạy tác vụ để mở luồng hoặc chuyển sang Chụp luồng Scrcpy'
   一次性码首次激活需要联网，请先关闭完全离线模式。: Mã dùng một lần cần kết nối mạng khi kích hoạt lần đầu, vui lòng tắt chế độ ngoại tuyến hoàn toàn trước.
   不公开发布原始数据。: Không công bố dữ liệu gốc.
   了解详情: Tìm hiểu thêm

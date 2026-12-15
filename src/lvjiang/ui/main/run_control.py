@@ -504,6 +504,9 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         self._running_target_snapshot = target_snapshot
         from .execution_runs import RunState
         self._run_manager.set_state(run_context.task_run_id, RunState.RUNNING)
+        cancel_eco = getattr(self, "_cancel_eco_idle_timer", None)
+        if callable(cancel_eco):
+            cancel_eco(target.id)
         self._emit_run_instance_state(run_context, RunState.RUNNING.value)
         _emit_run_started(self, run_context)
         # 暂停事件：set=运行，clear=暂停阻塞
@@ -667,6 +670,9 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
                     except Exception:  # noqa: BLE001
                         pass
             self._emit_concurrency_changed()
+            schedule_eco = getattr(self, "_schedule_eco_idle_disconnect", None)
+            if callable(schedule_eco):
+                schedule_eco(context.target_id)
             flow_owner = str(context.metadata.get("owner_id", "") or "")
             batch_worker = context.metadata.get("batch_worker")
             final_user = (

@@ -1,6 +1,7 @@
 """主窗口的 ADB / 无线调试设备扫描、连接与后台工作线程。"""
 
 
+import threading
 import weakref
 from typing import Any, Protocol, runtime_checkable
 
@@ -162,7 +163,34 @@ class _DeviceWorker(QObject):
                 self.notice.emit(f"[设备端执行] 已连接 {agent.describe()}")
 
         capture = create_capture_backend(device=device, method=method)
-        started = capture.start()
+        if method == "scrcpy_eco":
+            from ...core.android import AndroidStreamCapture
+            if isinstance(capture, AndroidStreamCapture):
+                ok, prereq_reason = capture.check_prerequisites()
+                if ok:
+                    capture.set_initial_size(w, h)
+                    started = True
+                else:
+                    self.notice.emit(tr(
+                        "[截图降级] Scrcpy 省流截图不可用（{reason}），已自动降级为单帧截图"
+                    ).format(reason=prereq_reason))
+                    method = "screencap"
+                    capture = create_capture_backend(device=device, method=method)
+                    started = capture.start()
+            else:
+                started = capture.start()
+        elif method == "scrcpy":
+            started = capture.start()
+            if not started:
+                reason = str(getattr(capture, "last_error", "") or tr("scrcpy 视频流不可用"))
+                self.notice.emit(tr(
+                    "[截图降级] Scrcpy 流式截图不可用（{reason}），已自动降级为单帧截图"
+                ).format(reason=reason))
+                method = "screencap"
+                capture = create_capture_backend(device=device, method=method)
+                started = capture.start()
+        else:
+            started = capture.start()
         if not started:
             if agent is not None:
                 agent.close()
@@ -763,16 +791,20 @@ class _AdbDeviceOpsMixin(_MainWindowMixinBase):
             if existing_target is not None and existing_target.handle is not None
             else 1)
 
-        # scrcpy 模式下订阅帧回调，实现预览区实时视频流
+        self._cancel_eco_idle_timer(target_id)
+        # scrcpy / scrcpy_eco 模式下订阅帧回调，实现预览区实时视频流
         streaming = False
-        if capture_method == "scrcpy":
+        if capture_method in {"scrcpy", "scrcpy_eco"}:
             from ...core.android import AndroidStreamCapture
             if isinstance(capture, AndroidStreamCapture):
                 capture.set_on_frame(
                     lambda frame, tid=target_id, gen=generation:
                     self._on_scrcpy_frame(tid, frame, gen))
                 streaming = True
-                logger.info("[连接] scrcpy 视频流预览已启用")
+                if capture_method == "scrcpy_eco":
+                    logger.info("[连接] scrcpy 省流模式已就绪（连接时不推流，任务运行时自动建流）")
+                else:
+                    logger.info("[连接] scrcpy 视频流预览已启用")
 
         # ── ADB 断连暂停恢复接线 ──
         resume_event = (
@@ -1010,8 +1042,11 @@ class _AdbDeviceOpsMixin(_MainWindowMixinBase):
                 clear_recovery(target_id)
             self._hide_channel_banner(target_id)
 
-        method_label = tr("流式截图") if capture_method == "scrcpy" \
+        method_label = (
+            tr("流式截图") if capture_method == "scrcpy"
+            else tr("省流截图") if capture_method == "scrcpy_eco"
             else tr("单帧截图")
+        )
         method_label = (
             (tr("端侧执行") if agent is not None else tr("指令执行"))
             + "  |  " + method_label)
@@ -1057,10 +1092,87 @@ class _AdbDeviceOpsMixin(_MainWindowMixinBase):
             self.statusBar().showMessage(tr("连接失败 | 详见日志"))
         self._restore_candidate_connect_ui(worker, update_candidate_ui)
 
+    def _eco_idle_timers(self) -> dict[str, Any]:
+        timers = getattr(self, "_eco_stream_idle_timers", None)
+        if timers is None:
+            timers = {}
+            self._eco_stream_idle_timers = timers
+        return timers
+
+    def _cancel_eco_idle_timer(self, target_id: str) -> None:
+        """取消指定目标的省流空闲断流定时器。"""
+        timers = getattr(self, "_eco_stream_idle_timers", None)
+        if not timers:
+            return
+        timer = timers.pop(target_id, None)
+        if timer is not None:
+            try:
+                timer.stop()
+                timer.deleteLater()
+            except RuntimeError:
+                pass
+
+    def _schedule_eco_idle_disconnect(self, target_id: str) -> None:
+        from ...core.android import AndroidStreamCapture
+        registry = getattr(self, "_execution_targets", None)
+        target = registry.get(target_id) if registry is not None else None
+        if target is None or target.kind != "adb":
+            self._cancel_eco_idle_timer(target_id)
+            return
+        capture = target.capture
+        if not isinstance(capture, AndroidStreamCapture) or not capture.on_demand:
+            self._cancel_eco_idle_timer(target_id)
+            return
+        if self._target_is_actively_driving(target_id):
+            self._cancel_eco_idle_timer(target_id)
+            return
+        if (getattr(self, "_record_target_id", None) == target_id
+                and getattr(self, "_rec_state", "idle") in ("recording", "paused")):
+            self._cancel_eco_idle_timer(target_id)
+            return
+        if not capture.is_streaming and not capture.is_degraded:
+            self._cancel_eco_idle_timer(target_id)
+            return
+
+        self._cancel_eco_idle_timer(target_id)
+        delay_ms = max(1000, int(capture.idle_disconnect_seconds * 1000))
+        parent = self if isinstance(self, QObject) else None
+        timer = QTimer(parent)
+        timer.setSingleShot(True)
+        timer.timeout.connect(
+            lambda tid=target_id, cap=capture: self._on_eco_idle_timeout(tid, cap))
+        self._eco_idle_timers()[target_id] = timer
+        timer.start(delay_ms)
+
+    def _on_eco_idle_timeout(self, target_id: str, capture: Any) -> None:
+        """空闲 1 分钟到期：后台线程静默断流进入待机，不阻塞 UI。"""
+        self._cancel_eco_idle_timer(target_id)
+        registry = getattr(self, "_execution_targets", None)
+        target = registry.get(target_id) if registry is not None else None
+        if target is None or target.capture is not capture:
+            return
+        if self._target_is_actively_driving(target_id):
+            return
+        if (getattr(self, "_record_target_id", None) == target_id
+                and getattr(self, "_rec_state", "idle") in ("recording", "paused")):
+            return
+        if not capture.is_streaming and not capture.is_degraded:
+            return
+        serial = target.serial or target.display_name
+        self.append_log(tr(
+            "[省流] {serial} 任务已停止超过 1 分钟，自动断开视频流"
+        ).format(serial=serial))
+        threading.Thread(
+            target=capture.enter_standby,
+            daemon=True,
+            name=f"eco-standby-{target_id[:8]}",
+        ).start()
+
     def _dispose_execution_target(
         self, target, *, dispose_agent: bool = True,
     ) -> None:
         """释放一个目标独占的资源，不影响其他已连接目标。"""
+        self._cancel_eco_idle_timer(target.id)
         capture = target.capture
         if capture is not None:
             try:
@@ -1089,29 +1201,45 @@ class _AdbDeviceOpsMixin(_MainWindowMixinBase):
 
     def _set_android_target_streaming(
             self, target_id: str, enabled: bool) -> None:
-        """只修改指定设备目标的实际截图后端。"""
+        """兼容入口：在流式截图与单帧截图间切换。"""
+        self._set_android_target_capture_method(
+            target_id, "scrcpy" if enabled else "screencap")
+
+    def _set_android_target_capture_method(
+            self, target_id: str, method: str) -> None:
+        """只修改指定设备目标的实际截图后端（scrcpy / scrcpy_eco / screencap）。"""
         target = self._execution_targets.get(target_id)
         if target is None or target.kind != "adb" or target.device is None:
             return
         if self._target_is_actively_driving(target.id):
             self.append_log(tr("[提示] 该目标正在执行任务，不能切换截图方式"))
             return
-        method = "scrcpy" if enabled else "screencap"
+        if method not in {"scrcpy", "scrcpy_eco", "screencap"}:
+            return
         from ...core.android import AndroidStreamCapture, create_capture_backend
         capture = create_capture_backend(device=target.device, method=method)
-        if not capture.start():
+        if method == "scrcpy_eco" and isinstance(capture, AndroidStreamCapture):
+            ok, prereq_reason = capture.check_prerequisites()
+            if not ok:
+                self.append_log(
+                    tr("[错误] {method} 截图后端不可用（{reason}），保留原截图方式").format(
+                        method=method, reason=prereq_reason))
+                return
+            capture.set_initial_size(target.width, target.height)
+        elif not capture.start():
             self.append_log(
                 tr("[错误] {method} 截图后端不可用，保留原截图方式").format(
                     method=method))
             return
+        self._cancel_eco_idle_timer(target_id)
         self._abort_recording_for_target(target_id, tr("切换截图方式"))
         # 帧回调必须带代次：解码线程在 start() 之后就开始推帧，而
         # _on_scrcpy_frame 的守卫只对携带代次的回调生效。这里预测换绑后的
         # 代次（rebind 固定 +1），否则这条流的旧帧将永远绕过代次校验。
         streaming = False
-        if method == "scrcpy" and isinstance(capture, AndroidStreamCapture):
-            generation = (target.handle.binding().generation + 1
-                          if target.handle is not None else 1)
+        generation = (target.handle.binding().generation + 1
+                      if target.handle is not None else 1)
+        if method in {"scrcpy", "scrcpy_eco"} and isinstance(capture, AndroidStreamCapture):
             capture.set_on_frame(
                 lambda frame, tid=target_id, gen=generation:
                 self._on_scrcpy_frame(tid, frame, gen))
@@ -1125,7 +1253,7 @@ class _AdbDeviceOpsMixin(_MainWindowMixinBase):
             self._install_stream_hooks(
                 capture, target_id, generation, target.connection_bridge, target.device)
         self._rebind_target_resources(target)
-        if not enabled:
+        if method == "screencap":
             hide_banner = getattr(self, "_hide_channel_banner", None)
             if callable(hide_banner):
                 hide_banner(target_id)
@@ -1134,6 +1262,7 @@ class _AdbDeviceOpsMixin(_MainWindowMixinBase):
                 old_capture.stop()
             except Exception as exc:
                 logger.debug(f"停止旧截图后端时报错（忽略）: {exc}")
+        self._refresh_execution_targets_ui()
         if self._execution_targets.active_target_id == target_id:
             self._sync_active_target_compat()
             if not streaming and self._preview_enabled:

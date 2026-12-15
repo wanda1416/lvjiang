@@ -70,7 +70,9 @@ def create_capture_backend(
     Args:
         device: AdbDevice 实例
         method: 截图方式，"screencap"（默认，adb exec-out screencap -p）、
-                "scrcpy"（scrcpy 4.1 server H.264 视频流，推送式取帧）
+                "scrcpy"（scrcpy 4.1 server H.264 视频流，推送式取帧）、
+                "scrcpy_eco"（scrcpy 省流按需视频流：连接时不建流，任务运行建流，
+                空闲 1 分钟自动断开）
                 或 "agent"（设备端代理：无障碍 takeScreenshot / Shizuku screencap）
         agent: method="agent" 时必须给已连接的代理
 
@@ -79,6 +81,8 @@ def create_capture_backend(
     """
     if method == "scrcpy":
         return AndroidStreamCapture(device=device)
+    if method == "scrcpy_eco":
+        return AndroidStreamCapture(device=device, on_demand=True)
     if method == "agent":
         if agent is None or not agent.connected:
             raise ValueError("method='agent' 需要已连接的设备端代理")

@@ -247,6 +247,11 @@ class CaptureOpsMixin:
         if not self._scrcpy_streaming or self._capture is None:
             self.append_log(tr("[录屏] 仅流式截图模式支持录屏"))
             return
+        if (getattr(self._capture, "on_demand", False)
+                and not getattr(self._capture, "is_streaming", False)):
+            self.append_log(tr(
+                "[录屏] 省流模式当前处于待机状态，请先运行任务建立视频流或切换为 Scrcpy 流式截图"))
+            return
         w, h = self._capture.get_capture_size()
         if w <= 0 or h <= 0:
             self.append_log(tr("[录屏] 无法获取画面尺寸"))
@@ -263,6 +268,10 @@ class CaptureOpsMixin:
         self._screen_recorder = recorder
         self._record_target_id = getattr(
             getattr(self, "_execution_targets", None), "active_target_id", None)
+        if self._record_target_id:
+            cancel_eco = getattr(self, "_cancel_eco_idle_timer", None)
+            if callable(cancel_eco):
+                cancel_eco(self._record_target_id)
         self._rec_state = "recording"
         self._rec_timer.start()
         self.append_log(f"[录屏] 开始录制 → {path.name}")
@@ -272,6 +281,7 @@ class CaptureOpsMixin:
         rec = self._screen_recorder
         if rec is None:
             return
+        rec_target_id = getattr(self, "_record_target_id", None)
         result = rec.stop()
         self._rec_state = "pending"
         self._rec_timer.stop()
@@ -280,6 +290,10 @@ class CaptureOpsMixin:
             msg += f" 丢帧 {result.dropped}"
         self.append_log(msg + tr("，请选择 保存 或 放弃"))
         self._apply_rec_state()
+        if rec_target_id:
+            schedule_eco = getattr(self, "_schedule_eco_idle_disconnect", None)
+            if callable(schedule_eco):
+                schedule_eco(rec_target_id)
 
     def _on_pause_record(self):
         """暂停/继续切换"""
@@ -329,6 +343,7 @@ class CaptureOpsMixin:
         rec = self._screen_recorder
         if rec is None:
             return
+        rec_target_id = getattr(self, "_record_target_id", None)
         final = rec.finalize()  # 内部先 stop() 再转正
         self._screen_recorder = None
         self._record_target_id = None
@@ -340,6 +355,10 @@ class CaptureOpsMixin:
         else:
             self.append_log(f"[录屏] {reason}时自动保存失败（详见日志）")
         self._apply_rec_state()
+        if rec_target_id:
+            schedule_eco = getattr(self, "_schedule_eco_idle_disconnect", None)
+            if callable(schedule_eco):
+                schedule_eco(rec_target_id)
 
     # ─── 截屏 ─────────────────────────────────────────────
 

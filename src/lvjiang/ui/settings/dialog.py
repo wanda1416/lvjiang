@@ -572,22 +572,33 @@ class SettingsDialog(QDialog):
 
         self._capture_group = QButtonGroup(self)
         self._capture_stream_radio = QRadioButton(tr("Scrcpy 流式截图"))
+        self._capture_eco_radio = QRadioButton(tr("Scrcpy 省流截图"))
         self._capture_static_radio = QRadioButton(tr("ADB screencap 单帧截图"))
+        eco_tip = tr(
+            "连接设备时不自动推流；首个任务运行时预留 10 秒自动建流，"
+            "任务停止超过 1 分钟自动断开；不可用时自动降级为单帧截图。")
+        self._capture_eco_radio.setToolTip(eco_tip)
         self._capture_group.addButton(self._capture_stream_radio)
+        self._capture_group.addButton(self._capture_eco_radio)
         self._capture_group.addButton(self._capture_static_radio)
         self._capture_stream_radio.setChecked(
             self._config.android_capture_method == "scrcpy")
+        self._capture_eco_radio.setChecked(
+            self._config.android_capture_method == "scrcpy_eco")
         self._capture_static_radio.setChecked(
             self._config.android_capture_method == "screencap")
         form.addRow(tr_label('安卓截图'), _radio_row(
-            self._capture_stream_radio, self._capture_static_radio))
+            self._capture_stream_radio,
+            self._capture_eco_radio,
+            self._capture_static_radio,
+        ))
 
-        # 四行的第二个单选纵向对齐（后台输入 / 后台截图 / 端侧执行 / 单帧截图）
+        # 四行的第二个单选纵向对齐（后台输入 / 后台截图 / 端侧执行 / 省流截图）
         _align_radio_columns(
             [self._input_fg_radio, self._input_bg_radio],
             [self._desktop_capture_fg_radio, self._desktop_capture_bg_radio],
             [self._android_input_adb_radio, self._android_input_agent_radio],
-            [self._capture_stream_radio, self._capture_static_radio],
+            [self._capture_stream_radio, self._capture_eco_radio, self._capture_static_radio],
         )
 
         return tab
@@ -2214,7 +2225,10 @@ class SettingsDialog(QDialog):
                 **{name: spin.value() for name, spin in self._recovery_spins.items()},
             },
             "android_capture_method": (
-                "scrcpy" if self._capture_stream_radio.isChecked() else "screencap"),
+                "scrcpy" if self._capture_stream_radio.isChecked()
+                else "scrcpy_eco" if self._capture_eco_radio.isChecked()
+                else "screencap"
+            ),
             "android_input_method": (
                 "device_gesture" if self._android_input_agent_radio.isChecked() else "adb"),
             "desktop_background_input": self._input_bg_radio.isChecked(),

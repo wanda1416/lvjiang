@@ -54,6 +54,9 @@ _DUMMY_BYTE_SIZE = 1
 _DEVICE_META_SIZE = 64
 # server 版本（必须与 jar 匹配）
 _SERVER_VERSION = "4.1"
+# 省流模式默认参数：首个任务启动预留 10s 自动建流，停任务空闲 60s 自动断开
+ON_DEMAND_CONNECT_TIMEOUT = 10.0
+ON_DEMAND_IDLE_DISCONNECT_SECONDS = 60.0
 
 # ── media packet 头与帧时延观测 ─────────────────────────
 # scrcpy server/Streamer.java 的位定义：
@@ -161,6 +164,10 @@ class AndroidStreamCapture(CaptureBackend):
         max_size: int = 0,
         max_fps: int = 15,
         jar_path: str | Path | None = None,
+        *,
+        on_demand: bool = False,
+        connect_timeout: float = ON_DEMAND_CONNECT_TIMEOUT,
+        idle_disconnect_seconds: float = ON_DEMAND_IDLE_DISCONNECT_SECONDS,
     ):
         """
         Args:
@@ -231,6 +238,14 @@ class AndroidStreamCapture(CaptureBackend):
         self._stop_epoch = 0
         #: 按策略暂停（如空闲停流）期间不该有帧，看门狗必须豁免
         self.paused_by_policy = threading.Event()
+        self._on_demand = bool(on_demand)
+        self._connect_timeout = max(1.0, float(connect_timeout))
+        self._idle_disconnect_seconds = max(1.0, float(idle_disconnect_seconds))
+        self._on_demand_lock = threading.RLock()
+        self._fallback_capture: CaptureBackend | None = None
+        self._fallback_reason = ""
+        if self._on_demand:
+            self.paused_by_policy.set()
 
         # ── 帧时延观测（只记录，不参与取帧决策）──────────────
         # 锚点 = (首个 media 包 PTS, 收到它时的本机单调秒)。之后的滞后
@@ -276,6 +291,129 @@ class AndroidStreamCapture(CaptureBackend):
     def max_fps(self) -> int:
         """帧率上限（供录屏等外部消费方读取）"""
         return self._max_fps
+
+    @property
+    def on_demand(self) -> bool:
+        """是否为省流按需模式（连接时不自动建流，任务运行时按需建流）。"""
+        return bool(getattr(self, "_on_demand", False))
+
+    @property
+    def idle_disconnect_seconds(self) -> float:
+        """省流模式任务停止后自动断流的空闲阈值（秒）。"""
+        return float(
+            getattr(self, "_idle_disconnect_seconds", ON_DEMAND_IDLE_DISCONNECT_SECONDS)
+        )
+
+    @property
+    def is_streaming(self) -> bool:
+        """后台解码线程当前是否正在推流。"""
+        thread = getattr(self, "_decode_thread", None)
+        return bool(
+            getattr(self, "_running", False)
+            and thread is not None
+            and thread.is_alive()
+        )
+
+    @property
+    def is_degraded(self) -> bool:
+        """省流模式建流失败后是否已自动降级到单帧截图。"""
+        return getattr(self, "_fallback_capture", None) is not None
+
+    @property
+    def degraded_reason(self) -> str:
+        """降级到单帧截图的原因说明；未降级时为空串。"""
+        return str(getattr(self, "_fallback_reason", "") or "")
+
+    def set_initial_size(self, width: int, height: int) -> None:
+        """省流待机连接期预填已知设备分辨率，避免 get_capture_size() 阻塞等待。"""
+        if width > 0 and height > 0:
+            self._size = (int(width), int(height))
+
+    def check_prerequisites(self) -> tuple[bool, str]:
+        """轻量前置检查（不建流、不推包）：校验 PyAV 与 scrcpy-server.jar 是否就绪。"""
+        try:
+            import av  # noqa: F401
+        except ImportError:
+            reason = tr("未安装 PyAV，无法解码视频流（请安装 av 依赖）")
+            self._last_error = reason
+            return False, reason
+        if not self._jar_local.exists():
+            reason = tr("找不到 scrcpy-server.jar：{path}").format(path=self._jar_local)
+            self._last_error = reason
+            return False, reason
+        return True, ""
+
+    def ensure_stream_for_task(
+        self, timeout: float | None = None,
+    ) -> tuple[bool, str]:
+        """省流模式任务启动前按需建流；超时或不可用时自动降级为单帧截图。
+
+        Returns:
+            (available, degraded_reason):
+            - ``(True, "")``: scrcpy 流已就绪（新建立或复用了未断开的流）。
+            - ``(True, reason)``: scrcpy 不可用，已自动降级为单帧截图（AdbCapture）。
+            - ``(False, reason)``: scrcpy 与单帧截图均不可用。
+        """
+        lock = getattr(self, "_on_demand_lock", None)
+        if lock is None:
+            lock = threading.RLock()
+            self._on_demand_lock = lock
+        with lock:
+            if self.is_healthy:
+                self.paused_by_policy.clear()
+                return True, ""
+            budget = (
+                self._connect_timeout if timeout is None
+                else max(1.0, float(timeout))
+            )
+            self._user_stop = False
+            logger.info(
+                f"[AndroidStream] 省流模式按需建流（预留 {budget:.0f}s）")
+            if self.start(timeout=budget):
+                self.paused_by_policy.clear()
+                self._fallback_capture = None
+                self._fallback_reason = ""
+                return True, ""
+
+            reason = self._last_error or tr("scrcpy 视频流不可用")
+            from .adb_capture import AdbCapture
+            fallback = AdbCapture(device=self._device)
+            if fallback.start():
+                self._fallback_capture = fallback
+                self._fallback_reason = reason
+                self.paused_by_policy.set()
+                logger.warning(
+                    f"[AndroidStream] 省流模式建流失败（{reason}），已自动降级为单帧截图")
+                return True, reason
+
+            logger.error(
+                f"[AndroidStream] 省流模式建流失败且单帧截图降级不可用：{reason}")
+            return False, reason
+
+    def enter_standby(self) -> None:
+        """省流模式空闲超过阈值后主动断流进入待机，不触发断连告警。"""
+        lock = getattr(self, "_on_demand_lock", None)
+        if lock is None:
+            lock = threading.RLock()
+            self._on_demand_lock = lock
+        with lock:
+            fallback = getattr(self, "_fallback_capture", None)
+            if fallback is not None:
+                try:
+                    fallback.stop()
+                except Exception:  # noqa: BLE001
+                    pass
+                self._fallback_capture = None
+                self._fallback_reason = ""
+            if self.is_streaming or self._sock is not None or self._server_proc is not None:
+                self.stop()
+            else:
+                self._user_stop = True
+                self._running = False
+            with self._frame_lock:
+                self._latest_frame = None
+            self.paused_by_policy.set()
+            logger.info("[AndroidStream] 省流模式已断开视频流，进入待机")
 
     @property
     def generation(self) -> int:
@@ -403,6 +541,19 @@ class AndroidStreamCapture(CaptureBackend):
             if callable(ensure):
                 ensure()
             return active
+        if getattr(self, "_on_demand", False):
+            fallback = getattr(self, "_fallback_capture", None)
+            if fallback is not None:
+                return fallback
+            if not self.is_healthy and self.paused_by_policy.is_set():
+                ok, _reason = self.ensure_stream_for_task()
+                fallback = getattr(self, "_fallback_capture", None)
+                if fallback is not None:
+                    return fallback
+                if ok and self.is_healthy:
+                    return self
+                raise ChannelFaultError(
+                    self._last_error or self._fault_detail or tr("画面流不可用"))
         if self.is_healthy:
             return self
         self._recover_channel()
@@ -496,8 +647,17 @@ class AndroidStreamCapture(CaptureBackend):
 
     # ─── 生命周期 ─────────────────────────────────────────
 
-    def start(self, *, _expected_epoch: int | None = None) -> bool:
+    def start(
+        self,
+        *,
+        _expected_epoch: int | None = None,
+        timeout: float | None = None,
+    ) -> bool:
         """推送 jar → 启动 server → 建立连接 → 读协议头 → 启动解码线程 → 等待首帧"""
+        total_deadline = (
+            time.monotonic() + max(1.0, float(timeout))
+            if timeout is not None else None
+        )
         try:
             import av  # noqa: F401
         except ImportError:
@@ -570,6 +730,8 @@ class AndroidStreamCapture(CaptureBackend):
             # 就绪前就放弃。这里改为截止时间内的持续重连等待；dummy byte
             # 读不到只说明 server 还没准备好，不算通道异常。
             header_deadline = time.monotonic() + 10.0
+            if total_deadline is not None:
+                header_deadline = min(header_deadline, total_deadline)
             attempt = 0
             while True:
                 if self._stop_interrupted(expected_epoch):
@@ -626,6 +788,8 @@ class AndroidStreamCapture(CaptureBackend):
 
             # 7. 等待首帧（解码线程若已崩溃则立即失败，报真实原因）
             deadline = time.monotonic() + 5.0
+            if total_deadline is not None:
+                deadline = min(deadline, total_deadline)
             while not self._ready_event.is_set() and time.monotonic() < deadline:
                 if not self._running or self._stop_interrupted(expected_epoch):
                     break
@@ -665,6 +829,9 @@ class AndroidStreamCapture(CaptureBackend):
                 f"[AndroidStream] 启动成功 scrcpy={_SERVER_VERSION} "
                 f"分辨率={w}x{h} max_fps={self._max_fps} max_size={self._max_size}"
             )
+            self.paused_by_policy.clear()
+            self._fallback_capture = None
+            self._fallback_reason = ""
             return True
 
         except Exception as e:  # noqa: BLE001
@@ -748,6 +915,12 @@ class AndroidStreamCapture(CaptureBackend):
         active = self.resolve_active_capture()
         if active is not self:
             return active.capture(timeout=timeout)
+        if getattr(self, "_on_demand", False):
+            fallback = getattr(self, "_fallback_capture", None)
+            if fallback is not None:
+                return fallback.capture(timeout=timeout)
+            if not self.is_streaming and self.paused_by_policy.is_set():
+                return self.capture_lossless(timeout=timeout)
         with self._frame_lock:
             if self._latest_frame is None:
                 return None

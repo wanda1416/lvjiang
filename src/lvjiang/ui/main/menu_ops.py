@@ -679,6 +679,12 @@ class MenuOpsMixin(_MainWindowMixinBase):
             # 热键在点击保存时已独立切换；其他配置重载不得
             # 覆盖切换失败时仍可用的运行期键位。
             self._user_config.hotkeys = active_hotkeys
+            self._android_connection_draft.capture_method = (
+                self._user_config.android_capture_method)
+            self._android_connection_draft.device_execution = (
+                self._user_config.android_input_method == "device_gesture")
+            if self._backend == "adb":
+                self._refresh_connection_draft_ui("adb")
             self.statusBar().showMessage(tr("配置已保存"), 3000)
 
     def _on_settings_restart_requested(self) -> None:

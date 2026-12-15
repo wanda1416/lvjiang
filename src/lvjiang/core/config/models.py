@@ -338,7 +338,7 @@ class UserConfig:
     """
     language: str = "zh_CN"                  # 界面语言（zh_CN / en_US / auto）
     theme: str = "light"                     # 界面主题（light / paper / dark）
-    android_capture_method: str = "scrcpy"  # scrcpy / screencap
+    android_capture_method: str = "scrcpy"  # scrcpy / scrcpy_eco / screencap
     android_input_method: str = "adb"       # adb / device_gesture（Beta，需 App）
     android_recovery: AndroidRecoveryConfig = field(default_factory=AndroidRecoveryConfig)
     desktop_window_title: str = ""         # 桌面模式投屏窗口标题关键字
@@ -360,7 +360,7 @@ class UserConfig:
     def __post_init__(self):
         if self.theme not in {"light", "paper", "dark"}:
             self.theme = "light"
-        if self.android_capture_method not in {"scrcpy", "screencap"}:
+        if self.android_capture_method not in {"scrcpy", "scrcpy_eco", "screencap"}:
             self.android_capture_method = "scrcpy"
         if self.android_input_method not in {"adb", "device_gesture"}:
             self.android_input_method = "adb"

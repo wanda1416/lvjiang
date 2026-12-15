@@ -1907,6 +1907,16 @@ settings_dialog:
   AI 设置: KI-Einstellungen
   Android 连接设置: Android-Verbindungseinstellungen
   Scrcpy 流式截图: Scrcpy-Streaming-Erfassung
+  Scrcpy 省流截图: Scrcpy-Spar-Aufnahme
+  省流截图: Spar-Aufnahme
+  截图方式: Aufnahmemethode
+  scrcpy 视频流不可用: scrcpy-Videostream nicht verfügbar
+  连接设备时不自动推流；首个任务运行时预留 10 秒自动建流，任务停止超过 1 分钟自动断开；不可用时自动降级为单帧截图。: Kein automatischer Stream beim Verbinden; reserviert 10 s beim ersten Auftrag und trennt 1 Min. nach Auftragsende. Bei Nichtverfügbarkeit automatischer Fallback auf Einzelbild.
+  '[截图降级] Scrcpy 省流截图不可用（{reason}），已自动降级为单帧截图': '[Fallback] Scrcpy-Spar-Aufnahme nicht verfügbar ({reason}); auf Einzelbild umgestellt'
+  '[截图降级] Scrcpy 流式截图不可用（{reason}），已自动降级为单帧截图': '[Fallback] Scrcpy-Streaming-Aufnahme nicht verfügbar ({reason}); auf Einzelbild umgestellt'
+  '[省流] {serial} 任务已停止超过 1 分钟，自动断开视频流': '[Sparmodus] {serial} seit über 1 Min. inaktiv; Videostream getrennt'
+  '[错误] {method} 截图后端不可用（{reason}），保留原截图方式': '[Fehler] Aufnahmebackend {method} nicht verfügbar ({reason}); bisherige Methode bleibt aktiv'
+  '[录屏] 省流模式当前处于待机状态，请先运行任务建立视频流或切换为 Scrcpy 流式截图': '[Aufnahme] Sparmodus im Standby; starte einen Auftrag für den Stream oder wechsle zur Scrcpy-Streaming-Aufnahme'
   一次性码首次激活需要联网，请先关闭完全离线模式。: Einmalcodes benötigen bei der Erstaktivierung eine Internetverbindung; bitte zuerst den vollständigen Offlinemodus deaktivieren.
   不公开发布原始数据。: Rohdaten werden niemals veröffentlicht.
   了解详情: Mehr erfahren

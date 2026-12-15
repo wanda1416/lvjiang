@@ -175,10 +175,13 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
             device_input = (actual_kind == "agent" if actual_kind is not None
                             else target.agent is not None)
             input_mode = tr("端侧执行") if device_input else tr("指令执行")
-            # 截图方式只可能是 scrcpy / screencap（UserConfig 有白名单校验）；
+            # 截图方式只可能是 scrcpy / scrcpy_eco / screencap（UserConfig 有白名单校验）；
             # 设备端代理只接管输入，不改变截图命令
-            capture_mode = tr("流式截图") \
-                if target.capture_method == "scrcpy" else tr("单帧截图")
+            capture_mode = (
+                tr("流式截图") if target.capture_method == "scrcpy"
+                else tr("省流截图") if target.capture_method == "scrcpy_eco"
+                else tr("单帧截图")
+            )
         else:
             from ...core.desktop import WgcCapture
             input_mode = tr("后台输入") \
@@ -395,10 +398,19 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
             elif chosen is disconnect_action:
                 self._disconnect_execution_target(target_id)
         else:
-            capture_action = menu.addAction(tr("流式截图"))
-            assert capture_action is not None
-            capture_action.setCheckable(True)
-            capture_action.setChecked(target.capture_method == "scrcpy")
+            capture_menu = menu.addMenu(tr("截图方式"))
+            assert capture_menu is not None
+            method_actions: dict[Any, str] = {}
+            for method_key, method_text in (
+                ("scrcpy", tr("Scrcpy 流式截图")),
+                ("scrcpy_eco", tr("Scrcpy 省流截图")),
+                ("screencap", tr("ADB screencap 单帧截图")),
+            ):
+                act = capture_menu.addAction(method_text)
+                assert act is not None
+                act.setCheckable(True)
+                act.setChecked(target.capture_method == method_key)
+                method_actions[act] = method_key
             execution_action = menu.addAction(tr("端侧执行"))
             assert execution_action is not None
             execution_action.setCheckable(True)
@@ -410,9 +422,9 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
             assert disconnect_action is not None
             chosen = menu.exec(
                 self.execution_target_list.viewport().mapToGlobal(pos))
-            if chosen is capture_action:
-                self._set_android_target_streaming(
-                    target_id, capture_action.isChecked())
+            if chosen in method_actions:
+                self._set_android_target_capture_method(
+                    target_id, method_actions[chosen])
             elif chosen is execution_action:
                 self._reconnect_android_target(
                     target_id, device_execution=execution_action.isChecked())
@@ -522,8 +534,10 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
             checkbox.setEnabled(True)
         if is_adb:
             self.chk_scrcpy.blockSignals(True)
-            self.chk_scrcpy.setChecked(
-                self._android_connection_draft.capture_method == "scrcpy")
+            draft_method = self._android_connection_draft.capture_method
+            self.chk_scrcpy.setText(
+                tr("省流截图") if draft_method == "scrcpy_eco" else tr("流式截图"))
+            self.chk_scrcpy.setChecked(draft_method in {"scrcpy", "scrcpy_eco"})
             self.chk_scrcpy.blockSignals(False)
             self.chk_agent.blockSignals(True)
             self.chk_agent.setChecked(
@@ -808,8 +822,15 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
 
     def _on_capture_method_changed(self, state):
         """修改下一次设备连接使用的截图方式。"""
-        self._android_connection_draft.capture_method = (
-            "scrcpy" if state else "screencap")
+        if state:
+            default_method = getattr(
+                getattr(self, "_user_config", None), "android_capture_method", "scrcpy")
+            method = "scrcpy_eco" if default_method == "scrcpy_eco" else "scrcpy"
+        else:
+            method = "screencap"
+        self._android_connection_draft.capture_method = method
+        self.chk_scrcpy.setText(
+            tr("省流截图") if method == "scrcpy_eco" else tr("流式截图"))
 
     def _on_agent_mode_changed(self, state):
         """修改下一次设备连接使用的执行方式。"""

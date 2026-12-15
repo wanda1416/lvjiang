@@ -1907,6 +1907,16 @@ settings_dialog:
   AI 设置: Configurações de IA
   Android 连接设置: Configurações de conexão Android
   Scrcpy 流式截图: Captura em streaming Scrcpy
+  Scrcpy 省流截图: Captura eco Scrcpy
+  省流截图: Captura eco
+  截图方式: Método de captura
+  scrcpy 视频流不可用: Fluxo de vídeo scrcpy indisponível
+  连接设备时不自动推流；首个任务运行时预留 10 秒自动建流，任务停止超过 1 分钟自动断开；不可用时自动降级为单帧截图。: Não inicia o stream ao conectar; reserva 10 s na primeira tarefa e desconecta após 1 min inativo. Se indisponível, alterna para captura de quadro único.
+  '[截图降级] Scrcpy 省流截图不可用（{reason}），已自动降级为单帧截图': '[Fallback] Captura eco Scrcpy indisponível ({reason}); alternado para quadro único'
+  '[截图降级] Scrcpy 流式截图不可用（{reason}），已自动降级为单帧截图': '[Fallback] Captura em streaming Scrcpy indisponível ({reason}); alternado para quadro único'
+  '[省流] {serial} 任务已停止超过 1 分钟，自动断开视频流': '[Eco] {serial} inativo por mais de 1 min; fluxo de vídeo desconectado'
+  '[错误] {method} 截图后端不可用（{reason}），保留原截图方式': '[Erro] Backend de captura {method} indisponível ({reason}); mantendo método anterior'
+  '[录屏] 省流模式当前处于待机状态，请先运行任务建立视频流或切换为 Scrcpy 流式截图': '[Gravação] Modo eco em espera; execute uma tarefa para iniciar o stream ou mude para Captura em streaming Scrcpy'
   一次性码首次激活需要联网，请先关闭完全离线模式。: Códigos de uso único precisam de internet na primeira ativação; desative o modo totalmente offline primeiro.
   不公开发布原始数据。: Dados brutos nunca são publicados.
   了解详情: Saiba mais

@@ -420,7 +420,9 @@ def _authorize_member_plugin(
             reason = STATUS_REASON.get(data["status"], "激活状态无效")
             report_access_status(access, "denied", reason)
             raise PermissionError(reason)
-        expires_at = min(filter(lambda value: value is not None, (expires_at, data["expires_at"])))
+        expires_at = min(
+            value for value in (expires_at, data["expires_at"]) if value is not None
+        )
         if data.get("package_key_id") != offer.key_id:
             raise ValueError("会员插件签名回执未关联本次请求的包")
         if data.get("package_status") in {"package_unavailable", "insufficient_level"}:

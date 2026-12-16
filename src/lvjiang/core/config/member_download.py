@@ -137,8 +137,9 @@ def _authorize(access: ProtectedAccess, app_version: str,
         if data["status"] != "active":
             report_access_status(access, "denied", STATUS_REASON[data["status"]])
             return MemberDownload({}, {}, index_json=index_json)
-        expires_at = min(filter(lambda value: value is not None,
-                                (expires_at, data["expires_at"])))
+        expires_at = min(
+            value for value in (expires_at, data["expires_at"]) if value is not None
+        )
         if data.get("package_key_id") != package["key_id"]:
             raise ValueError("会员包签名回复未关联本次请求的包")
         # Package-specific denial must itself be signed.

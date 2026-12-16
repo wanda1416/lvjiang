@@ -21,6 +21,7 @@ from PyQt6.QtWidgets import (
     QListWidgetItem,
     QMessageBox,
     QPushButton,
+    QSpinBox,
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
@@ -40,7 +41,12 @@ from ..core.history.daily import (
 )
 from ..i18n import tr, tr_label
 from .execution.history_viewer import HistoryViewer
-from .widgets.button_styles import apply_button_style
+from .widgets.button_styles import (
+    apply_button_style,
+    apply_compact_button_style,
+    fit_button_width,
+)
+from .widgets.layout_helpers import set_status_tone
 
 _STATUS_LABELS = {
     "running": tr("进行中"), "completed": tr("已完成"),
@@ -134,6 +140,10 @@ def _format_time(value: str) -> str:
 class DailyHistoryDialog(QDialog):
     """任务历史入口；批量记录可下钻到所属的单任务记录。"""
 
+    _PAGE_SIZES = (50, 100, 200)
+    _DEFAULT_PAGE_SIZE = 100
+    _MIN_PAGE_SPIN_DIGITS = 4
+
     def __init__(self, parent=None,
                  repository: TaskHistoryRepository | None = None):
         super().__init__(parent)
@@ -148,6 +158,14 @@ class DailyHistoryDialog(QDialog):
         self._task_records: list[TaskRunRecord] = []
         self._batch_records: list[BatchRunRecord] = []
         self._batch_filter = ""
+        self._task_page = 1
+        self._task_page_size = self._DEFAULT_PAGE_SIZE
+        self._task_total = 0
+        self._task_page_count = 1
+        self._batch_page = 1
+        self._batch_page_size = self._DEFAULT_PAGE_SIZE
+        self._batch_total = 0
+        self._batch_page_count = 1
         state = load_ui_page_state("task_history")
         self._build_ui()
         self._restore_ui_state(state)
@@ -175,6 +193,25 @@ class DailyHistoryDialog(QDialog):
             sizes = state.get(key)
             if self._valid_sizes(sizes):
                 splitter.setSizes(sizes)
+        task_ps = state.get("task_page_size")
+        if task_ps in self._PAGE_SIZES:
+            self._task_page_size = int(task_ps)
+            self._sync_combo_value(self._task_page_size_combo, self._task_page_size)
+        batch_ps = state.get("batch_page_size")
+        if batch_ps in self._PAGE_SIZES:
+            self._batch_page_size = int(batch_ps)
+            self._sync_combo_value(self._batch_page_size_combo, self._batch_page_size)
+
+    @staticmethod
+    def _sync_combo_value(combo: QComboBox, value: int) -> None:
+        idx = combo.findData(value)
+        if idx < 0:
+            return
+        combo.blockSignals(True)
+        try:
+            combo.setCurrentIndex(idx)
+        finally:
+            combo.blockSignals(False)
 
     def _target_screen(self):
         """窗口将出现在哪块屏幕上：跟随父窗口，独立打开时用主屏。"""
@@ -198,6 +235,8 @@ class DailyHistoryDialog(QDialog):
                 "window_maximized": self.isMaximized(),
                 "task_splitter_sizes": self._task_splitter.sizes(),
                 "batch_splitter_sizes": self._batch_splitter.sizes(),
+                "task_page_size": self._task_page_size,
+                "batch_page_size": self._batch_page_size,
             })
         except Exception as exc:  # noqa: BLE001
             logger.warning(f"保存任务历史窗口状态失败: {exc}")
@@ -251,7 +290,28 @@ class DailyHistoryDialog(QDialog):
         self._task_table.itemSelectionChanged.connect(self._show_selected_task)
         self._task_table.cellDoubleClicked.connect(
             lambda _row, _column: self._open_task_result())
-        results_layout.addWidget(self._task_table)
+        results_layout.addWidget(self._task_table, 1)
+        (
+            task_pager,
+            self._task_summary_label,
+            self._task_page_size_combo,
+            self._task_page_label,
+            self._task_page_spin,
+            self._task_jump_button,
+            self._task_first_button,
+            self._task_prev_button,
+            self._task_next_button,
+            self._task_last_button,
+        ) = self._build_pager(
+            current_size=self._task_page_size,
+            on_size_changed=self._on_task_page_size_changed,
+            on_first=lambda: self._go_to_task_page(1),
+            on_prev=lambda: self._go_to_task_page(self._task_page - 1),
+            on_jump=self._jump_to_task_page,
+            on_next=lambda: self._go_to_task_page(self._task_page + 1),
+            on_last=lambda: self._go_to_task_page(self._task_page_count),
+        )
+        results_layout.addLayout(task_pager)
         self._task_filter_splitter.addWidget(results)
         self._task_filter_splitter.setStretchFactor(0, 0)
         self._task_filter_splitter.setStretchFactor(1, 1)
@@ -296,7 +356,7 @@ class DailyHistoryDialog(QDialog):
         controls.addWidget(self._batch_status)
         controls.addStretch(1)
         self._batch_query_button = QPushButton(tr("查询"))
-        self._batch_query_button.clicked.connect(self.refresh_batches)
+        self._batch_query_button.clicked.connect(lambda: self.refresh_batches(reset_page=True))
         controls.addWidget(self._batch_query_button)
         left_layout.addLayout(controls)
         self._batch_table = QTableWidget(0, 5)
@@ -308,6 +368,27 @@ class DailyHistoryDialog(QDialog):
         self._batch_table.cellDoubleClicked.connect(
             lambda _row, _column: self._view_batch_tasks())
         left_layout.addWidget(self._batch_table, 1)
+        (
+            batch_pager,
+            self._batch_summary_label,
+            self._batch_page_size_combo,
+            self._batch_page_label,
+            self._batch_page_spin,
+            self._batch_jump_button,
+            self._batch_first_button,
+            self._batch_prev_button,
+            self._batch_next_button,
+            self._batch_last_button,
+        ) = self._build_pager(
+            current_size=self._batch_page_size,
+            on_size_changed=self._on_batch_page_size_changed,
+            on_first=lambda: self._go_to_batch_page(1),
+            on_prev=lambda: self._go_to_batch_page(self._batch_page - 1),
+            on_jump=self._jump_to_batch_page,
+            on_next=lambda: self._go_to_batch_page(self._batch_page + 1),
+            on_last=lambda: self._go_to_batch_page(self._batch_page_count),
+        )
+        left_layout.addLayout(batch_pager)
         self._view_batch_tasks_button = QPushButton(tr("查看全部单任务"))
         self._view_batch_tasks_button.clicked.connect(self._view_batch_tasks)
         self._view_batch_tasks_button.setEnabled(False)
@@ -346,7 +427,7 @@ class DailyHistoryDialog(QDialog):
         controls.addWidget(self._task_status)
         controls.addStretch(1)
         self._query_button = QPushButton(tr("查询"))
-        self._query_button.clicked.connect(self.refresh_tasks)
+        self._query_button.clicked.connect(lambda: self.refresh_tasks(reset_page=True))
         controls.addWidget(self._query_button)
         layout.addLayout(controls)
         apply_button_style(self._query_button, variant="action")
@@ -412,73 +493,322 @@ class DailyHistoryDialog(QDialog):
         self.refresh_tasks()
         self.refresh_batches()
 
-    def refresh_tasks(self) -> None:
+    def _build_pager(
+        self,
+        *,
+        current_size: int,
+        on_size_changed,
+        on_first,
+        on_prev,
+        on_jump,
+        on_next,
+        on_last,
+    ) -> tuple[
+        QVBoxLayout,
+        QLabel,
+        AutoWidthComboBox,
+        QLabel,
+        QSpinBox,
+        QPushButton,
+        QPushButton,
+        QPushButton,
+        QPushButton,
+        QPushButton,
+    ]:
+        box = QVBoxLayout()
+        box.setContentsMargins(0, 2, 0, 0)
+        box.setSpacing(4)
+
+        info_row = QHBoxLayout()
+        info_row.setSpacing(6)
+        summary_label = QLabel()
+        set_status_tone(summary_label, "", "muted")
+        info_row.addWidget(summary_label)
+        page_label = QLabel()
+        set_status_tone(page_label, "", "muted")
+        info_row.addWidget(page_label)
+        info_row.addStretch(1)
+        info_row.addWidget(QLabel(tr("每页")))
+        size_combo = AutoWidthComboBox(self, width_mode=ComboWidthMode.FULL)
+        for size in self._PAGE_SIZES:
+            size_combo.addItem(str(size), size)
+        self._sync_combo_value(size_combo, current_size)
+        size_combo.currentIndexChanged.connect(on_size_changed)
+        info_row.addWidget(size_combo)
+        info_row.addWidget(QLabel(tr("条")))
+        box.addLayout(info_row)
+
+        nav_row = QHBoxLayout()
+        nav_row.setSpacing(6)
+        nav_row.addStretch(1)
+        btn_first = QPushButton(tr("首页"), self)
+        btn_prev = QPushButton(tr("上一页"), self)
+        btn_next = QPushButton(tr("下一页"), self)
+        btn_last = QPushButton(tr("末页"), self)
+        btn_first.clicked.connect(on_first)
+        btn_prev.clicked.connect(on_prev)
+        btn_next.clicked.connect(on_next)
+        btn_last.clicked.connect(on_last)
+        for btn in (btn_first, btn_prev, btn_next, btn_last):
+            apply_compact_button_style(btn, variant="neutral")
+        fit_button_width(btn_first, btn_prev, btn_next, btn_last)
+
+        spin_page = QSpinBox(self)
+        spin_page.setRange(1, 1)
+        spin_page.setKeyboardTracking(False)
+        spin_page.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        spin_page.setFixedWidth(
+            self.fontMetrics().horizontalAdvance("0" * self._MIN_PAGE_SPIN_DIGITS) + 32
+        )
+        spin_page.editingFinished.connect(on_jump)
+
+        btn_jump = QPushButton(tr("跳至"), self)
+        btn_jump.clicked.connect(on_jump)
+        apply_compact_button_style(btn_jump, variant="action")
+
+        nav_row.addWidget(btn_first)
+        nav_row.addWidget(btn_prev)
+        nav_row.addWidget(spin_page)
+        nav_row.addWidget(btn_jump)
+        nav_row.addWidget(btn_next)
+        nav_row.addWidget(btn_last)
+        box.addLayout(nav_row)
+
+        return (
+            box,
+            summary_label,
+            size_combo,
+            page_label,
+            spin_page,
+            btn_jump,
+            btn_first,
+            btn_prev,
+            btn_next,
+            btn_last,
+        )
+
+    def _update_pager_controls(
+        self,
+        *,
+        total: int,
+        shown: int,
+        page: int,
+        page_size: int,
+        page_count: int,
+        summary_label: QLabel,
+        page_label: QLabel,
+        spin_page: QSpinBox,
+        btn_jump: QPushButton,
+        btn_first: QPushButton,
+        btn_prev: QPushButton,
+        btn_next: QPushButton,
+        btn_last: QPushButton,
+    ) -> None:
+        start = (page - 1) * page_size + 1 if total and shown else 0
+        end = start + shown - 1 if shown else 0
+        summary_label.setText(tr("共 {total} 条").format(total=f"{total:,}"))
+        page_label.setText(
+            tr("第 {page} / {pages} 页 · {start}–{end} 条").format(
+                page=page, pages=page_count, start=start, end=end,
+            )
+        )
+        spin_page.blockSignals(True)
+        try:
+            spin_page.setRange(1, page_count)
+            spin_page.setValue(page)
+        finally:
+            spin_page.blockSignals(False)
+        digits = max(self._MIN_PAGE_SPIN_DIGITS, len(str(page_count)))
+        spin_page.setFixedWidth(
+            self.fontMetrics().horizontalAdvance("0" * digits) + 32
+        )
+        btn_first.setEnabled(page > 1)
+        btn_prev.setEnabled(page > 1)
+        btn_next.setEnabled(page < page_count)
+        btn_last.setEnabled(page < page_count)
+        spin_page.setEnabled(page_count > 1)
+        btn_jump.setEnabled(page_count > 1)
+
+    def _go_to_task_page(self, page: int) -> None:
+        target = min(max(1, int(page)), self._task_page_count)
+        if target == self._task_page:
+            return
+        self._task_page = target
+        self.refresh_tasks(reset_page=False)
+
+    def _jump_to_task_page(self) -> None:
+        self._go_to_task_page(self._task_page_spin.value())
+
+    def _on_task_page_size_changed(self) -> None:
+        data = self._task_page_size_combo.currentData()
+        if data is None:
+            return
+        new_size = int(data)
+        if new_size == self._task_page_size:
+            return
+        self._task_page_size = new_size
+        self.refresh_tasks(reset_page=True)
+
+    def _go_to_batch_page(self, page: int) -> None:
+        target = min(max(1, int(page)), self._batch_page_count)
+        if target == self._batch_page:
+            return
+        self._batch_page = target
+        self.refresh_batches(reset_page=False)
+
+    def _jump_to_batch_page(self) -> None:
+        self._go_to_batch_page(self._batch_page_spin.value())
+
+    def _on_batch_page_size_changed(self) -> None:
+        data = self._batch_page_size_combo.currentData()
+        if data is None:
+            return
+        new_size = int(data)
+        if new_size == self._batch_page_size:
+            return
+        self._batch_page_size = new_size
+        self.refresh_batches(reset_page=True)
+
+    def refresh_tasks(self, *, reset_page: bool = True) -> None:
         start = self._start_date.date().toPyDate()
         end = self._end_date.date().toPyDate()
         if not self._valid_dates(start, end):
             return
+        if reset_page:
+            self._task_page = 1
+        query_kwargs = {
+            "usernames": self._users.checked_keys(),
+            "task_ids": self._tasks.checked_keys(),
+            "status": self._task_status.currentData(),
+            "batch_run_id": self._batch_filter or None,
+            "target_kind": self._task_target_kind.currentData(),
+            "start_date": start,
+            "end_date": end,
+        }
         try:
+            self._task_total = self._repo().count_task_runs(**query_kwargs)
+            self._task_page_count = max(
+                1,
+                (self._task_total + self._task_page_size - 1) // self._task_page_size,
+            )
+            self._task_page = min(max(1, self._task_page), self._task_page_count)
+            offset = (self._task_page - 1) * self._task_page_size
             self._task_records = self._repo().list_task_runs(
-                usernames=self._users.checked_keys(),
-                task_ids=self._tasks.checked_keys(),
-                status=self._task_status.currentData(),
-                batch_run_id=self._batch_filter or None,
-                target_kind=self._task_target_kind.currentData(),
-                start_date=start, end_date=end,
+                **query_kwargs,
+                limit=self._task_page_size,
+                offset=offset,
             )
         except Exception as exc:  # noqa: BLE001
             self._show_read_error(exc)
             return
-        self._task_table.setRowCount(len(self._task_records))
-        for row, record in enumerate(self._task_records):
-            values = (
-                _format_time(record.started_at), record.username or tr("未记录用户"),
-                record.task_name, _STATUS_LABELS.get(record.status, record.status),
-                self._duration(record.duration_ms, bool(record.finished_at)),
-            )
-            for column, value in enumerate(values):
-                item = QTableWidgetItem(value)
-                item.setToolTip(value)
-                self._task_table.setItem(row, column, item)
-        self._task_table.resizeColumnsToContents()
-        header = self._task_table.horizontalHeader()
-        assert header is not None
-        header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        self._task_table.setUpdatesEnabled(False)
+        self._task_table.blockSignals(True)
+        try:
+            self._task_table.setRowCount(len(self._task_records))
+            for row, record in enumerate(self._task_records):
+                values = (
+                    _format_time(record.started_at), record.username or tr("未记录用户"),
+                    record.task_name, _STATUS_LABELS.get(record.status, record.status),
+                    self._duration(record.duration_ms, bool(record.finished_at)),
+                )
+                for column, value in enumerate(values):
+                    item = QTableWidgetItem(value)
+                    item.setToolTip(value)
+                    self._task_table.setItem(row, column, item)
+            self._task_table.resizeColumnsToContents()
+            header = self._task_table.horizontalHeader()
+            assert header is not None
+            header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        finally:
+            self._task_table.blockSignals(False)
+            self._task_table.setUpdatesEnabled(True)
+        self._update_pager_controls(
+            total=self._task_total,
+            shown=len(self._task_records),
+            page=self._task_page,
+            page_size=self._task_page_size,
+            page_count=self._task_page_count,
+            summary_label=self._task_summary_label,
+            page_label=self._task_page_label,
+            spin_page=self._task_page_spin,
+            btn_jump=self._task_jump_button,
+            btn_first=self._task_first_button,
+            btn_prev=self._task_prev_button,
+            btn_next=self._task_next_button,
+            btn_last=self._task_last_button,
+        )
         if self._task_records:
             self._task_table.selectRow(0)
             self._show_selected_task()
         else:
             self._task_viewer.clear()
 
-    def refresh_batches(self) -> None:
+    def refresh_batches(self, *, reset_page: bool = True) -> None:
         start = self._batch_start_date.date().toPyDate()
         end = self._batch_end_date.date().toPyDate()
         if not self._valid_dates(start, end):
             return
+        if reset_page:
+            self._batch_page = 1
+        query_kwargs = {
+            "start_date": start,
+            "end_date": end,
+            "target_kind": self._batch_target_kind.currentData(),
+            "status": self._batch_status.currentData(),
+        }
         try:
+            self._batch_total = self._repo().count_batch_runs(**query_kwargs)
+            self._batch_page_count = max(
+                1,
+                (self._batch_total + self._batch_page_size - 1) // self._batch_page_size,
+            )
+            self._batch_page = min(max(1, self._batch_page), self._batch_page_count)
+            offset = (self._batch_page - 1) * self._batch_page_size
             self._batch_records = self._repo().list_batch_runs(
-                start_date=start, end_date=end,
-                target_kind=self._batch_target_kind.currentData(),
-                status=self._batch_status.currentData())
+                **query_kwargs,
+                limit=self._batch_page_size,
+                offset=offset,
+            )
         except Exception as exc:  # noqa: BLE001
             self._show_read_error(exc)
             return
-        self._batch_table.setRowCount(len(self._batch_records))
-        for row, record in enumerate(self._batch_records):
-            values = (
-                _format_time(record.started_at), record.config_name,
-                _STATUS_LABELS.get(record.status, record.status),
-                self._duration(record.duration_ms, bool(record.finished_at)),
-                str(record.task_count),
-            )
-            for column, value in enumerate(values):
-                item = QTableWidgetItem(value)
-                item.setToolTip(value)
-                self._batch_table.setItem(row, column, item)
-        self._batch_table.resizeColumnsToContents()
-        header = self._batch_table.horizontalHeader()
-        assert header is not None
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self._batch_table.setUpdatesEnabled(False)
+        self._batch_table.blockSignals(True)
+        try:
+            self._batch_table.setRowCount(len(self._batch_records))
+            for row, record in enumerate(self._batch_records):
+                values = (
+                    _format_time(record.started_at), record.config_name,
+                    _STATUS_LABELS.get(record.status, record.status),
+                    self._duration(record.duration_ms, bool(record.finished_at)),
+                    str(record.task_count),
+                )
+                for column, value in enumerate(values):
+                    item = QTableWidgetItem(value)
+                    item.setToolTip(value)
+                    self._batch_table.setItem(row, column, item)
+            self._batch_table.resizeColumnsToContents()
+            header = self._batch_table.horizontalHeader()
+            assert header is not None
+            header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        finally:
+            self._batch_table.blockSignals(False)
+            self._batch_table.setUpdatesEnabled(True)
+        self._update_pager_controls(
+            total=self._batch_total,
+            shown=len(self._batch_records),
+            page=self._batch_page,
+            page_size=self._batch_page_size,
+            page_count=self._batch_page_count,
+            summary_label=self._batch_summary_label,
+            page_label=self._batch_page_label,
+            spin_page=self._batch_page_spin,
+            btn_jump=self._batch_jump_button,
+            btn_first=self._batch_first_button,
+            btn_prev=self._batch_prev_button,
+            btn_next=self._batch_next_button,
+            btn_last=self._batch_last_button,
+        )
         if self._batch_records:
             self._batch_table.selectRow(0)
             self._show_selected_batch()
@@ -616,7 +946,19 @@ class DailyHistoryDialog(QDialog):
                 _qdate(min(day, self._start_date.date().toPyDate())))
             self._end_date.setDate(
                 _qdate(max(day, self._end_date.date().toPyDate())))
-        self.refresh_tasks()
+        start = self._start_date.date().toPyDate()
+        end = self._end_date.date().toPyDate()
+        try:
+            offset = self._repo().task_run_offset(
+                task_run_id, start_date=start, end_date=end,
+            )
+        except Exception as exc:  # noqa: BLE001
+            self._show_read_error(exc)
+            return False
+        if offset is None:
+            return False
+        self._task_page = offset // self._task_page_size + 1
+        self.refresh_tasks(reset_page=False)
         for row, task in enumerate(self._task_records):
             if task.task_run_id != task_run_id:
                 continue

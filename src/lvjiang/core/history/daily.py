@@ -240,13 +240,18 @@ class TaskHistoryRepository:
             conn.execute("UPDATE task_runs SET params_json=? WHERE task_run_id=? AND status='running'",
                          (_json(params), task_run_id))
 
-    def list_task_runs(
-        self, *, usernames: list[str] | None = None,
-        task_ids: list[str] | None = None, batch_run_id: str | None = None,
-        target_kind: str | None = None, status: str | None = None, source: str | None = None,
-        start_date: date | None = None, end_date: date | None = None,
-        limit: int = 2000,
-    ) -> list[TaskRunRecord]:
+    @staticmethod
+    def _task_run_where(
+        *,
+        usernames: list[str] | None = None,
+        task_ids: list[str] | None = None,
+        batch_run_id: str | None = None,
+        target_kind: str | None = None,
+        status: str | None = None,
+        source: str | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+    ) -> tuple[str, list[Any]]:
         clauses: list[str] = []
         args: list[Any] = []
         if status is not None:
@@ -274,11 +279,73 @@ class TaskHistoryRepository:
             clauses.append("started_at < ?")
             args.append(f"{(end_date + timedelta(days=1)).isoformat()}T00:00:00")
         where = " WHERE " + " AND ".join(clauses) if clauses else ""
+        return where, args
+
+    def count_task_runs(
+        self, *, usernames: list[str] | None = None,
+        task_ids: list[str] | None = None, batch_run_id: str | None = None,
+        target_kind: str | None = None, status: str | None = None, source: str | None = None,
+        start_date: date | None = None, end_date: date | None = None,
+    ) -> int:
+        where, args = self._task_run_where(
+            usernames=usernames, task_ids=task_ids, batch_run_id=batch_run_id,
+            target_kind=target_kind, status=status, source=source,
+            start_date=start_date, end_date=end_date,
+        )
+        with self._db.connection() as conn:
+            row = conn.execute("SELECT COUNT(*) FROM task_runs" + where, args).fetchone()
+        return int(row[0] or 0) if row is not None else 0
+
+    def task_run_offset(
+        self, task_run_id: str, *, usernames: list[str] | None = None,
+        task_ids: list[str] | None = None, batch_run_id: str | None = None,
+        target_kind: str | None = None, status: str | None = None, source: str | None = None,
+        start_date: date | None = None, end_date: date | None = None,
+    ) -> int | None:
+        """返回指定任务在当前筛选与排序（started_at DESC, rowid DESC）下的 0-based 偏移。"""
+        where, args = self._task_run_where(
+            usernames=usernames, task_ids=task_ids, batch_run_id=batch_run_id,
+            target_kind=target_kind, status=status, source=source,
+            start_date=start_date, end_date=end_date,
+        )
+        with self._db.connection() as conn:
+            target = conn.execute(
+                "SELECT started_at, rowid FROM task_runs WHERE task_run_id=?",
+                (task_run_id,),
+            ).fetchone()
+            if target is None:
+                return None
+            started_at, rowid = target[0], target[1]
+            prefix = f"{where} AND " if where else " WHERE "
+            row = conn.execute(
+                "SELECT COUNT(*) FROM task_runs" + prefix
+                + "(started_at > ? OR (started_at = ? AND rowid > ?))",
+                [*args, started_at, started_at, rowid],
+            ).fetchone()
+        return int(row[0] or 0) if row is not None else 0
+
+    def list_task_runs(
+        self, *, usernames: list[str] | None = None,
+        task_ids: list[str] | None = None, batch_run_id: str | None = None,
+        target_kind: str | None = None, status: str | None = None, source: str | None = None,
+        start_date: date | None = None, end_date: date | None = None,
+        limit: int = 2000, offset: int = 0,
+    ) -> list[TaskRunRecord]:
+        where, args = self._task_run_where(
+            usernames=usernames, task_ids=task_ids, batch_run_id=batch_run_id,
+            target_kind=target_kind, status=status, source=source,
+            start_date=start_date, end_date=end_date,
+        )
         args.append(max(1, int(limit)))
+        off = max(0, int(offset or 0))
+        limit_sql = " LIMIT ?"
+        if off > 0:
+            limit_sql += " OFFSET ?"
+            args.append(off)
         with self._db.connection() as conn:
             rows = conn.execute(
                 "SELECT * FROM task_runs" + where
-                + " ORDER BY started_at DESC LIMIT ?", args).fetchall()
+                + " ORDER BY started_at DESC, rowid DESC" + limit_sql, args).fetchall()
         return [self._task_from_row(row) for row in rows]
 
     def get_task_run(self, task_run_id: str) -> TaskRunRecord | None:
@@ -317,12 +384,14 @@ class TaskHistoryRepository:
                 stored_history_path(report_path), error_message, batch_run_id,
             ))
 
-    def list_batch_runs(
-        self, *, start_date: date | None = None,
-        end_date: date | None = None, target_kind: str | None = None,
+    @staticmethod
+    def _batch_run_where(
+        *,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        target_kind: str | None = None,
         status: str | None = None,
-        limit: int = 1000,
-    ) -> list[BatchRunRecord]:
+    ) -> tuple[str, list[Any]]:
         clauses: list[str] = []
         args: list[Any] = []
         if status is not None:
@@ -338,14 +407,45 @@ class TaskHistoryRepository:
             clauses.append("b.target_kind=?")
             args.append(target_kind)
         where = " WHERE " + " AND ".join(clauses) if clauses else ""
+        return where, args
+
+    def count_batch_runs(
+        self, *, start_date: date | None = None,
+        end_date: date | None = None, target_kind: str | None = None,
+        status: str | None = None,
+    ) -> int:
+        where, args = self._batch_run_where(
+            start_date=start_date, end_date=end_date,
+            target_kind=target_kind, status=status,
+        )
+        with self._db.connection() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) FROM batch_runs b" + where, args).fetchone()
+        return int(row[0] or 0) if row is not None else 0
+
+    def list_batch_runs(
+        self, *, start_date: date | None = None,
+        end_date: date | None = None, target_kind: str | None = None,
+        status: str | None = None,
+        limit: int = 1000, offset: int = 0,
+    ) -> list[BatchRunRecord]:
+        where, args = self._batch_run_where(
+            start_date=start_date, end_date=end_date,
+            target_kind=target_kind, status=status,
+        )
         args.append(max(1, int(limit)))
+        off = max(0, int(offset or 0))
+        limit_sql = " LIMIT ?"
+        if off > 0:
+            limit_sql += " OFFSET ?"
+            args.append(off)
         with self._db.connection() as conn:
             rows = conn.execute("""
                 SELECT b.*, COUNT(t.task_run_id) AS task_count
                 FROM batch_runs b LEFT JOIN task_runs t
                     ON t.batch_run_id=b.batch_run_id
             """ + where + " GROUP BY b.batch_run_id"
-                " ORDER BY b.started_at DESC LIMIT ?", args).fetchall()
+                " ORDER BY b.started_at DESC, b.rowid DESC" + limit_sql, args).fetchall()
         return [self._batch_from_row(row) for row in rows]
 
     def filter_options(self) -> tuple[list[str], list[tuple[str, str]]]:

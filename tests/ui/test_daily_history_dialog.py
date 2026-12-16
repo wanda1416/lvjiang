@@ -228,7 +228,9 @@ def test_dialog_size_and_each_page_split_restore_without_overwriting_state(qtbot
     assert state == {
         "window_size": saved, "window_maximized": False,
         "task_splitter_sizes": task_sizes,
-        "batch_splitter_sizes": batch_sizes, "other_field": "keep", "new_field": "keep too"}
+        "batch_splitter_sizes": batch_sizes,
+        "task_page_size": 100, "batch_page_size": 100,
+        "other_field": "keep", "new_field": "keep too"}
     assert load_ui_page_state("main_page") == {"window_size": [1200, 700]}
     reopened = DailyHistoryDialog(repository=repository)
     qtbot.addWidget(reopened)
@@ -265,3 +267,86 @@ def test_window_size_is_clamped_to_screen_and_can_maximize(
     assert dialog.height() <= available.height()
     # QDialog 默认没有最大化按钮，任务历史必须显式打开。
     assert dialog.windowFlags() & Qt.WindowType.WindowMaximizeButtonHint
+
+
+def test_task_and_batch_pagination_jump_and_focus_cross_page(qtbot, tmp_path):
+    """任务历史与批量历史默认每页 100 条，支持跳页、跨页定位与至少 4 位数宽度的跳页框。"""
+    from datetime import datetime, timedelta
+
+    from lvjiang.core.history.daily import (
+        BatchRunRecord,
+        TaskHistoryRepository,
+        TaskRunRecord,
+    )
+
+    repo = TaskHistoryRepository(tmp_path / "daily_history.db")
+    base = datetime(2026, 12, 17, 1, 0, 0)
+    for idx in range(125):
+        ts = (base + timedelta(seconds=idx)).isoformat(timespec="seconds")
+        repo.create_task_run(TaskRunRecord(
+            task_run_id=f"run_{idx:03d}",
+            batch_run_id=None,
+            username="alice",
+            task_id="daily_checkin",
+            task_name=f"任务{idx:03d}",
+            task_scope="daily",
+            source="single",
+            status="completed",
+            started_at=ts,
+            finished_at=ts,
+            duration_ms=1000,
+            params={},
+            result_path="",
+            log_path="",
+            error_message="",
+        ))
+    for idx in range(110):
+        ts = (base + timedelta(seconds=idx)).isoformat(timespec="seconds")
+        repo.create_batch_run(BatchRunRecord(
+            batch_run_id=f"batch_{idx:03d}",
+            config_name=f"批次{idx:03d}",
+            status="completed",
+            started_at=ts,
+            finished_at=ts,
+            duration_ms=2000,
+            input_snapshot={},
+            report_path="",
+            error_message="",
+        ))
+
+    dialog = DailyHistoryDialog(repository=repo)
+    qtbot.addWidget(dialog)
+
+    # 默认 100 条一页；第 1 页 100 条，跳页框至少能容纳 4 位数
+    assert dialog._task_page_size == 100
+    assert dialog._task_page == 1
+    assert dialog._task_page_count == 2
+    assert dialog._task_table.rowCount() == 100
+    assert dialog._task_records[0].task_run_id == "run_124"
+    min_4_digits = dialog.fontMetrics().horizontalAdvance("0000")
+    assert dialog._task_page_spin.width() >= min_4_digits
+
+    # 跳至第 2 页：剩余 25 条
+    dialog._task_page_spin.setValue(2)
+    dialog._task_jump_button.click()
+    assert dialog._task_page == 2
+    assert dialog._task_table.rowCount() == 25
+    assert dialog._task_records[0].task_run_id == "run_024"
+    assert dialog._task_records[-1].task_run_id == "run_000"
+
+    # 回到第 1 页后，跨页定位第 2 页里的 run_005 应自动翻到第 2 页并选中它
+    dialog._task_first_button.click()
+    assert dialog._task_page == 1
+    assert dialog.focus_task_run("run_005") is True
+    assert dialog._task_page == 2
+    assert dialog._selected_task() is not None
+    assert dialog._selected_task().task_run_id == "run_005"
+
+    # 批量历史同样默认 100 条一页并支持翻页
+    assert dialog._batch_page_size == 100
+    assert dialog._batch_page_count == 2
+    assert dialog._batch_table.rowCount() == 100
+    dialog._batch_next_button.click()
+    assert dialog._batch_page == 2
+    assert dialog._batch_table.rowCount() == 10
+

@@ -43,6 +43,13 @@
   解决并行冲突。用户真实姓名、账号、角色、设备信息、API key、`config/session` 内容等私人
   设定不得写入源码、测试、提交信息、公开文档或 `AGENTS.md`；真实数据只可本地复现，提交前
   检查 staged diff。
+- **禁止擅自引入新依赖与新模块**：新增任何第三方/外部依赖（含 `pyproject.toml`、`uv.lock`、
+  `android/app/build.gradle.kts` 的 Python/Gradle 依赖等）或新增代码模块（新文件/新子包/新插件
+  模块），**必须事先取得开发者明确同意**；未经同意禁止擅自添加，须优先复用现有模块与标准库。
+- **Android 编译绝对禁止使用 debug 构建**：所有 Android APK 编译、打包与真机安装测试**一律使用
+  正式发行构建（`:app:assembleRelease`）与正式发行签名**，**绝对禁止**使用 `:app:assembleDebug`、
+  debug 变体、开发签名或另建测试包名。若缺少 `android/keystore.properties` 或签名配置失败，必须
+  立即停止并报告，不得回退或改用 debug 编译。
 
 ## 二、需求理解与状态边界
 

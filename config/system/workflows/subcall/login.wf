@@ -746,7 +746,20 @@ def select_role_with_policy($role_index, $role, $batch_state, $skip_online_role,
             call $state = observe_login_state()
             if $state != "roles" -> return {"status": "failed", "message": "未能进入角色选择页面", "state": $batch_state}
         end
-        click [game_login_page].[role_list][$role_index][1] after wait @page_refresh
+        eval $role_num = to_num($role_index)
+        if env("android") and ($role_num == 5 or $role_num == 6)
+            drag [game_login_page].[role_list][4] up 3 hold 0.15 after wait @page_refresh
+            find [game_login_page].[role_list] as $found_role by contains $role
+            if $found_role
+                click $found_role after wait @page_refresh
+            else
+                eval $mapped_role_index = $role_num - 2
+                log warn "Android 角色列表未识别到角色名「" + $role + "」，按映射槽位点击第 " + $mapped_role_index + " 行"
+                click [game_login_page].[role_list][$mapped_role_index][1] after wait @page_refresh
+            end
+        else
+            click [game_login_page].[role_list][$role_index][1] after wait @page_refresh
+        end
         click [game_login_page].[enter] after wait @secondary_confirm
         call $landed = login_to_main_page()
         if $landed == 2

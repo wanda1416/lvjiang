@@ -576,3 +576,66 @@ def test_second_pass_returns_to_top_and_finds_an_account_above_the_entry():
     assert "down" in lst.scrolls and "up" in lst.scrolls
     assert lst.scrolls.index("down") < lst.scrolls.index("up")
     assert lst.offset == 0
+
+
+@pytest.mark.parametrize("platform,role_index,find_hit,expect_drag,expect_click", [
+    ("desktop", "5", False, False, ("game_login_page", "role_list[5][1]")),
+    ("android", "4", False, False, ("game_login_page", "role_list[4][1]")),
+    ("android", "5", True, True, ("coord", "found_role")),
+    ("android", "6", False, True, ("game_login_page", "role_list[4][1]")),
+])
+def test_select_role_android_5_6_drag_and_find(
+    platform, role_index, find_hit, expect_drag, expect_click
+):
+    """Android 第 5/6 角色先上滑 role_list 再 find 角色名点击（未命中回退 5->3 / 6->4）；
+    PC 与 Android 1-4 维持原直接点击路径不变。
+    """
+    screen = _Screen({
+        ("game_login_page", "enter"): "进入游戏",
+        ("game_main_page", "menu"): "菜单",
+    })
+    engine = make_engine(
+        layout=load_layout_by_key(platform),
+        delay_params=load_user_config().delay_params,
+        run_env=platform,
+    )
+    screen.install(engine)
+
+    drags: list[tuple[str, str, int, str, float]] = []
+
+    def drag_grid(scene_key, panel_key, direction, *, distance=1.0, row=None, **kw):
+        drags.append((scene_key, panel_key, row, direction, distance))
+
+    def panel_cell(scene, panel, row, col, **kwargs):
+        screen.clicks.append((scene, f"{panel}[{row}][{col}]"))
+        return None, None
+
+    def exec_find(node):
+        assert node.search_scene == "game_login_page"
+        assert node.search_region == "role_list"
+        engine.variables[node.var_name] = "FOUND_COORD" if find_hit else ""
+
+    orig_click = engine._exec_click
+
+    def exec_click(node):
+        if getattr(node.target, "name", None) == "found_role":
+            screen.clicks.append(("coord", "found_role"))
+            return
+        orig_click(node)
+
+    engine.drag_grid = drag_grid
+    engine._panel_cell_to_screen = panel_cell
+    engine._exec_find = exec_find
+    engine._exec_click = exec_click
+    engine._procs = _all_procs()
+    engine.variables = {"batch_state": {"account": "acc", "page_state": 1}}
+    engine._exec_body(parse_text(
+        f'call $result = select_role("{role_index}", "目标角色", $batch_state, true, 0)\n'
+    ).body)
+
+    assert engine.variables["result"]["status"] == "success"
+    if expect_drag:
+        assert drags == [("game_login_page", "role_list", 4, "up", 3.0)]
+    else:
+        assert drags == []
+    assert screen.clicks == [expect_click, ("game_login_page", "enter")]

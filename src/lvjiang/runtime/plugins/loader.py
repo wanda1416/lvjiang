@@ -49,6 +49,8 @@ def _resolve_callable(entrypoint: str) -> Callable[..., Any]:
 
 
 def _ensure_mounted(item: PluginPlanItem) -> None:
+    import sys
+
     from . import (
         _DEFAULT_PLUGINS_ROOT,
         _default_plugin_archive,
@@ -57,15 +59,41 @@ def _ensure_mounted(item: PluginPlanItem) -> None:
         parse_app_spec,
     )
     from .archive import materialize
+    from .bundle import abi_compatible
+    from .store import active_managed_plugin_dir
+
+    if item.manifest is not None and not abi_compatible(item.manifest.abi):
+        raise RuntimeError(
+            f"插件 {item.manifest.id!r} 的 ABI ({item.manifest.abi}) 与当前平台不兼容"
+        )
 
     name, path = parse_app_spec(item.spec)
+    mounted_dir: Path | None = None
     if path is not None:
+        mounted_dir = path if path.is_absolute() else Path.cwd() / path
         _mount_app(name, path)
     elif name not in builtin_app_ids():
-        archive = _default_plugin_archive(name)
-        if archive is not None:
-            _mount_app(name, materialize(name, archive, root=_DEFAULT_PLUGINS_ROOT))
+        source_dir = _DEFAULT_PLUGINS_ROOT / name
+        if source_dir.is_dir() and (source_dir / "__init__.py").is_file():
+            mounted_dir = source_dir
+        else:
+            managed_dir = active_managed_plugin_dir(name, root=_DEFAULT_PLUGINS_ROOT)
+            if managed_dir is not None:
+                mounted_dir = managed_dir
+                _mount_app(name, managed_dir)
+            else:
+                archive = _default_plugin_archive(name)
+                if archive is not None:
+                    mounted_dir = materialize(name, archive, root=_DEFAULT_PLUGINS_ROOT)
+                    _mount_app(name, mounted_dir)
 
+    if mounted_dir is not None and item.manifest is not None and item.manifest.vendor_dir:
+        vendor_path = mounted_dir / item.manifest.vendor_dir
+        if vendor_path.is_dir():
+            vendor_str = str(vendor_path)
+            if vendor_str not in sys.path:
+                # 追加到 sys.path 末尾，保证宿主内置依赖优先级始终高于插件 _vendor
+                sys.path.append(vendor_str)
 
 def _record_or_raise(
     host: PluginHost,
@@ -94,6 +122,7 @@ def plan_plugins(
     strict_explicit: bool = True,
     host: PluginHost | None = None,
     disabled_ids: Iterable[str] = (),
+    check_entitlement: Callable[[str], bool] | None = None,
 ) -> PluginPlan:
     """发现插件清单、校验兼容性与环境、按依赖关系拓扑排序。
 
@@ -102,12 +131,15 @@ def plan_plugins(
     同样按级联停用正常跳过（不记为故障）。
     """
     from . import (
+        _DEFAULT_PLUGINS_ROOT,
         get_plugin_host,
         load_app,
         order_plugins_by_dependencies,
         parse_app_spec,
     )
+    from .store import cleanup_pending_gc
 
+    cleanup_pending_gc(root=_DEFAULT_PLUGINS_ROOT)
     target_host = host or get_plugin_host()
     explicit_names = {parse_app_spec(s)[0] for s in explicit_specs}
     disabled_set = {str(x).strip() for x in disabled_ids if str(x).strip()}
@@ -161,6 +193,22 @@ def plan_plugins(
                     environment,
                 )
                 continue
+            if manifest.required_features and (
+                manifest.source == "managed" or check_entitlement is not None
+            ):
+                if check_entitlement is not None:
+                    ent_check = check_entitlement
+                else:
+                    from ...core.license import has_feature as ent_check
+
+                missing_feats = [f for f in manifest.required_features if not ent_check(f)]
+                if missing_feats:
+                    reason = f"需要激活功能: {', '.join(missing_feats)}"
+                    logger.info("[plugin] 跳过未授权受管插件 {}（{}）", manifest.id, reason)
+                    target_host.record_skipped(
+                        manifest.id, spec, reason, cause="entitlement"
+                    )
+                    continue
             candidates.append(
                 PluginPlanItem(
                     spec=spec,

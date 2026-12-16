@@ -195,9 +195,15 @@ def builtin_app_ids() -> tuple[str, ...]:
 
 
 def discover_app_ids() -> tuple[str, ...]:
-    """内置名册 + 外置默认目录的插件名册，内置优先、去重。"""
+    """内置名册 + 外置默认目录 + 已下载受管插件名册，内置与源码目录优先、去重。"""
+    from .store import list_managed_plugin_ids
+
     ordered: dict[str, None] = {}
-    for name in (*builtin_app_ids(), *_scan_root(_DEFAULT_PLUGINS_ROOT)):
+    for name in (
+        *builtin_app_ids(),
+        *_scan_root(_DEFAULT_PLUGINS_ROOT),
+        *list_managed_plugin_ids(root=_DEFAULT_PLUGINS_ROOT),
+    ):
         ordered.setdefault(name, None)
     return tuple(ordered)
 
@@ -335,13 +341,21 @@ def load_app(spec: str) -> AppHooks:
     if path is not None:
         _mount_app(name, path)
     elif name not in builtin_app_ids():
-        # 内置插件名册优先；外置默认根里的压缩包展开成同名目录后再挂载。
-        archive = _default_plugin_archive(name)
-        if archive is not None:
-            try:
-                _mount_app(name, materialize(name, archive, root=_DEFAULT_PLUGINS_ROOT))
-            except ValueError as error:
-                raise RuntimeError(f"加载插件 {name!r} 失败: {error}") from error
+        # 优先级：内置 > 源码目录 > 已下载受管目录 > 同级压缩包
+        source_dir = _DEFAULT_PLUGINS_ROOT / name
+        if not (source_dir.is_dir() and (source_dir / "__init__.py").is_file()):
+            from .store import active_managed_plugin_dir
+
+            managed_dir = active_managed_plugin_dir(name, root=_DEFAULT_PLUGINS_ROOT)
+            if managed_dir is not None:
+                _mount_app(name, managed_dir)
+            else:
+                archive = _default_plugin_archive(name)
+                if archive is not None:
+                    try:
+                        _mount_app(name, materialize(name, archive, root=_DEFAULT_PLUGINS_ROOT))
+                    except ValueError as error:
+                        raise RuntimeError(f"加载插件 {name!r} 失败: {error}") from error
     try:
         module = importlib.import_module(module_path)
     except ModuleNotFoundError as exc:

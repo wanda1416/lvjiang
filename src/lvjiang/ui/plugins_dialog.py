@@ -6,6 +6,8 @@
 """
 from __future__ import annotations
 
+import threading
+
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QCloseEvent
 from PyQt6.QtWidgets import (
@@ -19,23 +21,35 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from ..core.config import load_disabled_plugins, save_disabled_plugins
+from ..core.license import has_feature
 from ..i18n import tr
 from ..runtime.plugins import (
     InstalledPluginInfo,
     get_plugin_host,
     inspect_installed_plugins,
 )
+from ..runtime.plugins.store import (
+    RemotePluginOffer,
+    download_and_install_plugin,
+    fetch_remote_catalog,
+    get_managed_record,
+    is_update_available,
+    uninstall_managed_plugin,
+)
 from .widgets.button_styles import apply_button_style, exec_styled_message_box
 
 
-def _source_label(source: str) -> str:
+def _source_label(source: str, tier: str = "") -> str:
     if source == "builtin":
         return tr("内置")
+    if source == "managed":
+        return tr("已下载（会员）") if tier == "member" else tr("已下载（公开）")
     if source == "external_dir":
         return tr("外置目录")
     if source == "external_zip":
@@ -48,14 +62,18 @@ def _source_label(source: str) -> str:
 
 
 class PluginManagerDialog(QDialog):
-    """管理插件启停状态（下次启动生效）。"""
+    """管理已安装插件启停，并从插件中心发现、下载、更新与卸载公开/会员插件。"""
 
     restart_requested = pyqtSignal()
+    _catalog_loaded = pyqtSignal(object)
+    _catalog_failed = pyqtSignal(str)
+    _install_finished = pyqtSignal(str, str)
+    _install_failed = pyqtSignal(str, str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("插件管理"))
-        self.setMinimumSize(720, 440)
+        self.setMinimumSize(780, 480)
         self._bypass_close_guard = False
 
         self._host = get_plugin_host()
@@ -78,11 +96,30 @@ class PluginManagerDialog(QDialog):
         self._checkboxes: dict[str, QCheckBox] = {}
         self._row_by_id: dict[str, int] = {}
 
+        self._remote_offers: list[RemotePluginOffer] = []
+        self._catalog_requested = False
+        self._catalog_loading = False
+        self._busy_plugins: set[str] = set()
+
+        self._catalog_loaded.connect(self._on_catalog_loaded)
+        self._catalog_failed.connect(self._on_catalog_failed)
+        self._install_finished.connect(self._on_install_finished)
+        self._install_failed.connect(self._on_install_failed)
+
         self._setup_ui()
         self._refresh_rows()
 
     def _setup_ui(self) -> None:
-        layout = QVBoxLayout(self)
+        root_layout = QVBoxLayout(self)
+        root_layout.setSpacing(10)
+
+        self._tabs = QTabWidget(self)
+        self._tabs.currentChanged.connect(self._on_tab_changed)
+        root_layout.addWidget(self._tabs, 1)
+
+        # ── Tab 1: 已安装 ──
+        installed_page = QWidget(self._tabs)
+        layout = QVBoxLayout(installed_page)
         layout.setSpacing(10)
 
         intro = QLabel(
@@ -94,7 +131,7 @@ class PluginManagerDialog(QDialog):
         intro.setWordWrap(True)
         layout.addWidget(intro)
 
-        self._table = QTableWidget(len(self._installed), 5, self)
+        self._table = QTableWidget(len(self._installed), 5, installed_page)
         self._table.setHorizontalHeaderLabels([
             tr("启用"),
             tr("插件"),
@@ -114,6 +151,87 @@ class PluginManagerDialog(QDialog):
             hheader.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
             hheader.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
             hheader.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+
+        self._populate_installed_table()
+        layout.addWidget(self._table, 1)
+
+        self._notice_label = QLabel(installed_page)
+        self._notice_label.setWordWrap(True)
+        self._notice_label.setProperty("status", "warning")
+        self._notice_label.hide()
+        layout.addWidget(self._notice_label)
+
+        self._tabs.addTab(installed_page, tr("已安装"))
+
+        # ── Tab 2: 插件中心 ──
+        store_page = QWidget(self._tabs)
+        store_layout = QVBoxLayout(store_page)
+        store_layout.setSpacing(10)
+
+        store_top = QHBoxLayout()
+        self._store_status_label = QLabel(
+            tr("公开插件可直接下载；会员插件需要激活 Lv1 后下载启用。"),
+            store_page,
+        )
+        self._store_status_label.setWordWrap(True)
+        store_top.addWidget(self._store_status_label, 1)
+
+        self._refresh_store_btn = QPushButton(tr("刷新目录"), store_page)
+        self._refresh_store_btn.clicked.connect(self._refresh_remote_catalog)
+        apply_button_style(self._refresh_store_btn, variant="neutral")
+        store_top.addWidget(self._refresh_store_btn)
+        store_layout.addLayout(store_top)
+
+        self._store_table = QTableWidget(0, 5, store_page)
+        self._store_table.setHorizontalHeaderLabels([
+            tr("插件"),
+            tr("通道"),
+            tr("可用版本"),
+            tr("本地状态"),
+            tr("操作"),
+        ])
+        self._store_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self._store_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        svheader = self._store_table.verticalHeader()
+        if svheader is not None:
+            svheader.setVisible(False)
+        shheader = self._store_table.horizontalHeader()
+        if shheader is not None:
+            shheader.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+            shheader.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+            shheader.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+            shheader.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+            shheader.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
+        store_layout.addWidget(self._store_table, 1)
+
+        self._tabs.addTab(store_page, tr("插件中心"))
+
+        # ── 底部按钮栏 ──
+        btn_row = QHBoxLayout()
+        self._enable_all_btn = QPushButton(tr("全部启用"), self)
+        self._enable_all_btn.clicked.connect(self._on_enable_all)
+        btn_row.addWidget(self._enable_all_btn)
+
+        self._save_btn = QPushButton(tr("保存"), self)
+        self._save_btn.setEnabled(False)
+        self._save_btn.clicked.connect(self._on_save)
+        btn_row.addWidget(self._save_btn)
+
+        btn_row.addStretch()
+
+        self._close_btn = QPushButton(tr("关闭"), self)
+        self._close_btn.clicked.connect(self.close)
+        btn_row.addWidget(self._close_btn)
+
+        apply_button_style(self._enable_all_btn, variant="neutral")
+        apply_button_style(self._save_btn, variant="action")
+        apply_button_style(self._close_btn, variant="neutral")
+        root_layout.addLayout(btn_row)
+
+    def _populate_installed_table(self) -> None:
+        self._table.setRowCount(len(self._installed))
+        self._checkboxes.clear()
+        self._row_by_id.clear()
 
         for row, info in enumerate(self._installed):
             self._row_by_id[info.id] = row
@@ -139,7 +257,8 @@ class PluginManagerDialog(QDialog):
             )
             self._table.setItem(row, 1, QTableWidgetItem(title_text))
 
-            source_label = _source_label(info.source)
+            tier = info.manifest.tier if info.manifest is not None else ""
+            source_label = _source_label(info.source, tier)
             ver_text = info.version or "0.0.0"
             self._table.setItem(row, 2, QTableWidgetItem(f"{source_label} · v{ver_text}"))
 
@@ -150,35 +269,155 @@ class PluginManagerDialog(QDialog):
             self._table.setItem(row, 3, QTableWidgetItem(req_text))
             self._table.setItem(row, 4, QTableWidgetItem(""))
 
-        layout.addWidget(self._table, 1)
+    def _on_tab_changed(self, index: int) -> None:
+        if index == 1 and not self._catalog_requested:
+            self._refresh_remote_catalog()
 
-        self._notice_label = QLabel(self)
-        self._notice_label.setWordWrap(True)
-        self._notice_label.setProperty("status", "warning")
-        self._notice_label.hide()
-        layout.addWidget(self._notice_label)
+    def _refresh_remote_catalog(self) -> None:
+        if self._catalog_loading:
+            return
+        self._catalog_requested = True
+        self._catalog_loading = True
+        self._refresh_store_btn.setEnabled(False)
+        self._store_status_label.setText(tr("正在获取插件目录…"))
 
-        btn_row = QHBoxLayout()
-        self._enable_all_btn = QPushButton(tr("全部启用"), self)
-        self._enable_all_btn.clicked.connect(self._on_enable_all)
-        btn_row.addWidget(self._enable_all_btn)
+        def _worker() -> None:
+            try:
+                offers = fetch_remote_catalog()
+            except Exception as exc:  # noqa: BLE001
+                self._catalog_failed.emit(str(exc))
+                return
+            self._catalog_loaded.emit(offers)
 
-        self._save_btn = QPushButton(tr("保存"), self)
-        self._save_btn.setEnabled(False)
-        self._save_btn.clicked.connect(self._on_save)
-        btn_row.addWidget(self._save_btn)
+        threading.Thread(target=_worker, daemon=True, name="plugin-catalog-fetch").start()
 
-        btn_row.addStretch()
+    def _on_catalog_loaded(self, offers: list[RemotePluginOffer]) -> None:
+        self._catalog_loading = False
+        self._refresh_store_btn.setEnabled(True)
+        self._remote_offers = list(offers)
+        if not self._remote_offers:
+            self._store_status_label.setText(tr("当前没有适用于本版本的远程插件。"))
+        else:
+            self._store_status_label.setText(
+                tr("共发现 {count} 个可用插件。公开插件可直接下载，会员插件需激活 Lv1。").format(
+                    count=len(self._remote_offers)
+                )
+            )
+        self._render_store_table()
 
-        self._close_btn = QPushButton(tr("关闭"), self)
-        self._close_btn.clicked.connect(self.close)
-        btn_row.addWidget(self._close_btn)
+    def _on_catalog_failed(self, error: str) -> None:
+        self._catalog_loading = False
+        self._refresh_store_btn.setEnabled(True)
+        self._store_status_label.setText(tr("拉取插件目录失败：{err}").format(err=error))
 
-        apply_button_style(self._enable_all_btn, variant="neutral")
-        apply_button_style(self._save_btn, variant="action")
-        apply_button_style(self._close_btn, variant="neutral")
-        layout.addLayout(btn_row)
+    def _render_store_table(self) -> None:
+        self._store_table.setRowCount(len(self._remote_offers))
+        lv1_ok = has_feature("lv1")
 
+        for row, offer in enumerate(self._remote_offers):
+            title = f"{tr(offer.name)} ({offer.id})" if offer.name and offer.name != offer.id else offer.id
+            if offer.summary:
+                title = f"{title}\n{offer.summary}"
+            self._store_table.setItem(row, 0, QTableWidgetItem(title))
+
+            tier_text = tr("会员 · Lv1") if offer.tier == "member" else tr("公开")
+            self._store_table.setItem(row, 1, QTableWidgetItem(tier_text))
+            self._store_table.setItem(row, 2, QTableWidgetItem(f"v{offer.version}"))
+
+            managed = get_managed_record(offer.id)
+            installed_info = self._info_by_id.get(offer.id)
+            if managed is not None:
+                if is_update_available(managed.version, offer.version):
+                    local_text = tr("已安装 v{ver}（可更新）").format(ver=managed.version)
+                else:
+                    local_text = tr("已安装 v{ver}").format(ver=managed.version)
+            elif installed_info is not None:
+                local_text = tr("本地已有 v{ver}").format(ver=installed_info.version or "0.0.0")
+            else:
+                local_text = tr("未安装")
+            self._store_table.setItem(row, 3, QTableWidgetItem(local_text))
+
+            actions_widget = QWidget(self._store_table)
+            actions_layout = QHBoxLayout(actions_widget)
+            actions_layout.setContentsMargins(4, 2, 4, 2)
+            actions_layout.setSpacing(6)
+
+            is_busy = offer.id in self._busy_plugins
+            if is_busy:
+                btn = QPushButton(tr("处理中…"), actions_widget)
+                btn.setEnabled(False)
+                actions_layout.addWidget(btn)
+            elif offer.tier == "member" and not lv1_ok and managed is None:
+                btn = QPushButton(tr("需激活 Lv1"), actions_widget)
+                btn.setEnabled(False)
+                btn.setToolTip(tr("请先在「设置 → 功能激活」中激活 Lv1"))
+                actions_layout.addWidget(btn)
+            else:
+                if managed is None:
+                    btn = QPushButton(tr("下载安装"), actions_widget)
+                    apply_button_style(btn, variant="action")
+                    btn.clicked.connect(lambda _=False, o=offer: self._start_install(o))
+                    actions_layout.addWidget(btn)
+                else:
+                    if is_update_available(managed.version, offer.version):
+                        upd_btn = QPushButton(tr("更新"), actions_widget)
+                        apply_button_style(upd_btn, variant="action")
+                        upd_btn.clicked.connect(lambda _=False, o=offer: self._start_install(o))
+                        actions_layout.addWidget(upd_btn)
+                    uninst_btn = QPushButton(tr("卸载"), actions_widget)
+                    apply_button_style(uninst_btn, variant="neutral")
+                    uninst_btn.clicked.connect(lambda _=False, pid=offer.id: self._uninstall_plugin(pid))
+                    actions_layout.addWidget(uninst_btn)
+
+            self._store_table.setCellWidget(row, 4, actions_widget)
+            self._store_table.resizeRowToContents(row)
+
+    def _start_install(self, offer: RemotePluginOffer) -> None:
+        if offer.id in self._busy_plugins:
+            return
+        self._busy_plugins.add(offer.id)
+        self._store_status_label.setText(tr("正在下载并安装 {name} v{ver}…").format(name=offer.name, ver=offer.version))
+        self._render_store_table()
+
+        def _worker() -> None:
+            try:
+                rec = download_and_install_plugin(offer)
+            except Exception as exc:  # noqa: BLE001
+                self._install_failed.emit(offer.id, str(exc))
+                return
+            self._install_finished.emit(rec.id, rec.version)
+
+        threading.Thread(target=_worker, daemon=True, name=f"plugin-install-{offer.id}").start()
+
+    def _on_install_finished(self, plugin_id: str, version: str) -> None:
+        self._busy_plugins.discard(plugin_id)
+        self._reload_installed_list()
+        self._render_store_table()
+        self._store_status_label.setText(
+            tr("插件 {pid} v{ver} 已安装，重启律匠后生效。").format(pid=plugin_id, ver=version)
+        )
+        self._prompt_restart()
+
+    def _on_install_failed(self, plugin_id: str, error: str) -> None:
+        self._busy_plugins.discard(plugin_id)
+        self._render_store_table()
+        self._store_status_label.setText(tr("安装插件 {pid} 失败：{err}").format(pid=plugin_id, err=error))
+        QMessageBox.warning(self, tr("插件安装失败"), f"{plugin_id}: {error}")
+
+    def _uninstall_plugin(self, plugin_id: str) -> None:
+        if uninstall_managed_plugin(plugin_id):
+            self._reload_installed_list()
+            self._render_store_table()
+            self._store_status_label.setText(
+                tr("插件 {pid} 已卸载，重启律匠后生效。").format(pid=plugin_id)
+            )
+            self._prompt_restart()
+
+    def _reload_installed_list(self) -> None:
+        self._installed = inspect_installed_plugins(host=self._host)
+        self._info_by_id = {info.id: info for info in self._installed}
+        self._populate_installed_table()
+        self._refresh_rows()
     def _display_name(self, plugin_id: str) -> str:
         info = self._info_by_id.get(plugin_id)
         if info is None:
@@ -268,6 +507,8 @@ class PluginManagerDialog(QDialog):
         if skipped is not None:
             if skipped.cause == "dependency_disabled":
                 return tr("已跳过（依赖停用）")
+            if skipped.cause == "entitlement":
+                return tr("已跳过（需激活 Lv1）")
             return tr("已停用")
         failed = self._failed_by_id.get(plugin_id)
         if failed is not None:

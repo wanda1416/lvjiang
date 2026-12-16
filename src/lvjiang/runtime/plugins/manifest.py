@@ -269,14 +269,13 @@ def discover_manifest(spec: str) -> PluginManifest | None:
 
     if name in builtin_app_ids():
         try:
-            resource = importlib.resources.files(f"{APPS_PACKAGE}.{name}").joinpath(
-                MANIFEST_FILENAME
-            )
-            if resource.is_file():
-                root = Path(str(resource)).parent if hasattr(resource, "__fspath__") else None
+            pkg_root = importlib.resources.files(f"{APPS_PACKAGE}.{name}")
+            manifest_res = pkg_root.joinpath(MANIFEST_FILENAME)
+            if manifest_res.is_file():
+                root_path = Path(str(pkg_root)) if isinstance(pkg_root, Path) else None
                 return parse_manifest_toml(
-                    resource.read_text(encoding="utf-8"),
-                    root_path=root,
+                    manifest_res.read_text(encoding="utf-8"),
+                    root_path=root_path,
                     source="builtin",
                 )
         except (ModuleNotFoundError, FileNotFoundError, OSError):
@@ -291,6 +290,18 @@ def discover_manifest(spec: str) -> PluginManifest | None:
             root_path=default_dir,
             source="external_dir",
         )
+
+    from .store import active_managed_plugin_dir
+
+    managed_dir = active_managed_plugin_dir(name, root=_DEFAULT_PLUGINS_ROOT)
+    if managed_dir is not None:
+        managed_manifest = managed_dir / MANIFEST_FILENAME
+        if managed_manifest.is_file():
+            return parse_manifest_toml(
+                managed_manifest.read_text(encoding="utf-8"),
+                root_path=managed_dir,
+                source="managed",
+            )
 
     archive = _default_plugin_archive(name)
     if archive is not None:

@@ -1,0 +1,500 @@
+"""受管插件本地存储、远端目录发现、下载校验与会员授权解密安装。
+
+本地目录结构（位于可写插件根，默认 ``<PROJECT_ROOT>/plugins``）：
+- ``installed/<id>/<version>-<short8>/``：不可变版本目录，不原地覆盖，避免 Windows ``.pyd`` 锁；
+- ``state.json``：原子写回的激活版本指针与 ``pending_gc`` 待清理目录列表；
+- ``cache/{public,member}_index.json``：远端目录缓存。
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import io
+import json
+import os
+import secrets
+import shutil
+import tempfile
+import time
+import urllib.request
+import zipfile
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date, datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from loguru import logger
+from packaging.version import Version
+
+from ...core.config.content_service import ServiceError, request_json
+from ...core.config.protected_remote import (
+    ProtectedAccess,
+    report_access_status,
+)
+from ...core.config.protected_remote import (
+    snapshot as protected_snapshot,
+)
+from ...core.net.http import open_bytes
+from .bundle import (
+    MAX_PLUGIN_ARCHIVE_BYTES,
+    PLUGIN_MEMBER_INDEX_URL,
+    PLUGIN_PUBLIC_INDEX_URL,
+    decrypt_plugin_archive,
+    digest,
+    parse_plugin_index,
+    select_plugin_release,
+    validate_plugin_archive,
+)
+from .contracts import PLUGIN_API_VERSION
+from .manifest import _current_host_version
+
+STATE_FILENAME = "state.json"
+STATE_SCHEMA_VERSION = 1
+
+
+@dataclass(frozen=True)
+class ManagedPluginRecord:
+    """本地受管插件的已安装状态记录。"""
+
+    id: str
+    active: str
+    version: str
+    abi: str
+    tier: str
+    sha256: str
+    installed_at: str
+    directory: Path
+
+
+@dataclass(frozen=True)
+class RemotePluginOffer:
+    """远端目录中兼容当前宿主的单条插件可下载版本。"""
+
+    id: str
+    name: str
+    summary: str
+    tier: str
+    version: str
+    abi: str
+    url: str
+    sha256: str
+    size_bytes: int
+    key_id: str = ""
+    required_level: int = 0
+    required_features: tuple[str, ...] = ()
+    requires: tuple[str, ...] = ()
+    min_host_version: str = ""
+    max_host_version_exclusive: str = ""
+    catalog_revision: int = 0
+
+
+def default_store_root(root: Path | None = None) -> Path:
+    if root is not None:
+        return root
+    from . import _DEFAULT_PLUGINS_ROOT
+
+    return _DEFAULT_PLUGINS_ROOT
+
+
+def _state_path(root: Path) -> Path:
+    return root / STATE_FILENAME
+
+
+def load_store_state(root: Path | None = None) -> dict[str, Any]:
+    target_root = default_store_root(root)
+    path = _state_path(target_root)
+    if not path.is_file():
+        return {"schema_version": STATE_SCHEMA_VERSION, "installed": {}, "pending_gc": []}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("state.json 顶层不是对象")
+        installed = data.get("installed")
+        pending_gc = data.get("pending_gc")
+        return {
+            "schema_version": STATE_SCHEMA_VERSION,
+            "installed": dict(installed) if isinstance(installed, dict) else {},
+            "pending_gc": [str(x) for x in pending_gc] if isinstance(pending_gc, list) else [],
+        }
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[plugin-store] 读取 {} 失败，回退空状态: {}", path, exc)
+        return {"schema_version": STATE_SCHEMA_VERSION, "installed": {}, "pending_gc": []}
+
+
+def save_store_state(state: dict[str, Any], root: Path | None = None) -> None:
+    target_root = default_store_root(root)
+    target_root.mkdir(parents=True, exist_ok=True)
+    path = _state_path(target_root)
+    payload = json.dumps(state, ensure_ascii=False, indent=2) + "\n"
+    fd, tmp_name = tempfile.mkstemp(prefix=".state-", suffix=".tmp", dir=str(target_root))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(payload)
+        os.replace(tmp_name, path)
+    finally:
+        if os.path.exists(tmp_name):
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+
+
+def active_managed_plugin_dir(plugin_id: str, *, root: Path | None = None) -> Path | None:
+    """返回受管插件当前激活的不可变版本目录；不存在或无效时返回 None。"""
+    target_root = default_store_root(root)
+    state = load_store_state(target_root)
+    rec = state["installed"].get(plugin_id)
+    if not isinstance(rec, dict):
+        return None
+    active = str(rec.get("active") or "").strip()
+    if not active or "/" in active or "\\" in active or active in {".", ".."}:
+        return None
+    directory = target_root / "installed" / plugin_id / active
+    if directory.is_dir() and (directory / "__init__.py").is_file():
+        return directory
+    return None
+
+
+def list_managed_plugin_ids(*, root: Path | None = None) -> tuple[str, ...]:
+    target_root = default_store_root(root)
+    state = load_store_state(target_root)
+    found: list[str] = []
+    for pid in sorted(state["installed"].keys(), key=str.lower):
+        if active_managed_plugin_dir(pid, root=target_root) is not None:
+            found.append(pid)
+    return tuple(found)
+
+
+def get_managed_record(plugin_id: str, *, root: Path | None = None) -> ManagedPluginRecord | None:
+    target_root = default_store_root(root)
+    state = load_store_state(target_root)
+    rec = state["installed"].get(plugin_id)
+    directory = active_managed_plugin_dir(plugin_id, root=target_root)
+    if not isinstance(rec, dict) or directory is None:
+        return None
+    return ManagedPluginRecord(
+        id=plugin_id,
+        active=str(rec.get("active") or ""),
+        version=str(rec.get("version") or "0.0.0"),
+        abi=str(rec.get("abi") or "py3-none-any"),
+        tier=str(rec.get("tier") or "public"),
+        sha256=str(rec.get("sha256") or ""),
+        installed_at=str(rec.get("installed_at") or ""),
+        directory=directory,
+    )
+
+
+def cleanup_pending_gc(*, root: Path | None = None) -> int:
+    """启动前清理历史遗留的版本目录（Windows 解除 .pyd 锁定后删除）。"""
+    target_root = default_store_root(root)
+    state = load_store_state(target_root)
+    pending: list[str] = list(state.get("pending_gc") or [])
+    if not pending:
+        return 0
+
+    installed_base = (target_root / "installed").resolve()
+    remaining: list[str] = []
+    removed = 0
+    for rel in pending:
+        candidate = (installed_base / rel).resolve()
+        if not candidate.is_relative_to(installed_base) or candidate == installed_base:
+            continue
+        if not candidate.exists():
+            removed += 1
+            continue
+        try:
+            shutil.rmtree(candidate)
+            removed += 1
+        except OSError:
+            remaining.append(rel)
+
+    if len(remaining) != len(pending):
+        state["pending_gc"] = remaining
+        try:
+            save_store_state(state, target_root)
+        except OSError as exc:
+            logger.debug("[plugin-store] 更新 pending_gc 状态失败: {}", exc)
+    return removed
+
+
+def install_plugin_zip(
+    raw_zip: bytes,
+    *,
+    root: Path | None = None,
+    tier: str | None = None,
+) -> ManagedPluginRecord:
+    """校验并将插件压缩包解包至不可变版本目录，原子切换 ``state.json`` 指针。"""
+    manifest = validate_plugin_archive(raw_zip)
+    target_root = default_store_root(root)
+    plugin_base = target_root / "installed" / manifest.id
+    plugin_base.mkdir(parents=True, exist_ok=True)
+
+    sha = digest(raw_zip)
+    slot_name = f"{manifest.version}-{sha[:8]}"
+    slot_dir = plugin_base / slot_name
+
+    if not (slot_dir.is_dir() and (slot_dir / "__init__.py").is_file()):
+        staging = Path(tempfile.mkdtemp(prefix=f".{manifest.id}-", dir=str(plugin_base)))
+        try:
+            with zipfile.ZipFile(io.BytesIO(raw_zip)) as bundle:
+                bundle.extractall(staging)
+            extracted_root = staging / manifest.id
+            if not (extracted_root.is_dir() and (extracted_root / "__init__.py").is_file()):
+                raise ValueError(f"压缩包缺少顶层插件目录 {manifest.id}/__init__.py")
+            if slot_dir.exists():
+                shutil.rmtree(slot_dir, ignore_errors=True)
+            extracted_root.rename(slot_dir)
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+
+    state = load_store_state(target_root)
+    prev = state["installed"].get(manifest.id)
+    if isinstance(prev, dict):
+        prev_active = str(prev.get("active") or "").strip()
+        if prev_active and prev_active != slot_name:
+            gc_rel = f"{manifest.id}/{prev_active}"
+            if gc_rel not in state["pending_gc"]:
+                state["pending_gc"].append(gc_rel)
+
+    resolved_tier = (tier or manifest.tier or "public").strip().lower()
+    installed_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    state["installed"][manifest.id] = {
+        "active": slot_name,
+        "version": manifest.version,
+        "abi": manifest.abi,
+        "tier": resolved_tier,
+        "sha256": sha,
+        "installed_at": installed_at,
+    }
+    save_store_state(state, target_root)
+
+    return ManagedPluginRecord(
+        id=manifest.id,
+        active=slot_name,
+        version=manifest.version,
+        abi=manifest.abi,
+        tier=resolved_tier,
+        sha256=sha,
+        installed_at=installed_at,
+        directory=slot_dir,
+    )
+
+
+def uninstall_managed_plugin(plugin_id: str, *, root: Path | None = None) -> bool:
+    """卸载受管插件：移除激活指针并将旧目录加入 ``pending_gc``（可立即删则立即删）。"""
+    target_root = default_store_root(root)
+    state = load_store_state(target_root)
+    prev = state["installed"].pop(plugin_id, None)
+    if not isinstance(prev, dict):
+        return False
+
+    prev_active = str(prev.get("active") or "").strip()
+    if prev_active:
+        old_dir = target_root / "installed" / plugin_id / prev_active
+        try:
+            if old_dir.exists():
+                shutil.rmtree(old_dir)
+        except OSError:
+            gc_rel = f"{plugin_id}/{prev_active}"
+            if gc_rel not in state["pending_gc"]:
+                state["pending_gc"].append(gc_rel)
+
+    save_store_state(state, target_root)
+    return True
+
+
+def _default_fetch_bytes(url: str, *, max_bytes: int, timeout: float) -> bytes:
+    return open_bytes(urllib.request.Request(url), timeout=timeout, max_bytes=max_bytes)
+
+
+def fetch_remote_catalog(
+    *,
+    fetch: Callable[..., bytes] | None = None,
+    public_url: str = PLUGIN_PUBLIC_INDEX_URL,
+    member_url: str = PLUGIN_MEMBER_INDEX_URL,
+    host_version: str | None = None,
+    plugin_api: int = PLUGIN_API_VERSION,
+    environment: str = "desktop",
+    current_abi: str | None = None,
+    timeout: float = 10.0,
+    root: Path | None = None,
+) -> list[RemotePluginOffer]:
+    """拉取公开与会员插件远端目录，按宿主兼容规则筛选出最佳可下载版本。"""
+    fetcher = fetch or _default_fetch_bytes
+    eff_host = _current_host_version() if host_version is None else host_version
+    cache_dir = default_store_root(root) / "cache"
+
+    offers_by_id: dict[str, RemotePluginOffer] = {}
+    errors: list[str] = []
+
+    for channel, url in (("public", public_url), ("member", member_url)):
+        if not url:
+            continue
+        try:
+            raw = fetcher(url, max_bytes=512 * 1024, timeout=timeout)
+            parsed = parse_plugin_index(json.loads(raw.decode("utf-8")), expected_tier=channel)
+            try:
+                cache_dir.mkdir(parents=True, exist_ok=True)
+                (cache_dir / f"{channel}_index.json").write_bytes(raw)
+            except OSError:
+                pass
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"{channel}: {exc}")
+            logger.debug("[plugin-store] 拉取 {} 插件目录失败: {}", channel, exc)
+            continue
+
+        rev = int(parsed["catalog_revision"])
+        for entry in parsed["plugins"]:
+            selected = select_plugin_release(
+                entry,
+                host_version=eff_host,
+                plugin_api=plugin_api,
+                environment=environment,
+                current_abi=current_abi,
+            )
+            if selected is None:
+                continue
+            offers_by_id[entry["id"]] = RemotePluginOffer(
+                id=entry["id"],
+                name=entry["name"],
+                summary=entry.get("summary", ""),
+                tier=entry["tier"],
+                version=selected["version"],
+                abi=selected["abi"],
+                url=selected["url"],
+                sha256=selected["sha256"],
+                size_bytes=int(selected.get("size_bytes") or 0),
+                key_id=str(selected.get("key_id") or ""),
+                required_level=int(entry.get("required_level") or (1 if entry["tier"] == "member" else 0)),
+                required_features=tuple(entry.get("required_features") or ()),
+                requires=tuple(entry.get("requires") or ()),
+                min_host_version=str(selected.get("min_host_version") or ""),
+                max_host_version_exclusive=str(selected.get("max_host_version_exclusive") or ""),
+                catalog_revision=rev,
+            )
+
+    if not offers_by_id and len(errors) >= 2:
+        raise RuntimeError("无法连接插件目录：" + "；".join(errors))
+
+    return sorted(offers_by_id.values(), key=lambda item: (item.tier != "public", item.id))
+
+
+def _authorize_member_plugin(
+    offer: RemotePluginOffer,
+    access: ProtectedAccess,
+    *,
+    request_grant: Callable[..., dict[str, Any]] | None = None,
+    timeout: float = 15.0,
+) -> bytes:
+    """复用 Cloudflare Worker ``/v1/key`` 校验激活码并换取一次性 AES 解密密钥。"""
+    from ...core.license.code import normalize_code
+
+    nonce = secrets.token_hex(16) if access.serial else ""
+    body: dict[str, Any] = {"code": normalize_code(access.code), "key_id": offer.key_id}
+    if access.serial:
+        body.update(serial=access.serial, nonce=nonce)
+
+    requester = request_grant or request_json
+    try:
+        grant = requester(access.service, "/v1/key", body, timeout=timeout)
+    except ServiceError as error:
+        if error.status == 403 and error.code == "forbidden":
+            reason = {
+                "license_unregistered": "激活码尚未在云端登记",
+                "license_disabled": "激活码已在云端停用",
+                "license_expired": "激活码的云端授权已过期",
+                "insufficient_level": "激活码等级不足以下载此会员插件",
+                "package_unavailable": "会员插件包不存在或已下架",
+            }.get(error.reason, "云端拒绝授权，请检查激活码状态")
+            report_access_status(access, "denied", reason)
+            raise PermissionError(reason) from error
+        raise
+
+    expires_at = access.expires_at
+    if access.serial:
+        from ...core.license.activation import STATUS_REASON, accept_status
+
+        data = accept_status(access.code, access.serial, grant.get("receipt"), nonce)
+        if data["status"] != "active":
+            reason = STATUS_REASON.get(data["status"], "激活状态无效")
+            report_access_status(access, "denied", reason)
+            raise PermissionError(reason)
+        expires_at = min(filter(lambda value: value is not None, (expires_at, data["expires_at"])))
+        if data.get("package_key_id") != offer.key_id:
+            raise ValueError("会员插件签名回执未关联本次请求的包")
+        if data.get("package_status") in {"package_unavailable", "insufficient_level"}:
+            report_access_status(access, "denied", "云端会员插件不可用或等级不足")
+            raise PermissionError("云端会员插件不可用或等级不足")
+        proof = json.dumps(
+            [
+                offer.key_id,
+                grant.get("key"),
+                grant.get("sha256"),
+                grant.get("min_app_version"),
+                grant.get("config_version"),
+                grant.get("expires"),
+            ],
+            separators=(",", ":"),
+        ).encode("utf-8")
+        if (
+            data.get("package_status") != "allowed"
+            or data.get("package_grant_hash") != hashlib.sha256(proof).hexdigest()
+        ):
+            raise ValueError("会员插件密钥响应不匹配服务器签名")
+
+    if grant.get("sha256") != offer.sha256:
+        raise ValueError("会员插件授权响应摘要与公开索引不一致")
+
+    expires = min(filter(None, (access.expires, grant.get("expires"))), default=None)
+    if (expires is not None and date.fromisoformat(expires) < date.today()) or (
+        expires_at is not None and time.time() >= expires_at
+    ):
+        report_access_status(access, "denied", "会员授权已过期")
+        raise PermissionError("会员授权已过期")
+
+    report_access_status(access, "allowed", "最近检查通过")
+    return base64.b64decode(grant["key"], validate=True)
+
+
+def download_and_install_plugin(
+    offer: RemotePluginOffer,
+    *,
+    root: Path | None = None,
+    fetch: Callable[..., bytes] | None = None,
+    access: ProtectedAccess | None = None,
+    request_grant: Callable[..., dict[str, Any]] | None = None,
+    timeout: float = 30.0,
+) -> ManagedPluginRecord:
+    """下载、验签/解密并安装指定的远端插件版本。"""
+    fetcher = fetch or _default_fetch_bytes
+    if offer.tier == "public":
+        raw_zip = fetcher(offer.url, max_bytes=MAX_PLUGIN_ARCHIVE_BYTES, timeout=timeout)
+        if digest(raw_zip) != offer.sha256:
+            raise ValueError(f"插件 {offer.id!r} 下载文件摘要不匹配")
+        return install_plugin_zip(raw_zip, root=root, tier="public")
+
+    if offer.tier == "member":
+        resolved_access = access if access is not None else protected_snapshot()
+        if resolved_access is None:
+            raise PermissionError("下载会员插件需要先在「设置 → 功能激活」中激活 Lv1")
+        key_bytes = _authorize_member_plugin(
+            offer,
+            resolved_access,
+            request_grant=request_grant,
+            timeout=min(timeout, 15.0),
+        )
+        encrypted = fetcher(offer.url, max_bytes=MAX_PLUGIN_ARCHIVE_BYTES + 64, timeout=timeout)
+        if digest(encrypted) != offer.sha256:
+            raise ValueError(f"会员插件 {offer.id!r} 密文摘要不匹配")
+        raw_zip = decrypt_plugin_archive(encrypted, key_bytes, expected_plugin_id=offer.id)
+        return install_plugin_zip(raw_zip, root=root, tier="member")
+
+    raise ValueError(f"未知的插件通道: {offer.tier!r}")
+
+
+def is_update_available(installed_version: str, remote_version: str) -> bool:
+    try:
+        return Version(remote_version) > Version(installed_version or "0.0.0")
+    except Exception:  # noqa: BLE001
+        return remote_version != installed_version

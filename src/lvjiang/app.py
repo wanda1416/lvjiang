@@ -157,6 +157,7 @@ def run_app(
     # 任务栏归类必须在第一个窗口出现之前设置，否则 Windows 会沿用 python.exe 的图标。
     from .ui.widgets.app_icon import (
         apply_app_icon,
+        apply_window_icon,
         set_linux_desktop_file_name,
         set_windows_app_user_model_id,
     )
@@ -233,6 +234,7 @@ def run_app(
         status = _window.statusBar()
         if status is not None:
             status.addPermanentWidget(QLabel(notice, _window))
+    apply_window_icon(_window)
     _window.setUpdatesEnabled(True)   # 构造期重绘已关闭，show 前恢复
     _window.show()
 

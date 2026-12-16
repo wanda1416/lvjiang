@@ -59,12 +59,30 @@ def icon_path() -> Path | None:
     return None
 
 
+def ico_path() -> Path | None:
+    """返回 Windows 用的多尺寸 ``.ico`` 图标；找不到返回 ``None``。"""
+    for candidate in _candidate_paths():
+        ico = candidate.with_suffix(".ico")
+        if ico.is_file():
+            return ico
+    return None
+
+
+def _preferred_icon_path() -> Path | None:
+    """返回当前平台最合适的图标文件：Windows 优先多尺寸 ``.ico``，其余用 ``.png``。"""
+    if sys.platform == "win32":
+        ico = ico_path()
+        if ico is not None:
+            return ico
+    return icon_path()
+
+
 def apply_app_icon(app) -> bool:
     """把图标挂到 QApplication 上（后续创建的窗口自动继承）；返回是否挂上。
 
     调用方在建好 QApplication、创建任何窗口之前调用。
     """
-    path = icon_path()
+    path = _preferred_icon_path()
     if path is None:
         return False
     from PyQt6.QtGui import QIcon
@@ -73,6 +91,156 @@ def apply_app_icon(app) -> bool:
     if icon.isNull():
         return False
     app.setWindowIcon(icon)
+    return True
+
+
+_WIN32_IMAGE_ICON = 1
+_WIN32_LR_LOADFROMFILE = 0x0010
+_WIN32_LR_DEFAULTSIZE = 0x0040
+_WIN32_SM_CXSMICON = 49
+_WIN32_SM_CYSMICON = 50
+_WIN32_WM_SETICON = 0x0080
+_WIN32_ICON_SMALL = 0
+_WIN32_ICON_BIG = 1
+_WIN32_GCLP_HICON = -14
+_WIN32_GCLP_HICONSM = -34
+
+# 缓存 LoadImageW 载入的进程级原生 HICON 句柄，既避免重复加载泄漏，又确保
+# SetClassLongPtrW / WM_SETICON 引用的句柄在进程生命周期内持续有效。
+_WIN32_HICON_CACHE: dict[str, tuple[int, int]] = {}
+
+
+def _load_win32_hicons(ico: Path) -> tuple[int, int] | None:
+    """从多尺寸 ``.ico`` 加载 Windows 原生大/小 HICON 句柄。"""
+    if sys.platform != "win32":
+        return None
+    key = str(ico)
+    cached = _WIN32_HICON_CACHE.get(key)
+    if cached is not None:
+        return cached
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        load_image = user32.LoadImageW
+        load_image.argtypes = [
+            wintypes.HINSTANCE,
+            wintypes.LPCWSTR,
+            wintypes.UINT,
+            ctypes.c_int,
+            ctypes.c_int,
+            wintypes.UINT,
+        ]
+        load_image.restype = wintypes.HANDLE
+
+        get_metrics = user32.GetSystemMetrics
+        get_metrics.argtypes = [ctypes.c_int]
+        get_metrics.restype = ctypes.c_int
+
+        hicon_big = int(
+            load_image(
+                None,
+                key,
+                _WIN32_IMAGE_ICON,
+                0,
+                0,
+                _WIN32_LR_LOADFROMFILE | _WIN32_LR_DEFAULTSIZE,
+            )
+            or 0
+        )
+        sm_w = max(16, int(get_metrics(_WIN32_SM_CXSMICON)))
+        sm_h = max(16, int(get_metrics(_WIN32_SM_CYSMICON)))
+        hicon_small = int(
+            load_image(
+                None,
+                key,
+                _WIN32_IMAGE_ICON,
+                sm_w,
+                sm_h,
+                _WIN32_LR_LOADFROMFILE,
+            )
+            or 0
+        )
+        if not hicon_big and not hicon_small:
+            return None
+        pair = (hicon_big or hicon_small, hicon_small or hicon_big)
+        _WIN32_HICON_CACHE[key] = pair
+        return pair
+    except (AttributeError, OSError):
+        return None
+
+
+def _apply_win32_native_window_icon(hwnd: int, ico: Path) -> bool:
+    """把多尺寸 ``.ico`` 写入窗口类（GCLP_HICON）和窗口本身（WM_SETICON）。
+
+    源码运行（``dev.bat``）通过 ``python.exe`` 启动并注入独立 AppUserModelID
+    （``Lvjiang.Desktop.Dev``）时，进程无内嵌图标资源且无开始菜单快捷方式；
+    Qt 窗口类默认把 ``GCLP_HICON`` 填成系统 ``IDI_APPLICATION``，Windows 11
+    任务栏在启动期回退读取类图标时就会显示成默认白窗口图标。同时更新类级和
+    窗口级句柄即可彻底消除回退。
+    """
+    if sys.platform != "win32" or not hwnd:
+        return False
+    hicons = _load_win32_hicons(ico)
+    if hicons is None:
+        return False
+    hicon_big, hicon_small = hicons
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        set_class_long = getattr(user32, "SetClassLongPtrW", user32.SetClassLongW)
+        set_class_long.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
+        set_class_long.restype = ctypes.c_ssize_t
+
+        send_message = user32.SendMessageW
+        send_message.argtypes = [
+            wintypes.HWND,
+            wintypes.UINT,
+            wintypes.WPARAM,
+            wintypes.LPARAM,
+        ]
+        send_message.restype = ctypes.c_ssize_t
+
+        set_class_long(hwnd, _WIN32_GCLP_HICON, hicon_big)
+        set_class_long(hwnd, _WIN32_GCLP_HICONSM, hicon_small)
+        send_message(hwnd, _WIN32_WM_SETICON, _WIN32_ICON_BIG, hicon_big)
+        send_message(hwnd, _WIN32_WM_SETICON, _WIN32_ICON_SMALL, hicon_small)
+        return True
+    except (AttributeError, OSError):
+        return False
+
+
+def apply_window_icon(window) -> bool:
+    """在顶层窗口 ``show()`` 前加固窗口图标（含 Windows 类级 HICON）。"""
+    path = _preferred_icon_path()
+    if path is None:
+        return False
+    from PyQt6.QtGui import QIcon
+    from PyQt6.QtWidgets import QApplication
+
+    app = QApplication.instance()
+    icon = app.windowIcon() if isinstance(app, QApplication) else QIcon()
+    if icon.isNull():
+        icon = QIcon(str(path))
+    if icon.isNull():
+        return False
+    window.setWindowIcon(icon)
+
+    if sys.platform != "win32":
+        return True
+    if isinstance(app, QApplication) and app.platformName() in {"offscreen", "minimal"}:
+        return True
+    ico = ico_path()
+    if ico is None:
+        return True
+    try:
+        hwnd = int(window.winId())
+    except (AttributeError, RuntimeError, TypeError, ValueError):
+        return True
+    _apply_win32_native_window_icon(hwnd, ico)
     return True
 
 

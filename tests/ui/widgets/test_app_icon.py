@@ -18,6 +18,8 @@ from lvjiang.ui.widgets.app_icon import (
     DEV_APP_USER_MODEL_ID,
     ICON_FILE,
     apply_app_icon,
+    apply_window_icon,
+    ico_path,
     icon_path,
     set_linux_desktop_file_name,
     set_windows_app_user_model_id,
@@ -131,3 +133,30 @@ def test_dev_launch_scripts_inject_dev_app_user_model_id():
 
     assert f'{APP_USER_MODEL_ID_ENV}="${{{APP_USER_MODEL_ID_ENV}:-{DEV_APP_USER_MODEL_ID}}}"' in dev_sh
     assert f'{APP_USER_MODEL_ID_ENV}={DEV_APP_USER_MODEL_ID}' in dev_bat
+
+
+def test_apply_window_icon_sets_window_icon_and_invokes_win32_native_hook(qapp, monkeypatch):
+    """主窗口显示前显式同步窗口图标，Windows 原生平台下同步覆盖类级 GCLP_HICON。"""
+    from PyQt6.QtWidgets import QMainWindow
+
+    recorded: list[tuple[int, Path]] = []
+
+    def _fake_native(hwnd: int, ico: Path) -> bool:
+        recorded.append((hwnd, ico))
+    win = QMainWindow()
+    try:
+        with monkeypatch.context() as mp:
+            mp.setattr("lvjiang.ui.widgets.app_icon.sys.platform", "win32")
+            mp.setattr(qapp, "platformName", lambda: "windows")
+            mp.setattr(
+                "lvjiang.ui.widgets.app_icon._apply_win32_native_window_icon",
+                _fake_native,
+            )
+            assert ico_path() is not None
+            assert apply_window_icon(win) is True
+        assert not win.windowIcon().isNull()
+        assert len(recorded) == 1
+        assert recorded[0][0] != 0
+        assert recorded[0][1].name == "icon.ico"
+    finally:
+        win.close()

@@ -237,8 +237,42 @@ def test_build_and_publish_scripts_end_to_end(tmp_path):
         assert len(registered_keys) == 1
         assert registered_keys[0]["key_id"] == res_member.key_id
 
+        # 仍声明 required_features 的 member 包不可直接发往 public 通道
+        with pytest.raises(ValueError, match="required_features"):
+            publish_plugin_artifact(
+                zip_path,
+                site_dir=site_dir,
+                channel="public",
+            )
+
+        # 公开通道插件：plugin.toml 声明 tier = "public" 且无 required_features
+        pub_demo = src_plugins / "public_demo"
+        pub_demo.mkdir(parents=True)
+        (pub_demo / "__init__.py").write_text("", encoding="utf-8")
+        (pub_demo / "plugin.toml").write_text(
+            'schema_version = 1\n'
+            'id = "public_demo"\n'
+            'name = "公开演示插件"\n'
+            'summary = "测试公开通道构建与发布"\n'
+            'version = "1.0.0"\n'
+            'plugin_api = 2\n'
+            'min_host_version = "0.15.28"\n'
+            'tier = "public"\n'
+            'required_features = []\n'
+            'abi = "py3-none-any"\n'
+            'environments = ["desktop"]\n',
+            encoding="utf-8",
+        )
+        assert build_mod.main([
+            "--plugins-dir", str(src_plugins),
+            "--output", str(dist_dir),
+            "--plugin", "public_demo",
+        ]) == 0
+        pub_zip_path = dist_dir / "public_demo-1.0.0-py3-none-any.zip"
+        assert pub_zip_path.is_file()
+
         res_public = publish_plugin_artifact(
-            zip_path,
+            pub_zip_path,
             site_dir=site_dir,
             channel="public",
         )

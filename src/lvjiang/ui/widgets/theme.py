@@ -653,11 +653,19 @@ _manager: ThemeManager | None = None
 
 def get_theme_manager(app: QApplication | None = None) -> ThemeManager:
     global _manager
+    target_app = app or QApplication.instance()
+    if _manager is not None and (
+        sip.isdeleted(_manager)
+        or (
+            isinstance(target_app, QApplication)
+            and _manager.parent() is not target_app
+        )
+    ):
+        _manager = None
     if _manager is None:
-        app = app or QApplication.instance()  # type: ignore[assignment]
-        if app is None:
+        if not isinstance(target_app, QApplication):
             raise RuntimeError("ThemeManager requires a QApplication")
-        _manager = ThemeManager(app)
+        _manager = ThemeManager(target_app)
     return _manager
 
 

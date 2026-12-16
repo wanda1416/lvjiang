@@ -124,15 +124,14 @@ def test_detail_page_tolerates_missing_key():
     assert _format_detail_label(kd, "quota", data) == ("", False)
 
 
-def test_locked_cell_uses_subtle_grey_background():
+def test_locked_cell_uses_subtle_grey_background(qapp):
     """锁定单元格必须填**极淡灰底色**（主题 surface_hover），不发黑突兀。"""
     from PyQt6.QtGui import QColor
-    from PyQt6.QtWidgets import QApplication, QTableWidgetItem
+    from PyQt6.QtWidgets import QTableWidgetItem
 
     from lvjiang.ui.profile.cell_formatting import apply_cell_style
     from lvjiang.ui.widgets.theme import current_tokens
 
-    app = QApplication.instance() or QApplication([])  # noqa: F841 - 供控件使用
     item = QTableWidgetItem("")
     apply_cell_style(item, "locked")
     expected = QColor(current_tokens().surface_hover)

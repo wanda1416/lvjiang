@@ -232,6 +232,45 @@ def test_same_env_switch_keeps_candidates_and_per_target_selection(
     assert host._batch_tab.refreshes == refreshes_before
 
 
+def test_launch_draft_keeps_stable_reference_space_key(host, two_targets):
+    """启动草稿按图库 key 存取，展示名不参与投影。"""
+    phone, _window = two_targets
+    host.reference_space_combo.addItem("手游", "android")
+    host.reference_space_combo.addItem("端游", "desktop")
+    host._execution_targets.select(phone.id)
+
+    host.reference_space_combo.setCurrentIndex(
+        host.reference_space_combo.findData("android"))
+    host._capture_launch_draft(phone.id)
+    assert phone.launch_draft.reference_space == "android"
+
+    host.reference_space_combo.setCurrentIndex(
+        host.reference_space_combo.findData("desktop"))
+    host._restore_launch_draft(phone.id)
+    assert host.reference_space_combo.currentData() == "android"
+
+
+def test_stash_and_release_plan_context_keeps_stable_reference_space_key(host):
+    """进入/退出方案时按图库 key 暂存与还原，不受展示名改名影响。"""
+    host.reference_space_combo.addItem("手游旧名", "android")
+    host.reference_space_combo.addItem("端游", "desktop")
+    host.layout_combo.addItem("默认布局", "android")
+    host.reference_space_combo.setCurrentIndex(
+        host.reference_space_combo.findData("android"))
+
+    host._stash_custom_context()
+    assert host._custom_context[0] == "android"
+
+    # 切到端游并模拟图库展示名在期间被修改
+    idx_android = host.reference_space_combo.findData("android")
+    host.reference_space_combo.setItemText(idx_android, "手游新名")
+    host.reference_space_combo.setCurrentIndex(
+        host.reference_space_combo.findData("desktop"))
+
+    host._release_plan_context()
+    assert host.reference_space_combo.currentData() == "android"
+
+
 def test_batch_checked_selection_survives_env_switch_without_false_warning(
         host, discovery, qtbot):
     """批量勾选在环境来回切换后保留，且不把环境过滤误报成脚本不可用。"""

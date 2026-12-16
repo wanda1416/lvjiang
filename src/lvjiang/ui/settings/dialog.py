@@ -1102,7 +1102,7 @@ class SettingsDialog(QDialog):
             else [PLAN_MODE_WINDOW, PLAN_MODE_ADB]
         self._append_plan(Plan.create(
             tr("新方案"),
-            space=space_combo.currentText() if space_combo else "",
+            space=(space_combo.currentData() or "") if space_combo else "",
             env=(env_combo.currentData() or "") if env_combo else "",
             layout=(layout_combo.currentData() or "") if layout_combo else "",
             modes=modes,

@@ -45,3 +45,22 @@ def test_plan_form_writes_admin_requirement():
     assert plan.space == "desktop"  # 存 key 而不是展示名
     assert plan.requires_admin is True
     assert plan.modes == [PLAN_MODE_WINDOW]
+
+
+def test_new_plan_from_current_uses_stable_space_key():
+    """从当前组合新建方案时必须存图库 key，不能存下拉框展示名。"""
+    host = SimpleNamespace(
+        reference_space_combo=_Combo("手游", data="android"),
+        _env_combo=_Combo(data="android"),
+        layout_combo=_Combo(data="android"),
+        _backend="adb",
+    )
+    captured: list[Plan] = []
+    form = SimpleNamespace(parent=lambda: host, _append_plan=captured.append)
+
+    SettingsDialog._on_new_plan_from_current(form)
+
+    assert len(captured) == 1
+    assert captured[0].space == "android"
+    assert captured[0].env == "android"
+    assert captured[0].layout == "android"

@@ -482,7 +482,7 @@ class _RunSelectorsMixin(_MainWindowMixinBase):
         if getattr(self, "_custom_context", None) is not None:
             return
         self._custom_context = (
-            self.reference_space_combo.currentText(),
+            self.reference_space_combo.currentData(),
             self._env_combo.currentData(),
             self.layout_combo.currentData(),
         )
@@ -494,7 +494,7 @@ class _RunSelectorsMixin(_MainWindowMixinBase):
         self._custom_context = None
         if stashed is not None:
             space, env, layout = stashed
-            idx = self.reference_space_combo.findText(space)
+            idx = self.reference_space_combo.findData(space)
             if idx >= 0:
                 self.reference_space_combo.setCurrentIndex(idx)
             idx = self._env_combo.findData(env)

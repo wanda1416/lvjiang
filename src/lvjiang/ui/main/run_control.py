@@ -262,7 +262,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             environment=str(self._env_combo.currentData() or ""),
             layout=str(self.layout_combo.currentData() or ""),
             plan_id=str(self.plan_combo.currentData() or ""),
-            reference_space=self.reference_space_combo.currentText(),
+            reference_space=str(self.reference_space_combo.currentData() or ""),
             parameters=parameters,
         )
 
@@ -289,7 +289,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         try:
             self._set_combo_data(self.plan_combo, draft.plan_id)
             if draft.reference_space:
-                index = self.reference_space_combo.findText(draft.reference_space)
+                index = self.reference_space_combo.findData(draft.reference_space)
                 if index >= 0:
                     self.reference_space_combo.setCurrentIndex(index)
             self._set_combo_data(self._env_combo, draft.environment)

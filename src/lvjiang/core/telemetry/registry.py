@@ -6,8 +6,6 @@
 """
 from __future__ import annotations
 
-from loguru import logger
-
 from .schema import EventSchema
 
 _REGISTRY: dict[str, EventSchema] = {}
@@ -18,7 +16,6 @@ def register_schema(schema: EventSchema) -> None:
     if schema.name in _REGISTRY and _REGISTRY[schema.name] is not schema:
         raise ValueError(f"事件 schema 重复注册: {schema.name!r}")
     _REGISTRY[schema.name] = schema
-    logger.debug(f"[telemetry] 注册事件 schema: {schema.name} v{schema.version}")
 
 
 def get_schema(name: str) -> EventSchema:

@@ -72,6 +72,12 @@ class PluginManifest:
     version: str = "0.0.0"
     plugin_api: int = PLUGIN_API_VERSION
     min_host_version: str = ""
+    max_host_version_exclusive: str = ""
+    summary: str = ""
+    tier: str = "public"
+    required_features: tuple[str, ...] = ()
+    abi: str = "py3-none-any"
+    vendor_dir: str | None = None
     requires: tuple[str, ...] = ()
     after: tuple[str, ...] = ()
     environments: tuple[str, ...] = ("desktop", "headless", "ondevice")
@@ -79,7 +85,6 @@ class PluginManifest:
     entrypoints: PluginEntrypoints = field(default_factory=PluginEntrypoints)
     root_path: Path | None = None
     source: str = "legacy"
-
 
 @dataclass(frozen=True)
 class LoadedPlugin:

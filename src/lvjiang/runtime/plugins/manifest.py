@@ -196,12 +196,30 @@ def parse_manifest_toml(
     raw_i18n = data.get("i18n_dir")
     i18n_dir = str(raw_i18n).strip() if raw_i18n is not None and str(raw_i18n).strip() else None
 
+    raw_vendor = data.get("vendor_dir")
+    vendor_dir = str(raw_vendor).strip() if raw_vendor is not None and str(raw_vendor).strip() else None
+
+    tier = str(data.get("tier") or "public").strip().lower()
+    if tier not in {"public", "member"}:
+        raise ValueError(f"plugin.toml 的 tier 必须是 'public' 或 'member': {tier!r}")
+
+    required_features = tuple(
+        str(x).strip() for x in (data.get("required_features") or ()) if str(x).strip()
+    )
+    abi = str(data.get("abi") or "py3-none-any").strip() or "py3-none-any"
+
     return PluginManifest(
         id=raw_id,
         name=str(data.get("name") or raw_id).strip(),
         version=str(data.get("version") or "0.0.0").strip(),
         plugin_api=int(data.get("plugin_api", PLUGIN_API_VERSION)),
         min_host_version=str(data.get("min_host_version") or "").strip(),
+        max_host_version_exclusive=str(data.get("max_host_version_exclusive") or "").strip(),
+        summary=str(data.get("summary") or "").strip(),
+        tier=tier,
+        required_features=required_features,
+        abi=abi,
+        vendor_dir=vendor_dir,
         requires=requires,
         after=after,
         environments=environments,
@@ -301,17 +319,29 @@ def check_manifest_compatibility(
             f"当前宿主仅支持 1..{PLUGIN_API_VERSION}"
         )
 
-    if manifest.min_host_version:
-        current = _current_host_version() if host_version is None else host_version
-        if current and current != "0.0.0.dev0":
-            try:
-                if Version(current) < Version(manifest.min_host_version):
-                    return (
-                        f"插件 {manifest.id!r} 要求宿主版本 >= {manifest.min_host_version}，"
-                        f"当前版本为 {current}"
-                    )
-            except InvalidVersion:
+    current = _current_host_version() if host_version is None else host_version
+    if manifest.min_host_version and current and current != "0.0.0.dev0":
+        try:
+            if Version(current) < Version(manifest.min_host_version):
                 return (
-                    f"插件 {manifest.id!r} 的 min_host_version={manifest.min_host_version!r} 无效"
+                    f"插件 {manifest.id!r} 要求宿主版本 >= {manifest.min_host_version}，"
+                    f"当前版本为 {current}"
                 )
+        except InvalidVersion:
+            return (
+                f"插件 {manifest.id!r} 的 min_host_version={manifest.min_host_version!r} 无效"
+            )
+
+    if manifest.max_host_version_exclusive and current and current != "0.0.0.dev0":
+        try:
+            if Version(current) >= Version(manifest.max_host_version_exclusive):
+                return (
+                    f"插件 {manifest.id!r} 仅支持宿主版本 < {manifest.max_host_version_exclusive}，"
+                    f"当前版本为 {current}"
+                )
+        except InvalidVersion:
+            return (
+                f"插件 {manifest.id!r} 的 max_host_version_exclusive="
+                f"{manifest.max_host_version_exclusive!r} 无效"
+            )
     return None

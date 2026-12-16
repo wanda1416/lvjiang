@@ -188,6 +188,7 @@ def finish_night_desktop()
     eval $waited = 0
     eval $gate_tries = 0
     loop while $waited < 40
+        if is_exit() -> return 0
         find [fsjs_night].[again_btn] as $again by contains_any $settle_again_words
         if $again
             # 场景门禁：结算特征必须齐全才允许按 F。

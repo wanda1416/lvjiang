@@ -53,6 +53,7 @@ end
 
 eval $done = 0
 loop $times
+    if is_exit() -> break
     eval $round = $done + 1
     log info "制作天工道具：第 " + $round + "/" + $times + " 次"
 
@@ -62,7 +63,9 @@ loop $times
     click [build_alchemy].[lianyao] after wait 5
 
     call $panel = wait_craft_result()
-    if $panel == 2
+    if $panel == 0
+        break
+    else if $panel == 2
         log warn "制作天工道具：材料不足，已停止制作（本次完成 " + $done + " 次）"
         return 0
     else if $panel < 0
@@ -74,7 +77,11 @@ loop $times
     eval $done = $done + 1
 end
 
-log info "制作天工道具：已完成 " + $done + " 次制作"
+if is_exit()
+    log info "制作天工道具：收到退出请求，已提前结束（本次完成 " + $done + " 次）"
+else
+    log info "制作天工道具：已完成 " + $done + " 次制作"
+end
 
 # ─── wait_craft_result ────────────────────────────────────
 # 轮询等炼药结果，同时认「材料不足」弹窗（内部过程）。
@@ -93,6 +100,7 @@ log info "制作天工道具：已完成 " + $done + " 次制作"
 def wait_craft_result()
     eval $dialog_labels = ["确认", "确定", "取消"]
     loop 20
+        if is_exit() -> return 0
         scan [general_control].[confirm, cancel] as $dialog by contains_any $dialog_labels
         if $dialog -> return 2
         scan [build_alchemy].[confirm] as $hit from last by contains "确定"

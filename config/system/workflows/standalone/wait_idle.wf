@@ -6,7 +6,7 @@
 #% note: |-
 #%   纯空等任务，专门用于任务调度中制造执行间隔。
 #%   不做任何截屏、识别、扫描或点击操作，仅按 1 秒步进循环等待直至到达设定时长，
-#%   方便随时响应暂停或停止。
+#%   每步检查 is_exit()，收到调度「跳过当前」或停止请求时最多 1 秒内提前结束。
 #% parameters:
 #%   - name: wait_seconds
 #%     label: 等待时长（秒）
@@ -18,7 +18,7 @@
 #
 # 参数：
 #   wait_seconds — 总等待时长（秒），默认 900（15 分钟）。
-# 返回：{"status": "success", "message": ...}
+# 返回：{"status": "success"|"skipped", "message": ...}
 
 default $wait_seconds = 900
 
@@ -26,8 +26,15 @@ eval $elapsed = 0
 log "等待空闲时间：开始等待 " + $wait_seconds + " 秒"
 
 loop while $elapsed < $wait_seconds
+    if is_exit() -> break
     wait 1
     eval $elapsed = $elapsed + 1
+    if is_exit() -> break
+end
+
+if is_exit()
+    log "等待空闲时间：收到提前退出请求，已等待 " + $elapsed + " / " + $wait_seconds + " 秒"
+    return {"status": "skipped", "message": "已提前结束（等待 " + $elapsed + " / " + $wait_seconds + " 秒）"}
 end
 
 log "等待空闲时间：等待完成（" + $elapsed + " 秒）"

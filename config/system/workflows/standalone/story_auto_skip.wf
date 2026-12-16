@@ -21,6 +21,7 @@ default $max_rounds = 500
 # 这里只负责「推进 / 选择 / 结束提示」的循环。
 eval $round = 0
 loop while $round < $max_rounds
+    if is_exit() -> break
     eval $round = $round + 1
 
     eval $opts = story_options("general_chat", "dialogue_options")
@@ -42,4 +43,8 @@ loop while $round < $max_rounds
     end
 end
 
-eval notify("剧情已结束或需要移动，请检查")
+if is_exit()
+    log info "自动剧情跳过：收到退出请求，已提前结束（已推进 " + $round + " 轮）"
+else
+    eval notify("剧情已结束或需要移动，请检查")
+end

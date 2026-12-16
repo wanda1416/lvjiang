@@ -42,3 +42,40 @@ def test_wait_idle_zero_seconds_finishes_immediately(monkeypatch) -> None:
 
     assert waits == []
     assert engine.return_value["status"] == "success"
+
+
+def test_wait_idle_breaks_early_when_exit_requested(monkeypatch) -> None:
+    """收到软退出（如任务调度「跳过当前」）时立即跳出等待并返回 skipped。"""
+    soft_exit = False
+    engine = make_engine()
+    monkeypatch.setattr(engine, "_soft_stop_check", lambda: soft_exit)
+    waits: list[float] = []
+    wf = engine._ensure_workflow()
+
+    def _wait_and_exit(seconds: float) -> None:
+        nonlocal soft_exit
+        waits.append(seconds)
+        if len(waits) >= 2:
+            soft_exit = True
+
+    monkeypatch.setattr(wf, "wait_seconds", _wait_and_exit)
+
+    engine.execute(_WORKFLOW, initial_variables={"wait_seconds": 10})
+
+    assert waits == [1, 1]
+    assert engine.return_value["status"] == "skipped"
+    assert "2 / 10" in engine.return_value["message"]
+
+
+def test_wait_idle_skips_immediately_if_exit_already_requested(monkeypatch) -> None:
+    """进入循环前已存在退出请求时一次也不等待，直接 skipped。"""
+    engine = make_engine()
+    monkeypatch.setattr(engine, "_soft_stop_check", lambda: True)
+    waits: list[float] = []
+    wf = engine._ensure_workflow()
+    monkeypatch.setattr(wf, "wait_seconds", lambda seconds: waits.append(seconds))
+
+    engine.execute(_WORKFLOW, initial_variables={"wait_seconds": 10})
+
+    assert waits == []
+    assert engine.return_value["status"] == "skipped"

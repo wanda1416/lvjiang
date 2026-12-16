@@ -89,6 +89,7 @@ def go_to_bed_android()
     #    最多 8 轮（8 × 45° 正好转一圈），一路扫过整个房间。
     eval $cycle = 0
     loop while $cycle < 8
+        if is_exit() -> return -1
         eval $cn = $cycle + 1
         log info "第 " + $cn + " / 8 轮：先向上推摇杆向前走，再看有没有「躺下」。"
         drag (0.12, 0.80) to (0.12, 0.64) duration [0.5, 0.7] exact
@@ -266,6 +267,7 @@ def finish_night_android()
     eval $waited = 0
     eval $gate_tries = 0
     loop while $waited < 40
+        if is_exit() -> return 0
         # 结算画面上偶尔压着「未查看线索」弹窗，先清掉再判断场景。
         call dismiss_clue_dialog()
 

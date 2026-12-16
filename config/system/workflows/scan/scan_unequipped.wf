@@ -73,6 +73,7 @@ for entry in [
     {"group": "wrist", "slot": "wrist", "detail": "armor"}
 ]
     eval $group = $entry.group
+    if is_exit() -> break
     if $slots.$group
         call scan_slot_bag($entry.slot, $group, $entry.detail, $min_level, $min_affix_count)
     end
@@ -112,6 +113,7 @@ def scan_slot_bag($slot, $group, $detail_kind, $min_level, $min_affix_count)
     eval mark_equipment_seen($slot_equip)
 
     loop while 1 == 1
+        if is_exit() -> break
         align [bag_equip_detail].[bag_grid]
         eval $rows = panel_rows("bag_equip_detail", "bag_grid")
         eval $cols = panel_cols("bag_equip_detail", "bag_grid")
@@ -126,6 +128,7 @@ def scan_slot_bag($slot, $group, $detail_kind, $min_level, $min_affix_count)
 
         eval $r = 1
         loop while $r <= $rows
+            if is_exit() -> break
             # 第一列是物理行锚点。锚点已见过意味着整行此前已完整读取，
             # 直接跳过剩余列；只有新行才扫描第 2～末列。
             # 桌面端详情功能区只会遮挡第一列；第 2～末列可保持详情打开连续扫描。
@@ -179,6 +182,7 @@ def scan_slot_bag($slot, $group, $detail_kind, $min_level, $min_affix_count)
 
                     eval $c = 2
                     loop while $c <= $cols
+                        if is_exit() -> break
                         click [bag_equip_detail].[bag_grid][$r][$c] after wait @step_interval
                         call $cell = scan_cell($detail_kind)
                         eval $equip = $cell.equip
@@ -227,11 +231,11 @@ def scan_slot_bag($slot, $group, $detail_kind, $min_level, $min_affix_count)
                 end
             end
 
-            if $signal == "end" or $signal == "level_end" -> break
+            if is_exit() or $signal == "end" or $signal == "level_end" -> break
             eval $r = $r + 1
         end
 
-        if $signal == "end" or $signal == "level_end" -> break
+        if is_exit() or $signal == "end" or $signal == "level_end" -> break
 
         eval $signal = bag_cursor_finish_window(
             $rows, $rows, $hit_confirmed_empty)

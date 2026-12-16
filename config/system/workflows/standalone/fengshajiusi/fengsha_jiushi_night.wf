@@ -209,18 +209,22 @@ eval $opened_total = 0
 eval $records = []
 
 loop while $round < $rounds
+    if is_exit() -> break
     eval $round = $round + 1
     log info "第 " + $round + " / " + $rounds + " 轮：开始。"
 
     # 开完下一局后人物仍站在房间里，不是躺在床上的——
     # 所以每一轮都要重新找「躺下」提示 / 走向床上的金色发光点。
     call $in_bed = go_to_bed()
+    if is_exit() -> break
     if $in_bed < 0 -> log warn "没找到「躺下」提示，可能已经躺在床上，直接守夜。"
 
     call $paid = play_night($round)
     eval $guests_total = $guests_total + $paid
+    if is_exit() -> break
 
     call finish_night()
+    if is_exit() -> break
 
     if $round < $rounds -> wait (1, 2)
 end
@@ -332,6 +336,7 @@ def wait_night_start($limit)
     eval $logged = 0
     eval $tick = 0
     loop while $waited < $limit
+        if is_exit() -> return -1
         find [fsjs_night].[quest_track] as $door by contains "门外来客"
         if $door
             if $waited > 0
@@ -373,6 +378,7 @@ end
 def play_night($round)
     eval $index = 0
     loop while $index < 6
+        if is_exit() -> break
         call $state = wait_knock(60)
         if $state < 0
             log "本轮没有新的敲门了，按 " + $index + " 位访客结算。"
@@ -396,6 +402,7 @@ end
 def wait_knock($timeout)
     eval $waited = 0
     loop while $waited < $timeout
+        if is_exit() -> return -1
         find [fsjs_night].[prompt_bar] as $ask by contains_any $words_ask
         if $ask -> return 0
         # 画面已经进结算、没有下一扇门了（结算标题「客栈夜话」）。
@@ -417,6 +424,7 @@ end
 def wait_door_closed($timeout)
     eval $waited = 0
     loop while $waited < $timeout
+        if is_exit() -> return 0
         wait (0.6, 0.9)
         find [fsjs_night].[prompt_bar] as $ask by contains_any $words_ask
         if not $ask -> return 0
@@ -570,6 +578,7 @@ def wait_standard_scene()
     eval $scan = 0
     eval $ce_clicked = 0
     loop while $scan < 24
+        if is_exit() -> return 0
         # 多人模式：先处理「确认进入」匹配框（最多点 2 次，避免误触旁边的「拒绝」）。
         # 这个框只在多人模式出现，还没有实机样本，位置未标定，暂时整屏找。
         find as $ok_btn by contains "确认进入"

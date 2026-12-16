@@ -97,29 +97,31 @@ def test_control_action_conflict_is_rejected_and_catalog_lists_actions(monkeypat
 
 def test_telemetry_disclosure_translates_at_render_time(monkeypatch):
     from lvjiang.i18n import _translations
-    from lvjiang.runtime.plugins import TelemetryDisclosure
+    from lvjiang.runtime.plugins import AppHooks, PluginHost, TelemetryDisclosure
     from lvjiang.ui.notices.telemetry_consent_dialog import TelemetryConsentDialog
+    from tests.fake_plugin import use_plugin_host
 
     monkeypatch.setitem(_translations, "调律数据", "Tuning Data")
     monkeypatch.setitem(_translations, "改进规则", "Improve rules")
     monkeypatch.setitem(_translations, "词条", "Affixes")
     monkeypatch.setitem(_translations, "账号", "Account")
 
-    from lvjiang.runtime import plugins as plugin_mod
-    monkeypatch.setattr(
-        plugin_mod,
-        "_GLOBAL_REGISTRY",
-        {
-            "telemetry_disclosures": [
-                TelemetryDisclosure(
-                    title="调律数据",
-                    purpose="改进规则",
-                    collected=("词条",),
-                    excluded=("账号",),
-                )
-            ]
-        },
-    )
+    # 对话框优先读插件宿主，必须隔离宿主本身；只替换兼容注册表会被同一进程里
+    # 其它用例真实加载的插件（如 yysls 的披露声明）覆盖。
+    host = use_plugin_host(monkeypatch, PluginHost())
+    host.register_legacy_hooks(AppHooks(
+        id="demo_app",
+        name="示例插件",
+        telemetry_disclosures=[
+            TelemetryDisclosure(
+                title="调律数据",
+                purpose="改进规则",
+                collected=("词条",),
+                excluded=("账号",),
+            )
+        ],
+    ))
+
     from lvjiang import i18n
     monkeypatch.setattr(i18n, "_current_language", "en_US")
     markdown = TelemetryConsentDialog._disclosure_markdown()

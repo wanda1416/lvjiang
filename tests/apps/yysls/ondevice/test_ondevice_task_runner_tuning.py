@@ -54,6 +54,10 @@ def test_tuning_freezes_synced_user_config_instead_of_shared_config(monkeypatch)
     _patch_discovery(monkeypatch, _fake_tasks({"id": "auto_tuning", "class": "auto_tuning"}))
     monkeypatch.setattr("lvjiang.workflows.implementations.get_workflow_class",
                         lambda _name: AutoTuningWorkflow)
+    # 设备设置适配器校验会调 ensure_loaded：打桩避免真实加载插件，把 yysls
+    # 注册进进程级插件宿主，污染同进程后续用例。
+    monkeypatch.setattr(
+        "lvjiang.runtime.ondevice.plugins.ensure_loaded", lambda *_args: None)
     set_wf_config("auto_tuning", {"selected_slots": ["head"]})
     saved = {"selected_slots": ["ring"], "rules": {"huiyi_general": {"enabled": True}}}
     set_user_workflow_params("tester", "auto_tuning", saved, constants.USERS_DIR)

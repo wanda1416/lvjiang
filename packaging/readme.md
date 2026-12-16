@@ -219,7 +219,8 @@ packaging\package.bat
 - `dist/lvjiang/lvjiang.exe` — 可执行文件
 - `dist/lvjiang-vX.Y.Z-win64.zip` — 发布压缩包（便携版）
 - `dist/lvjiang-vX.Y.Z-win64-setup.exe` — Windows 安装包（推荐）
-- `dist/lvjiang-agent-vX.Y.Z.zip` — 外部 Agent 的公开文档与接口 schema（不包含本机接入令牌或用户数据）
+- `dist/lvjiang-agent-vX.Y.Z.zip` — 外部 Agent 的公开文档与接口 schema（不包含本机接入令牌或用户数据）；
+  仅检出 `plugins/mcp_server` 的开发版生成，公开构建与发布流水线不产出（Agent 能力随插件分发）
 - `dist/lvjiang/plugins/<name>.zip` — 外置插件，一个插件一个包（仅开发版检出
   `plugins/` 时生成；公开构建不含，宿主首次加载时展开成同名目录）
 
@@ -238,8 +239,9 @@ APK 由发布流水线产出（`dist/lvjiang-vX.Y.Z.apk`），本地排障用
 打包脚本会自动：
 1. 从 `pyproject.toml` 读取版本号注入到 `src/lvjiang/_version.py`
 2. 调用 PyInstaller 构建
-3. 复制配置、ADB、scrcpy 等运行时依赖，并构建明确收录的 Agent 文档与 schema；
-   同一份结果放入 `dist/lvjiang/docs` 并输出独立 Agent ZIP，保留 `10-game`、`30-architecture`、`guide`、`70-agent` 的原目录；安装升级清理这些官方文档目录与旧 `agent` 目录
+3. 复制配置、ADB、scrcpy 等运行时依赖；若检出 `plugins/mcp_server`，构建明确收录的
+   Agent 文档与 schema，放入 `dist/lvjiang/docs` 并输出独立 Agent ZIP（公开构建不含），
+   保留 `10-game`、`30-architecture`、`guide`、`70-agent` 的原目录；安装升级清理这些官方文档目录与旧 `agent` 目录
    - **`config/system` 之外还要带 `config/i18n`**：界面语言下拉框扫描
      `config/i18n/*.yaml` 的 `meta.display_name`，漏带时只会显示简体中文且不报错
      （0.15.11 就是这样丢掉英文选项的）。打包后用

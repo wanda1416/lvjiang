@@ -5,11 +5,31 @@ from pathlib import Path
 
 import httpx
 import pytest
-from mcp import ClientSession
-from mcp.client.streamable_http import streamable_http_client
 
+from lvjiang.core.ai import agent_mcp
 from lvjiang.core.ai.agent_docs import AgentDocuments, DocumentLayout
-from lvjiang.core.ai.agent_mcp import LocalMCPServer
+from lvjiang.core.ai.agent_mcp import (
+    MCP_PLUGIN_REQUIRED_MESSAGE,
+    MCPServerUnavailableError,
+    create_mcp_server,
+    register_mcp_server_factory,
+)
+
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_MCP_PLUGIN_DIR = _REPO_ROOT / "plugins" / "mcp_server"
+
+
+def _ensure_mcp_plugin_loaded():
+    pytest.importorskip("mcp")
+    if not _MCP_PLUGIN_DIR.is_dir():
+        pytest.skip("plugins/mcp_server 未检出，跳过插件传输层集成测试")
+    from lvjiang.runtime.plugins.loader import load_core_plugins, plan_plugins
+
+    plan = plan_plugins([f"mcp_server@{_MCP_PLUGIN_DIR}"], environment="desktop")
+    load_core_plugins(plan)
+    factory = agent_mcp.get_mcp_server_factory()
+    assert factory is not None
+    return factory
 
 
 def _published_tree(root: Path) -> None:
@@ -64,11 +84,27 @@ def test_missing_installed_manifest_is_reported(tmp_path):
         AgentDocuments(tmp_path, _LAYOUT).list_docs()
 
 
+def test_create_mcp_server_raises_clear_guidance_when_plugin_not_loaded():
+    prev = agent_mcp.get_mcp_server_factory()
+    register_mcp_server_factory(None)
+    try:
+        assert not agent_mcp.is_mcp_server_available()
+        with pytest.raises(MCPServerUnavailableError, match="插件中心"):
+            create_mcp_server({}, instructions="test")
+        assert "mcp_server" in MCP_PLUGIN_REQUIRED_MESSAGE
+    finally:
+        register_mcp_server_factory(prev)
+
+
 def test_official_client_can_discover_and_call_with_token_and_reject_without(free_tcp_port):
+    _ensure_mcp_plugin_loaded()
+    from mcp import ClientSession
+    from mcp.client.streamable_http import streamable_http_client
+
     def hello(name: str) -> dict:
         """Read a deterministic test value."""
         return {"name": name}
-    server = LocalMCPServer({"hello": hello}, instructions="Test transport only", lv1_check=lambda: True, port=free_tcp_port)
+    server = create_mcp_server({"hello": hello}, instructions="Test transport only", lv1_check=lambda: True, port=free_tcp_port)
     server.start()
 
     async def exercise():
@@ -102,6 +138,10 @@ def test_official_client_can_discover_and_call_with_token_and_reject_without(fre
 
 
 def test_lv1_gates_whole_protocol_and_rechecks_existing_connections(monkeypatch, free_tcp_port):
+    _ensure_mcp_plugin_loaded()
+    from mcp import ClientSession
+    from mcp.client.streamable_http import streamable_http_client
+
     from lvjiang.core import license
     from lvjiang.core.ai.agent_mcp import LV1_REQUIRED_MESSAGE
 
@@ -118,12 +158,13 @@ def test_lv1_gates_whole_protocol_and_rechecks_existing_connections(monkeypatch,
         calls.append("tool")
         return "hello"
 
-    server = LocalMCPServer({"hello": hello}, instructions="Test Lv1 gate", port=free_tcp_port)
+    server = create_mcp_server({"hello": hello}, instructions="Test Lv1 gate", port=free_tcp_port)
 
-    @server.mcp.resource("lvjiang://test")
     def document() -> str:
         calls.append("document")
         return "private document"
+
+    server.add_resource("lvjiang://test", document)
 
     server.start()
 

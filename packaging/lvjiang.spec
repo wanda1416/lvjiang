@@ -60,10 +60,7 @@ else:
         "pynput._util.xorg",
         "pynput._util.xorg_keysyms",
     ]
-hiddenimports += collect_submodules("uvicorn")
 datas += copy_metadata("keyring")
-datas += copy_metadata("mcp")
-datas += collect_data_files("jsonschema_specifications")
 
 if sys.platform == "win32":
     try:

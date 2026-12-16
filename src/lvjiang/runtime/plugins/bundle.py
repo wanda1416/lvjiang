@@ -66,7 +66,7 @@ def current_platform_abi() -> str:
 def abi_compatible(package_abi: str, target_abi: str | None = None) -> bool:
     """判断插件包 ABI 是否兼容当前平台。纯 Python 包 ``py3-none-any`` 全平台兼容。"""
     normalized = (package_abi or "py3-none-any").strip()
-    if normalized in {"", "py3-none-any", "any"}:
+    if normalized in {"", "py3-none-any", "any", "auto"}:
         return True
     current = target_abi or current_platform_abi()
     return normalized == current

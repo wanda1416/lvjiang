@@ -26,11 +26,8 @@ _IMPORT_TO_DIST = {
 # Android Chaquopy Java 桥接包（非 PyPI 依赖）
 _ANDROID_JVM_MODULES = {"ai", "com", "java"}
 
-# 仅允许在指定文件内惰性 import 的子依赖（随 mcp 安装，不进入桌面启动路径）
-_SCOPED_TRANSITIVE_ALLOWLIST = {
-    "pydantic": {"src/lvjiang/core/ai/agent_mcp.py"},
-    "uvicorn": {"src/lvjiang/core/ai/agent_mcp.py"},
-}
+# 主程序 src/lvjiang 不允许蹭任何传递依赖（mcp/pydantic/uvicorn 已完全迁入 mcp_server 插件）
+_SCOPED_TRANSITIVE_ALLOWLIST: dict[str, set[str]] = {}
 
 
 def _declared_runtime_dists() -> set[str]:
@@ -76,6 +73,7 @@ def test_src_third_party_imports_are_declared_in_pyproject():
         if dist not in declared:
             violations.append(f"未在 pyproject.toml 声明的直接依赖 {mod!r} (dist={dist!r}): {sorted(files)[:5]}")
 
+    assert "mcp" not in declared, "mcp 必须留在 mcp_server 插件内，不得列为主程序运行依赖"
     assert not violations, "\n".join(violations)
 
 

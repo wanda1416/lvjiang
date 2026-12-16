@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -57,11 +58,49 @@ def discover_plugin_dirs(plugins_dir: Path) -> dict[str, Path]:
     return found
 
 
+# 宿主已内置的公共包（含二进制扩展），打进插件 _vendor/ 时剔除，避免体积膨胀与 DLL 冲突
+HOST_SHARED_VENDOR_TOPLEVEL = frozenset({
+    "httpx",
+    "httpcore",
+    "h11",
+    "certifi",
+    "idna",
+    "cryptography",
+    "cffi",
+    "pycparser",
+    "_cffi_backend",
+    "packaging",
+    "yaml",
+    "_yaml",
+    "pyyaml",
+    "numpy",
+    "loguru",
+    "fasteners",
+    "segno",
+    "keyring",
+    "openpyxl",
+    "lark",
+})
+
+
+def _trim_host_shared_vendor_deps(vendor_target: Path) -> None:
+    """剔除宿主已内置的公共依赖及其 dist-info，仅保留插件增量依赖。"""
+    for entry in list(vendor_target.iterdir()):
+        name_lower = entry.name.lower()
+        stem = name_lower.split(".", 1)[0].split("-", 1)[0]
+        if stem in HOST_SHARED_VENDOR_TOPLEVEL or name_lower in HOST_SHARED_VENDOR_TOPLEVEL:
+            if entry.is_dir():
+                shutil.rmtree(entry)
+            else:
+                entry.unlink(missing_ok=True)
+
+
 def _install_vendor_deps(
     requirements_file: Path,
     vendor_target: Path,
     *,
     uv_bin: str = "uv",
+    trim_host_deps: bool = True,
 ) -> None:
     """用 ``uv pip install --target`` 安装插件自带依赖（供含原生/独立依赖插件使用）。"""
     vendor_target.mkdir(parents=True, exist_ok=True)
@@ -77,7 +116,8 @@ def _install_vendor_deps(
     proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if proc.returncode != 0:
         raise RuntimeError(f"安装插件依赖失败:\n{proc.stdout}\n{proc.stderr}")
-
+    if trim_host_deps:
+        _trim_host_shared_vendor_deps(vendor_target)
 
 def build_single_plugin(
     plugin_dir: Path,

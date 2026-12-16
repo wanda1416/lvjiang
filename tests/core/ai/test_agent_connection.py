@@ -57,16 +57,26 @@ def test_exports_preserve_other_settings_and_use_configured_connection_names(tmp
 
 def test_readonly_and_occupied_fixed_port_do_not_start_or_choose_another(tmp_path, monkeypatch):
     import socket
+    from pathlib import Path
+
+    pytest.importorskip("mcp")
+    plugin_dir = Path(__file__).resolve().parents[3] / "plugins" / "mcp_server"
+    if not plugin_dir.is_dir():
+        pytest.skip("plugins/mcp_server 未检出，跳过 MCP 服务启动测试")
 
     from lvjiang.core import access
+    from lvjiang.runtime.plugins.loader import load_core_plugins, plan_plugins
+
+    plan = plan_plugins([f"mcp_server@{plugin_dir}"], environment="desktop")
+    load_core_plugins(plan)
     monkeypatch.setattr(access, "is_readonly", lambda: True)
     with pytest.raises(PermissionError, match="主实例"):
-        agent_mcp.LocalMCPServer({}, instructions="test").start()
+        agent_mcp.create_mcp_server({}, instructions="test").start()
     monkeypatch.setattr(access, "is_readonly", lambda: False)
     with socket.socket() as occupied:
         occupied.bind(("127.0.0.1", 0))
         port = occupied.getsockname()[1]
-        server = agent_mcp.LocalMCPServer({}, instructions="test", port=port)
+        server = agent_mcp.create_mcp_server({}, instructions="test", port=port)
         with pytest.raises(OSError, match="手动修改端口"):
             server.start()
         assert server.port == port and not server.running

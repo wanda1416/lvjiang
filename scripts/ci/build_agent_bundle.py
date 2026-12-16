@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import asyncio
 import json
 import sys
 import zipfile
@@ -15,16 +14,29 @@ from lvjiang.apps.yysls.core.agent.catalog import tool_catalog  # noqa: E402
 from lvjiang.apps.yysls.core.agent.documents import AGENT_DOCUMENT_LAYOUT  # noqa: E402
 from lvjiang.apps.yysls.core.agent.service import AgentService  # noqa: E402
 from lvjiang.core.ai.agent_docs import AgentDocuments  # noqa: E402
-from lvjiang.core.ai.agent_mcp import LocalMCPServer  # noqa: E402
+from lvjiang.core.ai.agent_mcp import (  # noqa: E402
+    create_mcp_server,
+    is_mcp_server_available,
+)
+from lvjiang.runtime.plugins.loader import load_core_plugins, plan_plugins  # noqa: E402
 
+
+def _ensure_mcp_server_plugin() -> None:
+    if is_mcp_server_available():
+        return
+    plugin_dir = ROOT / "plugins" / "mcp_server"
+    if not plugin_dir.is_dir():
+        raise RuntimeError(f"构建工具 Schema 需要 mcp_server 插件目录：{plugin_dir}")
+    plan = plan_plugins([f"mcp_server@{plugin_dir}"], environment="desktop")
+    load_core_plugins(plan)
 
 def build_bundle(output: Path, *, archive: Path | None = None) -> dict:
+    _ensure_mcp_server_plugin()
     source_root = ROOT / "docs"
     output.mkdir(parents=True, exist_ok=True)
     service = AgentService(ROOT, dispatch=lambda *_args: {})
-    server = LocalMCPServer(tool_catalog(service, AgentDocuments(output, AGENT_DOCUMENT_LAYOUT)), instructions="律匠公开工具")
-    tools = asyncio.run(server.mcp.list_tools())
-    schemas = json.dumps([tool.model_dump(mode="json") for tool in tools], ensure_ascii=False, indent=2)
+    server = create_mcp_server(tool_catalog(service, AgentDocuments(output, AGENT_DOCUMENT_LAYOUT)), instructions="律匠公开工具")
+    schemas = json.dumps(server.list_tool_schemas(), ensure_ascii=False, indent=2)
     schema_path = output / AGENT_DOCUMENT_LAYOUT.schema_path
     schema_path.parent.mkdir(parents=True, exist_ok=True)
     # The manifest hashes these exact UTF-8 bytes; Windows text I/O must not add CRLF.

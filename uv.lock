@@ -565,7 +565,6 @@ dependencies = [
     { name = "keyring" },
     { name = "lark" },
     { name = "loguru" },
-    { name = "mcp" },
     { name = "mss" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
@@ -585,6 +584,7 @@ dependencies = [
 
 [package.optional-dependencies]
 dev = [
+    { name = "mcp" },
     { name = "mypy" },
     { name = "pygls" },
     { name = "pytest" },
@@ -605,7 +605,7 @@ requires-dist = [
     { name = "keyring", specifier = ">=25,<26" },
     { name = "lark", specifier = ">=1.1" },
     { name = "loguru", specifier = ">=0.7" },
-    { name = "mcp", specifier = ">=1.30,<2" },
+    { name = "mcp", marker = "extra == 'dev'", specifier = ">=1.30,<2" },
     { name = "mss", specifier = ">=9.0" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10" },
     { name = "numpy", specifier = ">=1.26,<3" },

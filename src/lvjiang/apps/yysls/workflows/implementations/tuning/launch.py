@@ -1,11 +1,11 @@
-"""The shared UI/Agent contract for preparing an automatic tuning run."""
+"""The shared contract for preparing an automatic tuning run."""
 from __future__ import annotations
 
 from copy import deepcopy
 
-from ...workflows.tuning_context import TuningRunContext
-from ..evaluator import get_tuning_judge, get_tuning_rules, is_rule_implemented
-from ..tuning_rules import get_tuning_group
+from ....core.evaluator import get_tuning_judge, get_tuning_rules, is_rule_implemented
+from ....core.tuning_rules import get_tuning_group
+from ...tuning_context import TuningRunContext
 
 
 def validate_run_fields(config: dict) -> None:
@@ -46,7 +46,7 @@ def prepare_tuning(config: dict) -> TuningRunContext:
     slots = config.get("selected_slots") or []
     if not slots:
         raise ValueError("请至少选择一个调律部位")
-    from ...config.tune_slots import DEFAULT_SLOTS
+    from ....config.tune_slots import DEFAULT_SLOTS
     if any(slot not in DEFAULT_SLOTS for slot in slots):
         raise ValueError("调律部位无效")
     enabled = {k: v for k, v in config.get("rules", {}).items()

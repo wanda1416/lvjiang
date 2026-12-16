@@ -2,10 +2,7 @@
 from __future__ import annotations
 
 import ast
-import os
-import subprocess
 import sys
-import textwrap
 import tomllib
 from pathlib import Path
 
@@ -77,40 +74,20 @@ def test_src_third_party_imports_are_declared_in_pyproject():
     assert not violations, "\n".join(violations)
 
 
-def test_agent_domain_layer_imports_without_mcp_or_pydantic():
-    """桌面启动路径上的 Agent 领域层与契约模块不得依赖 mcp / pydantic / starlette / uvicorn。"""
-    script = textwrap.dedent(
-        """
-        import importlib.abc
-        import sys
-
-        class BlockMcpStack(importlib.abc.MetaPathFinder):
-            def find_spec(self, fullname, path=None, target=None):
-                top = fullname.split(".")[0]
-                if top in {"mcp", "pydantic", "starlette", "uvicorn"}:
-                    raise ModuleNotFoundError(f"blocked: {top}", name=top)
-                return None
-
-        sys.meta_path.insert(0, BlockMcpStack())
-
-        from lvjiang.core.ai import agent_mcp
-        from lvjiang.apps.yysls.core.agent import catalog, contracts, service
-
-        assert hasattr(agent_mcp, "JsonSchema")
-        assert hasattr(contracts, "GenerationPayload")
-        assert hasattr(contracts, "PlanOverrides")
-        assert hasattr(contracts, "TuningPatch")
-        assert hasattr(service, "AgentService")
-        assert callable(catalog.tool_catalog)
-        """
-    )
-    env = dict(os.environ)
-    env["PYTHONPATH"] = str(ROOT / "src")
-    proc = subprocess.run(
-        [sys.executable, "-c", script],
-        capture_output=True,
-        text=True,
-        env=env,
-        check=False,
-    )
-    assert proc.returncode == 0, f"stdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
+def test_main_repo_has_no_mcp_or_agent_modules():
+    """主仓库 src/lvjiang 内不得残留任何 MCP / 外部 Agent 协议、配置或领域模块。"""
+    forbidden_paths = [
+        SRC_ROOT / "core/ai/agent_mcp.py",
+        SRC_ROOT / "core/ai/agent_connection.py",
+        SRC_ROOT / "core/ai/agent_settings.py",
+        SRC_ROOT / "core/ai/agent_docs.py",
+        SRC_ROOT / "ui/settings/agent.py",
+        SRC_ROOT / "apps/yysls/core/agent",
+        SRC_ROOT / "apps/yysls/ui/tuning/agent_page.py",
+        SRC_ROOT / "apps/yysls/ui/tuning/agent_results.py",
+    ]
+    present = [p.relative_to(ROOT).as_posix() for p in forbidden_paths if p.exists()]
+    assert not present, f"主仓库残留 MCP / Agent 模块，应位于 plugins/mcp_server/: {present}"
+    found = _collect_third_party_imports()
+    leaked = {mod: sorted(found[mod]) for mod in ("mcp", "pydantic", "starlette", "uvicorn") if mod in found}
+    assert not leaked, f"主仓库 src/lvjiang 不得引用 MCP 依赖栈: {leaked}"

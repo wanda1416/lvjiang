@@ -139,13 +139,15 @@ def _populate_factory_assets(target_root: Path, version: str, adb_bin: Path | No
     else:
         print("[package_unix] 警告：未提供平台 adb，运行时将回退到系统 PATH / SDK 路径", flush=True)
 
-    # 5. 文档包
-    _run([
-        sys.executable,
-        str(ROOT / "scripts/ci/build_agent_bundle.py"),
-        "--output",
-        str(target_root / "docs"),
-    ])
+    # 5. 文档包（仅在检出 plugins/mcp_server 时构建）
+    bundle_script = ROOT / "plugins/mcp_server/build_bundle.py"
+    if bundle_script.is_file():
+        _run([
+            sys.executable,
+            str(bundle_script),
+            "--output",
+            str(target_root / "docs"),
+        ])
 
     # 6. 许可证随二进制分发
     shutil.copy2(ROOT / "LICENSE", target_root / "LICENSE.txt")

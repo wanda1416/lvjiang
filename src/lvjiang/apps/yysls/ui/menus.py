@@ -1,7 +1,6 @@
 """燕云菜单 —— 通过 AppHooks menu_builders 注入通用 MainWindow 的菜单栏。
 
-「燕云」菜单：游戏配置（F5）、调律配置（F6，内含调律验证入口）、属性配置、
-智能调律、袅袅之音。
+「燕云」菜单：游戏配置（F5）、调律配置（F6，内含调律验证入口）、属性配置、袅袅之音。
 """
 from __future__ import annotations
 
@@ -15,18 +14,6 @@ from ....ui.plugin_menus import add_plugin_menu
 def build_menu(host, menubar) -> None:
     """在通用菜单栏上追加「燕云」菜单（host 作为对话框 parent）"""
     menu = add_plugin_menu(menubar, "yysls", tr("燕云"))
-    from .tuning.agent_page import AgentTuningDialog
-    agent_dialog = AgentTuningDialog(host)
-    if callable(getattr(host, "plugin_state", None)):
-        host.plugin_state("yysls")["agent_tuning_dialog"] = agent_dialog
-    else:
-        host._agent_tuning_dialog = agent_dialog
-
-    def _open_agent_tuning():
-        agent_dialog.show()
-        agent_dialog.raise_()
-        agent_dialog.activateWindow()
-
     def _open_game_config():
         from .game_settings import GameConfigDialog
         dialog = GameConfigDialog(parent=host)
@@ -68,7 +55,6 @@ def build_menu(host, menubar) -> None:
         ("game_config", tr("游戏配置"), _open_game_config),
         ("tuning_rules", tr("调律配置"), _open_tuning_rules),
         ("attr_config", tr("属性配置"), _open_attr_config),
-        ("agent_tuning", tr("智能调律"), _open_agent_tuning),
         ("linger", tr("袅袅之音"), _open_linger),
     ]
 
@@ -88,7 +74,6 @@ SHORTCUT_ITEMS: tuple[MenuItem, ...] = (
     MenuItem("game_config", ZONE_PLUGIN_MENU, "F5", group="燕云", label="游戏配置"),
     MenuItem("tuning_rules", ZONE_PLUGIN_MENU, "F6", group="燕云", label="调律配置"),
     MenuItem("attr_config", ZONE_PLUGIN_MENU, "", group="燕云", label="属性配置"),
-    MenuItem("agent_tuning", ZONE_PLUGIN_MENU, "", group="燕云", label="智能调律"),
     MenuItem("linger", ZONE_PLUGIN_MENU, "", group="燕云", label="袅袅之音"),
 )
 

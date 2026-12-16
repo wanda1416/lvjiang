@@ -60,7 +60,7 @@ lvjiang = ["workflows/grammar/*.lark", "assets/*.png", "assets/*.ico", "apps/*/p
 
 [tool.pytest.ini_options]
 minversion = "7.0"
-testpaths = ["tests"]
+testpaths = ["tests", "plugins/tests"]
 # 让裸检出（未 pip install -e .）也能直接跑 pytest：把源根加进 sys.path
 pythonpath = ["src"]
 python_files = ["test_*.py"]
@@ -136,7 +136,6 @@ module = [
     "lvjiang.apps.yysls.ui.tune_settings.playstyle_config_page",
     "lvjiang.apps.yysls.ui.tune_settings.rule_settings_page",
     "lvjiang.apps.yysls.ui.tune_settings.rules_dialog",
-    "lvjiang.apps.yysls.ui.tuning.agent_page",
     "lvjiang.apps.yysls.ui.tuning.progress_widget",
     "lvjiang.apps.yysls.ui.tuning.tuning_tab",
     "lvjiang.ui.batch.batch_execution",

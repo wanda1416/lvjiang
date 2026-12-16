@@ -24,9 +24,14 @@ jobs:
       - name: Install dependencies
         run: pip install -e .[dev]
 
-      # ruff 覆盖源码、测试与仍受支持的仓库辅助脚本。
+      # ruff 覆盖源码、测试、辅助脚本；若检出了 plugins/mcp_server 则一并检查。
       - name: Lint (ruff)
-        run: python -m ruff check src tests scripts
+        shell: pwsh
+        run: |
+          $targets = @("src", "tests", "scripts")
+          if (Test-Path "plugins/mcp_server") { $targets += "plugins/mcp_server" }
+          if (Test-Path "plugins/tests/mcp_server") { $targets += "plugins/tests/mcp_server" }
+          python -m ruff check @targets
 
       # mypy 覆盖 src；Mixin 架构的全局错误码豁免见 pyproject.toml。
       - name: Type check (mypy)
@@ -36,11 +41,14 @@ jobs:
       # 一一对应。规范见 docs/00-meta/01-doc-standard.md；两个脚本都是纯静态
       # 检查，不联网。
       - name: Docs check (links / orphans / index)
+        shell: pwsh
         run: |
           python scripts/ci/docs_check.py
           python scripts/ci/docs_index.py --check
-          python scripts/ci/build_agent_bundle.py --output "${{ runner.temp }}/lvjiang-docs-check"
-          python scripts/ci/docs_check.py --bundle "${{ runner.temp }}/lvjiang-docs-check"
+          if (Test-Path "plugins/mcp_server/build_bundle.py") {
+            python plugins/mcp_server/build_bundle.py --output "${{ runner.temp }}/lvjiang-docs-check"
+            python scripts/ci/docs_check.py --bundle "${{ runner.temp }}/lvjiang-docs-check"
+          }
 
       # 并发跑（windows-2022 为 4 核）。
       # 代价是 Qt 后台线程类用例必须确定性 join 线程，不能只靠 waitUntil 轮询
@@ -61,11 +69,11 @@ jobs:
         # 注意：这里**不加** -m "not slow"，也不加 --dist worksteal —— 实测两者
         # 都会让 xdist 在全量收集阶段静默退出（没有任何输出、退出码为 0），
         # 那等于 CI 假通过。slow 标记（Excel 类）仅用于本地 `-m "not slow"`。
-        run: >-
-          python -m pytest tests
-          -n auto
-          --durations=20
-          --junitxml=pytest-results.xml
+        shell: pwsh
+        run: |
+          $testPaths = @("tests")
+          if (Test-Path "plugins/tests") { $testPaths += "plugins/tests" }
+          python -m pytest @testPaths -n auto --durations=20 --junitxml=pytest-results.xml
 
       - name: Annotate test failures
         if: steps.tests.outcome == 'failure'

@@ -20,16 +20,20 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-FIXTURE = REPO / "tests/apps/yysls/data/agent_docs_baseline.json"
+FIXTURE = REPO / "plugins/tests/mcp_server/data/agent_docs_baseline.json"
 
 
 def main() -> int:
     sys.path.insert(0, str(REPO / "src"))
-    from lvjiang.apps.yysls.core.agent.documents import (
+    from lvjiang.runtime.plugins.loader import load_core_plugins, plan_plugins
+
+    plugin_dir = REPO / "plugins/mcp_server"
+    load_core_plugins(plan_plugins(["yysls", f"mcp_server@{plugin_dir}"], environment="desktop"))
+    from lvjiang.apps.mcp_server.docs import AgentDocuments
+    from lvjiang.apps.mcp_server.yysls_tools.documents import (
         AGENT_DOCUMENT_LAYOUT,
         DOCUMENT_DIRECTORIES,
     )
-    from lvjiang.core.ai.agent_docs import AgentDocuments
 
     parser = argparse.ArgumentParser(description="重生成 Agent 文档基线")
     parser.add_argument("--check", action="store_true", help="只报告差异")

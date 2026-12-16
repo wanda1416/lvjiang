@@ -574,7 +574,7 @@ class TuningTab(QWidget):
         tc = config if config is not None else load_user_auto_tuning_config(
             execution_username, self._users_dir())
 
-        from ...core.agent.launch import prepare_tuning
+        from ...workflows.implementations.tuning.launch import prepare_tuning
         try:
             run_context = prepare_tuning(tc)
             run_context.smart_state = smart_state

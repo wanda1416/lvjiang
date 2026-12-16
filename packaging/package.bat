@@ -50,9 +50,11 @@ if exist plugins (
 xcopy /e /i /y data\adb dist\lvjiang\data\adb >nul
 if errorlevel 1 exit /b 1
 
-rem Publish game, architecture/DSL, user guide and Agent documentation with their original paths.
-uv run python scripts\ci\build_agent_bundle.py --output dist\lvjiang\docs --zip dist\lvjiang-agent-v%APP_VERSION%.zip
-if errorlevel 1 exit /b 1
+rem Publish game, architecture/DSL, user guide and Agent documentation when mcp_server plugin is present.
+if exist plugins\mcp_server\build_bundle.py (
+    uv run python plugins\mcp_server\build_bundle.py --output dist\lvjiang\docs --zip dist\lvjiang-agent-v%APP_VERSION%.zip
+    if errorlevel 1 exit /b 1
+)
 
 rem License text ships with the binary: the disclaimer and liability limit only
 rem protect if they travel with the software, not just the download page.

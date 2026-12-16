@@ -194,6 +194,11 @@
   错误**的形式失败，看起来像代码回归——先确认解释器，再怀疑改动。
 - 往系统解释器手动 `pip install` 不是修复；测试也不要依赖 `sys.executable` 之外的隐式配置
   （子进程自补 `PYTHONPATH`，或在已安装的 `.venv` 里运行）。依赖变化同步 `uv.lock`。
+- **「全量 CI / 全量验证」口径**：凡要求跑全量 CI 或发布前全量验证，必须按 `.github/workflows/ci.yml`
+  在 `.venv` 内跑齐全部门禁——`ruff`、**裸跑** `python -m mypy`（传单文件路径会覆盖 `[tool.mypy] files`
+  清单导致漏检）、文档门禁（`scripts/ci/docs_check.py`、`scripts/ci/docs_index.py --check` 及已检出时的
+  `plugins/mcp_server/build_bundle.py` `--bundle` 校验）、`scripts/ci/add_content_version.py --check` 与
+  全量 `pytest`（子进程需保留 `USERPROFILE`/`HOME`）；不得只跑 `pytest` 或单文件 `mypy` 代替全量 CI。
 
 ### 2.12 UI 测试：一律离屏，且必须能限时关闭
 

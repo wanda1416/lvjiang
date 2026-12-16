@@ -16,7 +16,12 @@ tree hash 校验和精确 `--force-with-lease` 流程执行；本文件继续作
 ## 前置条件
 
 - 所有功能代码已提交并推送到 master 分支
-- CI 全量通过（ruff + mypy + pytest）
+- 本地全量 CI 门禁全部通过（与 `.github/workflows/ci.yml`、`release.yml` 对齐，一律在仓库 `.venv` 内执行）：
+  1. **Lint（ruff）**：`python -m ruff check src tests scripts`（若检出 `plugins/mcp_server`、`plugins/tests/mcp_server` 一并纳入）
+  2. **类型检查（mypy）**：必须**裸跑** `python -m mypy`（不要传单文件路径，传路径会覆盖 `pyproject.toml` 中的 `[tool.mypy] files` 清单，导致漏检其他源码文件）
+  3. **文档门禁**：`python scripts/ci/docs_check.py` 与 `python scripts/ci/docs_index.py --check`；若存在 `plugins/mcp_server/build_bundle.py`，同时构建临时发行目录并执行 `python scripts/ci/docs_check.py --bundle <临时目录>`
+  4. **配置版本完整性**：`python scripts/ci/add_content_version.py --check`
+  5. **全量测试（pytest）**：`python -m pytest tests plugins/tests -n auto`（未检出 `plugins/tests` 时仅跑 `tests`；子进程环境需保留 `USERPROFILE`/`HOME`）
 - 当前工作区无未提交的变更（除待发布的版本号变更外）
 
 ---

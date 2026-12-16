@@ -8,6 +8,7 @@ from loguru import logger
 from lvjiang.core.profile.repository import db_get_history, get_profile_db
 from lvjiang.core.profile.service import profile_read
 from lvjiang.workflows.builtins._registry import _FUNCTION_REGISTRY
+from lvjiang.workflows.engine.signals import _ReturnSignal
 from lvjiang.workflows.grammar import parse_file, parse_text
 from lvjiang.workflows.grammar.ast_nodes import VarRef
 from tests.workflows.test_automation_results import initialize, prepare
@@ -183,3 +184,86 @@ def test_stock_ocr_before_purchase_does_not_block_max_purchase(monkeypatch):
     shop = ZhuzhanShop(monkeypatch, balance=1000, unread_stock=True).run()
     assert shop.purchases == [("惊喜礼盒", 5)]
     assert shop.writes == [("zhuzhanbox_of_halfseason", 5)]
+
+
+def test_zhuzhan_soft_exit_after_boxes_skips_nn(monkeypatch):
+    """逐战买完礼盒一批后收到软退出，跳过袅袅之音。"""
+    soft_exit = False
+    shop = ZhuzhanShop(monkeypatch, balance=4000, boxes=0, nn=0)
+    monkeypatch.setattr(shop.engine, "_soft_stop_check", lambda: soft_exit)
+    orig_increment = shop.increment
+
+    def increment_and_exit(key, quantity, source):
+        nonlocal soft_exit
+        res = orig_increment(key, quantity, source)
+        if key == "zhuzhanbox_of_halfseason":
+            soft_exit = True
+        return res
+
+    monkeypatch.setitem(_FUNCTION_REGISTRY, "profile_inc", increment_and_exit)
+    shop.run()
+
+    assert shop.purchases == [("惊喜礼盒", 5)]
+    assert shop.writes == [("zhuzhanbox_of_halfseason", 5)]
+
+
+def test_purchase_bugan_soft_exit_after_first_batch_skips_remaining_and_returns_home(monkeypatch):
+    engine, program = prepare("purchase_bugan", run_env="android")
+    monkeypatch.setitem(_FUNCTION_REGISTRY, "env", lambda target: target == "android")
+    engine.variables["buy_shengsheng"] = True
+    soft_exit = False
+    monkeypatch.setattr(engine, "_soft_stop_check", lambda: soft_exit)
+
+    engine._procs.update(parse_text(
+        "def declare_profiles($keys)\nreturn 1\nend\n"
+        "def nav_main_to_menu()\nreturn 0\nend\n"
+        "def claim_and_sync_bugan_progress()\nreturn 20000\nend\n"
+        "def sync_current_tili($source)\nreturn 0\nend\n"
+        "def close_item_prompts()\nreturn 0\nend\n"
+        "def waiguan_profile_skip()\nreturn 0\nend\n"
+    ).procs)
+
+    calls = []
+    clicks = []
+    original_run = engine._run_proc
+
+    def run_proc(proc, args):
+        nonlocal soft_exit
+        name = proc.name
+        if name == "buy_panel":
+            calls.append(("buy_panel", args[0]))
+            soft_exit = True
+            return 0, {}
+        if name in {"buy_zhuzhan", "close_item_prompts", "waiguan_profile_skip"}:
+            calls.append((name,))
+            return 0, {}
+        return original_run(proc, args)
+
+    def scan(node):
+        field = engine._resolve(node.fields[0]) if node.fields else ""
+        if field in {"bugan", "liebiao", "purchase"}:
+            engine.variables[node.target.name] = field
+        else:
+            calls.append(("scan", field))
+            engine.variables[node.target.name] = ""
+
+    monkeypatch.setattr(engine, "_run_proc", run_proc)
+    monkeypatch.setattr(engine, "_exec_scan", scan)
+    monkeypatch.setattr(engine, "_exec_click", lambda node: clicks.append(f"{node.target.scene}.{node.target.entity}"))
+    monkeypatch.setattr(engine, "_exec_drag", lambda node: calls.append(("drag", str(node.scene))))
+    monkeypatch.setattr(engine, "_exec_wait", lambda node: None)
+
+    with pytest.raises(_ReturnSignal) as caught:
+        engine._exec_body(program.body)
+    assert caught.value.value == 0
+
+    # 只执行了战斗养成第一批面板，跳过第二批、逐战、营生、赛季、外观
+    assert ("buy_panel", "shangpin_1") in calls
+    assert ("buy_panel", "shangpin_2") not in calls
+    assert ("buy_zhuzhan",) not in calls
+    assert ("waiguan_profile_skip",) not in calls
+    assert not any(c[0] == "drag" for c in calls)
+    # 仍关闭了弹窗并两次点击返回回到主页
+    assert ("close_item_prompts",) in calls
+    assert clicks[-2:] == ["bugan_detail.back", "game_menu_page.back"]
+    assert engine.output["purchase_bugan"]["status"] == "skipped"

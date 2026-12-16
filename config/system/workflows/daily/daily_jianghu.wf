@@ -173,7 +173,7 @@ end
 
 # 处理前遇到已经完成的任务，既可能是用户提前做过，也可能是前面的任务
 # 完成后卡片换位。两者不再额外区分：六张卡处理完后统一补扫一次即可。
-if $first_pass.found_precompleted
+if $first_pass.found_precompleted and not is_exit()
    log "首轮遇到处理前已完成的任务，补扫六张江湖号令卡片"
    # 第六项外部任务且不领奖时会停在游戏主页；其他情况仍在号令页。
    # 复用既有页面校验，已在号令页时不导航，否则按主页路径返回。
@@ -189,7 +189,11 @@ if $first_pass.found_precompleted
    end
 end
 
-log "六个任务刷新处理完成"
+if is_exit()
+   log "检测到退出请求，提前结束江湖号令处理"
+else
+   log "六个任务刷新处理完成"
+end
 
 # ─── 收尾：退回首页与切回单人模式 ───────────────────────────────────────
 # 收尾：末个任务非合影时仍停在江湖号令页，连点三次返回退回游戏首页
@@ -237,6 +241,10 @@ def process_jianghu_cards($is_rescan)
    eval $found_precompleted = false
 
    for idx in ["1", "2", "3", "4", "5", "6"]
+      if is_exit()
+         log "检测到退出请求，结束剩余江湖号令卡片处理"
+         break
+      end
       call $jianghu_item = begin_jianghu_record($is_rescan, $idx)
 
       # 任务开头再校验一次是否仍在号令页：前一个任务若卡住退出，
@@ -288,6 +296,12 @@ def process_jianghu_cards($is_rescan)
          eval $refresh_status = $refresh_result.status
          eval $task_text = $refresh_result.task_text
          if $jianghu_item -> eval $jianghu_item.task_text = $task_text
+
+         if $refresh_status == "exit"
+            call record_jianghu_outcome("skipped", "exit_requested")
+            log "任务 " + $idx + " 刷新期间检测到退出请求，结束剩余江湖号令卡片处理"
+            break
+         end
 
          if $refresh_status == "completed"
             call record_jianghu_outcome("already_done", "completed_during_refresh")
@@ -465,6 +479,9 @@ def refresh_task_until_terminal($label, $idx, $initial_text)
    eval $previous_task_text = trim($initial_text)
 
    loop $max_refresh
+      if is_exit()
+         return {"status": "exit", "task_text": $previous_task_text}
+      end
       click [activity_jianghu].$label.[refresh] after wait stable @page_refresh least 0.3
       if $jianghu_item
          eval $jianghu_item.refresh_count = $jianghu_item.refresh_count + 1
@@ -1366,7 +1383,8 @@ def jianghu_reason_text($reason)
       "first_pass_page_failed": "首轮页面检查失败",
       "rescan_page_failed": "补扫页面检查失败",
       "rescan_processing_failed": "补扫处理失败",
-      "page_check_failed": "号令页面检查失败"
+      "page_check_failed": "号令页面检查失败",
+      "exit_requested": "已收到退出请求"
    }
    if has_key($descriptions, $reason) -> return $descriptions.$reason
    return $reason

@@ -143,9 +143,20 @@ end
 # 战斗养成第一栏会展示当前体力（如 1,950/2,500），进店先同步一次
 call sync_current_tili("日常")
 
+if is_exit()
+    call finish_bugan_shop(true)
+    return 0
+end
+
 if env("android")
     # ─── 战斗养成：依次购买两个商品面板 ─────────────────────
     call $baoqian_1 = buy_panel("shangpin_1", $buy_keywords)
+    if is_exit()
+        call close_item_prompts()
+        if $baoqian_1 -> call sync_current_tili("宝钱")
+        call finish_bugan_shop(true)
+        return 0
+    end
     drag [bugan_detail].[shangpin_2][2] up 2 after wait @step_interval
     call $baoqian_2 = buy_panel("shangpin_2", $buy_keywords)
     call close_item_prompts()
@@ -157,9 +168,17 @@ end
 
 # 购买宝钱会消耗体力，尝试购买后再同步一次最新值
 if $baoqian_attempted -> call sync_current_tili("宝钱")
+if is_exit()
+    call finish_bugan_shop(true)
+    return 0
+end
 
 # ─── 逐战（类目4）：首页礼盒优先，再买剩余配额的袅袅之音 ───────────────
 call buy_zhuzhan()
+if is_exit()
+    call finish_bugan_shop(true)
+    return 0
+end
 
 # ─── 营生（类目5）：只买第一格（先确认格子内容是营生） ────────────────────────────
 # 两端都在 cat_5，滚动前就能点到
@@ -178,6 +197,10 @@ if $buy_shengsheng
 else
     call record_item("shengsheng", "不肝商店商品", "disabled", "未勾选购买营生", {})
     log "未勾选购买营生，跳过营生类目"
+end
+if is_exit()
+    call finish_bugan_shop(true)
+    return 0
 end
 
 # ─── 赛季（类目6）：shangpin_1 按当前布局的面板行列全部购买 ────────────────────
@@ -211,6 +234,10 @@ for r in [1...$season_rows]
     end
 end
 call close_item_prompts()
+if is_exit()
+    call finish_bugan_shop(true)
+    return 0
+end
 
 # ─── 外观（类目7）：只买 (1,1) 的袅袅之音 ───────────────────────────────
 # 先过 profile 前置检查（waiguan_profile_skip）：本周已购标记或长命玉
@@ -255,10 +282,21 @@ if not $waiguan_skip
 end
 
 # ─── 返回主页 ─────────────────────────────────────────────────
-click [bugan_detail].[back] after wait @step_interval
-click [game_menu_page].[back] after wait @step_interval
-log "不肝商店购买流程结束。"
-call record_finish("processed", "已按原流程处理购买；成交结果未额外读取")
+call finish_bugan_shop(false)
+
+# ─── finish_bugan_shop ────────────────────────────────────
+# 不肝商店统一收尾：退回主页并记录最终状态。
+def finish_bugan_shop($exited)
+    click [bugan_detail].[back] after wait @step_interval
+    click [game_menu_page].[back] after wait @step_interval
+    if $exited
+        log "收到退出请求，已提前结束不肝商店购买并返回主页。"
+        call record_finish("skipped", "收到退出请求，提前结束剩余批次购买")
+    else
+        log "不肝商店购买流程结束。"
+        call record_finish("processed", "已按原流程处理购买；成交结果未额外读取")
+    end
+end
 
 # 进入不肝后先领取奖励，再依次打开两个货币详情读取本周进度。
 # 花蕊织的已获取进度写入配额，新增量由同步目标累加到库存，不覆盖库存余额。
@@ -352,6 +390,8 @@ def buy_zhuzhan()
         # 用本轮已确认消费计算余额，不依赖用户是否自定义了配额同步目标。
         eval $balance = $balance - $bought * 200
     end
+
+    if is_exit() -> return 0
 
     eval $nn = profile_get("nn_of_halfseason")
     if $nn == null -> eval $nn = 0

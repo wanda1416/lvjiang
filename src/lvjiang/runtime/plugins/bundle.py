@@ -20,7 +20,6 @@ from typing import Any
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from packaging.version import InvalidVersion, Version
 
-from ...core.updates.bundle import safe_path
 from .contracts import PLUGIN_API_VERSION, PluginManifest
 from .manifest import MANIFEST_FILENAME, parse_manifest_toml
 
@@ -72,6 +71,19 @@ def abi_compatible(package_abi: str, target_abi: str | None = None) -> bool:
     return normalized == current
 
 
+def safe_plugin_path(name: str) -> bool:
+    """校验插件包内相对路径安全（防路径穿越、绝对路径与 Windows 保留名，不误伤第三方 ``license.txt``）。"""
+    if not isinstance(name, str) or not name or name.startswith("/") or "\\" in name:
+        return False
+    return all(
+        part not in {"", ".", ".."}
+        and not part.endswith((".", " "))
+        and not re.search(r'[<>:"|?*\x00-\x1f]', part)
+        and not re.fullmatch(r"(?i:con|prn|aux|nul|com[1-9]|lpt[1-9])", part.split(".")[0])
+        for part in name.split("/")
+    )
+
+
 def validate_plugin_archive(
     raw_zip: bytes,
     *,
@@ -96,10 +108,10 @@ def validate_plugin_archive(
                 name = member.filename
                 if member.is_dir():
                     trimmed = name.rstrip("/")
-                    if trimmed and not safe_path(trimmed):
+                    if trimmed and not safe_plugin_path(trimmed):
                         raise ValueError(f"插件包包含不安全目录路径: {name!r}")
                     continue
-                if not safe_path(name):
+                if not safe_plugin_path(name):
                     raise ValueError(f"插件包包含不安全路径: {name!r}")
                 lowered = name.casefold()
                 if lowered in seen:

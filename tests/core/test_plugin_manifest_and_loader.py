@@ -112,7 +112,6 @@ def test_parse_manifest_toml_and_compatibility_gates():
 
 def test_parse_manifest_toml_python310_fallback(monkeypatch):
     monkeypatch.setitem(sys.modules, "tomllib", None)
-    monkeypatch.setitem(sys.modules, "tomli", None)
 
     sample = """
     # 插件清单示例

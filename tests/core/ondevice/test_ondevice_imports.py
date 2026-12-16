@@ -38,7 +38,7 @@ def test_ondevice_entrypoints_import_without_pyqt6(tmp_path) -> None:
         class BlockDesktopAndPy311(importlib.abc.MetaPathFinder):
             def find_spec(self, fullname, path=None, target=None):
                 top = fullname.split(".")[0]
-                if top in {"PyQt6", "tomllib", "tomli"}:
+                if top in {"PyQt6", "tomllib"}:
                     raise ModuleNotFoundError(
                         f"No module named {top!r}", name=top
                     )

@@ -143,18 +143,13 @@ def _parse_simple_toml(text: str) -> dict[str, Any]:
 
 
 def _loads_toml(text: str) -> dict[str, Any]:
-    """优先使用标准库 ``tomllib`` 或 ``tomli``，Python 3.10 无两者时回退到轻量解析器。"""
+    """优先使用 Python 3.11+ 标准库 ``tomllib``，Python 3.10（Android）回退到轻量解析器。"""
     try:
         import tomllib
 
         return tomllib.loads(text)
     except ModuleNotFoundError:
-        try:
-            import tomli  # type: ignore[import-not-found]
-
-            return tomli.loads(text)
-        except ModuleNotFoundError:
-            return _parse_simple_toml(text)
+        return _parse_simple_toml(text)
 
 
 def _is_valid_app_name(name: str) -> bool:

@@ -14,6 +14,7 @@ dependencies = [
     "mss>=9.0",
     "pynput>=1.7",
     "rapidocr-onnxruntime==1.4.4",
+    # rapidocr 的推理后端与版本钉（源码无直接 import）
     "onnxruntime>=1.24.1,<1.25; sys_platform == 'win32'",  # 修正 Windows Server 2022/2025 版本识别
     "onnxruntime>=1.19,<1.21; sys_platform != 'win32'",  # 保留 macOS 12 的 1.19 回退及其他平台现有范围
     "PyYAML>=6.0",
@@ -22,6 +23,7 @@ dependencies = [
     "loguru>=0.7",
     "av>=12.0",  # PyAV — H.264 解码（scrcpy 模式需要）
     "opencv-python==4.10.0.84; sys_platform == 'darwin'",  # 4.11+/5.x 需 macOS 13-14+，macOS 12 用 4.10
+    "numpy>=1.26,<3",  # 图像处理与识别核心依赖（桌面 2.x，Android Chaquopy 1.26.2）
     "fasteners>=0.19",  # 跨平台文件锁（session.json 多进程安全）
     "cryptography>=42.0",  # 授权码 Ed25519 验签（仅验签，私钥不进仓库）
     "segno>=1.6",  # 二维码编码（纯 Python 零依赖）；移动设备工具扫码装 APK 用
@@ -29,6 +31,7 @@ dependencies = [
     # 这套 API，其他平台不装；代码里是惰性 import，缺了只是开关不可用。
     "windows-capture>=2.0; sys_platform == 'win32'",
     "httpx>=0.28,<0.29",
+    "httpcore>=1.0,<2",  # core.net.http 直接实现 NetworkStream/NetworkBackend 协议
     "keyring>=25,<26",
     "mcp>=1.30,<2",  # Desktop local MCP transport; imported only when enabled.
 ]

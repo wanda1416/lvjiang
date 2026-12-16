@@ -202,7 +202,7 @@ def test_list_tasks_shape(monkeypatch):
     assert data["ok"] is True
     assert data["error"] == ""
     assert [t["id"] for t in data["tasks"]] == ["b_task", "a_task"]
-    assert data["tasks"][0] == {"id": "b_task", "name": "任务B", "source": "wf"}
+    assert data["tasks"][0] == {"id": "b_task", "name": "任务B", "source": "wf", "batchable": False}
     assert data["tasks"][1]["source"] == "class"
 
 
@@ -242,7 +242,7 @@ def test_device_lists_visible_class_workflow_without_exposing_other_dedicated_ta
 
     assert "demo_task" not in [item["id"] for item in discovery.list_exposed_scripts("android")]
     tasks = json.loads(task_runner.list_tasks())["tasks"]
-    assert tasks == [{"id": "demo_task", "name": "示例专属任务", "source": "class"}]
+    assert tasks == [{"id": "demo_task", "name": "示例专属任务", "source": "class", "batchable": True}]
     monkeypatch.setattr(discovery, "load_preferences",
                         lambda: DailyScriptPrefs([], {"demo_task": False}, {}))
     assert json.loads(task_runner.list_tasks())["tasks"] == []

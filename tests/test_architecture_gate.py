@@ -40,7 +40,7 @@ THREE_ARG_GETATTR_SELF_RATCHET: dict[str, int] = {
     "ui/scripts": 8,
     "ui/profile": 6,
     "workflows/base": 5,
-    "core/android": 3,
+    "core/android": 2,
     "runtime/ondevice": 3,
     "ui/notices": 3,
     "ui/widgets": 3,
@@ -48,7 +48,7 @@ THREE_ARG_GETATTR_SELF_RATCHET: dict[str, int] = {
     "core/scene": 1,
 }
 
-MAX_UNTYPED_APP_UI_COUNT = 25
+MAX_UNTYPED_APP_UI_COUNT = 24
 
 UNTYPED_CORE_UI_RATCHET: frozenset[str] = frozenset({
     "lvjiang.ui.batch.batch_execution",

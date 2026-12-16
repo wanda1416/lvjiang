@@ -1093,7 +1093,7 @@ class _AdbDeviceOpsMixin(_MainWindowMixinBase):
         self._restore_candidate_connect_ui(worker, update_candidate_ui)
 
     def _eco_idle_timers(self) -> dict[str, Any]:
-        timers = getattr(self, "_eco_stream_idle_timers", None)
+        timers = self.__dict__.get("_eco_stream_idle_timers")
         if timers is None:
             timers = {}
             self._eco_stream_idle_timers = timers
@@ -1101,7 +1101,7 @@ class _AdbDeviceOpsMixin(_MainWindowMixinBase):
 
     def _cancel_eco_idle_timer(self, target_id: str) -> None:
         """取消指定目标的省流空闲断流定时器。"""
-        timers = getattr(self, "_eco_stream_idle_timers", None)
+        timers = self.__dict__.get("_eco_stream_idle_timers")
         if not timers:
             return
         timer = timers.pop(target_id, None)
@@ -1114,7 +1114,7 @@ class _AdbDeviceOpsMixin(_MainWindowMixinBase):
 
     def _schedule_eco_idle_disconnect(self, target_id: str) -> None:
         from ...core.android import AndroidStreamCapture
-        registry = getattr(self, "_execution_targets", None)
+        registry = self._execution_targets if hasattr(self, "_execution_targets") else None
         target = registry.get(target_id) if registry is not None else None
         if target is None or target.kind != "adb":
             self._cancel_eco_idle_timer(target_id)
@@ -1126,8 +1126,8 @@ class _AdbDeviceOpsMixin(_MainWindowMixinBase):
         if self._target_is_actively_driving(target_id):
             self._cancel_eco_idle_timer(target_id)
             return
-        if (getattr(self, "_record_target_id", None) == target_id
-                and getattr(self, "_rec_state", "idle") in ("recording", "paused")):
+        if (self.__dict__.get("_record_target_id") == target_id
+                and self.__dict__.get("_rec_state", "idle") in ("recording", "paused")):
             self._cancel_eco_idle_timer(target_id)
             return
         if not capture.is_streaming and not capture.is_degraded:
@@ -1146,24 +1146,26 @@ class _AdbDeviceOpsMixin(_MainWindowMixinBase):
 
     def _on_eco_idle_timeout(self, target_id: str, capture: Any) -> None:
         """空闲 1 分钟到期：后台线程静默断流进入待机，不阻塞 UI。"""
+        from ...core.android import AndroidStreamCapture
         self._cancel_eco_idle_timer(target_id)
-        registry = getattr(self, "_execution_targets", None)
+        registry = self._execution_targets if hasattr(self, "_execution_targets") else None
         target = registry.get(target_id) if registry is not None else None
-        if target is None or target.capture is not capture:
+        stream = capture if isinstance(capture, AndroidStreamCapture) else None
+        if target is None or stream is None or target.capture is not stream:
             return
         if self._target_is_actively_driving(target_id):
             return
-        if (getattr(self, "_record_target_id", None) == target_id
-                and getattr(self, "_rec_state", "idle") in ("recording", "paused")):
+        if (self.__dict__.get("_record_target_id") == target_id
+                and self.__dict__.get("_rec_state", "idle") in ("recording", "paused")):
             return
-        if not capture.is_streaming and not capture.is_degraded:
+        if not stream.is_streaming and not stream.is_degraded:
             return
         serial = target.serial or target.display_name
         self.append_log(tr(
             "[省流] {serial} 任务已停止超过 1 分钟，自动断开视频流"
         ).format(serial=serial))
         threading.Thread(
-            target=capture.enter_standby,
+            target=stream.enter_standby,
             daemon=True,
             name=f"eco-standby-{target_id[:8]}",
         ).start()

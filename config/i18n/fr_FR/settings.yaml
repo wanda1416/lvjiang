@@ -1,26 +1,14 @@
-agent_settings:
-  Agent 名称: Nom de l'Agent
-  Agent 设置已保存: Paramètres de l'Agent enregistrés
-  MCP 连接名称: Nom de connexion MCP
-  下载 Agent 链接: Lien de téléchargement de l'Agent
-  保存 Agent 设置: Enregistrer les paramètres de l'Agent
-  删除所选: Supprimer la sélection
-  添加 Agent: Ajouter un Agent
-  配置外部 Agent 的名称和默认导出文件，统一使用 Streamable HTTP 接入。具体使用哪个 Agent 在调用它的功能页中选择；接入令牌不会保存在这里。: Configurez le nom et le fichier d'exportation par défaut des Agents externes, tous connectés via Streamable HTTP. Le choix de l'Agent se fait sur la page qui l'appelle ; les jetons d'accès ne sont pas stockés ici.
-  默认导出文件: Fichier d'exportation par défaut
 ai_settings:
   AI 配置已保存: Configuration IA enregistrée
   保存 AI 配置: Enregistrer la configuration IA
   保存失败，请检查配置目录权限: Échec de l'enregistrement ; vérifiez les permissions du dossier de configuration
   取消请求: Annuler la requête
-  外部 Agent: Agent externe
   已获取 {count} 个模型；请选择模型后测试连接: '{count} modèles récupérés ; choisissez-en un puis testez la connexion'
   接口根地址: URL racine de l'API
   接口根地址通常以 /v1 结尾，不包含 /chat/completions。API Key 保存到系统凭据库，不进入配置文件或手机同步数据。: L'URL racine de l'API se termine généralement par /v1 et n'inclut pas /chat/completions. La clé API est enregistrée dans le coffre d'identifiants système, jamais dans les fichiers de configuration ni la synchronisation mobile.
   无需鉴权的本地服务可留空: Laisser vide pour les services locaux sans authentification
   服务返回的模型列表为空，可手动填写模型名称后测试连接: Le service a renvoyé une liste de modèles vide ; saisissez un nom de modèle manuellement puis testez la connexion
   模型名称: Nom du modèle
-  模型接口: API du modèle
   正在测试连接…: Test de la connexion…
   正在获取模型列表…: Récupération de la liste des modèles…
   测试连接: Tester la connexion

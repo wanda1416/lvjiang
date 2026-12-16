@@ -295,21 +295,21 @@ class AndroidStreamCapture(CaptureBackend):
     @property
     def on_demand(self) -> bool:
         """是否为省流按需模式（连接时不自动建流，任务运行时按需建流）。"""
-        return bool(getattr(self, "_on_demand", False))
+        return bool(self._on_demand)
 
     @property
     def idle_disconnect_seconds(self) -> float:
         """省流模式任务停止后自动断流的空闲阈值（秒）。"""
         return float(
-            getattr(self, "_idle_disconnect_seconds", ON_DEMAND_IDLE_DISCONNECT_SECONDS)
+            self._idle_disconnect_seconds
         )
 
     @property
     def is_streaming(self) -> bool:
         """后台解码线程当前是否正在推流。"""
-        thread = getattr(self, "_decode_thread", None)
+        thread = self._decode_thread
         return bool(
-            getattr(self, "_running", False)
+            self._running
             and thread is not None
             and thread.is_alive()
         )
@@ -317,12 +317,12 @@ class AndroidStreamCapture(CaptureBackend):
     @property
     def is_degraded(self) -> bool:
         """省流模式建流失败后是否已自动降级到单帧截图。"""
-        return getattr(self, "_fallback_capture", None) is not None
+        return self._fallback_capture is not None
 
     @property
     def degraded_reason(self) -> str:
         """降级到单帧截图的原因说明；未降级时为空串。"""
-        return str(getattr(self, "_fallback_reason", "") or "")
+        return str(self._fallback_reason or "")
 
     def set_initial_size(self, width: int, height: int) -> None:
         """省流待机连接期预填已知设备分辨率，避免 get_capture_size() 阻塞等待。"""
@@ -354,7 +354,7 @@ class AndroidStreamCapture(CaptureBackend):
             - ``(True, reason)``: scrcpy 不可用，已自动降级为单帧截图（AdbCapture）。
             - ``(False, reason)``: scrcpy 与单帧截图均不可用。
         """
-        lock = getattr(self, "_on_demand_lock", None)
+        lock = self._on_demand_lock
         if lock is None:
             lock = threading.RLock()
             self._on_demand_lock = lock
@@ -392,12 +392,12 @@ class AndroidStreamCapture(CaptureBackend):
 
     def enter_standby(self) -> None:
         """省流模式空闲超过阈值后主动断流进入待机，不触发断连告警。"""
-        lock = getattr(self, "_on_demand_lock", None)
+        lock = self._on_demand_lock
         if lock is None:
             lock = threading.RLock()
             self._on_demand_lock = lock
         with lock:
-            fallback = getattr(self, "_fallback_capture", None)
+            fallback = self._fallback_capture
             if fallback is not None:
                 try:
                     fallback.stop()
@@ -495,7 +495,7 @@ class AndroidStreamCapture(CaptureBackend):
 
     def resolve_active_capture(self) -> Any:
         """若所属 TargetHandle 已切到新截图后端，返回最新一代；否则返回 self。"""
-        handle = getattr(self, "_target_handle", None)
+        handle = self._target_handle
         if handle is None:
             return self
         try:
@@ -541,13 +541,13 @@ class AndroidStreamCapture(CaptureBackend):
             if callable(ensure):
                 ensure()
             return active
-        if getattr(self, "_on_demand", False):
-            fallback = getattr(self, "_fallback_capture", None)
+        if self._on_demand:
+            fallback = self._fallback_capture
             if fallback is not None:
                 return fallback
             if not self.is_healthy and self.paused_by_policy.is_set():
                 ok, _reason = self.ensure_stream_for_task()
-                fallback = getattr(self, "_fallback_capture", None)
+                fallback = self._fallback_capture
                 if fallback is not None:
                     return fallback
                 if ok and self.is_healthy:
@@ -915,8 +915,8 @@ class AndroidStreamCapture(CaptureBackend):
         active = self.resolve_active_capture()
         if active is not self:
             return active.capture(timeout=timeout)
-        if getattr(self, "_on_demand", False):
-            fallback = getattr(self, "_fallback_capture", None)
+        if self._on_demand:
+            fallback = self._fallback_capture
             if fallback is not None:
                 return fallback.capture(timeout=timeout)
             if not self.is_streaming and self.paused_by_policy.is_set():

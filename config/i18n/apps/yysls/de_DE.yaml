@@ -2030,9 +2030,6 @@ auto_strings:
   "同一份配置里有引用，删除后会显示为未知套装：\n{items}": "In derselben Konfiguration referenziert; nach dem Löschen als unbekanntes Set angezeigt:\n{items}"
   ' 级': ' St.'
   F6 调律配置可新增/编辑规则组: 'F6: Abstimmungskonfig zum Hinzufügen/Bearbeiten von Regelgruppen'
-  "MCP 服务已启动，{agent} 接入配置已同步；重启无需重新导出。": "MCP-Dienst gestartet, {agent}-Verbindungskonfiguration synchronisiert; nach Neustart kein erneuter Export nötig."
-  "MCP 服务未启动。导出的配置包含私人连接令牌，请勿公开分享。": "MCP-Dienst läuft nicht. Die exportierte Konfiguration enthält private Verbindungstoken; nicht öffentlich teilen."
-  MCP 端口: MCP-Port
   PC 端兼容后台模式: PC-Hintergrund-Kompatibilitätsmodus
   PVE: PVE
   PVP: PVP
@@ -2070,7 +2067,6 @@ auto_strings:
   【完整定级】: '[Vollbewertung]'
   【调律潜力】: '[Abstimmungspotenzial]'
   一键勾选: Alle markieren
-  下载 Agent: Agent herunterladen
   不添加: Nicht hinzufügen
   不选择流派: Kein Spielstil
   不选择玩法: Keine Spielweise
@@ -2093,7 +2089,6 @@ auto_strings:
   传入玩法: Übergebene Spielweise
   伤害建模: Schadensmodell
   "低于该等级的装备直接跳过，不进入任何判定": "Ausrüstung unterhalb dieser Stufe wird direkt übersprungen und nicht bewertet"
-  使用 Agent: Agent verwenden
   使用律准石缓存: Abstimmungsstein-Cache verwenden
   "保存到其他位置会另存一份，原搭配保留": "Speichern an einem anderen Ort legt eine Kopie an; der ursprüngliche Build bleibt erhalten"
   保存失败：{error}: 'Speichern fehlgeschlagen: {error}'
@@ -2101,7 +2096,6 @@ auto_strings:
   保存成长状态: Entwicklungsstatus speichern
   保护跳过: Geschützt, übersprungen
   候选装备最大可能毕业率: Maximal mögliche Abschlussrate der Kandidaten-Ausrüstung
-  停用智能调律: Intelligente Abstimmung deaktivieren
   先在表格里选中要删除的套装。: Bitte zuerst das zu löschende Set in der Tabelle auswählen.
   "全套最多 {count} 条词条，请先减少其他词条": "Ein vollständiges Set erlaubt höchstens {count} Affixe; bitte zuerst andere reduzieren"
   关联套装: Verknüpftes Set
@@ -2130,7 +2124,6 @@ auto_strings:
   判定精准: Bewertete Präzision
   "判定精准、判定会心、判定会意取面板黄字；直接会心、直接会意不受抗性。": "Bewertete Präzision, Krit.-Rate und Affinität nutzen gelbe Fensterwerte; direkte Krit.-Rate und direkte Affinität unterliegen keiner Resistenz."
   "判定顺序：垃圾 → 一般 → 优秀 → 顶级，命中即定档": "Bewertungsreihenfolge: Müll → Normal → Ausgezeichnet → Top, erster Treffer legt Rang fest"
-  刷新生成方案: Generierten Plan aktualisieren
   副增伤词条: Neben-Schadensaffix
   "勾选参与候选筛选的玩法；装备只要有一条玩法达标就保留": "Spielweisen für die Kandidatenfilterung markieren; erfüllt Ausrüstung mindestens eine Spielweise, wird sie behalten"
   "勾选后，满承音假设会把本件当作承音装备计算；只影响计算，不改变装备的承音状态": "Aktiviert behandelt die Voll-Chengyin-Annahme dieses Teil rechnerisch als Chengyin-Ausrüstung; der echte Chengyin-Status bleibt unverändert"
@@ -2151,12 +2144,10 @@ auto_strings:
   "只在调律门槛判定时忽略已有的其他词条，以首词条胚子的最大潜力决定是否进入调律流程。": "Ignoriert übrige Affixe nur bei der Abstimmungsschwellen-Prüfung und entscheidet anhand des Maximalpotenzials des ersten Affixes über den Abstimmungsstart."
   "不会改写装备；进入后的调律处理仍使用完整实际词条。": "Verändert die Ausrüstung nicht; die anschließende Abstimmung nutzt weiterhin alle tatsächlichen Affixe."
   "只影响本次计算，不会写进搭配": "Wirkt sich nur auf diese Berechnung aus und wird nicht im Build gespeichert"
-  只有主实例可以启动 MCP 服务: Nur die Hauptinstanz kann den MCP-Dienst starten
   只有开发模式可以指定保存位置: Nur im Entwicklermodus kann der Speicherort festgelegt werden
   "只检查部位和金/紫品阶是否有启用规则；判定结果和首词条条件需在实际运行时确定。": "Prüft nur, ob Plätze und Gold-/Violett-Qualität aktive Regeln haben; Bewertungsergebnisse und Erst-Affix-Bedingungen ergeben sich zur Laufzeit."
   "只能从可用词条库里、且各流派转律词条库允许转出的词条中选择；动态类四个词条只要在可用词条库中即可选。": "Auswahl nur aus dem verfügbaren Affix-Pool, soweit der Umwandlungspool des jeweiligen Spielstils dies erlaubt; die vier dynamischen Affixe sind wählbar, sofern sie im Pool liegen."
   "只评估本次自动调律实际勾选的规则与玩法，避免为本次不打算培养的方案消耗材料。": "Bewertet nur die für diesen Auto-Abstimmungslauf markierten Regeln und Spielweisen, um kein Material für ungeplante Builds zu verschwenden."
-  "只读实例不能停用 MCP 服务，请在主实例操作": "Schreibgeschützte Instanzen können den MCP-Dienst nicht stoppen; bitte in der Hauptinstanz ausführen"
   可交换: Tauschbar
   可用词条库（全局，各部位词条混放）: Verfügbarer Affix-Pool (global, alle Plätze gemischt)
   可转律（取消后不做转律模拟）: Umwandelbar (deaktivieren, um Umwandlungssimulation zu überspringen)
@@ -2164,12 +2155,8 @@ auto_strings:
   合并本组: Diese Gruppe zusammenführen
   合计（白字）: Summe (weiß)
   同名叠加: Gleichnamige stapeln
-  同步接入配置: Verbindungskonfiguration synchronisieren
   名称已存在: Name existiert bereits
-  "启动 MCP 后，在 WorkBuddy 等外部 Agent 中交流流派和养成目标。AI 可以了解当前用户与全部用户、查询装备、扫描备战方案、生成新配置并启动调律。启用后每次主实例启动时自动开启服务并同步接入配置。": "Nach Start von MCP kannst du in externen Agents wie WorkBuddy über Spielstile und Entwicklungsziele sprechen. Die KI kann Nutzer und Ausrüstung abfragen, Sets scannen, neue Konfigurationen erstellen und Abstimmungen starten. Bei Aktivierung startet der Dienst mit jeder Hauptinstanz automatisch."
   启动大律准石数量检查: Prüfung großer Abstimmungssteine starten
-  "启动时会再次核对判定范围，并执行当前选中的设备；不会改变默认选择。": "Beim Start wird der Bewertungsbereich erneut geprüft und das aktuell gewählte Gerät ausgeführt; die Standardauswahl bleibt unverändert."
-  启动选中方案: Ausgewählten Plan starten
   启用判定: Bewertung aktivieren
   "启用后，扫描到已锁定装备时直接保留，不进入调律、重置或回收流程。": "Aktiviert wird beim Scannen gefundene gesperrte Ausrüstung direkt behalten und überspringt Abstimmung, Zurücksetzen und Verwerten."
   "启用后，每实际开始调律 5 件装备时重新读取律准石；有效读数与缓存相差超过 1 个大律准石时记录错误日志。": "Aktiviert werden die Abstimmungssteine alle 5 tatsächlich begonnenen Abstimmungen neu ausgelesen; weicht ein gültiger Wert um mehr als 1 großen Stein vom Cache ab, wird ein Fehler protokolliert."
@@ -2209,8 +2196,6 @@ auto_strings:
   对战类型: Kampftyp
   导入出装搭配: Ausrüstungs-Build importieren
   导入毕业率方案: Abschlussraten-Plan importieren
-  导出文件: Datei exportieren
-  导出路径需为绝对路径或以 ~/ 开头: Exportpfad muss absolut sein oder mit ~/ beginnen
   "将出装搭配「{build}」导入备战方案「{plan}」，替换八个槽位的装备。\n原装备保留在当前用户装备库中，不会删除，也不会影响其他备战方案。\n同时应用该搭配的弓玦，战斗类型设为 PVE：\n{details}\n是否继续？": "Ausrüstungs-Build „{build}“ in Ausrüstungsset „{plan}“ importieren und alle acht Plätze ersetzen?\nDie Originalausrüstung bleibt in der Bibliothek erhalten, nichts wird gelöscht und andere Sets bleiben unberührt.\nZugleich wird das Gongjue des Builds angewendet und der Kampftyp auf PVE gesetzt:\n{details}\nFortfahren?"
   "将承音装备的普通词条数值视为承音上限参与计算": "Normale Affix-Werte von Chengyin-Ausrüstung als Chengyin-Obergrenze berechnen"
   尚无内置角色属性表: Noch keine integrierte Charakter-Attributtabelle vorhanden
@@ -2299,11 +2284,8 @@ auto_strings:
   旧版本 {index}: Alte Version {index}
   普伤率: Normalschadensrate
   普通用户不能写入系统预置: Normale Nutzer können keine Systemvorlagen schreiben
-  "普通规则调律：此基础组未启用毕业率判定。": "Normale Regelabstimmung: Für diese Basisgruppe ist die Abschlussraten-Bewertung nicht aktiviert."
   智能分析: Intelligente Analyse
   智能调律: Intelligente Abstimmung
-  "智能调律已停用，下次启动不会开启 MCP；已启动的游戏任务继续运行。": "Intelligente Abstimmung deaktiviert; MCP startet beim nächsten Start nicht. Laufende Spielaufgaben laufen weiter."
-  智能调律生成方案: Generierter Plan der intelligenten Abstimmung
   智能调律配置已暂存: Konfiguration der intelligenten Abstimmung zwischengespeichert
   暂无毕业率方案: Noch keine Abschlussraten-Pläne
   更改玩法类型: Kampftyp ändern
@@ -2314,14 +2296,12 @@ auto_strings:
   最终伤害判定率: Endgültige Schadensbewertungsrate
   最终评级未达优秀 → 结束并保留装备: Endbewertung unter Ausgezeichnet → beenden und Ausrüstung behalten
   有未保存的更改: Ungespeicherte Änderungen vorhanden
-  未匹配本次规则玩法: Passt nicht zur Spielweise dieser Regel
   未命名装备: Unbenannte Ausrüstung
   '未知技能: {name}': 'Unbekannte Fertigkeit: {name}'
   "未知档位保留为待补；心法和武学填 0 表示未装备。等级累计表只选对应档，不叠加其他等级。": "Unbekannte Stufen bleiben offen; für nicht angelegte Innere Künste und Kampfkünste 0 eintragen. Die Stufen-Summentabelle wählt nur die passende Stufe ohne andere zu addieren."
   '未知的流派伤害模型: {name}': 'Unbekanntes Spielstil-Schadensmodell: {name}'
   未知目标: Unbekanntes Ziel
   未知调律: Unbekannte Abstimmung
-  未能启动调律: Abstimmung konnte nicht gestartet werden
   未评级（词条未满）: Unbewertet (Affixe nicht voll)
   "未达调律门槛时自上而下匹配，首条命中即生效；全部不命中则保留": "Unterhalb der Abstimmungsschwelle von oben nach unten prüfen, erster Treffer greift; kein Treffer → behalten"
   未选择玩法，不应用规则: Keine Spielweise gewählt, Regeln nicht angewendet
@@ -2340,7 +2320,6 @@ auto_strings:
   查看当前战斗属性的各项来源: Einzelne Quellen der aktuellen Kampfattribute anzeigen
   查看当前详情（{count}）: Aktuelle Details anzeigen ({count})
   查看最终伤害判定率: Endgültige Schadensbewertungsrate anzeigen
-  查看生成方案并启动: Generierten Plan ansehen und starten
   "标识 key 须为小写字母开头的英文/数字/下划线": "Kennungs-Key muss mit Kleinbuchstabe beginnen, danach Buchstaben/Ziffern/Unterstriche"
   校验失败（未保存）：{err}: 'Prüfung fehlgeschlagen (nicht gespeichert): {err}'
   校验规则: Prüfregeln
@@ -2477,18 +2456,14 @@ auto_strings:
   该装备没有普通定音: Diese Ausrüstung hat keine normale Einstimmung
   该项固定为 0，无需配置: Dieser Wert ist fest auf 0, keine Konfiguration erforderlich
   请先为当前备战方案选择玩法: Bitte zuerst eine Spielweise für das aktuelle Ausrüstungsset wählen
-  请先启动 MCP 服务: Bitte zuerst den MCP-Dienst starten
-  "请先在 AI 设置的外部 Agent 中添加接入配置": "Bitte zuerst in den KI-Einstellungen unter Externer Agent eine Verbindungskonfiguration anlegen"
   请先选择包含流派信息的备战方案: Bitte zuerst ein Ausrüstungsset mit Spielstil-Informationen wählen
   请先选择用户、备战方案及玩法: Bitte zuerst Nutzer, Ausrüstungsset und Spielweise wählen
   请先选择用户和备战方案: Bitte zuerst Nutzer und Ausrüstungsset wählen
   "请勾选至少一个「待调出」词条进行模拟": "Bitte mindestens ein „Noch abzustimmen“-Affix für die Simulation auswählen"
   请填写方案名称并选择方案等级: Bitte Planname eingeben und Planstufe wählen
   "请输入当前律准石数量（小律准石按 0.1 计）": "Bitte aktuelle Anzahl der Abstimmungssteine eingeben (kleine zählen 0,1)"
-  请选择生成方案: Bitte einen generierten Plan wählen
   调律处理: Abstimmungsverarbeitung
   调律处理规则: Abstimmungsverarbeitungs-Regeln
-  "调律已启动，请在调律管理中查看进度。": "Abstimmung gestartet; Fortschritt in der Abstimmungsverwaltung einsehen."
   "调律结束{suffix}：{total} 件装备，{rounds} 轮调律": "Abstimmung beendet{suffix}: {total} Ausrüstungsteile, {rounds} Runden"
   调律配置已保存并生效: Abstimmungskonfiguration gespeichert und aktiv
   "调律配置有未保存的更改，确定退出并放弃这些更改吗？": "Die Abstimmungskonfiguration hat ungespeicherte Änderungen. Wirklich beenden und verwerfen?"
@@ -2515,14 +2490,11 @@ auto_strings:
   轮次：0: 'Runde: 0'
   轮次：{n}: 'Runde: {n}'
   还没有任何流派的伤害模型: Noch kein Schadensmodell für irgendeinen Spielstil vorhanden
-  还没有生成方案，请先在 Agent 中生成。: Noch kein Plan generiert; bitte zuerst im Agent generieren.
   "这里只汇总已录入的静态贡献，含估计值，尚不是完整角色面板。观测值仅供核对，不作为来源相加。条件效果不计入总量。": "Hier werden nur erfasste statische Beiträge inkl. Schätzungen summiert — noch kein vollständiges Charakterfenster. Beobachtete Werte dienen nur dem Abgleich, nicht als Quelle. Bedingte Effekte zählen nicht mit."
   "进入调律前与每轮调律后的行为点）：按完整装备预期评级决策（首条命中）。无命中默认：未满 = 继续调律、词条满 = 结束并按设置锁定；材料不足/用户中断属阻断，不触发": "Verhaltenspunkte vor dem Abstimmen und nach jeder Runde): Entscheidung nach erwarteter Gesamtbewertung (erster Treffer). Ohne Treffer: nicht voll = weiter abstimmen, voll = beenden und nach Einstellung sperren; Materialmangel/Nutzerabbruch blockieren und lösen nicht aus"
   "进入调律前及每轮结束后自上而下匹配；全部不命中时未满继续、已满保留": "Prüft vor Abstimmungsbeginn und nach jeder Runde von oben nach unten; ohne Treffer: unvollständig weiter, voll behalten"
-  选择 Agent 接入配置文件: Agent-Verbindungskonfigurationsdatei wählen
   "选择一件同类型装备，互换两者的普通定音属性。装备展示的定音类别和备战方案引用不会改变。": "Wähle ein Ausrüstungsteil gleichen Typs, um die normalen Einstimmungsattribute beider Teile zu tauschen. Angezeigte Einstimmungskategorie und Set-Referenzen bleiben unverändert."
   选择原词条: Originalaffix wählen
-  选择文件: Datei wählen
   "选择流派会自动填入对应的两门武学并锁定；要自由搭配就选「不选择流派」": "Die Wahl eines Spielstils füllt beide zugehörigen Kampfkünste automatisch aus und sperrt sie; für freie Kombination „Kein Spielstil“ wählen"
   选择调律玩法: Abstimmungs-Spielweise wählen
   选择转律词条库（{school}）: Umwandlungs-Affix-Pool wählen ({school})
@@ -2598,12 +2570,6 @@ auto_strings:
   规则来源: Regelquelle
   选择要引用的玩法: Zu referenzierende Spielweise wählen
   调律配置来源: Quelle der Abstimmungskonfiguration
-  Agent 任务状态保存失败: Agent-Aufgabenstatus konnte nicht gespeichert werden
-  Agent 设置无法读取: Agent-Einstellungen konnten nicht gelesen werden
-  停用状态未保存: Deaktivierungsstatus nicht gespeichert
-  无法读取 MCP 接入配置: MCP-Verbindungskonfiguration konnte nicht gelesen werden
-  实际参与智能判定的方案: Tatsächlich für die intelligente Bewertung genutzte Pläne
-  未参与的方案或规则及原因: Nicht einbezogene Pläne oder Regeln samt Grund
   装备状态: Ausrüstungsstatus
   基础规则（单选）: Basisregel (Einzelauswahl)
   流派规则（可多选）: Spielstil-Regeln (Mehrfachauswahl)

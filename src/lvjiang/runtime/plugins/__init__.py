@@ -343,7 +343,9 @@ def load_app(spec: str) -> AppHooks:
     elif name not in builtin_app_ids():
         # 优先级：内置 > 源码目录 > 已下载受管目录 > 同级压缩包
         source_dir = _DEFAULT_PLUGINS_ROOT / name
-        if not (source_dir.is_dir() and (source_dir / "__init__.py").is_file()):
+        if source_dir.is_dir() and (source_dir / "__init__.py").is_file():
+            _mount_app(name, source_dir)
+        else:
             from .store import active_managed_plugin_dir
 
             managed_dir = active_managed_plugin_dir(name, root=_DEFAULT_PLUGINS_ROOT)

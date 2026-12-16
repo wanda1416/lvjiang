@@ -2031,9 +2031,6 @@ auto_strings:
   "同一份配置里有引用，删除后会显示为未知套装：\n{items}": "Référencé dans la même config ; après suppression, apparaîtra comme ensemble inconnu :\n{items}"
   ' 级': ' Niv.'
   F6 调律配置可新增/编辑规则组: F6 Config d'accordage pour ajouter/modifier des groupes de règles
-  "MCP 服务已启动，{agent} 接入配置已同步；重启无需重新导出。": "Service MCP démarré, config de connexion {agent} synchronisée ; inutile de réexporter après redémarrage."
-  "MCP 服务未启动。导出的配置包含私人连接令牌，请勿公开分享。": "Service MCP arrêté. La config exportée contient un jeton privé ; ne la partagez pas publiquement."
-  MCP 端口: Port MCP
   PC 端兼容后台模式: Mode compatible arrière-plan PC
   PVE: PVE
   PVP: PVP
@@ -2072,7 +2069,6 @@ auto_strings:
   【完整定级】: '[Note complète]'
   【调律潜力】: '[Potentiel d''accordage]'
   一键勾选: Tout cocher
-  下载 Agent: Télécharger l'Agent
   不添加: Ne pas ajouter
   不选择流派: Aucun style
   不选择玩法: Aucun mode
@@ -2095,7 +2091,6 @@ auto_strings:
   传入玩法: Mode transmis
   伤害建模: Modèle de dégâts
   "低于该等级的装备直接跳过，不进入任何判定": "L'équipement sous ce niveau est directement ignoré, sans aucune évaluation"
-  使用 Agent: Utiliser l'Agent
   使用律准石缓存: Utiliser le cache des pierres d'accordage
   "保存到其他位置会另存一份，原搭配保留": "Enregistrer ailleurs crée une copie ; le build d'origine est conservé"
   保存失败：{error}: 'Échec de l''enregistrement : {error}'
@@ -2103,7 +2098,6 @@ auto_strings:
   保存成长状态: Enregistrer l'état de développement
   保护跳过: Protégé, ignoré
   候选装备最大可能毕业率: Taux d'optimisation maximal possible de l'équipement candidat
-  停用智能调律: Désactiver l'accordage intelligent
   先在表格里选中要删除的套装。: Sélectionnez d'abord dans le tableau l'ensemble à supprimer.
   "全套最多 {count} 条词条，请先减少其他词条": "Un ensemble complet autorise au maximum {count} affixes ; réduisez-en d'autres d'abord"
   关联套装: Ensemble associé
@@ -2132,7 +2126,6 @@ auto_strings:
   判定精准: Précision évaluée
   "判定精准、判定会心、判定会意取面板黄字；直接会心、直接会意不受抗性。": "Précision, Critique et Affinité évalués prennent les valeurs jaunes du panneau ; Critique direct et Affinité directe ignorent la résistance."
   "判定顺序：垃圾 → 一般 → 优秀 → 顶级，命中即定档": "Ordre d'évaluation : Déchet → Normal → Excellent → Sommet, la première correspondance fixe le palier"
-  刷新生成方案: Actualiser le plan généré
   副增伤词条: Affixe secondaire de dégâts
   "勾选参与候选筛选的玩法；装备只要有一条玩法达标就保留": "Cochez les modes servant au filtrage des candidats ; un équipement est conservé dès qu'il convient à un mode"
   "勾选后，满承音假设会把本件当作承音装备计算；只影响计算，不改变装备的承音状态": "Coché, l'hypothèse plein Chengyin traite cette pièce comme Chengyin pour le calcul uniquement ; son état réel reste inchangé"
@@ -2153,12 +2146,10 @@ auto_strings:
   "只在调律门槛判定时忽略已有的其他词条，以首词条胚子的最大潜力决定是否进入调律流程。": "Ignore les autres affixes uniquement lors du contrôle du seuil d'accordage, en évaluant le potentiel maximal à partir du premier affixe."
   "不会改写装备；进入后的调律处理仍使用完整实际词条。": "Ne modifie pas l'équipement ; le traitement d'accordage utilise ensuite tous les affixes réels."
   只影响本次计算，不会写进搭配: Affecte uniquement ce calcul ; rien n'est enregistré dans le build
-  只有主实例可以启动 MCP 服务: Seule l'instance principale peut démarrer le service MCP
   只有开发模式可以指定保存位置: Seul le mode développeur peut choisir l'emplacement d'enregistrement
   "只检查部位和金/紫品阶是否有启用规则；判定结果和首词条条件需在实际运行时确定。": "Vérifie uniquement si les emplacements et qualités Or/Violet ont des règles actives ; résultats d'évaluation et premier affixe dépendent de l'exécution."
   "只能从可用词条库里、且各流派转律词条库允许转出的词条中选择；动态类四个词条只要在可用词条库中即可选。": "Seuls les affixes de la réserve autorisés par la réserve de transmutation de chaque style sont sélectionnables ; les quatre affixes dynamiques sont disponibles dès qu'ils figurent dans la réserve."
   "只评估本次自动调律实际勾选的规则与玩法，避免为本次不打算培养的方案消耗材料。": "Évalue uniquement les règles et modes cochés pour cet accordage auto, évitant de dépenser des matériaux pour d'autres plans."
-  "只读实例不能停用 MCP 服务，请在主实例操作": "Les instances en lecture seule ne peuvent pas arrêter le service MCP ; faites-le dans l'instance principale"
   可交换: Échangeable
   可用词条库（全局，各部位词条混放）: Réserve d'affixes disponibles (global, tous emplacements)
   可转律（取消后不做转律模拟）: Transmutable (décocher pour ignorer la simulation de transmutation)
@@ -2166,12 +2157,8 @@ auto_strings:
   合并本组: Fusionner ce groupe
   合计（白字）: Total (blanc)
   同名叠加: Cumul même nom
-  同步接入配置: Synchroniser la config de connexion
   名称已存在: Ce nom existe déjà
-  "启动 MCP 后，在 WorkBuddy 等外部 Agent 中交流流派和养成目标。AI 可以了解当前用户与全部用户、查询装备、扫描备战方案、生成新配置并启动调律。启用后每次主实例启动时自动开启服务并同步接入配置。": "Après démarrage de MCP, échangez sur vos styles et objectifs dans un Agent externe comme WorkBuddy. L'IA peut consulter les utilisateurs et équipements, scanner les configurations, générer des configs et lancer l'accordage. Activé, le service démarre et se synchronise automatiquement avec l'instance principale."
   启动大律准石数量检查: Activer le contrôle de grandes pierres d'accordage
-  "启动时会再次核对判定范围，并执行当前选中的设备；不会改变默认选择。": "La portée d'évaluation est revérifiée au démarrage et s'exécute sur l'appareil sélectionné ; le choix par défaut ne change pas."
-  启动选中方案: Démarrer le plan sélectionné
   启用判定: Activer l'évaluation
   "启用后，扫描到已锁定装备时直接保留，不进入调律、重置或回收流程。": "Une fois activé, les équipements verrouillés scannés sont conservés tels quels, sans accordage, réinitialisation ni recyclage."
   "启用后，每实际开始调律 5 件装备时重新读取律准石；有效读数与缓存相差超过 1 个大律准石时记录错误日志。": "Une fois activé, relit les pierres d'accordage tous les 5 équipements accordés et journalise une erreur si la lecture diffère du cache de plus d'une grande pierre."
@@ -2211,8 +2198,6 @@ auto_strings:
   对战类型: Type de combat
   导入出装搭配: Importer un build
   导入毕业率方案: Importer un plan d'optimisation
-  导出文件: Exporter le fichier
-  导出路径需为绝对路径或以 ~/ 开头: Le chemin d'exportation doit être absolu ou commencer par ~/
   "将出装搭配「{build}」导入备战方案「{plan}」，替换八个槽位的装备。\n原装备保留在当前用户装备库中，不会删除，也不会影响其他备战方案。\n同时应用该搭配的弓玦，战斗类型设为 PVE：\n{details}\n是否继续？": "Importer le build « {build} » dans la configuration « {plan} » et remplacer les huit emplacements ?\nLes équipements d'origine restent dans la bibliothèque de l'utilisateur sans suppression ni impact sur les autres configurations.\nL'ensemble Arc/Jade du build sera appliqué et le type de combat passera en PVE :\n{details}\nContinuer ?"
   "将承音装备的普通词条数值视为承音上限参与计算": "Considérer les affixes ordinaires des équipements Chengyin au plafond Chengyin dans le calcul"
   尚无内置角色属性表: Aucune table d'attributs de personnage intégrée
@@ -2301,11 +2286,8 @@ auto_strings:
   旧版本 {index}: Ancienne version {index}
   普伤率: Taux de dégâts normaux
   "普通用户不能写入系统预置": "Les utilisateurs standard ne peuvent pas modifier les préréglages système"
-  "普通规则调律：此基础组未启用毕业率判定。": "Accordage standard : ce groupe de base n'active pas l'évaluation d'optimisation."
   智能分析: Analyse intelligente
   智能调律: Accordage intelligent
-  "智能调律已停用，下次启动不会开启 MCP；已启动的游戏任务继续运行。": "Accordage intelligent désactivé, MCP ne démarrera pas au prochain lancement ; les tâches en cours continuent."
-  智能调律生成方案: Plan généré par accordage intelligent
   智能调律配置已暂存: Config d'accordage intelligent mise en attente
   暂无毕业率方案: Aucun plan d'optimisation
   更改玩法类型: Changer le type de combat
@@ -2316,14 +2298,12 @@ auto_strings:
   最终伤害判定率: Taux d'évaluation final des dégâts
   最终评级未达优秀 → 结束并保留装备: Note finale inférieure à Excellent → arrêter et conserver l'équipement
   有未保存的更改: Modifications non enregistrées
-  未匹配本次规则玩法: Ne correspond pas au mode de cette règle
   未命名装备: Équipement sans nom
   '未知技能: {name}': 'Compétence inconnue : {name}'
   "未知档位保留为待补；心法和武学填 0 表示未装备。等级累计表只选对应档，不叠加其他等级。": "Les paliers inconnus restent en attente ; saisissez 0 pour les Voies intérieures et arts martiaux non équipés. La table de niveau sélectionne uniquement le palier correspondant sans cumul."
   '未知的流派伤害模型: {name}': 'Modèle de dégâts de style inconnu : {name}'
   未知目标: Cible inconnue
   未知调律: Accordage inconnu
-  未能启动调律: Échec du démarrage de l'accordage
   未评级（词条未满）: Non noté (affixes incomplets)
   "未达调律门槛时自上而下匹配，首条命中即生效；全部不命中则保留": "Sous le seuil d'accordage, évalue de haut en bas ; la première correspondance s'applique ; aucune correspondance → conserver"
   未选择玩法，不应用规则: Aucun mode sélectionné, règles non appliquées
@@ -2342,7 +2322,6 @@ auto_strings:
   查看当前战斗属性的各项来源: Voir chaque source des attributs de combat actuels
   查看当前详情（{count}）: Voir les détails actuels ({count})
   查看最终伤害判定率: Voir le taux d'évaluation final des dégâts
-  查看生成方案并启动: Voir le plan généré et démarrer
   "标识 key 须为小写字母开头的英文/数字/下划线": "La clé identifiant doit commencer par une lettre minuscule (lettres/chiffres/tirets bas)"
   校验失败（未保存）：{err}: 'Échec de validation (non enregistré) : {err}'
   校验规则: Règles de validation
@@ -2479,18 +2458,14 @@ auto_strings:
   该装备没有普通定音: Cet équipement n'a pas d'harmonisation normale
   该项固定为 0，无需配置: Cette valeur est fixée à 0, aucune configuration nécessaire
   请先为当前备战方案选择玩法: Choisissez d'abord un mode pour la configuration actuelle
-  请先启动 MCP 服务: Démarrez d'abord le service MCP
-  "请先在 AI 设置的外部 Agent 中添加接入配置": "Ajoutez d'abord une config de connexion dans Paramètres IA → Agent externe"
   请先选择包含流派信息的备战方案: Sélectionnez d'abord une configuration contenant des infos de style
   请先选择用户、备战方案及玩法: Sélectionnez d'abord l'utilisateur, la configuration et le mode
   请先选择用户和备战方案: Sélectionnez d'abord l'utilisateur et la configuration
   请勾选至少一个「待调出」词条进行模拟: Cochez au moins un affixe « À obtenir » pour simuler
   请填写方案名称并选择方案等级: Renseignez le nom du plan et choisissez son niveau
   "请输入当前律准石数量（小律准石按 0.1 计）": "Saisissez le nombre actuel de pierres d'accordage (0,1 par petite pierre)"
-  请选择生成方案: Veuillez sélectionner un plan généré
   调律处理: Traitement d'accordage
   调律处理规则: Règles de traitement d'accordage
-  调律已启动，请在调律管理中查看进度。: Accordage démarré ; suivez la progression dans Gestion de l'accordage.
   "调律结束{suffix}：{total} 件装备，{rounds} 轮调律": "Accordage terminé{suffix} : {total} équipements, {rounds} tours"
   调律配置已保存并生效: Config d'accordage enregistrée et active
   "调律配置有未保存的更改，确定退出并放弃这些更改吗？": "La config d'accordage a des modifications non enregistrées ; quitter et les abandonner ?"
@@ -2517,14 +2492,11 @@ auto_strings:
   轮次：0: 'Tour : 0'
   轮次：{n}: 'Tour : {n}'
   还没有任何流派的伤害模型: Aucun modèle de dégâts de style pour le moment
-  还没有生成方案，请先在 Agent 中生成。: Aucun plan généré ; générez-en d'abord un dans l'Agent.
   "这里只汇总已录入的静态贡献，含估计值，尚不是完整角色面板。观测值仅供核对，不作为来源相加。条件效果不计入总量。": "Ne résume ici que les contributions statiques saisies (estimations incluses), sans former un panneau complet. Les valeurs observées servent uniquement de contrôle et ne s'additionnent pas. Les effets conditionnels sont exclus."
   "进入调律前与每轮调律后的行为点）：按完整装备预期评级决策（首条命中）。无命中默认：未满 = 继续调律、词条满 = 结束并按设置锁定；材料不足/用户中断属阻断，不触发": "Point d'action avant accordage et après chaque tour) : décide selon la note attendue complète (première correspondance). Défaut sans correspondance : incomplet = continuer, complet = arrêter et verrouiller selon réglage ; manque de matériaux/interruption utilisateur bloquent sans déclencher"
   "进入调律前及每轮结束后自上而下匹配；全部不命中时未满继续、已满保留": "Évalue de haut en bas avant l'accordage et après chaque tour ; sans correspondance, continue si incomplet et conserve si complet"
-  选择 Agent 接入配置文件: Sélectionner le fichier de config de connexion de l'Agent
   "选择一件同类型装备，互换两者的普通定音属性。装备展示的定音类别和备战方案引用不会改变。": "Choisissez un équipement du même type pour échanger leurs harmonisations normales. La catégorie affichée et les références de configuration restent inchangées."
   选择原词条: Sélectionner l'affixe d'origine
-  选择文件: Sélectionner un fichier
   "选择流派会自动填入对应的两门武学并锁定；要自由搭配就选「不选择流派」": "Choisir un style remplit et verrouille automatiquement les deux arts martiaux ; choisissez « Aucun style » pour une combinaison libre"
   选择调律玩法: Sélectionner le mode d'accordage
   选择转律词条库（{school}）: Sélectionner la réserve d'affixes de transmutation ({school})
@@ -2600,12 +2572,6 @@ auto_strings:
   规则来源: Source de règle
   选择要引用的玩法: Sélectionner un mode à référencer
   调律配置来源: Source de config d'accordage
-  Agent 任务状态保存失败: Échec d'enregistrement de l'état de tâche de l'Agent
-  Agent 设置无法读取: Impossible de lire les paramètres de l'Agent
-  停用状态未保存: État désactivé non enregistré
-  无法读取 MCP 接入配置: Impossible de lire la config de connexion MCP
-  实际参与智能判定的方案: Plans effectivement utilisés pour l'évaluation intelligente
-  未参与的方案或规则及原因: Plans ou règles non utilisés et raisons
   装备状态: État d'équipement
   基础规则（单选）: Règle de base (choix unique)
   流派规则（可多选）: Règles de style de jeu (choix multiple)

@@ -2032,9 +2032,6 @@ auto_strings:
   "同一份配置里有引用，删除后会显示为未知套装：\n{items}": "Referenciado en la misma configuración; tras eliminar se mostrará como conjunto desconocido:\n{items}"
   ' 级': ' Nv.'
   "F6 调律配置可新增/编辑规则组": "F6: Config. de armonización permite añadir o editar grupos de reglas"
-  "MCP 服务已启动，{agent} 接入配置已同步；重启无需重新导出。": "Servicio MCP iniciado y configuración de conexión de {agent} sincronizada; no hace falta reexportar tras reiniciar."
-  "MCP 服务未启动。导出的配置包含私人连接令牌，请勿公开分享。": "El servicio MCP no está en ejecución. La configuración exportada incluye tokens privados de conexión; no la compartas públicamente."
-  MCP 端口: Puerto MCP
   PC 端兼容后台模式: Modo compatible en segundo plano (PC)
   PVE: PVE
   PVP: PVP
@@ -2073,7 +2070,6 @@ auto_strings:
   【完整定级】: '[Calificación completa]'
   【调律潜力】: '[Potencial de armonización]'
   一键勾选: Marcar todo
-  下载 Agent: Descargar agente
   不添加: No añadir
   不选择流派: Sin estilo
   不选择玩法: Sin modo
@@ -2096,7 +2092,6 @@ auto_strings:
   传入玩法: Modo pasado
   伤害建模: Modelo de daño
   "低于该等级的装备直接跳过，不进入任何判定": "El equipo por debajo de este nivel se omite directamente sin ninguna evaluación"
-  使用 Agent: Usar agente
   使用律准石缓存: Usar caché de piedras de armonización
   "保存到其他位置会另存一份，原搭配保留": "Guardar en otra ubicación crea una copia; la configuración original se conserva"
   保存失败：{error}: 'Error al guardar: {error}'
@@ -2104,7 +2099,6 @@ auto_strings:
   保存成长状态: Guardar estado de desarrollo
   保护跳过: Protegido; omitido
   候选装备最大可能毕业率: Tasa de graduación máxima posible del equipo candidato
-  停用智能调律: Desactivar armonización inteligente
   先在表格里选中要删除的套装。: Selecciona primero en la tabla el conjunto que quieres eliminar.
   "全套最多 {count} 条词条，请先减少其他词条": "El conjunto completo permite como máximo {count} afijos; reduce otros primero"
   关联套装: Conjunto vinculado
@@ -2133,7 +2127,6 @@ auto_strings:
   判定精准: Precisión efectiva
   "判定精准、判定会心、判定会意取面板黄字；直接会心、直接会意不受抗性。": "Precisión, crítico y afinidad efectivos usan el texto amarillo del panel; crítico directo y afinidad directa no se ven afectados por la resistencia."
   "判定顺序：垃圾 → 一般 → 优秀 → 顶级，命中即定档": "Orden de evaluación: Basura → Normal → Excelente → Tope; la primera coincidencia fija el grado"
-  刷新生成方案: Actualizar plan generado
   副增伤词条: Afijo de daño secundario
   "勾选参与候选筛选的玩法；装备只要有一条玩法达标就保留": "Marca los modos para filtrar candidatos; se conserva el equipo si cumple al menos un modo"
   "勾选后，满承音假设会把本件当作承音装备计算；只影响计算，不改变装备的承音状态": "Al marcarlo, el supuesto de Chengyin máximo trata esta pieza como Chengyin solo para el cálculo, sin cambiar su estado real"
@@ -2154,12 +2147,10 @@ auto_strings:
   "只在调律门槛判定时忽略已有的其他词条，以首词条胚子的最大潜力决定是否进入调律流程。": "Solo ignora otros afijos existentes en la comprobación del umbral de armonización; el potencial máximo del primer afijo decide si entra en armonización."
   "不会改写装备；进入后的调律处理仍使用完整实际词条。": "No modifica el equipo; al entrar, el gestor de armonización sigue usando todos los afijos reales completos."
   只影响本次计算，不会写进搭配: Solo afecta a este cálculo; no se guarda en la configuración
-  只有主实例可以启动 MCP 服务: Solo la instancia principal puede iniciar el servicio MCP
   只有开发模式可以指定保存位置: Solo el modo desarrollador puede especificar una ubicación de guardado
   "只检查部位和金/紫品阶是否有启用规则；判定结果和首词条条件需在实际运行时确定。": "Solo comprueba si las ranuras y calidades dorado/morado tienen reglas activas; los resultados de evaluación y condiciones del primer afijo se determinan en ejecución."
   "只能从可用词条库里、且各流派转律词条库允许转出的词条中选择；动态类四个词条只要在可用词条库中即可选。": "Solo se puede elegir de la reserva de afijos disponibles y de lo permitido por la reserva de transmutación de cada estilo; los cuatro afijos dinámicos se pueden elegir siempre que estén en la reserva."
   "只评估本次自动调律实际勾选的规则与玩法，避免为本次不打算培养的方案消耗材料。": "Evalúa únicamente las reglas y modos marcados en esta armonización automática para no gastar materiales en planes que no vas a subir ahora."
-  "只读实例不能停用 MCP 服务，请在主实例操作": "Las instancias de solo lectura no pueden detener el servicio MCP; hazlo desde la instancia principal"
   可交换: Intercambiable
   可用词条库（全局，各部位词条混放）: Reserva de afijos disponibles (global, todas las ranuras mezcladas)
   可转律（取消后不做转律模拟）: Transmutable (desmarca para omitir la simulación de transmutación)
@@ -2167,12 +2158,8 @@ auto_strings:
   合并本组: Fusionar este grupo
   合计（白字）: Total (texto blanco)
   同名叠加: Acumulación del mismo nombre
-  同步接入配置: Sincronizar configuración de conexión
   名称已存在: El nombre ya existe
-  "启动 MCP 后，在 WorkBuddy 等外部 Agent 中交流流派和养成目标。AI 可以了解当前用户与全部用户、查询装备、扫描备战方案、生成新配置并启动调律。启用后每次主实例启动时自动开启服务并同步接入配置。": "Tras iniciar MCP, conversa sobre estilos y objetivos de desarrollo en agentes externos como WorkBuddy. La IA puede consultar el usuario actual y todos los usuarios, inspeccionar equipo, escanear preparaciones, generar configuraciones nuevas e iniciar la armonización. Al activarlo, el servicio arranca y sincroniza la conexión automáticamente con la instancia principal."
   启动大律准石数量检查: Iniciar comprobación de piedras de armonización mayores
-  "启动时会再次核对判定范围，并执行当前选中的设备；不会改变默认选择。": "Al iniciar se vuelve a verificar el ámbito de evaluación y se ejecuta en el dispositivo seleccionado actualmente; no cambia la selección predeterminada."
-  启动选中方案: Iniciar plan seleccionado
   启用判定: Activar evaluación
   "启用后，扫描到已锁定装备时直接保留，不进入调律、重置或回收流程。": "Al activarlo, el equipo bloqueado detectado en el escaneo se conserva tal cual sin entrar en armonización, restablecimiento ni reciclaje."
   "启用后，每实际开始调律 5 件装备时重新读取律准石；有效读数与缓存相差超过 1 个大律准石时记录错误日志。": "Al activarlo, vuelve a leer las piedras de armonización cada 5 piezas realmente armonizadas; registra un error si la lectura válida difiere de la caché en más de 1 piedra mayor."
@@ -2212,8 +2199,6 @@ auto_strings:
   对战类型: Tipo de combate
   导入出装搭配: Importar configuración
   导入毕业率方案: Importar plan de tasa de graduación
-  导出文件: Exportar archivo
-  导出路径需为绝对路径或以 ~/ 开头: La ruta de exportación debe ser absoluta o empezar por ~/
   "将出装搭配「{build}」导入备战方案「{plan}」，替换八个槽位的装备。\n原装备保留在当前用户装备库中，不会删除，也不会影响其他备战方案。\n同时应用该搭配的弓玦，战斗类型设为 PVE：\n{details}\n是否继续？": "¿Importar la configuración «{build}» en la preparación «{plan}» y sustituir los ocho espacios de equipo?\nEl equipo original se conserva en la biblioteca del usuario actual, no se elimina ni afecta a otras preparaciones.\nTambién aplica el Gongjue de la configuración y fija el tipo de combate en PVE:\n{details}\n¿Continuar?"
   "将承音装备的普通词条数值视为承音上限参与计算": "Tratar los valores de afijos normales del equipo Chengyin como tope Chengyin en el cálculo"
   尚无内置角色属性表: Aún no hay tabla integrada de atributos de personaje
@@ -2302,11 +2287,8 @@ auto_strings:
   旧版本 {index}: Versión anterior {index}
   普伤率: Tasa de daño normal
   普通用户不能写入系统预置: Los usuarios estándar no pueden escribir en preajustes del sistema
-  "普通规则调律：此基础组未启用毕业率判定。": "Armonización por reglas normales: este grupo base no tiene activada la evaluación por tasa de graduación."
   智能分析: Análisis inteligente
   智能调律: Armonización inteligente
-  "智能调律已停用，下次启动不会开启 MCP；已启动的游戏任务继续运行。": "Armonización inteligente desactivada; MCP no se iniciará en el próximo arranque. Las tareas de juego en curso continúan."
-  智能调律生成方案: Plan generado por armonización inteligente
   智能调律配置已暂存: Configuración de armonización inteligente en espera
   暂无毕业率方案: Aún no hay planes de tasa de graduación
   更改玩法类型: Cambiar tipo de combate
@@ -2317,14 +2299,12 @@ auto_strings:
   最终伤害判定率: Tasa final de resolución de daño
   "最终评级未达优秀 → 结束并保留装备": "Calificación final inferior a Excelente → finalizar y conservar el equipo"
   有未保存的更改: Hay cambios sin guardar
-  未匹配本次规则玩法: No coincide con el modo de esta regla
   未命名装备: Equipo sin nombre
   '未知技能: {name}': 'Habilidad desconocida: {name}'
   "未知档位保留为待补；心法和武学填 0 表示未装备。等级累计表只选对应档，不叠加其他等级。": "Los rangos desconocidos quedan pendientes; introduce 0 en técnica interna y arte marcial si no están equipados. La tabla acumulada por nivel solo toma el rango correspondiente sin sumar otros niveles."
   '未知的流派伤害模型: {name}': 'Modelo de daño de estilo desconocido: {name}'
   未知目标: Objetivo desconocido
   未知调律: Armonización desconocida
-  未能启动调律: No se pudo iniciar la armonización
   未评级（词条未满）: Sin calificar (afijos incompletos)
   "未达调律门槛时自上而下匹配，首条命中即生效；全部不命中则保留": "Por debajo del umbral de armonización, evalúa de arriba abajo; la primera coincidencia se aplica; si ninguna coincide, conserva"
   未选择玩法，不应用规则: Ningún modo seleccionado; no se aplican reglas
@@ -2343,7 +2323,6 @@ auto_strings:
   查看当前战斗属性的各项来源: Ver cada fuente de los atributos de combate actuales
   查看当前详情（{count}）: Ver detalles actuales ({count})
   查看最终伤害判定率: Ver tasa final de resolución de daño
-  查看生成方案并启动: Ver plan generado e iniciar
   "标识 key 须为小写字母开头的英文/数字/下划线": "La clave identificadora debe empezar por letra minúscula y usar solo letras inglesas, dígitos o guiones bajos"
   校验失败（未保存）：{err}: 'Error de validación (no guardado): {err}'
   校验规则: Reglas de validación
@@ -2480,18 +2459,14 @@ auto_strings:
   该装备没有普通定音: Este equipo no tiene entonación normal
   该项固定为 0，无需配置: Este campo es fijo en 0; no necesita configuración
   请先为当前备战方案选择玩法: Elige primero un modo para la preparación actual
-  请先启动 MCP 服务: Inicia primero el servicio MCP
-  "请先在 AI 设置的外部 Agent 中添加接入配置": "Añade primero una configuración de conexión en Ajustes → Ajustes de IA → Agente externo"
   "请先选择包含流派信息的备战方案": "Selecciona primero una preparación que contenga información de estilo"
   请先选择用户、备战方案及玩法: Selecciona primero usuario, preparación y modo
   请先选择用户和备战方案: Selecciona primero usuario y preparación
   请勾选至少一个「待调出」词条进行模拟: Marca al menos un afijo «Por obtener» para la simulación
   请填写方案名称并选择方案等级: Introduce el nombre del plan y elige un nivel de plan
   "请输入当前律准石数量（小律准石按 0.1 计）": "Introduce la cantidad actual de piedras de armonización (las menores cuentan como 0,1)"
-  请选择生成方案: Selecciona un plan generado
   调律处理: Gestión de armonización
   调律处理规则: Reglas de gestión de armonización
-  调律已启动，请在调律管理中查看进度。: Armonización iniciada; consulta el progreso en Gestión de armonización.
   "调律结束{suffix}：{total} 件装备，{rounds} 轮调律": "Armonización finalizada{suffix}: {total} piezas, {rounds} rondas"
   调律配置已保存并生效: Configuración de armonización guardada y activa
   "调律配置有未保存的更改，确定退出并放弃这些更改吗？": "La configuración de armonización tiene cambios sin guardar. ¿Salir y descartarlos?"
@@ -2518,14 +2493,11 @@ auto_strings:
   轮次：0: 'Rondas: 0'
   轮次：{n}: 'Rondas: {n}'
   还没有任何流派的伤害模型: Aún no hay ningún modelo de daño de estilo
-  "还没有生成方案，请先在 Agent 中生成。": "Aún no hay ningún plan generado; genéralo primero en el agente."
   "这里只汇总已录入的静态贡献，含估计值，尚不是完整角色面板。观测值仅供核对，不作为来源相加。条件效果不计入总量。": "Aquí solo se resumen las contribuciones estáticas introducidas, incluidos valores estimados; no es un panel completo del personaje. Los valores observados son solo de verificación y no se suman como fuentes. Los efectos condicionales no cuentan en el total."
   "进入调律前与每轮调律后的行为点）：按完整装备预期评级决策（首条命中）。无命中默认：未满 = 继续调律、词条满 = 结束并按设置锁定；材料不足/用户中断属阻断，不触发": "Puntos de comportamiento antes de armonizar y tras cada ronda): decide según la calificación prevista del equipo completo (primera coincidencia). Por defecto sin coincidencia: incompleto = continuar armonización; completo = detener y bloquear según ajustes. Falta de materiales / interrupción del usuario bloquean y no activan reglas"
   "进入调律前及每轮结束后自上而下匹配；全部不命中时未满继续、已满保留": "Antes de iniciar la armonización y tras cada ronda, evalúa de arriba abajo; si nada coincide, continúa si está incompleto o conserva si está completo"
-  选择 Agent 接入配置文件: Seleccionar archivo de configuración de conexión del agente
   "选择一件同类型装备，互换两者的普通定音属性。装备展示的定音类别和备战方案引用不会改变。": "Elige una pieza del mismo tipo para intercambiar sus afijos de entonación normal. La categoría de entonación mostrada y las referencias de preparación no cambiarán."
   选择原词条: Seleccionar afijo original
-  选择文件: Seleccionar archivo
   "选择流派会自动填入对应的两门武学并锁定；要自由搭配就选「不选择流派」": "Elegir un estilo rellena y bloquea automáticamente sus dos artes marciales; elige «Sin estilo» para combinar libremente"
   选择调律玩法: Seleccionar modo de armonización
   选择转律词条库（{school}）: Seleccionar reserva de afijos de transmutación ({school})
@@ -2601,12 +2573,6 @@ auto_strings:
   规则来源: Origen de reglas
   选择要引用的玩法: Selecciona un modo para referenciar
   调律配置来源: Origen de configuración de armonización
-  Agent 任务状态保存失败: Error al guardar el estado de tarea del agente
-  Agent 设置无法读取: No se pudieron leer los ajustes del agente
-  停用状态未保存: Estado desactivado sin guardar
-  无法读取 MCP 接入配置: No se pudo leer la configuración de conexión MCP
-  实际参与智能判定的方案: Planes realmente usados en la evaluación inteligente
-  未参与的方案或规则及原因: Planes o reglas no utilizados y motivo
   装备状态: Estado del equipo
   基础规则（单选）: Regla base (selección única)
   流派规则（可多选）: Reglas de estilo (selección múltiple)

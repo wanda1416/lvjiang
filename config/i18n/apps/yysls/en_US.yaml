@@ -1721,9 +1721,6 @@ auto_strings:
   "同一份配置里有引用，删除后会显示为未知套装：\n{items}": "Referenced in the same config; after deletion they will show as unknown sets:\n{items}"
   ' 级': ' Lv'
   F6 调律配置可新增/编辑规则组: 'F6: tuning config can add/edit rule groups'
-  "MCP 服务已启动，{agent} 接入配置已同步；重启无需重新导出。": "MCP service started; {agent} connection config synced. No re-export needed after restart."
-  "MCP 服务未启动。导出的配置包含私人连接令牌，请勿公开分享。": "MCP service not running. The exported config contains private connection tokens; do not share publicly."
-  MCP 端口: MCP Port
   PC 端兼容后台模式: PC background mode compatible
   PVE: PVE
   PVP: PVP
@@ -1768,7 +1765,6 @@ auto_strings:
   【调律潜力】: '[Tuning Potential]'
   "一次传律只提升一条词条，增量是该词条在当前等级普通满值的这个百分比。装备「养成」里按它估算承音喂满还需要几个传律石。": "Each Chimera transfer boosts one affix by this percentage of its normal cap at the current level. The equipment \"Grow\" tab uses it to estimate how many Chimera Stones are needed to fill it."
   一键勾选: Check All
-  下载 Agent: Download Agent
   不值得调律: Not worth tuning
   不分组: Ungrouped
   不添加: Do not add
@@ -1803,7 +1799,6 @@ auto_strings:
   "传律石不够（持有 {held} < 要求 {need}），跳过该装备": "Not enough Chimera Stones (have {held} < need {need}); skipping this piece"
   伤害建模: Damage Model
   "低于该等级的装备直接跳过，不进入任何判定": "Gear below this level is skipped entirely; no judgment is applied"
-  使用 Agent: Use Agent
   使用律准石缓存: Use Lv Stone cache
   保存到其他位置会另存一份，原搭配保留: Saving elsewhere creates a copy; the original loadout is preserved
   保存失败：{error}: 'Save failed: {error}'
@@ -1813,7 +1808,6 @@ auto_strings:
   候选装备最大可能毕业率: Candidate gear maximum possible graduation rate
   值得调律: Worth tuning
   假设视图: Assumption View
-  停用智能调律: Disable Smart Tuning
   先在表格里选中要删除的套装。: Select the set to delete in the table first.
   "全套最多 {count} 条词条，请先减少其他词条": "A full set allows at most {count} affixes; reduce others first"
   "全武学、奇术、对单位增伤仅作玩法说明 ⓘ": "All martial arts / mystic / single-target damage boosts are playstyle notes only ⓘ"
@@ -1872,7 +1866,6 @@ auto_strings:
   判定精准: Judged Precision
   "判定精准、判定会心、判定会意取面板黄字；直接会心、直接会意不受抗性。": "Judged Precision/Critical/Affinity use panel yellow text; Direct Critical and Direct Affinity are unaffected by resistance."
   "判定顺序：垃圾 → 一般 → 优秀 → 顶级，命中即定档": "Judgment order: Junk → Common → Excellent → Top; first match sets the grade"
-  刷新生成方案: Refresh Generated Plan
   刷新装备数据: Refresh Equipment Data
   刷新记录: Refresh Records
   副增伤词条: Secondary damage affix
@@ -1908,12 +1901,10 @@ auto_strings:
   "只在调律门槛判定时忽略已有的其他词条，以首词条胚子的最大潜力决定是否进入调律流程。": "Only ignores other existing affixes for the tuning threshold check; the first affix's maximum potential decides whether tuning starts."
   "不会改写装备；进入后的调律处理仍使用完整实际词条。": "Does not modify equipment; the tuning handler still uses the full actual affixes after entry."
   只影响本次计算，不会写进搭配: Affects this calculation only; nothing is written to the loadout
-  只有主实例可以启动 MCP 服务: Only the primary instance can start the MCP service
   只有开发模式可以指定保存位置: Only developer mode can specify a save location
   "只检查部位和金/紫品阶是否有启用规则；判定结果和首词条条件需在实际运行时确定。": "Only checks whether slots and gold/purple quality have active rules; judgment results and first-affix conditions are determined at runtime."
   "只能从可用词条库里、且各流派转律词条库允许转出的词条中选择；动态类四个词条只要在可用词条库中即可选。": "Can only pick from the available affix pool, restricted to what each school's transfer pool allows; the four dynamic affixes are selectable as long as they're in the pool."
   "只评估本次自动调律实际勾选的规则与玩法，避免为本次不打算培养的方案消耗材料。": "Only evaluates rules and playstyles actually checked for this auto-tuning run, avoiding material waste on plans not being grown this time."
-  "只读实例不能停用 MCP 服务，请在主实例操作": "Read-only instances cannot stop the MCP service; do it on the primary instance"
   可交换: Swappable
   可用词条库: Available Affix Pool
   可用词条库（全局，各部位词条混放）: Available Affix Pool (global, all slots mixed)
@@ -1923,15 +1914,11 @@ auto_strings:
   合并本组: Merge This Group
   合计（白字）: Total (white text)
   同名叠加: Same-name stacking
-  同步接入配置: Sync Connection Config
   名称不能为空。: Name cannot be empty.
   名称不能重复。: Name must be unique.
   名称已存在: Name already exists
   含首词条: Including first affix
-  "启动 MCP 后，在 WorkBuddy 等外部 Agent 中交流流派和养成目标。AI 可以了解当前用户与全部用户、查询装备、扫描备战方案、生成新配置并启动调律。启用后每次主实例启动时自动开启服务并同步接入配置。": "After starting MCP, discuss schools and growth goals in external agents like WorkBuddy. AI can inspect the current user and all users, query equipment, scan loadout plans, generate new configs and start tuning. When enabled, the service auto-starts and syncs connection config on every primary-instance launch."
   启动大律准石数量检查: Start Lv Stone count check
-  "启动时会再次核对判定范围，并执行当前选中的设备；不会改变默认选择。": "The judgment scope is re-verified at start, and the currently selected device runs; the default selection is unchanged."
-  启动选中方案: Start Selected Plan
   启用: Enable
   启用位置校验遍历策略: Enable positional traversal strategy
   启用判定: Enable Judgment
@@ -1991,8 +1978,6 @@ auto_strings:
   对战类型: Battle Type
   导入出装搭配: Import Loadout
   导入毕业率方案: Import Graduation Plan
-  导出文件: Export File
-  导出路径需为绝对路径或以 ~/ 开头: Export path must be absolute or start with ~/
   "将出装搭配「{build}」导入备战方案「{plan}」，替换八个槽位的装备。\n原装备保留在当前用户装备库中，不会删除，也不会影响其他备战方案。\n同时应用该搭配的弓玦，战斗类型设为 PVE：\n{details}\n是否继续？": "Import loadout \"{build}\" into plan \"{plan}\", replacing all eight slots.\nOriginal gear stays in the user's equipment library; nothing is deleted and other plans are unaffected.\nAlso applies the build's Gongjue and sets battle type to PVE:\n{details}\nContinue?"
   "将承音装备的普通词条数值视为承音上限参与计算": "Treat Chimera-enhanced gear's normal affix values as the Chimera cap for calculation"
   将选中规则上移一行: Move selected rule up
@@ -2139,12 +2124,9 @@ auto_strings:
   旧版本 {index}: Old version {index}
   普伤率: Normal Damage Rate
   普通用户不能写入系统预置: Regular users cannot write to system presets
-  "普通规则调律：此基础组未启用毕业率判定。": "Normal rule tuning: graduation judgment is not enabled for this base group."
   普通词组: Normal Group
   智能分析: Smart Analysis
   智能调律: Smart Tuning
-  "智能调律已停用，下次启动不会开启 MCP；已启动的游戏任务继续运行。": "Smart tuning disabled; MCP won't start on next launch. Running game tasks continue."
-  智能调律生成方案: Smart Tuning Generated Plan
   智能调律配置已暂存: Smart tuning config staged
   暂无毕业率方案: No graduation plans
   暂无调律历史记录: No tuning history records
@@ -2160,7 +2142,6 @@ auto_strings:
   最终评级未达优秀 → 结束并保留装备: Final grade below Excellent → stop and keep the gear
   最终词条: Final Affixes
   有未保存的更改: Unsaved changes
-  未匹配本次规则玩法: Not matched by this rule's playstyle
   未命名装备: Unnamed Equipment
   未备战: No Plan
   未对装备进行任何养成修改: No growth modifications applied to the equipment
@@ -2170,7 +2151,6 @@ auto_strings:
   '未知的流派伤害模型: {name}': 'Unknown school damage model: {name}'
   未知目标: Unknown Target
   未知调律: Unknown Tuning
-  未能启动调律: Failed to start tuning
   未评级（词条未满）: Ungraded (affixes not full)
   "未达调律门槛时自上而下匹配，首条命中即生效；全部不命中则保留": "Below the tuning threshold, match top-down; first hit takes effect; no hit → keep"
   未选择玩法，不应用规则: No playstyle selected; rules not applied
@@ -2195,7 +2175,6 @@ auto_strings:
   查看当前战斗属性的各项来源: View each source of the current battle attributes
   查看当前详情（{count}）: View current details ({count})
   查看最终伤害判定率: View final damage judgment rate
-  查看生成方案并启动: View generated plan and start
   标准名称: Standard Name
   "标识 key 须为小写字母开头的英文/数字/下划线": "Identifier key must start with a lowercase letter; English letters, digits, underscores only"
   校验失败（未保存）：{err}: 'Validation failed (not saved): {err}'
@@ -2414,8 +2393,6 @@ auto_strings:
   请一次添加一个名称，无需使用逗号分隔。: Add one name at a time; no commas needed.
   请先为当前备战方案选择玩法: Pick a playstyle for the current loadout plan first
   请先删除该玩法下的出装搭配：{builds}: 'Delete the loadouts under this playstyle first: {builds}'
-  请先启动 MCP 服务: Start the MCP service first
-  "请先在 AI 设置的外部 Agent 中添加接入配置": "Add a connection config in Settings → AI Settings → External Agent first"
   请先在列表中选中要删除的规则组: Select the rule groups to delete in the list first
   请先在列表中选中要复制的规则组: Select the rule groups to copy in the list first
   请先在左侧启用至少一个调律规则: Enable at least one tuning rule on the left first
@@ -2429,12 +2406,10 @@ auto_strings:
   请填写方案名称并选择方案等级: Fill in the plan name and pick a plan level
   请至少选择首词条: Select at least the first affix
   "请输入当前律准石数量（小律准石按 0.1 计）": "Enter the current Lv Stone count (minor stones count as 0.1)"
-  请选择生成方案: Select a generated plan
   调律 {count}: Tuned {count}
   调律后回收: Recycle after tuning
   调律处理: Tuning Handler
   调律处理规则: Tuning Handler Rules
-  调律已启动，请在调律管理中查看进度。: Tuning started; check progress in Tuning Manager.
   调律状态: Tuning Status
   调律管理: Tuning Manager
   "调律结束{suffix}：{total} 件装备，{rounds} 轮调律": "Tuning finished{suffix}: {total} pieces, {rounds} rounds"
@@ -2473,15 +2448,12 @@ auto_strings:
   轮次：{n}: 'Rounds: {n}'
   运行时校验缓存: Runtime Verification Cache
   还没有任何流派的伤害模型: No school damage model yet
-  还没有生成方案，请先在 Agent 中生成。: No generated plan yet; generate one in the Agent first.
   "这里只汇总已录入的静态贡献，含估计值，尚不是完整角色面板。观测值仅供核对，不作为来源相加。条件效果不计入总量。": "This summarizes only entered static contributions, including estimates — not a full character panel. Observed values are for verification only and aren't summed as sources. Conditional effects aren't counted in the total."
   "进入调律前与每轮调律后的行为点）：按完整装备预期评级决策（首条命中）。无命中默认：未满 = 继续调律、词条满 = 结束并按设置锁定；材料不足/用户中断属阻断，不触发": "Behavior points before tuning and after each round): decides by full-equipment expected grade (first match). Default no-hit: not full = continue tuning; full = stop and lock per settings. Material shortage / user interrupt are blocking, not triggered"
   "进入调律前及每轮结束后自上而下匹配；全部不命中时未满继续、已满保留": "Before tuning starts and after each round, match top-down; no hit → continue if not full, keep if full"
-  选择 Agent 接入配置文件: Select Agent connection config file
   选择{title}词条: Select {title} affix
   "选择一件同类型装备，互换两者的普通定音属性。装备展示的定音类别和备战方案引用不会改变。": "Pick a same-type piece to swap both gears' normal Attunement affixes. The displayed Attunement category and loadout plan references are unchanged."
   选择原词条: Select Original Affix
-  选择文件: Select File
   选择条件词条: Select Condition Affix
   "选择流派会自动填入对应的两门武学并锁定；要自由搭配就选「不选择流派」": "Picking a school auto-fills and locks both martial arts; choose \"No school\" for free combination"
   选择词条: Select Affix
@@ -2592,12 +2564,6 @@ auto_strings:
   规则来源: Rule Source
   选择要引用的玩法: Select a playstyle to reference
   调律配置来源: Tuning Config Source
-  Agent 任务状态保存失败: Failed to save Agent task state
-  Agent 设置无法读取: Could not read Agent settings
-  停用状态未保存: Disabled state not saved
-  无法读取 MCP 接入配置: Could not read the MCP connection config
-  实际参与智能判定的方案: Plans actually used for smart judging
-  未参与的方案或规则及原因: Plans or rules not used, and why
   材料: Materials
   装备状态: Equipment State
   全局开关: Global Switches

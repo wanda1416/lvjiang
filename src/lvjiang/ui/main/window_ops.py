@@ -823,8 +823,11 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
     def _on_capture_method_changed(self, state):
         """修改下一次设备连接使用的截图方式。"""
         if state:
-            default_method = getattr(
-                getattr(self, "_user_config", None), "android_capture_method", "scrcpy")
+            user_config = self._user_config if hasattr(self, "_user_config") else None
+            default_method = (
+                getattr(user_config, "android_capture_method", "scrcpy")
+                if user_config is not None else "scrcpy"
+            )
             method = "scrcpy_eco" if default_method == "scrcpy_eco" else "scrcpy"
         else:
             method = "screencap"

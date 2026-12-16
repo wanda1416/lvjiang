@@ -37,7 +37,7 @@ def test_device_lists_tuning_without_exposing_other_dedicated_tasks(monkeypatch)
 
     assert "auto_tuning" not in [item["id"] for item in discovery.list_exposed_scripts("android")]
     tasks = json.loads(task_runner.list_tasks())["tasks"]
-    assert tasks == [{"id": "auto_tuning", "name": "自动调律", "source": "class"}]
+    assert tasks == [{"id": "auto_tuning", "name": "自动调律", "source": "class", "batchable": True}]
     monkeypatch.setattr(discovery, "load_preferences",
                         lambda: DailyScriptPrefs([], {"auto_tuning": False}, {}))
     assert json.loads(task_runner.list_tasks())["tasks"] == []

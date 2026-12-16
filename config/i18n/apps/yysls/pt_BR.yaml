@@ -2031,9 +2031,6 @@ auto_strings:
   "同一份配置里有引用，删除后会显示为未知套装：\n{items}": "Referenciado na mesma configuração; após a exclusão, aparecerá como conjunto desconhecido:\n{items}"
   ' 级': ' Nv.'
   F6 调律配置可新增/编辑规则组: 'F6: Config. de afinação pode adicionar/editar grupos de regras'
-  "MCP 服务已启动，{agent} 接入配置已同步；重启无需重新导出。": "Serviço MCP iniciado; configuração de conexão de {agent} sincronizada. Não é preciso reexportar após reiniciar."
-  "MCP 服务未启动。导出的配置包含私人连接令牌，请勿公开分享。": "Serviço MCP não está em execução. A configuração exportada contém tokens privados de conexão; não compartilhe publicamente."
-  MCP 端口: Porta MCP
   PC 端兼容后台模式: Compatível com modo em segundo plano no PC
   PVE: PVE
   PVP: PVP
@@ -2071,7 +2068,6 @@ auto_strings:
   【完整定级】: '[Classificação completa]'
   【调律潜力】: '[Potencial de afinação]'
   一键勾选: Marcar tudo
-  下载 Agent: Baixar Agent
   不添加: Não adicionar
   不选择流派: Sem estilo
   不选择玩法: Sem modo
@@ -2094,7 +2090,6 @@ auto_strings:
   传入玩法: Estilo de jogo (passado)
   伤害建模: Modelo de dano
   "低于该等级的装备直接跳过，不进入任何判定": "Equipamentos abaixo deste nível são ignorados por completo; nenhuma avaliação é aplicada"
-  使用 Agent: Usar Agent
   使用律准石缓存: Usar cache de Pedras de Afinação
   "保存到其他位置会另存一份，原搭配保留": "Salvar em outro local cria uma cópia; a montagem original é preservada"
   保存失败：{error}: 'Falha ao salvar: {error}'
@@ -2102,7 +2097,6 @@ auto_strings:
   保存成长状态: Salvar estado de evolução
   保护跳过: Protegido; ignorado
   候选装备最大可能毕业率: Taxa de graduação máxima possível do equipamento candidato
-  停用智能调律: Desativar afinação inteligente
   先在表格里选中要删除的套装。: Selecione primeiro na tabela o conjunto que deseja excluir.
   "全套最多 {count} 条词条，请先减少其他词条": "Um conjunto completo permite no máximo {count} afixos; reduza outros primeiro"
   关联套装: Conjunto vinculado
@@ -2131,7 +2125,6 @@ auto_strings:
   判定精准: Precisão avaliada
   "判定精准、判定会心、判定会意取面板黄字；直接会心、直接会意不受抗性。": "Precisão, Crítico e Afinidade avaliados usam o texto amarelo do painel; Crítico direto e Afinidade direta não sofrem resistência."
   "判定顺序：垃圾 → 一般 → 优秀 → 顶级，命中即定档": "Ordem de avaliação: Lixo → Normal → Excelente → Topo; a primeira correspondência define a nota"
-  刷新生成方案: Atualizar plano gerado
   副增伤词条: Afixo secundário de dano
   "勾选参与候选筛选的玩法；装备只要有一条玩法达标就保留": "Marque os estilos de jogo usados na filtragem de candidatos; o equipamento que atender a qualquer estilo é mantido"
   "勾选后，满承音假设会把本件当作承音装备计算；只影响计算，不改变装备的承音状态": "Quando marcado, a hipótese Chengyin máximo trata esta peça como Chengyin apenas para cálculo; o estado real do equipamento não muda"
@@ -2152,12 +2145,10 @@ auto_strings:
   "只在调律门槛判定时忽略已有的其他词条，以首词条胚子的最大潜力决定是否进入调律流程。": "Ignora outros afixos existentes apenas na verificação do limite de afinação; o potencial máximo do primeiro afixo decide se inicia a afinação."
   "不会改写装备；进入后的调律处理仍使用完整实际词条。": "Não altera o equipamento; após entrar, o processamento de afinação continua usando todos os afixos reais."
   只影响本次计算，不会写进搭配: Afeta apenas este cálculo; nada é gravado na montagem
-  只有主实例可以启动 MCP 服务: Somente a instância principal pode iniciar o serviço MCP
   只有开发模式可以指定保存位置: Somente o modo desenvolvedor pode especificar o local de salvamento
   "只检查部位和金/紫品阶是否有启用规则；判定结果和首词条条件需在实际运行时确定。": "Verifica apenas se espaços e qualidades dourada/roxa possuem regras ativas; resultados de avaliação e condições do primeiro afixo são definidos em tempo de execução."
   "只能从可用词条库里、且各流派转律词条库允许转出的词条中选择；动态类四个词条只要在可用词条库中即可选。": "Só é possível escolher do banco de afixos disponíveis, limitado ao que o banco de transmutação de cada estilo permite; os quatro afixos dinâmicos ficam disponíveis desde que estejam no banco."
   "只评估本次自动调律实际勾选的规则与玩法，避免为本次不打算培养的方案消耗材料。": "Avalia apenas as regras e estilos realmente marcados para esta afinação automática, evitando gastar materiais em planos que não serão evoluídos agora."
-  "只读实例不能停用 MCP 服务，请在主实例操作": "Instâncias somente leitura não podem parar o serviço MCP; faça isso na instância principal"
   可交换: Trocável
   可用词条库（全局，各部位词条混放）: Banco de afixos disponíveis (global, todos os espaços misturados)
   可转律（取消后不做转律模拟）: Transmutável (desmarque para pular a simulação de transmutação)
@@ -2165,12 +2156,8 @@ auto_strings:
   合并本组: Mesclar este grupo
   合计（白字）: Total (texto branco)
   同名叠加: Acúmulo de homônimos
-  同步接入配置: Sincronizar configuração de conexão
   名称已存在: O nome já existe
-  "启动 MCP 后，在 WorkBuddy 等外部 Agent 中交流流派和养成目标。AI 可以了解当前用户与全部用户、查询装备、扫描备战方案、生成新配置并启动调律。启用后每次主实例启动时自动开启服务并同步接入配置。": "Após iniciar o MCP, converse sobre estilos e metas de evolução em agentes externos como o WorkBuddy. A IA pode consultar o usuário atual e todos os usuários, verificar equipamentos, escanear equipagens, gerar novas configurações e iniciar a afinação. Quando ativado, o serviço inicia e sincroniza a configuração automaticamente a cada abertura da instância principal."
   启动大律准石数量检查: Iniciar verificação de Pedras de Afinação Maiores
-  "启动时会再次核对判定范围，并执行当前选中的设备；不会改变默认选择。": "O escopo de avaliação é reconfirmado ao iniciar e o dispositivo selecionado é executado; a seleção padrão não é alterada."
-  启动选中方案: Iniciar plano selecionado
   启用判定: Ativar avaliação
   "启用后，扫描到已锁定装备时直接保留，不进入调律、重置或回收流程。": "Quando ativado, equipamentos bloqueados encontrados no escaneamento são mantidos como estão, pulando afinação, reinício e reciclagem."
   "启用后，每实际开始调律 5 件装备时重新读取律准石；有效读数与缓存相差超过 1 个大律准石时记录错误日志。": "Quando ativado, relê as Pedras de Afinação a cada 5 peças efetivamente afinadas; registra erro se a leitura diferir do cache em mais de 1 Pedra Maior."
@@ -2210,8 +2197,6 @@ auto_strings:
   对战类型: Tipo de batalha
   导入出装搭配: Importar montagem
   导入毕业率方案: Importar plano de graduação
-  导出文件: Exportar arquivo
-  导出路径需为绝对路径或以 ~/ 开头: O caminho de exportação deve ser absoluto ou começar com ~/
   "将出装搭配「{build}」导入备战方案「{plan}」，替换八个槽位的装备。\n原装备保留在当前用户装备库中，不会删除，也不会影响其他备战方案。\n同时应用该搭配的弓玦，战斗类型设为 PVE：\n{details}\n是否继续？": "Importar a montagem \"{build}\" para a equipagem \"{plan}\", substituindo todos os oito espaços.\nOs equipamentos originais permanecem na biblioteca do usuário; nada é excluído e outros planos não são afetados.\nTambém aplica o Gongjue da montagem e define o tipo de batalha como PVE:\n{details}\nContinuar?"
   "将承音装备的普通词条数值视为承音上限参与计算": "Considerar os valores de afixos comuns de equipamentos Chengyin como no limite de Chengyin para o cálculo"
   尚无内置角色属性表: Ainda não há tabela integrada de atributos de personagem
@@ -2300,11 +2285,8 @@ auto_strings:
   旧版本 {index}: Versão antiga {index}
   普伤率: Taxa de dano normal
   普通用户不能写入系统预置: Usuários comuns não podem gravar em predefinições do sistema
-  "普通规则调律：此基础组未启用毕业率判定。": "Afinação por regras comuns: a avaliação de taxa de graduação não está ativada para este grupo base."
   智能分析: Análise inteligente
   智能调律: Afinação inteligente
-  "智能调律已停用，下次启动不会开启 MCP；已启动的游戏任务继续运行。": "Afinação inteligente desativada; o MCP não será iniciado na próxima abertura. Tarefas do jogo já em execução continuam."
-  智能调律生成方案: Plano gerado pela afinação inteligente
   智能调律配置已暂存: Configuração de afinação inteligente preparada
   暂无毕业率方案: Sem planos de graduação
   更改玩法类型: Alterar tipo de modo
@@ -2315,14 +2297,12 @@ auto_strings:
   最终伤害判定率: Taxa final de avaliação de dano
   最终评级未达优秀 → 结束并保留装备: Classificação final abaixo de Excelente → parar e manter o equipamento
   有未保存的更改: Há alterações não salvas
-  未匹配本次规则玩法: Não corresponde ao estilo desta regra
   未命名装备: Equipamento sem nome
   '未知技能: {name}': 'Habilidade desconhecida: {name}'
   "未知档位保留为待补；心法和武学填 0 表示未装备。等级累计表只选对应档，不叠加其他等级。": "Níveis desconhecidos ficam pendentes; informe 0 para Arte Interior e Arte Marcial se não equipados. A tabela acumulada de nível escolhe apenas o nível correspondente, sem somar outros."
   '未知的流派伤害模型: {name}': 'Modelo de dano de estilo desconhecido: {name}'
   未知目标: Alvo desconhecido
   未知调律: Afinação desconhecida
-  未能启动调律: Falha ao iniciar a afinação
   未评级（词条未满）: Sem classificação (afixos incompletos)
   "未达调律门槛时自上而下匹配，首条命中即生效；全部不命中则保留": "Abaixo do limite de afinação, avalia de cima para baixo; a primeira correspondência entra em vigor; sem correspondência → manter"
   未选择玩法，不应用规则: Nenhum estilo selecionado; regras não aplicadas
@@ -2341,7 +2321,6 @@ auto_strings:
   查看当前战斗属性的各项来源: Ver cada fonte dos atributos de combate atuais
   查看当前详情（{count}）: Ver detalhes atuais ({count})
   查看最终伤害判定率: Ver taxa final de avaliação de dano
-  查看生成方案并启动: Ver plano gerado e iniciar
   "标识 key 须为小写字母开头的英文/数字/下划线": "A chave identificadora deve começar com letra minúscula; apenas letras, dígitos e sublinhados"
   校验失败（未保存）：{err}: 'Falha na validação (não salvo): {err}'
   校验规则: Regras de validação
@@ -2478,18 +2457,14 @@ auto_strings:
   该装备没有普通定音: Este equipamento não possui sintonização comum
   该项固定为 0，无需配置: Este item é fixo em 0; não precisa configurar
   请先为当前备战方案选择玩法: Escolha primeiro um estilo de jogo para a equipagem atual
-  请先启动 MCP 服务: Inicie primeiro o serviço MCP
-  "请先在 AI 设置的外部 Agent 中添加接入配置": "Adicione primeiro uma configuração de conexão em Configurações → Configurações de IA → Agent externo"
   请先选择包含流派信息的备战方案: Selecione primeiro uma equipagem que contenha informações de estilo
   请先选择用户、备战方案及玩法: Selecione primeiro o usuário, a equipagem e o estilo de jogo
   请先选择用户和备战方案: Selecione primeiro o usuário e a equipagem
   请勾选至少一个「待调出」词条进行模拟: Marque pelo menos um afixo "A afinar" para a simulação
   请填写方案名称并选择方案等级: Preencha o nome do plano e escolha um nível de plano
   "请输入当前律准石数量（小律准石按 0.1 计）": "Informe a quantidade atual de Pedras de Afinação (pedras menores contam como 0,1)"
-  请选择生成方案: Selecione um plano gerado
   调律处理: Processamento de afinação
   调律处理规则: Regras de processamento de afinação
-  "调律已启动，请在调律管理中查看进度。": "Afinação iniciada; acompanhe o progresso em Gerenciamento de afinação."
   "调律结束{suffix}：{total} 件装备，{rounds} 轮调律": "Afinação concluída{suffix}: {total} peças, {rounds} rodadas"
   调律配置已保存并生效: Configuração de afinação salva e ativa
   "调律配置有未保存的更改，确定退出并放弃这些更改吗？": "A configuração de afinação possui alterações não salvas; sair e descartá-las?"
@@ -2516,14 +2491,11 @@ auto_strings:
   轮次：0: 'Rodadas: 0'
   轮次：{n}: 'Rodadas: {n}'
   还没有任何流派的伤害模型: Ainda não há nenhum modelo de dano de estilo
-  还没有生成方案，请先在 Agent 中生成。: Ainda não há plano gerado; gere um primeiro no Agent.
   "这里只汇总已录入的静态贡献，含估计值，尚不是完整角色面板。观测值仅供核对，不作为来源相加。条件效果不计入总量。": "Aqui são resumidas apenas contribuições estáticas registradas, incluindo estimativas — ainda não é o painel completo do personagem. Valores observados servem só para conferência e não são somados como fontes. Efeitos condicionais não entram no total."
   "进入调律前与每轮调律后的行为点）：按完整装备预期评级决策（首条命中）。无命中默认：未满 = 继续调律、词条满 = 结束并按设置锁定；材料不足/用户中断属阻断，不触发": "Pontos de comportamento antes de afinar e após cada rodada): decide pela classificação esperada do equipamento completo (primeira correspondência). Padrão sem correspondência: incompleto = continuar afinação; completo = encerrar e bloquear conforme configuração; falta de material ou interrupção do usuário bloqueiam e não disparam"
   "进入调律前及每轮结束后自上而下匹配；全部不命中时未满继续、已满保留": "Antes de afinar e após cada rodada, avalia de cima para baixo; sem correspondência → continua se incompleto, mantém se completo"
-  选择 Agent 接入配置文件: Selecionar arquivo de configuração de conexão do Agent
   "选择一件同类型装备，互换两者的普通定音属性。装备展示的定音类别和备战方案引用不会改变。": "Escolha uma peça do mesmo tipo para trocar a sintonização comum entre ambas. A categoria de sintonização exibida e as referências da equipagem não mudam."
   选择原词条: Selecionar afixo original
-  选择文件: Selecionar arquivo
   "选择流派会自动填入对应的两门武学并锁定；要自由搭配就选「不选择流派」": "Escolher um estilo preenche e bloqueia automaticamente as duas artes marciais; selecione \"Sem estilo\" para combinar livremente"
   选择调律玩法: Selecionar estilo de afinação
   选择转律词条库（{school}）: Selecionar banco de afixos de transmutação ({school})
@@ -2599,12 +2571,6 @@ auto_strings:
   规则来源: Origem da regra
   选择要引用的玩法: Selecione um estilo de jogo para referenciar
   调律配置来源: Origem da configuração de afinação
-  Agent 任务状态保存失败: Falha ao salvar estado da tarefa do Agent
-  Agent 设置无法读取: Não foi possível ler as configurações do Agent
-  停用状态未保存: Estado desativado não salvo
-  无法读取 MCP 接入配置: Não foi possível ler a configuração de conexão do MCP
-  实际参与智能判定的方案: Planos efetivamente usados na avaliação inteligente
-  未参与的方案或规则及原因: Planos ou regras não usados e motivo
   装备状态: Estado do equipamento
   基础规则（单选）: Regra base (seleção única)
   流派规则（可多选）: Regras de estilo de jogo (seleção múltipla)

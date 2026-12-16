@@ -519,11 +519,12 @@ class ReferenceManagerDialog(EscapeCloseConfirmationMixin, QDialog):
             return
 
         import cv2
-        from PIL import Image
         try:
-            # PIL 读中文路径 → numpy → cv2 BGR
-            img_rgb = np.array(Image.open(path))
-            img = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2BGR)
+            # np.fromfile + cv2.imdecode 支持中文路径并统一输出 BGR
+            data = np.fromfile(path, dtype=np.uint8)
+            img = cv2.imdecode(data, cv2.IMREAD_COLOR)
+            if img is None:
+                raise ValueError("图像解码失败")
         except Exception as e:
             QMessageBox.warning(self, tr("错误"), f"无法读取图片:\n{path}\n{e}")
             return

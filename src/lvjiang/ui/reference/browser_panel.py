@@ -613,14 +613,15 @@ class BrowserPanel(QWidget):
     def _load_thumbnail(self, filename: str) -> QImage | None:
         """加载参考图并生成缩略图"""
         import cv2
-        from PIL import Image
         path = self._db.image_path(filename)
         try:
-            img_rgb = np.array(Image.open(path))
-            bgr = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2BGR)
+            data = np.fromfile(str(path), dtype=np.uint8)
+            bgr = cv2.imdecode(data, cv2.IMREAD_COLOR)
+            if bgr is None:
+                return None
             h, w = bgr.shape[:2]
             scale = min(THUMB_SIZE / w, THUMB_SIZE / h)
-            new_w, new_h = int(w * scale), int(h * scale)
+            new_w, new_h = max(1, int(w * scale)), max(1, int(h * scale))
             resized = cv2.resize(bgr, (new_w, new_h))
             rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB)
             return QImage(bytes(rgb.copy().data), new_w, new_h, new_w * 3, QImage.Format.Format_RGB888)

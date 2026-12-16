@@ -12,7 +12,6 @@ from pathlib import Path
 import cv2
 import numpy as np
 from loguru import logger
-from PIL import Image
 
 from lvjiang.core.reference_db import (
     ReferenceDatabase,
@@ -141,8 +140,11 @@ class ReferenceMatcher:
 
     def _load_image(self, path: Path) -> np.ndarray:
         """加载图像文件（支持中文路径）"""
-        img_rgb = np.array(Image.open(path))
-        return cv2.cvtColor(img_rgb, cv2.COLOR_RGB2BGR)
+        data = np.fromfile(str(path), dtype=np.uint8)
+        img = cv2.imdecode(data, cv2.IMREAD_COLOR)
+        if img is None:
+            raise ValueError(f"无法解码图像: {path}")
+        return img
 
     def reload(self):
         """强制重新加载参考图"""

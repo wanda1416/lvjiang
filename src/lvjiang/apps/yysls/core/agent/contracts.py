@@ -1,8 +1,7 @@
 """MCP 字段说明；领域值及规则合法性仍由现有解析器判定。"""
 from typing import Annotated
 
-from pydantic import Field
-
+from .....core.ai.agent_mcp import JsonSchema
 from ...config.auto_tuning_config import default_auto_tuning_config
 from ...config.tune_slots import DEFAULT_SLOTS
 
@@ -54,8 +53,8 @@ _PAYLOAD = {
     },
 }
 
-GenerationPayload = Annotated[dict, Field(json_schema_extra=_PAYLOAD)]
-PlanOverrides = Annotated[dict, Field(json_schema_extra=_OVERRIDES)]
-TuningPatch = Annotated[dict, Field(json_schema_extra={
+GenerationPayload = Annotated[dict, JsonSchema(_PAYLOAD)]
+PlanOverrides = Annotated[dict, JsonSchema(_OVERRIDES)]
+TuningPatch = Annotated[dict, JsonSchema({
     "type": "object", "additionalProperties": False, "properties": _SETTINGS,
 })]

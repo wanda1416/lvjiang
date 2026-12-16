@@ -9,11 +9,54 @@ import secrets
 import socket
 import threading
 from collections.abc import Callable
-from typing import Any
+from dataclasses import dataclass
+from types import UnionType
+from typing import Annotated, Any, Union, get_args, get_origin
 
 LV1_REQUIRED_MESSAGE = "MCP 功能需要激活 Lv1，请在设置的「功能激活」中激活"
 DEFAULT_MCP_PORT = 18765
 
+
+@dataclass(frozen=True)
+class JsonSchema:
+    """领域层附在 ``Annotated[T, JsonSchema({...})]`` 上的纯标准库 JSON Schema 声明。
+
+    避免领域层在桌面启动路径上直接依赖 pydantic；仅在注册到 MCP 传输层时转为 ``Field``。
+    """
+
+    extra: dict[str, Any]
+
+
+def _bind_pydantic_schemas(annotation: Any) -> Any:
+    """将注解中的 ``JsonSchema`` 转为 ``pydantic.Field(json_schema_extra=...)``。"""
+    origin = get_origin(annotation)
+    if origin is Annotated:
+        from pydantic import Field
+
+        base, *meta = get_args(annotation)
+        bound_base = _bind_pydantic_schemas(base)
+        bound_meta = [
+            Field(json_schema_extra=item.extra) if isinstance(item, JsonSchema) else item
+            for item in meta
+        ]
+        return Annotated[(bound_base, *bound_meta)]
+    if origin in (Union, UnionType):
+        return Union[tuple(_bind_pydantic_schemas(arg) for arg in get_args(annotation))]
+    return annotation
+
+
+async def _read_asgi_json(receive: Callable) -> Any:
+    """直接从 ASGI ``receive`` 读取请求体并解析 JSON，避免显式依赖 starlette。"""
+    chunks: list[bytes] = []
+    while True:
+        message = await receive()
+        body = message.get("body", b"")
+        if body:
+            chunks.append(body)
+        if not message.get("more_body", False):
+            break
+    raw = b"".join(chunks)
+    return json.loads(raw.decode("utf-8")) if raw else None
 
 def has_agent_access() -> bool:
     """Use the application's authoritative current entitlement."""
@@ -54,7 +97,13 @@ class LocalMCPServer:
 
         # Resolve domain annotations in their original module before wrapping;
         # the SDK otherwise resolves postponed names against this transport module.
-        invoke.__signature__ = inspect.signature(function, eval_str=True)  # type: ignore[attr-defined]
+        sig = inspect.signature(function, eval_str=True)
+        bound_params = [
+            param.replace(annotation=_bind_pydantic_schemas(param.annotation))
+            if param.annotation is not inspect.Parameter.empty else param
+            for param in sig.parameters.values()
+        ]
+        invoke.__signature__ = sig.replace(parameters=bound_params)  # type: ignore[attr-defined]
         return invoke
 
     @property
@@ -89,14 +138,12 @@ class LocalMCPServer:
             # Gate the whole protocol, including initialization, discovery and resources.
             # Check every request so an existing connection cannot outlive its entitlement.
             if not self._lv1_check():
-                from starlette.requests import Request
-
                 denial: dict = {"error": {"code": "lv1_required", "message": LV1_REQUIRED_MESSAGE}}
                 status = 403
                 if scope["method"] == "POST":
                     try:
-                        request = await Request(scope, receive).json()
-                    except ValueError:
+                        request = await _read_asgi_json(receive)
+                    except (ValueError, UnicodeDecodeError):
                         request = None
                     if isinstance(request, dict) and request.get("jsonrpc") == "2.0" and "id" in request:
                         # Protocol errors let MCP clients display the activation hint,

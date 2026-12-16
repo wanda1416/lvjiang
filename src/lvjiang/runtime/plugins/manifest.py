@@ -1,16 +1,160 @@
 """插件静态清单（``plugin.toml``）解析、发现与版本兼容性校验。"""
 from __future__ import annotations
 
+import ast
 import importlib.resources
-import tomllib
 import zipfile
 from pathlib import Path
+from typing import Any
 
 from packaging.version import InvalidVersion, Version
 
 from .contracts import PLUGIN_API_VERSION, PluginEntrypoints, PluginManifest
 
 MANIFEST_FILENAME = "plugin.toml"
+
+
+def _strip_toml_comment(line: str) -> str:
+    """剥离 TOML 行尾 `#` 注释，保留引号字符串内的 `#`。"""
+    in_quote: str | None = None
+    escaped = False
+    for idx, ch in enumerate(line):
+        if escaped:
+            escaped = False
+            continue
+        if ch == "\\" and in_quote == '"':
+            escaped = True
+            continue
+        if ch in ('"', "'"):
+            if in_quote is None:
+                in_quote = ch
+            elif in_quote == ch:
+                in_quote = None
+            continue
+        if ch == "#" and in_quote is None:
+            return line[:idx]
+    return line
+
+
+def _parse_toml_value(raw: str) -> Any:
+    """解析 plugin.toml 常用的标量与数组值（Python 3.10 无 tomllib 时的回退）。"""
+    val = raw.strip()
+    if val == "true":
+        return True
+    if val == "false":
+        return False
+    if val.startswith("[") and val.endswith("]"):
+        inner = val[1:-1].strip()
+        if not inner:
+            return []
+        items: list[Any] = []
+        buf: list[str] = []
+        in_quote: str | None = None
+        escaped = False
+        for ch in inner:
+            if escaped:
+                buf.append(ch)
+                escaped = False
+                continue
+            if ch == "\\" and in_quote == '"':
+                buf.append(ch)
+                escaped = True
+                continue
+            if ch in ('"', "'"):
+                if in_quote is None:
+                    in_quote = ch
+                elif in_quote == ch:
+                    in_quote = None
+                buf.append(ch)
+                continue
+            if ch == "," and in_quote is None:
+                part = "".join(buf).strip()
+                if part:
+                    items.append(_parse_toml_value(part))
+                buf.clear()
+                continue
+            buf.append(ch)
+        tail = "".join(buf).strip()
+        if tail:
+            items.append(_parse_toml_value(tail))
+        return items
+    try:
+        return ast.literal_eval(val)
+    except (SyntaxError, ValueError) as exc:
+        raise ValueError(f"无法解析 TOML 值: {val!r}") from exc
+
+
+def _parse_simple_toml(text: str) -> dict[str, Any]:
+    """轻量 TOML 解析回退：供 Python 3.10（Android Chaquopy）解析 plugin.toml。"""
+    root: dict[str, Any] = {}
+    current: dict[str, Any] = root
+    pending_key: str | None = None
+    pending_buf: list[str] = []
+    bracket_depth = 0
+
+    def _commit_assignment(key: str, raw_val: str) -> None:
+        clean_key = key.strip()
+        if (clean_key.startswith('"') and clean_key.endswith('"')) or (
+            clean_key.startswith("'") and clean_key.endswith("'")
+        ):
+            clean_key = str(ast.literal_eval(clean_key))
+        current[clean_key] = _parse_toml_value(raw_val)
+
+    for raw_line in text.splitlines():
+        line = _strip_toml_comment(raw_line).strip()
+        if not line:
+            continue
+        if pending_key is not None:
+            pending_buf.append(line)
+            bracket_depth += line.count("[") - line.count("]")
+            if bracket_depth <= 0:
+                _commit_assignment(pending_key, " ".join(pending_buf))
+                pending_key = None
+                pending_buf.clear()
+                bracket_depth = 0
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            sec_path = [p.strip() for p in line[1:-1].split(".") if p.strip()]
+            if not sec_path:
+                raise ValueError(f"无效 TOML 表头: {line!r}")
+            target = root
+            for part in sec_path:
+                node = target.setdefault(part, {})
+                if not isinstance(node, dict):
+                    raise ValueError(f"TOML 键冲突: {part!r}")
+                target = node
+            current = target
+            continue
+        if "=" not in line:
+            raise ValueError(f"无效 TOML 语句: {line!r}")
+        key, rhs = line.split("=", 1)
+        rhs = rhs.strip()
+        depth = rhs.count("[") - rhs.count("]")
+        if depth > 0:
+            pending_key = key
+            pending_buf = [rhs]
+            bracket_depth = depth
+        else:
+            _commit_assignment(key, rhs)
+
+    if pending_key is not None:
+        raise ValueError(f"TOML 数组未闭合: {pending_key.strip()!r}")
+    return root
+
+
+def _loads_toml(text: str) -> dict[str, Any]:
+    """优先使用标准库 ``tomllib`` 或 ``tomli``，Python 3.10 无两者时回退到轻量解析器。"""
+    try:
+        import tomllib
+
+        return tomllib.loads(text)
+    except ModuleNotFoundError:
+        try:
+            import tomli  # type: ignore[import-not-found]
+
+            return tomli.loads(text)
+        except ModuleNotFoundError:
+            return _parse_simple_toml(text)
 
 
 def _is_valid_app_name(name: str) -> bool:
@@ -24,7 +168,7 @@ def parse_manifest_toml(
     source: str = "external_dir",
 ) -> PluginManifest:
     """解析 ``plugin.toml`` 文本为 ``PluginManifest``。"""
-    data = tomllib.loads(text)
+    data = _loads_toml(text)
     if not isinstance(data, dict):
         raise ValueError("plugin.toml 顶层必须是表")
 

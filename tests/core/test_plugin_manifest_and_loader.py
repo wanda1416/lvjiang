@@ -106,7 +106,40 @@ def test_parse_manifest_toml_and_compatibility_gates():
         'schema_version = 1\nid = "demo"\nplugin_api = 2\nmin_host_version = "99.0.0"\n'
     )
     assert "99.0.0" in (check_manifest_compatibility(manifest_host, host_version="0.15.28") or "")
+    assert "99.0.0" in (check_manifest_compatibility(manifest_host, host_version="0.15.28") or "")
     assert check_manifest_compatibility(manifest_host, host_version="0.0.0.dev0") is None
+
+
+def test_parse_manifest_toml_python310_fallback(monkeypatch):
+    monkeypatch.setitem(sys.modules, "tomllib", None)
+    monkeypatch.setitem(sys.modules, "tomli", None)
+
+    sample = """
+    # 插件清单示例
+    schema_version = 1
+    id = "demo_310"
+    name = "示例插件 # 保留引号内井号"
+    version = "1.2.3"
+    plugin_api = 2
+    environments = [
+        "desktop",
+        "ondevice", # 行尾注释
+    ]
+    requires = ["core_a"]
+
+    [entrypoints]
+    core = "lvjiang.apps.demo_310.plugin:register_core"
+    ui = "lvjiang.apps.demo_310.plugin:register_ui"
+    """
+    manifest = parse_manifest_toml(sample, source="builtin")
+    assert manifest.id == "demo_310"
+    assert manifest.name == "示例插件 # 保留引号内井号"
+    assert manifest.version == "1.2.3"
+    assert manifest.plugin_api == 2
+    assert manifest.environments == ("desktop", "ondevice")
+    assert manifest.requires == ("core_a",)
+    assert manifest.entrypoints.core == "lvjiang.apps.demo_310.plugin:register_core"
+    assert manifest.entrypoints.ui == "lvjiang.apps.demo_310.plugin:register_ui"
 
 
 def test_zip_manifest_discovery_and_i18n_preloaded_before_core(tmp_path, monkeypatch):

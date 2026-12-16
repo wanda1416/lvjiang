@@ -35,15 +35,16 @@ def test_ondevice_entrypoints_import_without_pyqt6(tmp_path) -> None:
         import importlib.abc
         import sys
 
-        class BlockPyQt6(importlib.abc.MetaPathFinder):
+        class BlockDesktopAndPy311(importlib.abc.MetaPathFinder):
             def find_spec(self, fullname, path=None, target=None):
-                if fullname == "PyQt6" or fullname.startswith("PyQt6."):
+                top = fullname.split(".")[0]
+                if top in {"PyQt6", "tomllib", "tomli"}:
                     raise ModuleNotFoundError(
-                        "No module named 'PyQt6'", name="PyQt6"
+                        f"No module named {top!r}", name=top
                     )
                 return None
 
-        sys.meta_path.insert(0, BlockPyQt6())
+        sys.meta_path.insert(0, BlockDesktopAndPy311())
 
         from lvjiang.i18n import init_i18n
 
@@ -95,3 +96,58 @@ def test_ondevice_entrypoints_import_without_pyqt6(tmp_path) -> None:
         check=False,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_ondevice_sources_have_no_py311_only_imports() -> None:
+    """Chaquopy 固定 Python 3.10：禁止非 UI 模块顶层/无兜底引入 3.11+ 标准库或符号。"""
+    import ast
+
+    src_root = Path(__file__).parents[3] / "src" / "lvjiang"
+    bad_typing = {
+        "Self", "NotRequired", "Required", "Never",
+        "LiteralString", "Unpack", "TypeVarTuple", "dataclass_transform",
+        "assert_never", "override",
+    }
+    bad_enum = {"StrEnum", "ReprEnum", "global_enum", "show_flag_values"}
+    hits: list[str] = []
+
+    for path in sorted(src_root.rglob("*.py")):
+        rel = path.relative_to(src_root).as_posix()
+        if rel.startswith("ui/"):
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=rel)
+        # core/version_info.py 仅在 try/except 兜底中懒导入 tomllib
+        if rel == "core/version_info.py":
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name.split(".")[0] == "tomllib":
+                        # 仅允许在带 ModuleNotFoundError 兜底的函数内部导入（如 manifest._loads_toml）
+                        if rel != "runtime/plugins/manifest.py":
+                            hits.append(f"{rel}:{node.lineno}: import {alias.name}")
+            elif isinstance(node, ast.ImportFrom):
+                mod = node.module or ""
+                if mod.split(".")[0] == "tomllib":
+                    hits.append(f"{rel}:{node.lineno}: from {mod} import ...")
+                elif mod == "typing":
+                    for alias in node.names:
+                        if alias.name in bad_typing:
+                            hits.append(f"{rel}:{node.lineno}: from typing import {alias.name}")
+                elif mod == "enum":
+                    for alias in node.names:
+                        if alias.name in bad_enum:
+                            hits.append(f"{rel}:{node.lineno}: from enum import {alias.name}")
+                elif mod == "datetime":
+                    for alias in node.names:
+                        if alias.name == "UTC":
+                            hits.append(f"{rel}:{node.lineno}: from datetime import UTC")
+            elif isinstance(node, ast.Attribute):
+                if (
+                    node.attr == "UTC"
+                    and isinstance(node.value, ast.Name)
+                    and node.value.id == "datetime"
+                ):
+                    hits.append(f"{rel}:{node.lineno}: datetime.UTC")
+
+    assert not hits, "发现 Python 3.11+ 专属导入/符号，Android 3.10 将启动失败:\n" + "\n".join(hits)

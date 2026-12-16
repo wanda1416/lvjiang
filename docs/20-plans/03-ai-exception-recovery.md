@@ -48,7 +48,7 @@
 - [AI 设置页与请求取消](../../src/lvjiang/ui/settings/ai.py)。
 - [截图后端](../../src/lvjiang/core/input/capture_base.py)、[输入后端](../../src/lvjiang/core/input/base.py)。
 - [运行上下文与目标占用](../../src/lvjiang/ui/main/execution_runs.py)。
-- [AppHooks](../../src/lvjiang/runtime/plugins/hooks.py)、[现有领域工具目录](../../src/lvjiang/apps/yysls/core/agent/catalog.py)。
+- [AppHooks](../../src/lvjiang/runtime/plugins/hooks.py)。
 
 ## 3. 恢复语义：不是一句“处理完毕”就续跑
 

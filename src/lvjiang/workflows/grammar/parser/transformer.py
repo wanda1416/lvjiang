@@ -6,12 +6,23 @@ Lark Transformer 按规则名 getattr(self, rule) 派发回调，各规则回调
 供各 Mixin 经 self. 调用。
 """
 
+import re
+
 from lark import Token, Transformer, Tree
 
 from ..ast_nodes import Literal
 from .expressions import _ExprMixin
 from .modules_control import _ModuleControlMixin
 from .statements import _StmtMixin
+
+#: DSL 字符串支持的转义；未列出的转义（如正则 \d）原样保留
+_STRING_ESCAPES = {
+    "n": "\n",
+    "t": "\t",
+    "r": "\r",
+    '"': '"',
+    "\\": "\\",
+}
 
 
 def _line_col_to_offset(text: str, line: int, col: int) -> int | None:
@@ -121,7 +132,19 @@ class _DSLTransformer(_StmtMixin, _ExprMixin, _ModuleControlMixin, Transformer):
 
     @staticmethod
     def _unquote(s: str) -> str:
-        """去除字符串两端的双引号"""
+        """去除字符串两端的双引号，并解码 \\n / \\t / \\r / \\" / \\\\ 转义。
+
+        未列出的转义（如正则里的 \\d、\\s）原样保留，避免破坏既有模式字符串。
+        """
+        inner = s[1:-1] if s.startswith('"') and s.endswith('"') else s
+        return re.sub(
+            r"\\(.)",
+            lambda m: _STRING_ESCAPES.get(m.group(1), m.group(0)),
+            inner)
+
+    @staticmethod
+    def _unquote_raw(s: str) -> str:
+        """只去引号、不解码转义；用于 import / replay 这类文件路径字符串。"""
         if s.startswith('"') and s.endswith('"'):
             return s[1:-1]
         return s

@@ -796,6 +796,26 @@ def test_eval_prefix_is_accepted_as_noop():
     assert legacy.body == modern.body
 
 
+def test_string_escape_sequences_decode():
+    """支持 \\n / \\t / \\" / \\\\；未列出的转义（如正则 \\d）原样保留。"""
+    program = parse_text(
+        'log "a\\nb"\n'
+        'log "a\\tb"\n'
+        'log "a\\"b"\n'
+        'log "\\\\d+"\n'
+        'log "\\d+"\n'
+    )
+    assert [node.message.value for node in program.body] == [
+        "a\nb", "a\tb", 'a"b', "\\d+", "\\d+",
+    ]
+
+
+def test_path_strings_do_not_decode_escapes():
+    """import / replay 的路径字符串保持原文，避免 Windows 路径被吃掉。"""
+    assert parse_text('import "a\\nb.wf"\n').imports[0].path == "a\\nb.wf"
+    assert parse_text('replay input_trace "a\\nb.lvtrace"\n').body[0].path == "a\\nb.lvtrace"
+
+
 def test_new_1_0_converged_syntax_parses():
     """收敛后的统一写法与保留的 goto/@label 均正常解析。"""
     program = parse_text(

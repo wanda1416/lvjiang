@@ -180,9 +180,9 @@ class _StmtMixin(_StmtMixinBase):
             return str(item)
 
     def replay_input_trace_stmt(self, items):
-        """replay input_trace "path"。"""
+        """replay input_trace "path"（路径不解码转义）。"""
         return ReplayInputTrace(
-            path=self._unquote(str(items[0])),
+            path=self._unquote_raw(str(items[0])),
             line_no=self._line(items),
         )
 

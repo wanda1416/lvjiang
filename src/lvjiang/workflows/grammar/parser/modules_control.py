@@ -41,8 +41,8 @@ class _ModuleControlMixin(_ModuleControlMixinBase):
     # ─── 模块化：import / def / call proc ─────────────────
 
     def import_stmt(self, items):
-        """import "path.wf" — 引入外部文件的 def 定义"""
-        path = self._unquote(str(items[0]))
+        """import "path.wf" — 引入外部文件的 def 定义（路径不解码转义）"""
+        path = self._unquote_raw(str(items[0]))
         return Import(path=path, line_no=self._line(items))
 
     def def_stmt(self, items):

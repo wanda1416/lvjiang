@@ -67,6 +67,25 @@ class TestArithEval:
                 engine._exec_stmt(stmt)
         assert "x" not in engine.variables
 
+    def test_compound_assignment_desugars_to_binary_op(self):
+        engine = make_engine()
+        engine.variables = {"s": "a", "d": {"k": 1}}
+        code = (
+            '$n = 5\n'
+            '$n += 2\n'
+            '$n *= 3\n'
+            '$n -= 1\n'
+            '$n /= 2\n'
+            '$n %= 4\n'
+            '$s += "b"\n'
+            '$d.k += 4\n'
+        )
+        for stmt in parse_text(code).body:
+            engine._exec_stmt(stmt)
+        assert engine.variables["n"] == 2.0
+        assert engine.variables["s"] == "ab"
+        assert engine.variables["d"] == {"k": 5}
+
 
     @case_matrix("variables,expected", [
         ({"a": 9, "b": 5}, True),

@@ -202,6 +202,28 @@ class _ExprMixin(_ExprMixinBase):
         value = items[1]
         return EvalFieldChainAssign(target=target, value=value, line_no=self._line(items))
 
+    def compound_assign_op(self, items):
+        """+= / -= / *= / /= / %= → 去掉等号后的算术运算符"""
+        return str(items[0])[:-1]
+
+    def assign_var_compound(self, items):
+        """$var += expr → $var = $var + expr（解析期脱糖）"""
+        target_name = str(items[0])
+        op = items[1]
+        expr = self._normalize_expr(items[2])
+        value = ArithOp(
+            op=op, left=VarRef(name=target_name), right=expr,
+            line_no=self._line(items))
+        return self._build_assignment(target_name, value, items)
+
+    def assign_field_compound(self, items):
+        """$dict.key += expr → $dict.key = $dict.key + expr（解析期脱糖）"""
+        target = items[0]
+        op = items[1]
+        expr = self._normalize_expr(items[2])
+        value = ArithOp(op=op, left=target, right=expr, line_no=self._line(items))
+        return EvalFieldChainAssign(target=target, value=value, line_no=self._line(items))
+
     def _build_assignment(self, target_name, expr, items):
         """从统一 expression 构造兼容的 Eval AST。"""
         expr = self._normalize_expr(expr)

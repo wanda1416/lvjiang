@@ -262,6 +262,10 @@ class _ExprMixin(_ExprMixinBase):
         """term "/" factor → ArithOp(/)"""
         return ArithOp(op="/", left=items[0], right=items[1], line_no=self._line(items))
 
+    def arith_mod(self, items):
+        """term "%" factor → ArithOp(%)"""
+        return ArithOp(op="%", left=items[0], right=items[1], line_no=self._line(items))
+
     def string_atom(self, items):
         """STRING → Literal（算术表达式中的字符串字面量，去引号）"""
         return Literal(value=self._unquote(str(items[0])))

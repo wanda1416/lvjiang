@@ -357,6 +357,11 @@ class _EvalMixin(_EngineMixinBase):
                     raise WorkflowUserError(
                         f"数值运算不合法: {left} / 0。请检查除数变量是否可能为 0")
                 return left / right
+            case "%":
+                if right == 0:
+                    raise WorkflowUserError(
+                        f"取模不合法: {left} % 0。请检查模数变量是否可能为 0")
+                return left % right
             case _:
                 logger.warning(f"未知算术运算符: {node.op}")
                 return 0.0

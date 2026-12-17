@@ -34,6 +34,10 @@ class TestArithEval:
         # 负数
         ("$x = -5 + 3", {}, -2),
         ("$x = $a - 10", {"a": 3}, -7),
+        # 取模（与 * / 同级）
+        ("$x = 10 % 3", {}, 1),
+        ("$x = 2 + 10 % 4", {}, 4),
+        ("$x = $a % 3", {"a": 10}, 1),
         # 复杂嵌套
         ("$x = ($a + 1) * ($b - 2) / 2", {"a": 4, "b": 6}, 10.0),
     ])
@@ -53,6 +57,13 @@ class TestArithEval:
         engine = make_engine()
         with pytest.raises(WorkflowUserError, match="请检查除数变量"):
             for stmt in parse_text("$x = 10 / 0").body:
+                engine._exec_stmt(stmt)
+        assert "x" not in engine.variables
+
+    def test_modulo_by_zero_is_an_error(self):
+        engine = make_engine()
+        with pytest.raises(WorkflowUserError, match="模数变量"):
+            for stmt in parse_text("$x = 10 % 0").body:
                 engine._exec_stmt(stmt)
         assert "x" not in engine.variables
 

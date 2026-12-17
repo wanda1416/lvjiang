@@ -518,7 +518,7 @@ field_access: field_access "." NAME              -> field_chain
 keyword_ref: "session" -> session_ref
            | "context" -> context_ref
 
-// 算术表达式（优先级：+ - < * /，支持 () 分组）
+// 算术表达式（优先级：+ - < * / %，支持 () 分组）
 // factor 包含所有原子表达式：数字、变量、字段访问、函数调用、括号分组
 ?arith_expr: arith_expr "+" term -> arith_add
            | arith_expr "-" term -> arith_sub
@@ -526,6 +526,7 @@ keyword_ref: "session" -> session_ref
 
 ?term: term "*" factor -> arith_mul
      | term "/" factor -> arith_div
+     | term "%" factor -> arith_mod
      | factor
 
 ?factor: number

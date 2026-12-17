@@ -18,7 +18,7 @@
 #       $words — 关键字列表。
 # 返回：1=已点击；0=一个词都没找到。
 def click_first_word_android($area, $words)
-    for word in $words
+    for $word in $words
         find $area as $hit by contains $word
         if $hit
             click $hit after wait (1.4, 2.0)
@@ -73,12 +73,12 @@ def go_to_bed_android()
         call $ok = try_lie_down()
         if $ok > 0 -> return 0
         log info "位置 " + $bed_name + "：摇杆向右偏后方移动（右下），再向前走到床边。"
-        drag (0.12, 0.80) to (0.30, 0.88) duration [0.5, 0.7] exact
+        drag (0.12, 0.80) to (0.30, 0.88) duration (0.5, 0.7) exact
         wait (0.5, 0.8)
         call $ok = try_lie_down()
         if $ok > 0 -> return 0
         log info "已向右后方移动过，再向上推摇杆走到床边。"
-        drag (0.12, 0.80) to (0.12, 0.64) duration [0.5, 0.7] exact
+        drag (0.12, 0.80) to (0.12, 0.64) duration (0.5, 0.7) exact
         wait (0.5, 0.8)
         call $ok = try_lie_down()
         if $ok > 0 -> return 0
@@ -92,13 +92,13 @@ def go_to_bed_android()
         if is_exit() -> return -1
         eval $cn = $cycle + 1
         log info "第 " + $cn + " / 8 轮：先向上推摇杆向前走，再看有没有「躺下」。"
-        drag (0.12, 0.80) to (0.12, 0.64) duration [0.5, 0.7] exact
+        drag (0.12, 0.80) to (0.12, 0.64) duration (0.5, 0.7) exact
         wait (0.5, 0.8)
         call $ok = try_lie_down()
         if $ok > 0 -> return 0
 
         log info "第 " + $cn + " 轮：没看到「躺下」，向右转约 45°。"
-        drag (0.62, 0.50) to (0.73, 0.50) duration [0.6, 0.9]
+        drag (0.62, 0.50) to (0.73, 0.50) duration (0.6, 0.9)
         wait (0.4, 0.6)
         call $ok = try_lie_down()
         if $ok > 0 -> return 0

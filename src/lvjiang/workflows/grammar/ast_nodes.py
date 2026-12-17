@@ -6,7 +6,7 @@
 - 程序：Program
 - 语句：Click / Move / Drag / Press / Wait / Scan / Recognize / Collect / Log / Align
          If / For / Loop / Break / Return / Label / Goto / Eval
-- 表达式：EntityRef / PanelRef / VarRef / Literal / FieldAccess / Contains / Equals / InList / IsEmpty
+- 表达式：EntityRef / PanelRef / VarRef / Literal / FieldAccess / Contains / InList / IsEmpty
           Not / And / Or
 
 引用语义：
@@ -106,7 +106,7 @@ class Scroll:
 class Drag:
     scene: Any      # EntityRef（静态 [scene].[entity]）| PanelRef（panel 三级索引）| None（坐标/点对模式）
     arrow: Any      # EntityRef | None（坐标/点对模式）
-    duration: Any = None  # Literal(秒数) | list[Literal](二元组范围) | None(默认)
+    duration: Any = None  # Literal(秒数) | TupleLiteral(区间) | VarRef | None(默认)
     hold: Any = None  # float | TupleLiteral | VarRef | None：到位后保持时长
     from_point: Any = None  # CoordPoint | None（坐标模式起点）
     to_point: Any = None    # CoordPoint | None（坐标模式终点）
@@ -167,7 +167,7 @@ class Scan:
     region_var: Any = None  # VarRef | None（动态 region，如 [scene].$var）
     by: Any = None  # ByClause | None（by 子句：有则返回字段名 str，无则返回 dict）
     where: Any = None  # WhereClause | None（where 子句：识别结果过滤）
-    cleaning_group: str | None = None  # with "key" 指定 OCR 清洗组
+    cleaning_group: str | None = None  # using "key" 指定 OCR 清洗组
     line_no: int = 0
     from_last: bool = False
     screen: bool = False  # from screen：跳过视频流直取当下画面
@@ -206,7 +206,7 @@ class Find:
     search_scene: Any = None    # str | VarRef | None（搜索场景名）
     search_region: Any = None   # str | VarRef | None（搜索区域名）
     where: Any = None           # WhereClause | None（where 子句：识别结果过滤）
-    cleaning_group: str | None = None  # with "key" 指定 OCR 清洗组
+    cleaning_group: str | None = None  # using "key" 指定 OCR 清洗组
     line_no: int = 0
     from_last: bool = False
     screen: bool = False  # from screen：跳过视频流直取当下画面
@@ -475,11 +475,11 @@ class ProcDef:
 
 @dataclass(frozen=True)
 class CallProc:
-    """call proc_name($arg1, "arg2", ...) 或 call $result = proc_name(...) [as $output]"""
+    """call proc_name($arg1, "arg2", ...) [as $output] 或 call $result = proc_name(...) [as $output]"""
     name: str
     args: list            # list[Literal | VarRef | number]
     result_var: str | None = None  # 返回值绑定变量名，None 表示不绑定
-    output_var: str | None = None  # output dict 绑定变量名，None 表示丢弃
+    output_var: str | None = None  # 子过程 output dict 绑定变量名，None 表示丢弃
     line_no: int = 0
     name_line: int = 0    # 过程名所在行，1-based；0 表示与 line_no 相同或未知
     name_col: int = 0     # 过程名起始列，1-based；0 表示未知
@@ -581,9 +581,9 @@ class Literal:
 
 @dataclass(frozen=True)
 class FieldAccess:
-    """$var.field 或 session.field（链式访问）
+    """$var.field / $var[key] / session.field / context[key]（链式访问）
 
-    root 为 VarRef / KeywordRef（最外层变量/关键字）或另一个 FieldAccess（链式嵌套）。
+    root 为 VarRef / KeywordRef（最外层变量或关键字）或另一个 FieldAccess（链式嵌套）。
     例如 $ring.affix_1.value 表示为：
         FieldAccess(root=FieldAccess(root=VarRef('ring'), field_name='affix_1'), field_name='value')
     例如 session.current_user 表示为：
@@ -597,13 +597,6 @@ class FieldAccess:
 class Contains:
     left: FieldAccess
     right: Any      # Literal
-    line_no: int = 0
-
-
-@dataclass(frozen=True)
-class Equals:
-    left: FieldAccess
-    right: Any
     line_no: int = 0
 
 

@@ -32,7 +32,7 @@ _STUB_SELECT_ROLE = (
 )
 _STUB_EXIT_TO_LOGIN = (
     'def exit_to_login()\n'
-    '    eval mark_exit()\n'
+    '    mark_exit()\n'
     'end\n'
 )
 
@@ -321,7 +321,7 @@ def test_prepare_item_prefers_batch_selected_username():
     seen_users = []
     stub = parse_text(
         'def prepare_user($name, $state, $skip, $wait, $roll, $restart)\n'
-        '    eval $state.login_user = $name\n'
+        '    $state.login_user = $name\n'
         '    return {"status": "success", "state": $state}\n'
         'end\n'
     )

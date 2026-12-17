@@ -220,16 +220,16 @@ def declare_profiles($keys)
     }
 
     # 先验证完整列表，避免拼错一个 key 后只创建了前半部分。
-    for key in $keys
-        eval $item = $registry.$key
+    for $key in $keys
+        eval $item = $registry[$key]
         if not $item
             log error "Profile 注册表中不存在 key: " + $key
             return -1
         end
     end
 
-    for key in $keys
-        eval $item = $registry.$key
+    for $key in $keys
+        eval $item = $registry[$key]
         eval $result = profile_declare($item.model, $key, $item.definition)
         if not $result.ok
             log error "Profile 声明失败: " + $key + "（" + $result.reason + "）"

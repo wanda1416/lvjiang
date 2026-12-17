@@ -375,7 +375,7 @@ class _DataOpsMixin(_EngineMixinBase):
             default_key = var_name
         elif isinstance(node.source, FieldAccess):
             value = self._resolve(node.source)
-            # 默认 key 取最后一级字段名（如 session.equipped → "equipped"）
+            # 默认 key 取最后一级字段名
             fn = node.source.field_name
             if isinstance(fn, str):
                 default_key = fn
@@ -481,7 +481,7 @@ class _DataOpsMixin(_EngineMixinBase):
             logger.debug(f"eval: {node.func_name}(...) = {result} (返回值未使用)")
 
     def _exec_eval_field_assign(self, node: EvalFieldChainAssign):
-        """eval $dict.key = value 或 eval session.key = value — 字段赋值
+        """$dict.key = value 或 session.key = value — 字段赋值
 
         支持 VarRef 根（$dict.key）和 KeywordRef 根（session.key / context.key）。
 
@@ -501,9 +501,10 @@ class _DataOpsMixin(_EngineMixinBase):
             container = self.context
         else:
             container = self.variables.get(root_name)
+        target_desc = path if root_name in ("session", "context") else f"${path}"
         if not isinstance(container, dict):
             raise WorkflowUserError(
-                f"不能对 ${path} 做字段赋值：${root_name} 的值是 "
+                f"不能对 {target_desc} 做字段赋值：{target_desc.split('.')[0]} 的值是 "
                 f"{type(container).__name__}，不是字典。"
                 "字段赋值只能写字典；列表请用 append() 追加")
 
@@ -512,7 +513,7 @@ class _DataOpsMixin(_EngineMixinBase):
         for field_name in field_chain[1:-1]:
             if not isinstance(current, dict):
                 raise WorkflowUserError(
-                    f"不能对 ${path} 做字段赋值：路径上的 {field_name!r} 处在 "
+                    f"不能对 {target_desc} 做字段赋值：路径上的 {field_name!r} 处在 "
                     f"{type(current).__name__} 里，不是字典，无法继续下钻。"
                     "字段赋值只能写字典；列表请用 append() 追加")
             next_val = current.get(field_name)
@@ -524,16 +525,16 @@ class _DataOpsMixin(_EngineMixinBase):
 
         if not isinstance(current, dict):
             raise WorkflowUserError(
-                f"不能对 ${path} 做字段赋值：写入目标是 "
+                f"不能对 {target_desc} 做字段赋值：写入目标是 "
                 f"{type(current).__name__}，不是字典。"
                 "字段赋值只能写字典；列表请用 append() 追加")
 
         final_field = field_chain[-1]
         if not isinstance(final_field, str):
             raise WorkflowUserError(
-                f"不能对 ${path} 做字段赋值：字典的 key 必须是字符串，"
+                f"不能对 {target_desc} 做字段赋值：字典的 key 必须是字符串，"
                 f"这里解析出 {type(final_field).__name__}。"
-                f'请改写为 $var."{final_field}" 或先把 key 转成字符串')
+                f'请改写为 $var["{final_field}"] 或先把 key 转成字符串')
 
         # 解析右侧值：FuncCall 调用函数，空 dict 初始化，其余统一走 _resolve
         # （_resolve 覆盖 VarRef / Literal / FieldAccess，后者用于 $a.b = $c.d.e）
@@ -549,14 +550,15 @@ class _DataOpsMixin(_EngineMixinBase):
     def _extract_field_chain(self, node: FieldAccess) -> list:
         """从 FieldAccess 节点提取字段名链
 
-        支持 VarRef / KeywordRef 作为根。返回的链第一个元素是变量名或关键字名。
+        支持 VarRef / KeywordRef 作为根。返回的链第一个元素是变量名或关键字名
+        （session / context）。
 
-        动态字段名（$dict.$key 形式）解析出的值必须已经是 str——dict key
+        动态字段名（$dict[$key] 形式）解析出的值必须已经是 str——dict key
         跟 JSON object key 一样只应该是字符串，这里不做 int/float 隐式转
-        str（那是读路径 _eval_field_raw 专门为 $var.[3] 这种字面量按行列
-        取值设计的兼容行为，写路径没有理由静默模仿）。$key 想用数值构造，
-        脚本自己显式转（如 `eval $key = "" + $rows`），类型一目了然，也
-        不会在 dict 里意外留下一个字符串以外的 key。
+        str（那是读路径 _eval_field_raw 专门为按行列取值设计的兼容行为，
+        写路径没有理由静默模仿）。$key 想用数值构造，脚本自己显式转
+        （如 ``$key = "" + $rows``），类型一目了然，也不会在 dict 里意外
+        留下一个字符串以外的 key。
 
         动态字段名不是 str 时直接抛错：写路径不能静默丢掉这次写入。
         """
@@ -573,12 +575,10 @@ class _DataOpsMixin(_EngineMixinBase):
                         f"不能对 $var 做字段赋值：动态字段名 ${fn.name} 的值是 "
                         f"{type(dynamic_key).__name__}（{dynamic_key!r}）。"
                         f"字典 key 必须是字符串，请先显式转换"
-                        f'（如 eval ${fn.name}_key = "" + ${fn.name}）')
+                        f'（如 ${fn.name}_key = "" + ${fn.name}）')
                 chain.append(dynamic_key)
             elif isinstance(fn, Literal):
                 chain.append(fn.value)
-            elif isinstance(fn, KeywordRef):
-                chain.append(fn.name)
             current = current.root
         # 最底层是 VarRef（变量名）或 KeywordRef（关键字名）
         if isinstance(current, VarRef):

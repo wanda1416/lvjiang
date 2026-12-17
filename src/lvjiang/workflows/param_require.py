@@ -11,12 +11,12 @@
 语法**就是 DSL 的条件表达式**：表达式经 ``parse_text("if <expr>\\nend\\n")``
 走同一套 Lark 语法和 transformer，求值复用引擎的 ``_EvalMixin``。因此
 ``==`` / ``!=`` / ``in [...]`` / ``and`` / ``or`` / ``not`` / ``contains`` /
-``equals`` / ``is_empty`` 与比较语义（数字容差、字符串精确）和 wf 正文完全一致，
+``is_empty`` 与比较语义（数字容差、字符串精确）和 wf 正文完全一致，
 不存在“元数据里是另一套规则”的问题；参数名也沿用注入后的 ``$name`` 写法，
 与 wf 正文引用同一个参数时的拼写相同。
 
-只允许纯取值节点（变量、字面量、比较、布尔组合）。函数调用、``session`` /
-``context``、字段访问和布局实体一律在解析期拒绝——UI 每次改值都要重算可见性，
+只允许纯取值节点（变量、字面量、比较、布尔组合）。函数调用、
+字段访问和布局实体一律在解析期拒绝——UI 每次改值都要重算可见性，
 这里不能触发任何有副作用或依赖运行时环境的求值。
 
 设计边界（与参数级 ``env`` 完全一致，见 ``task_params.parameters_for_env``）：
@@ -35,7 +35,6 @@ from .errors import WorkflowUserError
 from .grammar.ast_nodes import (
     And,
     Contains,
-    Equals,
     GreaterEqual,
     GreaterThan,
     InList,
@@ -54,7 +53,7 @@ from .grammar.condition_eval import eval_pure_condition
 #: 允许出现在 ``require`` 里的 AST 节点。只有纯取值语义的节点在列——新增条件
 #: 类节点时要显式加进来，默认拒绝而不是默认放行。
 _ALLOWED_NODES = (
-    VarRef, Literal, And, Or, Not, Contains, Equals, InList, IsEmpty,
+    VarRef, Literal, And, Or, Not, Contains, InList, IsEmpty,
     GreaterThan, LessThan, GreaterEqual, LessEqual, NotEqual, NumericEqual,
 )
 
@@ -63,7 +62,7 @@ _ALLOWED_NODES = (
 REFERENCEABLE_TYPES = {"bool", "select", "number", "text"}
 
 #: 直接比较形态的节点（左变量、右字面量），用于把比较值和 select 的 options 对账。
-_DIRECT_COMPARISONS = (Equals, NumericEqual, NotEqual, InList)
+_DIRECT_COMPARISONS = (NumericEqual, NotEqual, InList)
 
 
 class RequireError(ValueError):
@@ -162,7 +161,7 @@ def _reject_unsupported(node: Any, text: str) -> None:
             raise RequireError(
                 f"条件 {text!r} 使用了 require 不支持的语法 "
                 f"{type(child).__name__}：只能引用参数变量和字面量，"
-                "不能调用函数、访问字段或读取 session / context"
+                "不能调用函数或访问字段"
             )
 
 

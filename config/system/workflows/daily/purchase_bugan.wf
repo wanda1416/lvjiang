@@ -220,9 +220,9 @@ click [bugan_detail].$season_cat after wait @page_refresh
 scan [bugan_detail].[shangpin_1] as $season_grid
 eval $season_rows = panel_rows("bugan_detail", "shangpin_1")
 eval $season_cols = panel_cols("bugan_detail", "shangpin_1")
-for r in [1...$season_rows]
-    for c in [1...$season_cols]
-        eval $cell = $season_grid.$r.$c
+for $r in [1...$season_rows]
+    for $c in [1...$season_cols]
+        eval $cell = $season_grid[$r][$c]
         call $reason = buy_block_reason($cell)
         if $reason
             call record_item("season", "不肝商店商品", "blocked", $reason, {"raw": $cell, "row": $r, "col": $c})
@@ -332,8 +332,8 @@ end
 # 后置：无副作用。
 # 返回：命中的第一个关键词；未命中返回 ""。
 def match_keyword($text, $keywords)
-    for kw in keys($keywords)
-        if not $keywords.$kw -> continue
+    for $kw in keys($keywords)
+        if not $keywords[$kw] -> continue
         if $text contains $kw -> return $kw
     end
     return ""
@@ -502,9 +502,9 @@ def buy_panel($panel_key, $keywords)
     scan [bugan_detail].$panel_key as $grid
     eval $rows = panel_rows("bugan_detail", $panel_key)
     eval $cols = panel_cols("bugan_detail", $panel_key)
-    for r in [1...$rows]
-        for c in [1...$cols]
-            eval $cell = $grid.$r.$c
+    for $r in [1...$rows]
+        for $c in [1...$cols]
+            eval $cell = $grid[$r][$c]
             call $hit = match_keyword($cell, $keywords)
             if not $hit -> continue
             call $reason = buy_block_reason($cell)

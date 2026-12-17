@@ -28,16 +28,16 @@ def scan_equipment_detail($detail_scene)
         return null
     end
 
-    for attempt in [1, 2, 3]
+    for $attempt in [1, 2, 3]
         if $detail_scene == "equip_weapon_detail"
             scan [equip_weapon_detail].[equip_type, equip_level, base_attr, \
                 affix_gong, affix_shang, affix_jue, affix_zhi, affix_yu, \
-                dingyin, zaoyi, status, cooldown_tips] as $raw with "equip"
+                dingyin, zaoyi, status, cooldown_tips] as $raw using "equip"
         else
             scan [equip_armor_detail].[equip_type, equip_level, base_attr, \
                 base_attr_2, affix_gong, affix_shang, affix_jue, \
                 affix_zhi, affix_yu, dingyin, zaoyi, status, cooldown_tips] \
-                as $raw with "equip"
+                as $raw using "equip"
         end
         if len($raw) > 0 -> break
         if $attempt < 3 -> wait 0.4
@@ -52,17 +52,17 @@ def scan_equipment_detail($detail_scene)
             scan [equip_weapon_detail].[cooldown_affix_gong, \
                 cooldown_affix_shang, cooldown_affix_jue, \
                 cooldown_affix_zhi, cooldown_affix_yu, \
-                cooldown_dingyin] as $cooldown from last with "equip"
+                cooldown_dingyin] as $cooldown from last using "equip"
         else
             scan [equip_armor_detail].[cooldown_affix_gong, \
                 cooldown_affix_shang, cooldown_affix_jue, \
                 cooldown_affix_zhi, cooldown_affix_yu, \
-                cooldown_dingyin] as $cooldown from last with "equip"
+                cooldown_dingyin] as $cooldown from last using "equip"
         end
         call apply_cooldown_affixes($raw, $cooldown)
     end
     eval $raw.lock_status = equipment_lock_status([equip_detail].[lock])
-    scan [equip_detail].[equip_detail] as $set_detail from last with "equip"
+    scan [equip_detail].[equip_detail] as $set_detail from last using "equip"
     eval $raw.equip_detail = $set_detail.equip_detail
     return $raw
 end

@@ -80,7 +80,7 @@ def test_unrecorded_plugin_capability_and_early_success_are_not_pass(tmp_path):
     unsupported, premature = tmp_path / "unsupported", tmp_path / "premature"
     make_demo(unsupported)
     make_demo(premature)
-    change_workflow(unsupported, 'eval confirm("not allowed")\nreturn 0\n')
+    change_workflow(unsupported, 'confirm("not allowed")\nreturn 0\n')
     change_workflow(premature, "return 0\n")
     failed = tmp_path / "business-failed"
     make_demo(failed)
@@ -195,7 +195,7 @@ def test_explicit_attribute_snapshot_uses_real_builtin_and_missing_is_unsupporte
     make_demo(case)
     wf = case / "task.wf"
     wf.write_text(
-        'eval $level = user_get("synthetic-user", "level")\nif $level != 7 -> return -1\nreturn 0\n',
+        '$level = user_get("synthetic-user", "level")\nif $level != 7 -> return -1\nreturn 0\n',
         encoding="utf-8",
     )
     spec = json.loads((case / "scenario.json").read_text(encoding="utf-8"))

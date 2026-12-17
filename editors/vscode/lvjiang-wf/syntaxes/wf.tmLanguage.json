@@ -97,7 +97,7 @@
     },
     "keywords-control": {
       "name": "keyword.control.wf",
-      "match": "\\b(env|if|elif|else|end|for|in|loop|while|until|break|continue|return|goto|try|catch|timeline)\\b"
+      "match": "\\b(if|else|end|for|in|loop|while|until|break|continue|return|goto|try|catch|timeline)\\b"
     },
     "keywords-instruction": {
       "name": "keyword.operator.wf",
@@ -105,7 +105,7 @@
     },
     "keywords-clause": {
       "name": "keyword.operator.wf",
-      "match": "\\b(as|by|view|unknown|where|on|group|hold|place|to|with|full|exact|image|from|last|screen)\\b"
+      "match": "\\b(as|by|view|unknown|where|on|group|hold|place|to|with|using|rich|full|exact|image|from|last|screen|scale)\\b"
     },
     "keywords-timing": {
       "name": "keyword.other.timing.wf",

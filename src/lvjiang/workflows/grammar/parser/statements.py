@@ -594,17 +594,11 @@ class _StmtMixin(_StmtMixinBase):
         return Drag(scene=None, arrow=None, from_point=from_point, to_point=to_point, line_no=0)
 
     def drag_duration(self, items):
-        """duration <number|[min, max]|$var>，保留表达式供运行时解析。"""
+        """duration <number|(min, max)|$var>，保留表达式供运行时解析。"""
         item = items[0]
-        value: VarRef | list[Literal] | Literal
-        if isinstance(item, VarRef):
-            value = item
-        elif isinstance(item, list):
-            # bracket_list 的元素是原始 token 字面量，这里统一收成数值
-            value = [Literal(value=float(x.value if hasattr(x, "value") else x)) for x in item[:2]]
-        else:
-            value = Literal(value=float(item))
-        return ("drag_duration", value)
+        if isinstance(item, (VarRef, TupleLiteral)):
+            return ("drag_duration", item)
+        return ("drag_duration", Literal(value=float(item)))
 
     def drag_hold(self, items):
         """与 press/click 共用 hold 数值、区间、变量表达式。"""
@@ -831,9 +825,6 @@ class _StmtMixin(_StmtMixinBase):
                 return Wait(delay=Literal(value=float(arg)), line_no=self._line(items))
             else:  # NAME
                 return Wait(delay=Literal(value=str(arg)), line_no=self._line(items))
-        # bracket_expr 返回 str → 视为命名延迟
-        if isinstance(arg, str):
-            return Wait(delay=Literal(value=arg), line_no=self._line(items))
         return Wait(delay=arg, line_no=self._line(items))
 
     def _build_tuple_literal(self, items):
@@ -962,9 +953,6 @@ class _StmtMixin(_StmtMixinBase):
                 "'as rich' 返回完整识别信息，'by' 返回命中位置"
                 f"（第 {self._line(items)} 行）"
             )
-
-    def capture_source_clause(self, items):
-        return ("__from_last__",)
 
     def vision_source_last(self, items):
         return ("__vision_source__", "last")

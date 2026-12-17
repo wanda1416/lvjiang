@@ -277,9 +277,9 @@ def test_relative_move_components_must_stay_in_signed_unit_range(source):
 def test_direction_words_keep_instruction_specific_meaning():
     """共享方向词不能让滚动、拖拽与按键状态互相抢 token。"""
     program = parse_text(
-        'scroll [s].[r] UP 2\n'
-        'drag [s].[panel] LEFT 0.5\n'
-        'press "W" DOWN\n'
+        'scroll [s].[r] up 2\n'
+        'drag [s].[panel] left 0.5\n'
+        'press "W" down\n'
     )
     scroll, drag, press = program.body
     assert isinstance(scroll, Scroll)
@@ -314,40 +314,6 @@ def test_scroll_interval_with_wait_clause():
 # ─── before/after 组合语法测试 ────────────────────────────────
 
 
-def test_env_guard_desugars_to_if_with_constant_string():
-    program = parse_text(
-        'env:"desktop" -> press "F" after wait 0.3\n'
-    )
-
-    guard = program.body[0]
-    assert isinstance(guard, If)
-    assert isinstance(guard.condition, FuncCall)
-    assert guard.condition.func_name == "env"
-    assert guard.condition.func_args == [Literal("desktop")]
-    # 一条带等待子句的源语句仍可展开成 Press + Wait。
-    assert len(guard.then_body) == 2
-    assert isinstance(guard.then_body[0], Press)
-    assert isinstance(guard.then_body[1], Wait)
-    assert guard.else_body == []
-    assert guard.line_no == 1
-    assert all(node.line_no == 1 for node in guard.then_body)
-
-
-@case_matrix("code", [
-    'env:$target -> press "F"\n',
-    'env:desktop -> press "F"\n',
-    'env:"desktop" -> if $ready\n',
-])
-def test_env_guard_rejects_dynamic_bare_or_block_forms(code):
-    with pytest.raises(LarkError):
-        parse_text(code)
-
-
-def test_env_guard_rejects_empty_environment_name():
-    with pytest.raises(VisitError, match="环境名不能为空"):
-        parse_text('env:"" -> press "F"\n')
-
-
 def test_if_guard_desugars_to_block_if():
     """`if <条件> -> <语句>` 与块式 if 是同一个 If 节点，只是行内写法。"""
     guard = parse_text('if not $ready -> return 0\n').body[0]
@@ -361,20 +327,21 @@ def test_if_guard_desugars_to_block_if():
 
 def test_if_guard_and_block_if_yield_the_same_condition():
     """两种写法必须共用条件表达式与 AST 形态，静态剪枝才能只走一条路径。"""
-    inline = parse_text('if env("desktop") -> press "F"\n').body[0]
-    block = parse_text('if env("desktop")\n    press "F"\nend\n').body[0]
-    env_guard = parse_text('env:"desktop" -> press "F"\n').body[0]
+    inline = parse_text('if env("desktop") -> press "F" after wait 0.3\n').body[0]
+    block = parse_text('if env("desktop")\n    press "F" after wait 0.3\nend\n').body[0]
 
-    for node in (inline, block, env_guard):
+    for expected_line, node in ((1, inline), (1, block)):
         assert isinstance(node, If)
         assert isinstance(node.condition, FuncCall)
         assert node.condition.func_name == "env"
         assert node.condition.func_args == [Literal("desktop")]
-        assert [type(n).__name__ for n in node.then_body] == ["Press"]
+        assert [type(n).__name__ for n in node.then_body] == ["Press", "Wait"]
+        assert node.else_body == []
+        assert node.line_no == expected_line
 
 
 @case_matrix("code", [
-    'if $ready -> for i in range(1, 3)\nend\n',
+    'if $ready -> for $i in range(1, 3)\nend\n',
     'if $ready -> if $other\n',
     'if $ready ->\n',
 ])
@@ -415,7 +382,7 @@ def test_click_hold_fixed_range_and_variable():
 
 def test_press_hold_tuple_variable():
     program = parse_text(
-        'eval $hold_range = (0.058, 0.063)\n'
+        '$hold_range = (0.058, 0.063)\n'
         'press "E" hold $hold_range\n'
     )
 
@@ -480,12 +447,6 @@ def test_recognize_rich():
     assert n.where is not None
     print("  recognize [s] as rich $var on group ... where ...: OK")
 
-    # 大小写不敏感
-    program = parse_text("recognize [s] as RICH $m")
-    n = program.body[0]
-    assert n.rich is True
-    print("  recognize [s] as RICH $var (case insensitive): OK")
-
 
 @pytest.mark.parametrize("source", [
     'recognize [s].[f1] as rich $m by equals "text"',
@@ -506,13 +467,13 @@ def test_recognize_rich_and_by_are_mutually_exclusive(source):
 
 def test_scan_and_find_with_cleaning_group():
     scan = parse_text(
-        'scan [s].[f1, f2] as $raw where confidence >= 0.5 with "equip"'
+        'scan [s].[f1, f2] as $raw where confidence >= 0.5 using "equip"'
     ).body[0]
     assert isinstance(scan, Scan)
     assert scan.cleaning_group == "equip"
 
     found = parse_text(
-        'find [s].[f1] as $hit by contains "会心率" with "equip"'
+        'find [s].[f1] as $hit by contains "会心率" using "equip"'
     ).body[0]
     assert isinstance(found, Find)
     assert found.cleaning_group == "equip"
@@ -597,7 +558,7 @@ def test_explicit_line_continuation():
     print("  scan [scene].\\\\\\n[f1, f2]: OK")
 
     # 多行续行
-    program = parse_text('eval $list = [\\\n"a",\\\n"b",\\\n"c"\\\n]')
+    program = parse_text('$list = [\\\n"a",\\\n"b",\\\n"c"\\\n]')
     n = program.body[0]
     assert isinstance(n, Eval)
     print("  eval $list = [\\\\\\n...\\\\\\n]: OK")
@@ -625,7 +586,7 @@ def test_implicit_line_continuation_parens():
     """测试隐式续行：() 内换行"""
     print("\n=== 测试隐式续行 () ===")
     text = """\
-eval $result = func(
+$result = func(
 "arg1",
 "arg2"
 )
@@ -642,7 +603,7 @@ def test_implicit_line_continuation_braces():
     """测试隐式续行：{} 内换行"""
     print("\n=== 测试隐式续行 {} ===")
     text = """\
-eval $dict = {
+$dict = {
 }
 """
     program = parse_text(text)
@@ -674,7 +635,7 @@ def test_crlf_line_continuation():
     print("  scan [scene].\\\\\\r\\n[f1, f2]: OK")
 
     # 多行 CRLF 续行
-    program = parse_text('eval $list = [\\\r\n"a",\\\r\n"b"\\\r\n]')
+    program = parse_text('$list = [\\\r\n"a",\\\r\n"b"\\\r\n]')
     n = program.body[0]
     assert isinstance(n, Eval)
     print("  eval $list = [\\\\\\r\\n...\\\\\\r\\n]: OK")
@@ -743,7 +704,7 @@ def test_comment_inside_bracket_continuation_keeps_content():
     `[\\n 1, # 说明\\n 2\\n]` 会丢掉 `2 ]`。注释必须在预处理阶段整段丢弃。
     """
     program = parse_text(
-        'eval $x = [\n    1,  # 第一项 (\n    2\n]\nlog "z"\n')
+        '$x = [\n    1,  # 第一项 (\n    2\n]\nlog "z"\n')
     assert len(program.body) == 2
     assert [a.value for a in program.body[0].func_args] == [1, 2]
 
@@ -772,3 +733,84 @@ def test_drag_distance_rejects_negative():
     """负距离在旧词法里是语法错误，放开会悄悄改变既有写法的含义。"""
     with pytest.raises(VisitError):
         parse_text("drag [main].[panel][1][1] up -1\n")
+
+
+def test_for_loop_variable_must_start_with_dollar():
+    """循环变量统一走 $var；`for name in` 这种裸名字写法仍被拒绝。"""
+    with pytest.raises(LarkError):
+        parse_text("for i in [1...3]\nend\n")
+
+
+@case_matrix("code", [
+    'if $a equals "x"\nend\n',
+    "$x = $a.$b\n",
+    '$x = $a."b"\n',
+    "$x = $a.[b]\n",
+    "$x = $a.[1]\n",
+    "drag (0.1, 0.2) to (0.3, 0.4) duration [0.5, 0.7]\n",
+    "wait [step]\n",
+    "IF $a\nEND\n",
+    "SCAN [a].[b] AS $x\n",
+    "recognize [s] as RICH $m\n",
+    'scan [s].[a] as $r with "equip"\n',
+])
+def test_removed_legacy_syntax_is_rejected(code):
+    """多余/不合理的旧写法保持删除；只有 env: 守卫恢复兼容。"""
+    with pytest.raises(LarkError):
+        parse_text(code)
+
+
+def test_timeline_if_guard_rejects_non_env_function():
+    with pytest.raises(VisitError, match='if env'):
+        parse_text('timeline\n    @0.0 if foo("desktop") -> press "S"\nend\n')
+
+
+def test_env_guard_desugars_to_if_with_constant_string():
+    """env:"x" -> 旧写法仍是 if env("x") -> 的语法糖。"""
+    guard = parse_text('env:"desktop" -> press "F" after wait 0.3\n').body[0]
+    assert isinstance(guard, If)
+    assert isinstance(guard.condition, FuncCall)
+    assert guard.condition.func_name == "env"
+    assert guard.condition.func_args == [Literal("desktop")]
+    assert [type(node).__name__ for node in guard.then_body] == ["Press", "Wait"]
+
+
+def test_timeline_env_guard_legacy_sets_entry_env():
+    timeline = parse_text(
+        'timeline\n    @0.0 env:"desktop" -> press "S" hold 1\nend\n').body[0]
+    assert timeline.entries[0].env == "desktop"
+
+
+def test_eval_prefix_is_accepted_as_noop():
+    """旧脚本的 eval 前缀保留兼容，与不带前缀的写法产出同一 AST。"""
+    legacy = parse_text(
+        'eval $x = 1\n'
+        'eval $d.k = 2\n'
+        'eval append($l, 1)\n'
+    )
+    modern = parse_text(
+        '$x = 1\n'
+        '$d.k = 2\n'
+        'append($l, 1)\n'
+    )
+    assert legacy.body == modern.body
+
+
+def test_new_1_0_converged_syntax_parses():
+    """收敛后的统一写法与保留的 goto/@label 均正常解析。"""
+    program = parse_text(
+        '$x = 1\n'
+        'append($l, 1)\n'
+        '$v = $a[$b]["k"][1]\n'
+        'drag (0.1, 0.2) to (0.3, 0.4) duration (0.5, 0.7)\n'
+        'scan [s].[a] as $r using "equip"\n'
+        'find [s].[a] as $h by contains "x" using "equip"\n'
+        'recognize [s].[a] as rich $m with yysls_rich_parse\n'
+        'for $i in [1...3]\n    log $i\nend\n'
+        'if env("desktop") -> press "F"\n'
+        'timeline\n    @0.0 if env("desktop") -> press "S" hold 1\nend\n'
+        'screenshot from last\n'
+        '@start\n'
+        'goto start\n'
+    )
+    assert len(program.body) == 13

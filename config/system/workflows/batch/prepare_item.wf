@@ -39,6 +39,6 @@ import "subcall/login.wf"
 # 本轮条目对应的用户配置名优先取编排层选人结果，不存在时回退调度器给出的下标。
 default $batch_selected_username = ""
 eval $username = $batch_selected_username
-if not $username -> eval $username = $batch_users.$batch_index
+if not $username -> eval $username = $batch_users[$batch_index]
 call $result = prepare_user($username, $batch_state, $skip_online_role, $online_role_max_wait, $max_roll_account, $allow_restart_app)
 return $result

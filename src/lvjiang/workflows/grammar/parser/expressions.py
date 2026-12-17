@@ -17,7 +17,6 @@ from ..ast_nodes import (
     Collect,
     Contains,
     EntityRef,
-    Equals,
     Eval,
     EvalFieldChainAssign,
     FieldAccess,
@@ -179,10 +178,10 @@ class _ExprMixin(_ExprMixinBase):
 
     def screenshot_stmt(self, items):
         """screenshot [from last]: 保存指定来源的截图"""
-        return Screenshot(from_last=("__from_last__",) in items, line_no=self._line(items))
+        return Screenshot(from_last=("__vision_source__", "last") in items, line_no=self._line(items))
 
-    def eval_discard_expr(self, items):
-        """eval func(...) — 对统一表达式中的函数调用求值并丢弃结果。"""
+    def expr_call_stmt(self, items):
+        """func(...) — 对统一表达式中的函数调用求值并丢弃结果（兼容可选 eval 前缀）。"""
         call = items[0]
         return Eval(
             func_name=call.func_name,
@@ -191,26 +190,17 @@ class _ExprMixin(_ExprMixinBase):
             line_no=self._line(items),
         )
 
-    def eval_assign_expr(self, items):
-        """eval $var = expression — 统一赋值入口。"""
+    def assign_var_stmt(self, items):
+        """$var = expression — 统一赋值入口（兼容可选 eval 前缀）。"""
         tokens = [i for i in items if isinstance(i, Token)]
         target_name = str(tokens[0])
         return self._build_assignment(target_name, items[1], items)
 
-    def eval_field_assign(self, items):
-        """eval $dict.key = value 或 eval $dict.key1.key2 = value — 字段赋值"""
-        # items: field_access, expression
+    def assign_field_stmt(self, items):
+        """$dict.key = value 或 $dict.key1.key2 = value — 字段赋值（兼容可选 eval 前缀）"""
         target = items[0]  # FieldAccess
         value = items[1]
         return EvalFieldChainAssign(target=target, value=value, line_no=self._line(items))
-
-    # ─── 隐式 eval（省略 eval 关键字）─────────────────────
-
-    def implicit_eval_assign_expr(self, items):
-        """$var = expression — 与显式 eval 共用同一 AST 构造。"""
-        tokens = [i for i in items if isinstance(i, Token)]
-        target_name = str(tokens[0])
-        return self._build_assignment(target_name, items[1], items)
 
     def _build_assignment(self, target_name, expr, items):
         """从统一 expression 构造兼容的 Eval AST。"""
@@ -243,12 +233,6 @@ class _ExprMixin(_ExprMixinBase):
         return Eval(
             func_name="__expr__", func_args=[expr],
             target=target_name, line_no=line_no)
-
-    def implicit_eval_field_assign(self, items):
-        """$dict.key = value — 隐式字段赋值"""
-        target = items[0]
-        value = items[1]
-        return EvalFieldChainAssign(target=target, value=value, line_no=self._line(items))
 
     def default_stmt(self, items):
         """default $var = expression — 仅当变量未设置时求值。"""
@@ -338,16 +322,20 @@ class _ExprMixin(_ExprMixinBase):
             raise ValueError("contains 右侧不能为空，请提供非空查找文本")
         return Contains(left=left, right=right, line_no=self._line(items))
 
-    def equals_op(self, items):
-        left, right = items
-        return Equals(left=left, right=right, line_no=self._line(items))
-
     def in_op(self, items):
         field_access, list_literal = items
         return InList(left=field_access, right=list_literal, line_no=self._line(items))
 
     def is_empty_op(self, items):
         return IsEmpty(expr=items[0], line_no=self._line(items))
+
+    def _subscript_field_name(self, key):
+        """将 [key] 下标键转为 FieldAccess.field_name。"""
+        if isinstance(key, VarRef):
+            return key
+        if isinstance(key, Token) and key.type == "STRING":
+            return Literal(value=self._unquote(str(key)))
+        return Literal(value=int(str(key)))
 
     def field_base(self, items):
         """$var.field → FieldAccess(root=VarRef, field_name)"""
@@ -359,45 +347,15 @@ class _ExprMixin(_ExprMixinBase):
         prev_access, field_name = items
         return FieldAccess(root=prev_access, field_name=str(field_name))
 
-    def field_index_base(self, items):
-        """$list[$i] → FieldAccess(root=VarRef, field_name=VarRef) — 列表索引访问"""
-        var_ref, index_ref = items
-        return FieldAccess(root=var_ref, field_name=index_ref)
+    def field_subscript_base(self, items):
+        """$var[key] → FieldAccess(root=VarRef, field_name=VarRef | Literal)"""
+        var_ref, key = items
+        return FieldAccess(root=var_ref, field_name=self._subscript_field_name(key))
 
-    def field_index_chain(self, items):
-        """field_access[$i] → FieldAccess(root=FieldAccess, field_name=VarRef) — 列表索引链"""
-        prev_access, index_ref = items
-        return FieldAccess(root=prev_access, field_name=index_ref)
-
-    def field_var_base(self, items):
-        """$dict.$key → FieldAccess(root=VarRef, field_name=VarRef)"""
-        var_ref, key_ref = items
-        return FieldAccess(root=var_ref, field_name=key_ref)
-
-    def field_var_chain(self, items):
-        """field_access.$key → FieldAccess(root=FieldAccess, field_name=VarRef)"""
-        prev_access, key_ref = items
-        return FieldAccess(root=prev_access, field_name=key_ref)
-
-    def field_str_base(self, items):
-        """$var."key" → FieldAccess(root=VarRef, field_name=Literal)"""
-        var_ref, string_token = items
-        return FieldAccess(root=var_ref, field_name=Literal(value=self._unquote(str(string_token))))
-
-    def field_str_chain(self, items):
-        """field_access."key" → FieldAccess(root=FieldAccess, field_name=Literal)"""
-        prev_access, string_token = items
-        return FieldAccess(root=prev_access, field_name=Literal(value=self._unquote(str(string_token))))
-
-    def field_bracket_base(self, items):
-        """$var.[key] → FieldAccess(root=VarRef, field_name=Literal)"""
-        var_ref, name_token = items
-        return FieldAccess(root=var_ref, field_name=Literal(value=str(name_token)))
-
-    def field_bracket_chain(self, items):
-        """field_access.[key] → FieldAccess(root=FieldAccess, field_name=Literal)"""
-        prev_access, name_token = items
-        return FieldAccess(root=prev_access, field_name=Literal(value=str(name_token)))
+    def field_subscript_chain(self, items):
+        """field_access[key] → FieldAccess(root=FieldAccess, field_name=VarRef | Literal)"""
+        prev_access, key = items
+        return FieldAccess(root=prev_access, field_name=self._subscript_field_name(key))
 
     # ─── keyword_ref 字段访问（session / context） ──────────────
 
@@ -414,25 +372,10 @@ class _ExprMixin(_ExprMixinBase):
         kw_ref, field_name = items
         return FieldAccess(root=kw_ref, field_name=str(field_name))
 
-    def kw_field_var_base(self, items):
-        """session.$key → FieldAccess(root=KeywordRef, field_name=VarRef)"""
-        kw_ref, key_ref = items
-        return FieldAccess(root=kw_ref, field_name=key_ref)
-
-    def kw_field_str_base(self, items):
-        """session."key" → FieldAccess(root=KeywordRef, field_name=Literal)"""
-        kw_ref, string_token = items
-        return FieldAccess(root=kw_ref, field_name=Literal(value=self._unquote(str(string_token))))
-
-    def kw_field_bracket_base(self, items):
-        """session.[key] → FieldAccess(root=KeywordRef, field_name=Literal)"""
-        kw_ref, name_token = items
-        return FieldAccess(root=kw_ref, field_name=Literal(value=str(name_token)))
-
-    def field_kw_chain(self, items):
-        """field_access.session → FieldAccess(root=FieldAccess, field_name=KeywordRef)"""
-        prev_access, kw_ref = items
-        return FieldAccess(root=prev_access, field_name=kw_ref)
+    def kw_field_subscript_base(self, items):
+        """session[key] → FieldAccess(root=KeywordRef, field_name=VarRef | Literal)"""
+        kw_ref, key = items
+        return FieldAccess(root=kw_ref, field_name=self._subscript_field_name(key))
 
     def gt_op(self, items):
         left, right = items
@@ -488,16 +431,6 @@ class _ExprMixin(_ExprMixinBase):
     def bracket_expr(self, items):
         """[name] → str（场景名或实体名，由父节点组装为 EntityRef）"""
         return str(items[0])
-
-    def bracket_list(self, items):
-        """[a, b, "c"] → list[Literal]"""
-        result = []
-        for item in items:
-            s = str(item)
-            if s.startswith('"') and s.endswith('"'):
-                s = self._unquote(s)
-            result.append(Literal(value=s))
-        return result
 
     def list_literal(self, items):
         """[item1, item2, ...] → list[Literal | VarRef]

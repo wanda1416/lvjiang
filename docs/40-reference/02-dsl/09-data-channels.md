@@ -6,9 +6,13 @@ DSL 工作流有五条独立的数据通道，各自承担不同职责：
 |------|----------|--------|------|
 | **session** | 永久（跨执行） | 共享引用 | 角色级持久状态 |
 | **context** | 单次执行内 | 共享引用 | 过程间数据传递 |
-| **global 变量** | 单次执行内 | 显式声明后共享 | 跨过程共享简单值 |
+| **global 变量** | 单次执行内 | 显式声明后共享 | 跨过程共享值（含字典/列表） |
 | **variables** | 单次执行内 | **按 call 隔离** | 过程局部计算 |
 | **output** | 单次执行内 | **按 call 隔离** | 返回给上层调度者 |
+
+`session` / `context` 的字段访问与普通变量一致：`session.field`、`session["key"]`、
+`session[$key]`；旧式 `session.$key`、`session."key"`、`session.[key]` 已随字段访问
+收敛删除。
 
 ## 一、session — 持久状态
 
@@ -25,15 +29,15 @@ DSL 工作流有五条独立的数据通道，各自承担不同职责：
 
 ```dsl
 # 读取
-eval $user = session.current_user
-if session.equipped.$slot
+$user = session.current_user
+if session.equipped[$slot]
 
 # 写入
-eval session.equipped = {}
-eval session.equipped.$slot = to_equipment($scan_result)
+session.equipped = {}
+session.equipped[$slot] = to_equipment($scan_result)
 
 # 强制保存
-eval save()
+save()
 ```
 
 **典型用途**：存储角色装备数据、调律记录、用户偏好等需要跨工作流保留的状态。
@@ -48,15 +52,15 @@ eval save()
 
 ```dsl
 # 写入（供子过程使用）
-eval context.equip_scene = "equip_detail"
-eval context.bag_fingerprints = {}
+context.equip_scene = "equip_detail"
+context.bag_fingerprints = {}
 
 # 子过程读取
-eval $scene = context.equip_scene
+$scene = context.equip_scene
 
 # 子过程写入（调用方可读取）
-eval context.status = "ok"
-eval context.bag_fingerprints.$slot_key = $fp
+context.status = "ok"
+context.bag_fingerprints[$slot_key] = $fp
 ```
 
 **典型用途**：
@@ -75,11 +79,11 @@ eval context.bag_fingerprints.$slot_key = $fp
 
 ```dsl
 global $count, $status
-eval $count = 0
+$count = 0
 
 def increment()
-    eval $count = $count + 1
-    eval $status = "updated"
+    $count = $count + 1
+    $status = "updated"
 end
 
 call increment()
@@ -107,14 +111,14 @@ self.variables = saved_vars          # 退出后恢复
 
 ```dsl
 # 主流程
-eval $x = "hello"
+$x = "hello"
 call my_proc($x)
 # $x 仍然是 "hello"（子过程内的修改不影响调用方）
 
 # 子过程
 def my_proc($arg)
-    eval $x = "world"    # 局部变量，不影响调用方
-    eval $y = $arg + 1   # 参数也是局部变量
+    $x = "world"    # 局部变量，不影响调用方
+    $y = $arg + 1   # 参数也是局部变量
 end
 ```
 
@@ -123,8 +127,8 @@ end
 **返回值接收**：
 
 ```dsl
-call $result = proc()           # 接收 return 值
-call proc() as $output          # 接收 collect 结果
+call $result = proc()             # 接收 return 值
+call proc() as $output            # 接收 collect 结果
 call $result = proc() as $output  # 同时接收
 ```
 
@@ -173,12 +177,12 @@ collect session.equipped as "equipment"
 
 ```dsl
 # 主工作流
-eval session.run_count = session.run_count + 1    # 持久化计数
+session.run_count = session.run_count + 1    # 持久化计数
 
-eval context.target_material = "玄铁"              # 传递给子过程
-eval context.max_attempts = 3
+context.target_material = "玄铁"              # 传递给子过程
+context.max_attempts = 3
 
-call $result = find_material() as $output          # 调用子过程
+call $result = find_material() as $output    # 调用子过程
 # $result = return 值（如 -1 表示失败）
 # $output = collect 结果（如 {"found": true, "slot": "bag_1_1"}）
 
@@ -187,30 +191,30 @@ if $result < 0
     return -1
 end
 
-eval $slot = $output.slot                          # 使用子过程的 output
-collect $slot as "material_slot"                   # 写入自己的 output
+$slot = $output.slot                          # 使用子过程的 output
+collect $slot as "material_slot"              # 写入自己的 output
 return 0
 ```
 
 ```dsl
 # 子过程
 def find_material()
-    eval $material = context.target_material       # 读取 context
-    eval $attempts = context.max_attempts
-    
-    eval context.bag_fingerprints = {}             # 写入 context（调用方可读）
-    
+    $material = context.target_material       # 读取 context
+    $attempts = context.max_attempts
+
+    context.bag_fingerprints = {}             # 写入 context（调用方可读）
+
     loop $attempts
         # ... 查找逻辑 ...
         if $found
-            collect true as "found"                # 写入 output
+            collect true as "found"           # 写入 output
             collect $slot as "slot"
-            return 0                               # 成功返回
+            return 0                          # 成功返回
         end
     end
-    
-    collect false as "found"                       # 失败也写入 output
-    return -1                                      # 异常返回
+
+    collect false as "found"                  # 失败也写入 output
+    return -1                                 # 异常返回
 end
 ```
 
@@ -273,23 +277,23 @@ regen 模型区分两种刷新机制，DSL 函数自动处理：
 
 ```dsl
 # 读取配额剩余
-eval $remain = profile_get("niaoniao_of_week")
+$remain = profile_get("niaoniao_of_week")
 if $remain != null
     log concat("袅袅剩余: ", $remain)
 end
 
 # 消耗体力（realtime regen，自动处理时间锚点）
-eval $tili = profile_inc("tili", -900)
+$tili = profile_inc("tili", -900)
 log concat("体力剩余: ", $tili)
 
 # 查询模型类型
-eval $model = profile_model("tili")
+$model = profile_model("tili")
 # $model = "regen"
 
 # 批量获取
-eval $all = profile_all()
-eval $quota_data = $all.quota
-eval $regen_data = $all.regen
+$all = profile_all()
+$quota_data = $all.quota
+$regen_data = $all.regen
 ```
 
 ### 与 session 的区别
@@ -304,7 +308,7 @@ eval $regen_data = $all.regen
 
 ## 九、注意事项
 
-1. **session 写入时机**：`eval session.key = value` 只修改内存，需要显式 `save()` 或等待正常结束才落盘
+1. **session 写入时机**：`session.key = value` 只修改内存，需要显式 `save()` 或等待正常结束才落盘
 2. **context 非隔离**：子过程对 `context` 的修改会立即影响调用方，注意命名冲突
 3. **global 名称共享**：声明后同名变量在所有过程里指向同一状态，应避免与过程形参重名
 4. **variables 隔离**：子过程无法直接修改调用方的局部变量，需要通过 `return`、`global` 或 `context` 传递

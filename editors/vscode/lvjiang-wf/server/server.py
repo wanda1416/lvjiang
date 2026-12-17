@@ -152,25 +152,30 @@ def _parse_cached(text: str) -> Program:
 DSL_KEYWORDS = {
     "scene", "view", "unknown",
     # Control flow
-    "main", "def", "return", "call", "try", "catch",
+    "def", "return", "call", "try", "catch", "goto", "timeline",
     # Actions
-    "tap", "wait", "drag", "ocr", "find", "screenshot", "scan", "recognize", "collect", "log", "align",
+    "app", "click", "place", "move", "scroll", "press", "paste", "replay",
+    "wait", "drag", "find", "screenshot", "scan", "recognize", "collect", "log", "align",
+    "default", "global", "eval",
     # Control structures
-    "env", "if", "elif", "else", "while", "for", "in", "break", "continue", "end",
+    "if", "else", "while", "for", "in", "break", "continue", "end",
     # Boolean/null
     "true", "false", "null",
     # Logical operators
-    "and", "or", "not",
+    "and", "or", "not", "is_empty",
     # Timing
     "before", "after", "around",
     # wait stable
     "stable", "threshold", "interval", "duration", "least",
     # Match patterns
-    "equals", "contains", "equals_any", "contains_any",
+    "equals", "contains", "equals_any", "contains_any", "image",
     # Clause keywords
-    "where", "on", "group", "hold", "session", "context", "as", "by",
+    "where", "on", "group", "hold", "as", "by", "with", "using", "rich", "full",
+    "from", "last", "screen", "exact", "scale", "to",
+    # Persistent / runtime state roots
+    "session", "context",
     # Special
-    "this", "error", "import", "loop", "until",
+    "import", "loop", "until",
 }
 
 
@@ -669,9 +674,9 @@ def _collect_block_ranges(body: list, result: list[FoldingRange],
             if start_line <= 0:
                 continue
 
-        # env:"..." -> statement 会复用 If AST，但源文本没有 end，不是可折叠块。
+        # 单行守卫（if ... -> statement）会复用 If AST，但源文本没有 end，不是可折叠块。
         if (isinstance(stmt, If) and source_lines
-                and re.match(r"\s*env\s*:", source_lines[start_line - 1], re.I)):
+                and re.match(r"\s*if\b.*->", source_lines[start_line - 1])):
             continue
 
         # Find the max line_no in all nested statements, then +1 for 'end'
@@ -903,7 +908,7 @@ def on_completion(params: CompletionParams) -> list[CompletionItem]:
         return [CompletionItem(label=key, kind=CompletionItemKind.Class,
                                detail="场景 key")
                 for key in registry.all_scene_keys()]
-    if re.search(r'\b(?:eval\s+\$\w+\s*=|\$\w+\s*=)\s*\w*$', prefix):
+    if re.search(r'\$\w+\s*=\s*\w*$', prefix):
         from lvjiang.workflows.builtins import list_functions
         return [CompletionItem(label=name, kind=CompletionItemKind.Function,
                                detail="内置函数")

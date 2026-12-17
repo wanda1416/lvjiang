@@ -233,7 +233,7 @@ class _ModuleControlMixin(_ModuleControlMixinBase):
         return ("else", [nested_if])
 
     def for_stmt(self, items):
-        var_name = str(items[0])
+        var_name = items[0].name
         iterable = items[1]
         body = self._flatten_body(items[2:])
         # 若 for_iter 返回 ForRange，直接设置 body 并返回
@@ -312,7 +312,19 @@ class _ModuleControlMixin(_ModuleControlMixinBase):
         return items[0]
 
     def timeline_env_guard(self, items):
-        """env:"desktop" -> <输入语句> — 条目级环境守卫，返回给 timeline_entry"""
+        """if env("desktop") -> <输入语句> — 条目级环境守卫，返回给 timeline_entry"""
+        func_name = str(items[0])
+        if func_name != "env":
+            raise WorkflowUserError(
+                f'timeline 条目守卫只支持 if env("...") -> ...，不支持 {func_name}(...)'
+            )
+        env_name = self._unquote(str(items[1]))
+        if not env_name:
+            raise WorkflowUserError("timeline 条目的环境名不能为空")
+        return ("timeline_env", env_name, items[2])
+
+    def timeline_env_guard_legacy(self, items):
+        """env:"desktop" -> <输入语句> — 旧式条目级环境守卫，返回给 timeline_entry"""
         env_name = self._unquote(str(items[0]))
         if not env_name:
             raise WorkflowUserError("timeline 条目的环境名不能为空")

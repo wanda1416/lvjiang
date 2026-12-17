@@ -64,7 +64,7 @@ end
 eval $activities = []
 eval $rewards = []
 eval $pending = {}
-for activity_line in $activity_lines
+for $activity_line in $activity_lines
     eval $activity_name = trim($activity_line)
     if $activity_name is_empty
         log error "每日签到配置无效：左侧活动名称不能包含空行。"
@@ -73,7 +73,7 @@ for activity_line in $activity_lines
     end
     eval append($activities, $activity_name)
 end
-for reward_line in $reward_lines
+for $reward_line in $reward_lines
     eval $reward_keyword = trim($reward_line)
     if $reward_keyword is_empty
         log error "每日签到配置无效：右侧领奖关键字不能包含空行。"
@@ -84,7 +84,7 @@ for reward_line in $reward_lines
 end
 
 # 活动名是后续查找与领奖关键字配对的稳定 key，重复名称会产生歧义。
-for index in [0...len($activities) - 1]
+for $index in [0...len($activities) - 1]
     eval $activity_name = $activities[$index]
     eval $reward_keyword = $rewards[$index]
     if has_key($pending, $activity_name)
@@ -119,8 +119,8 @@ loop 6
     end
     eval $previous_list_text = $current_list_text
 
-    for activity_name in keys($pending)
-        eval $reward_keyword = $pending.$activity_name
+    for $activity_name in keys($pending)
+        eval $reward_keyword = $pending[$activity_name]
         call $claimed = claim_visible_activity($activity_name, $reward_keyword)
         if $claimed > 0 -> eval del_key($pending, $activity_name)
     end
@@ -135,7 +135,7 @@ loop 6
     eval $scroll_count = $scroll_count + 1
 end
 
-for activity_name in keys($pending)
+for $activity_name in keys($pending)
     call record_item("activities", "签到活动", "not_found", "滚动范围内未找到活动", {"activity_name": $activity_name})
     log "未找到活动“" + $activity_name + "”，可能未开放、已结束或不在当前滚动范围。"
 end

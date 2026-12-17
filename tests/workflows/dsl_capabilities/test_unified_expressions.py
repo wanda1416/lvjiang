@@ -7,9 +7,9 @@ from tests.workflows.conftest import make_engine, run
 
 
 def test_assignment_return_and_proc_args_share_expression_capabilities():
-    code = '''eval $base = 2
-eval $enabled = $base > 1 and not false
-eval $items = [$base + 1, $enabled, {"ready": $base == 2}]
+    code = '''$base = 2
+$enabled = $base > 1 and not false
+$items = [$base + 1, $enabled, {"ready": $base == 2}]
 call $result = pack($base * 3, $base > 1, $items)
 def pack($number, $flag, $values)
     return {"number": $number, "flag": $flag, "values": $values}
@@ -28,15 +28,15 @@ end
 
 
 def test_if_accepts_any_expression_in_boolean_context():
-    values = run('''eval $hits = 0
+    values = run('''$hits = 0
 if 1 + 1
-    eval $hits = $hits + 1
+    $hits = $hits + 1
 end
 if []
-    eval $hits = $hits + 10
+    $hits = $hits + 10
 end
 if "text"
-    eval $hits = $hits + 1
+    $hits = $hits + 1
 end
 ''')
 
@@ -57,7 +57,7 @@ def test_default_expression_is_lazy_when_value_was_injected():
 
 
 def test_logical_expression_short_circuits_inside_container():
-    code = '''eval $values = [true or explode(), false and explode()]
+    code = '''$values = [true or explode(), false and explode()]
 '''
     engine = make_engine()
     engine._call_func = lambda _node: pytest.fail("逻辑表达式右侧不应被求值")
@@ -68,8 +68,8 @@ def test_logical_expression_short_circuits_inside_container():
 
 
 def test_tuple_elements_accept_full_expressions():
-    values = run('''eval $base = 2
-eval $pair = ($base + 1, $base > 1)
+    values = run('''$base = 2
+$pair = ($base + 1, $base > 1)
 ''')
 
     assert values["pair"] == (3, True)
@@ -80,7 +80,7 @@ def test_legacy_value_forms_are_equivalent_across_expression_consumers():
     code = f'''def identity($value)
     return $value
 end
-eval $explicit = {value}
+$explicit = {value}
 $implicit = {value}
 default $defaulted = {value}
 call $returned = identity({value})
@@ -106,13 +106,13 @@ collect {value} as "collected"
 
 
 def test_for_and_loop_accept_computed_expressions():
-    values = run('''eval $data = {"items": [2, 4]}
-eval $sum = 0
-for item in $data.items
-    eval $sum = $sum + $item
+    values = run('''$data = {"items": [2, 4]}
+$sum = 0
+for $item in $data.items
+    $sum = $sum + $item
 end
 loop 1 + 2
-    eval $sum = $sum + 1
+    $sum = $sum + 1
 end
 ''')
 
@@ -120,9 +120,9 @@ end
 
 
 def test_for_range_endpoints_accept_expressions():
-    values = run('''eval $sum = 0
-for value in [1 + 1...2 * 2]
-    eval $sum = $sum + $value
+    values = run('''$sum = 0
+for $value in [1 + 1...2 * 2]
+    $sum = $sum + $value
 end
 ''')
 

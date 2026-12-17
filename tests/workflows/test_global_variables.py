@@ -16,9 +16,9 @@ def test_parse_one_or_more_global_names():
 def test_global_value_is_shared_and_written_back_by_proc():
     variables = run(
         """global $counter
-eval $counter = 1
+$counter = 1
 def increment()
-    eval $counter = $counter + 1
+    $counter = $counter + 1
 end
 call increment()
 """
@@ -30,12 +30,12 @@ call increment()
 def test_global_value_flows_through_nested_calls():
     variables = run(
         """global $counter
-eval $counter = 0
+$counter = 0
 def inner()
-    eval $counter = $counter + 1
+    $counter = $counter + 1
 end
 def outer()
-    eval $counter = $counter + 1
+    $counter = $counter + 1
     call inner()
 end
 call outer()
@@ -48,7 +48,7 @@ call outer()
 def test_nested_call_result_can_update_global_value():
     variables = run(
         """global $state
-eval $state = 1
+$state = 1
 def read_new_state()
     return 5
 end
@@ -66,10 +66,10 @@ def test_global_declared_in_proc_becomes_visible_to_caller():
     variables = run(
         """def publish()
     global $result
-    eval $result = "ready"
+    $result = "ready"
 end
 call publish()
-eval $copy = $result
+$copy = $result
 """
     )
 
@@ -79,10 +79,10 @@ eval $copy = $result
 
 def test_global_promotes_existing_value():
     variables = run(
-        """eval $name = "before"
+        """$name = "before"
 global $name
 def update()
-    eval $name = "after"
+    $name = "after"
 end
 call update()
 """
@@ -93,9 +93,9 @@ call update()
 
 def test_undeclared_variables_remain_call_local():
     variables = run(
-        """eval $value = "caller"
+        """$value = "caller"
 def update()
-    eval $value = "callee"
+    $value = "callee"
 end
 call update()
 """

@@ -155,21 +155,21 @@ eval $words_waiting = ["等待其他玩家", "等待其他侠士", "等待队友
 
 # 从参数里拆出的开门／拒绝关键字。
 eval $open_list = []
-for part in split($open_words, ",")
+for $part in split($open_words, ",")
     eval $word = trim($part)
     if not $word is_empty -> eval append($open_list, $word)
 end
 eval $refuse_list = []
-for part in split($refuse_words, ",")
+for $part in split($refuse_words, ",")
     eval $word = trim($part)
     if not $word is_empty -> eval append($refuse_list, $word)
 end
 
 # 保守放行的序号表：字典 key 是字符串，查的时候把序号转成字符串。
 eval $safe_map = {}
-for part in split($safe_slots, ",")
+for $part in split($safe_slots, ",")
     eval $slot = trim($part)
-    if not $slot is_empty -> eval $safe_map.$slot = true
+    if not $slot is_empty -> eval $safe_map[$slot] = true
 end
 
 # only25 策略写死的放行位：第 2、第 5 位。不受 safe_slots 参数影响，

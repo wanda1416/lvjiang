@@ -16,8 +16,8 @@ from tests.workflows.conftest import make_engine, run
 class TestForDynamicIterable:
     def test_for_iterates_list_variable(self):
         """for $x in $list_var 迭代动态列表"""
-        code = '''for item in $items
-    eval $sum = $sum + $item
+        code = '''for $item in $items
+    $sum = $sum + $item
 end
 '''
         v = run(code, {"items": [1, 2, 3], "sum": 0})
@@ -25,8 +25,8 @@ end
 
     def test_for_undefined_variable_skipped(self):
         """for 迭代未定义变量时跳过"""
-        code = '''for item in $missing
-    eval $count = $count + 1
+        code = '''for $item in $missing
+    $count = $count + 1
 end
 '''
         v = run(code, {"count": 0})
@@ -34,8 +34,8 @@ end
 
     def test_for_non_list_variable_skipped(self):
         """for 迭代非列表变量时跳过"""
-        code = '''for item in $not_a_list
-    eval $count = $count + 1
+        code = '''for $item in $not_a_list
+    $count = $count + 1
 end
 '''
         v = run(code, {"not_a_list": "hello", "count": 0})
@@ -45,8 +45,8 @@ end
 class TestForRangeEdgeCases:
     def test_for_range_invalid_values_skipped(self):
         """for_range 起止值非数值时跳过"""
-        code = '''for i in [$start...$end]
-    eval $count = $count + 1
+        code = '''for $i in [$start...$end]
+    $count = $count + 1
 end
 '''
         v = run(code, {"start": "abc", "end": "def", "count": 0})
@@ -54,8 +54,8 @@ end
 
     def test_for_range_start_greater_than_end(self):
         """起点大于终点时与 range() 一样空转，不进入循环体。"""
-        code = '''for i in [10...5]
-    eval $count = $count + 1
+        code = '''for $i in [10...5]
+    $count = $count + 1
 end
 '''
         v = run(code, {"count": 0})
@@ -66,11 +66,11 @@ class TestLoopUntilContinue:
     def test_until_continue_skips_condition_check(self):
         """loop until 中 continue 跳过条件检查进入下一轮"""
         code = '''loop until $x >= 5
-    eval $x = $x + 1
+    $x = $x + 1
     if $x == 3
         continue
     end
-    eval $marked = $marked + 1
+    $marked = $marked + 1
 end
 '''
         v = run(code, {"x": 0, "marked": 0})
@@ -83,7 +83,7 @@ class TestLoopCountVariable:
     def test_loop_with_variable_count(self):
         """loop $count 使用变量控制次数"""
         code = '''loop $times
-    eval $sum = $sum + 1
+    $sum = $sum + 1
 end
 '''
         v = run(code, {"times": 5, "sum": 0})
@@ -96,7 +96,7 @@ class TestLoopSafetyGuard:
     def test_while_continue_cannot_bypass_guard(self, monkeypatch):
         monkeypatch.setattr(control_flow, "_MAX_LOOP_ITERATIONS", 5)
         code = '''loop while true
-    eval $n = $n + 1
+    $n = $n + 1
     continue
 end
 '''
@@ -105,7 +105,7 @@ end
     def test_until_continue_cannot_bypass_guard(self, monkeypatch):
         monkeypatch.setattr(control_flow, "_MAX_LOOP_ITERATIONS", 5)
         code = '''loop until false
-    eval $n = $n + 1
+    $n = $n + 1
     continue
 end
 '''
@@ -116,9 +116,9 @@ class TestUnboundedLoopsCapability:
     """``#% requires: [unbounded_loops]`` 解除条件循环的迭代上限。"""
 
     CODE = (
-        "eval $n = 0\n"
+        "$n = 0\n"
         "loop while true\n"
-        "    eval $n = $n + 1\n"
+        "    $n = $n + 1\n"
         "    if $n >= 20 -> break\n"
         "end\n"
         "return $n\n"
@@ -148,13 +148,13 @@ class TestSingleLineGuard:
     """`if <条件> -> <语句>` 是块式 if 的行内写法，真假行为必须一致。"""
 
     def test_action_runs_only_when_condition_true(self):
-        code = 'if $ready -> eval $hit = 1\n'
+        code = 'if $ready -> $hit = 1\n'
         assert run(code, {"ready": 1})["hit"] == 1
         assert "hit" not in run(code, {"ready": 0})
 
     def test_guard_only_skips_its_own_action(self):
         """条件为假只跳过那一条语句，后面的语句照常执行。"""
-        code = 'if not $ready -> eval $stopped = 1\neval $after = 1\n'
+        code = 'if not $ready -> $stopped = 1\n$after = 1\n'
         v = run(code, {"ready": 0})
         assert v["stopped"] == 1 and v["after"] == 1
 
@@ -172,8 +172,8 @@ call $b = probe(0)
         assert v["b"] == 0
 
     def test_guard_matches_block_if_result(self):
-        inline = run('if $ready -> eval $hit = 1\n', {"ready": 1})
-        block = run('if $ready\n    eval $hit = 1\nend\n', {"ready": 1})
+        inline = run('if $ready -> $hit = 1\n', {"ready": 1})
+        block = run('if $ready\n    $hit = 1\nend\n', {"ready": 1})
         assert inline["hit"] == block["hit"]
 
 
@@ -185,7 +185,7 @@ class TestGotoSafetyGuard:
     """
 
     CODE = '''@loop
-    eval $n = $n + 1
+    $n = $n + 1
     goto loop
 '''
 
@@ -203,9 +203,9 @@ class TestGotoSafetyGuard:
 
     def test_bounded_goto_still_works(self):
         """有限次回跳的既有写法不受影响。"""
-        code = '''eval $n = 0
+        code = '''$n = 0
 @again
-eval $n = $n + 1
+$n = $n + 1
 if $n < 3
     goto again
 end

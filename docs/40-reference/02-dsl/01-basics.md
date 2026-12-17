@@ -18,7 +18,9 @@
   - [声明与赋值](#声明与赋值)
   - [类型推导](#类型推导)
   - [作用域与查找](#作用域与查找)
-- [四、表达式](#四表达式)
+- [四、赋值语句](#四赋值语句)
+  - [容器字面量](#容器字面量)
+- [五、表达式](#五表达式)
   - [算术表达式](#算术表达式)
   - [函数调用](#函数调用)
 
@@ -30,6 +32,7 @@
 - **空行**：忽略
 - **缩进**：自由（解析器不依赖缩进），但建议 4 空格以提升可读性
 - **块闭合**：靠 `end` 关键字，不靠缩进
+- **关键字**：全部小写，区分大小写
 - **字符串**：双引号 `"..."`，内部不支持转义
 - **标识符**：`[a-zA-Z_\u4e00-\u9fff][a-zA-Z0-9_\u4e00-\u9fff]*`
 
@@ -45,7 +48,7 @@ scan [scene].[field_1, field_2, \
 2. **隐式续行** — 在 `{}`、`[]`、`()` 括号内部，换行自动替换为空格，无需 `\`：
 
 ```
-eval $dict = {
+$dict = {
     "key1": "value1",
     "key2": "value2"
 }
@@ -59,8 +62,8 @@ eval $dict = {
 |---|---|---|
 | 字符串 | `"..."` | `"武器"`, `"head"` |
 | 数字 | 整数或小数，支持负号 | `3`, `0.5`, `-10`, `-3.14` |
-| 布尔 | `true` / `false` | `eval $flag = true` |
-| 空值 | `null` | `eval $x = null` |
+| 布尔 | `true` / `false` | `$flag = true` |
+| 空值 | `null` | `$x = null` |
 | 字典 | `{"k": v, ...}` | `{}`, `{"a": "b", "count": 3, "ref": $var}` |
 | 列表 | `[item, ...]` | `["a", "b"]`, `[1, null, true]` |
 | 泛化元组 | `(min, max)` | `(1, 2)`, `(0.5, 1.5)`, `($a, $b)`, `(1, $b)` |
@@ -75,7 +78,7 @@ eval $dict = {
 >
 > ```
 > $box = (0.1, 0.2, 0.3, 0.4)
-> eval $ratio = color_ratio($box, "#aaaaaa", "#ffffff")
+> $ratio = color_ratio($box, "#aaaaaa", "#ffffff")
 > ```
 
 ### 类型系统
@@ -84,13 +87,13 @@ DSL 支持 6 种值类型，变量的实际类型由赋值来源决定（动态�
 
 | 类型 | DSL 字面量 | Python 对应 | 示例 |
 |---|---|---|---|
-| `null` | `null` | `None` | `eval $x = null` |
-| `bool` | `true` / `false` | `True` / `False` | `eval $flag = true` |
-| `int` | `123` / `-3` | `int` | `eval $n = 42` |
-| `float` | `1.5` / `-3.14` | `float` | `eval $f = 1.5` |
-| `str` | `"hello"` | `str` | `eval $s = "hello"` |
-| `dict` | `{"k": "v"}` | `dict` | `eval $d = {"a": 1}` |
-| `list` | `[1, 2, 3]` | `list` | `eval $l = [1, "a", null]` |
+| `null` | `null` | `None` | `$x = null` |
+| `bool` | `true` / `false` | `True` / `False` | `$flag = true` |
+| `int` | `123` / `-3` | `int` | `$n = 42` |
+| `float` | `1.5` / `-3.14` | `float` | `$f = 1.5` |
+| `str` | `"hello"` | `str` | `$s = "hello"` |
+| `dict` | `{"k": "v"}` | `dict` | `$d = {"a": 1}` |
+| `list` | `[1, 2, 3]` | `list` | `$l = [1, "a", null]` |
 
 > 数字保持原始类型：整数字面量 `1` 为 int，小数字面量 `1.0` 为 float。算术运算保持类型传播（int+int→int，int+float→float）。
 
@@ -98,9 +101,9 @@ DSL 支持 6 种值类型，变量的实际类型由赋值来源决定（动态�
 
 **产生途径**：
 
-- 显式赋值：`eval $x = null`
-- 未定义变量引用返回 `null`（不回退为变量名字符串）：`eval $x = $undefined_var` → `$x = null`
-- 缺失字段 / 列表越界返回 `null`：`eval $val = $dict.missing_key` → `null`
+- 显式赋值：`$x = null`
+- 未定义变量引用返回 `null`（不回退为变量名字符串）：`$x = $undefined_var` → `$x = null`
+- 缺失字段 / 列表越界返回 `null`：`$val = $dict.missing_key` → `null`
 - `input()` 对话框取消返回 `null`
 
 **各上下文行为**：
@@ -111,7 +114,7 @@ DSL 支持 6 种值类型，变量的实际类型由赋值来源决定（动态�
 | `is_empty` | 视为空（数字 0 与 false 不算空） | `$null_var is_empty` → true |
 | 算术运算 | 视为 0（int） | `null + 5` → 5 |
 | `concat` | 视为空字符串 | `concat("a", null, "b")` → "ab" |
-| `equals` 比较 | 两侧 null 相等 | `null equals null` → true |
+| `==` 比较 | 两侧 null 相等 | `null == null` → true |
 | 字符串字段访问 | 转为空字符串 | 字段链中 null → "" |
 | `log` | 显示 "null" | `log $null_var` → 输出 "null" |
 | `collect` | 未定义变量被跳过 | `collect $undefined` → output 不含该 key |
@@ -146,7 +149,7 @@ DSL 有两套引用体系，语义完全不同：
 | `[name]` | 静态配置引用 | 引用场景名 / Area 名 / Action 名 | Scene YAML + Layout JSON |
 | `$name` | 运行时变量引用 | 引用工作流执行中的动态变量 | 运行时 `variables` 字典 |
 
-`"text"` 始终表示字符串数据（用于 eval 赋值、log、by 匹配目标、函数参数等），不用于配置引用。
+`"text"` 始终表示字符串数据（用于赋值、log、by 匹配目标、函数参数等），不用于配置引用。
 
 > 场景、Area、Action、Panel 的完整概念说明见 [02-concepts.md](02-concepts.md)。
 
@@ -182,15 +185,15 @@ click [scene].[panel][1][1]             # Panel 三级索引
 
 ```
 # 读取
-$dict.$key               # 动态 key（变量）
-$dict."key"              # 静态 key（字符串常量）
-$dict.[key]              # 静态 key（括号常量，等价于 "key"）
+$dict.field              # 静态字段（标识符）
+$dict["key"]             # 静态 key（字符串常量）
+$dict[$key]              # 动态 key（变量）
 $dict.field.subfield     # 链式访问，逐层深入嵌套 dict
 
 # 赋值
-eval $dict.key = value          # 单层赋值
-eval $dict.a.b.c = value        # 链式赋值（自动创建中间层空字典）
-eval $dict.$key = value         # 动态 key 赋值
+$dict.key = value        # 单层赋值
+$dict.a.b.c = value      # 链式赋值（自动创建中间层空字典）
+$dict[$key] = value      # 动态 key 赋值
 ```
 
 **列表索引**：
@@ -198,6 +201,14 @@ eval $dict.$key = value         # 动态 key 赋值
 ```
 $list[$i]                # 动态索引（变量）
 $list[0]                 # 静态索引（数字）
+```
+
+**关键字根**：`session` / `context` 作为字段访问根，写法与普通变量完全一致：
+
+```
+$user = session.current_user      # 读取持久状态
+session.equipped[$slot] = $equip  # 写入持久状态
+context.target_material = "玄铁"   # 单次执行内跨过程共享
 ```
 
 **语义区分**：字段访问返回的是原始值（可能是 dict、str、number），在条件比较时自动转换为对应类型。
@@ -210,25 +221,16 @@ $list[0]                 # 静态索引（数字）
 
 | 方式 | 语法 | 说明 |
 |---|---|---|
-| eval 字面量 | `eval $var = "str"` / `eval $var = 42` | 字面量赋值 |
-| eval 函数 | `eval $var = func(args...)` | 函数返回值赋值 |
-| eval 算术 | `eval $var = $a + $b * 2` | 算术表达式赋值 |
-| eval 字典 | `eval $var = {"k": "v"}` | 字典赋值 |
-| eval 列表 | `eval $var = ["a", "b"]` | 列表赋值 |
-| eval 元组 | `eval $var = (1, 2)` | 泛化元组赋值（支持 `($a, $b)` 混合引用） |
+| 字面量赋值 | `$var = "str"` / `$var = 42` | 字面量赋值 |
+| 函数赋值 | `$var = func(args...)` | 函数返回值赋值 |
+| 算术赋值 | `$var = $a + $b * 2` | 算术表达式赋值 |
+| 字典赋值 | `$var = {"k": "v"}` | 字典赋值 |
+| 列表赋值 | `$var = ["a", "b"]` | 列表赋值 |
+| 元组赋值 | `$var = (1, 2)` | 泛化元组赋值（支持 `($a, $b)` 混合引用） |
 | default | `default $var = <literal>` | 仅当变量未从外部传入时赋值 |
-| scan | `scan scene as $var` | OCR 扫描结果存入 `$var`（dict） |
-| for 循环 | `for item in ["a", "b", "c"]` | 每次迭代 `$item` 绑定当前值 |
+| scan | `scan [scene] as $var` | OCR 扫描结果存入 `$var`（dict） |
+| for 循环 | `for $item in ["a", "b", "c"]` | 每次迭代 `$item` 绑定当前值 |
 | call 返回值 | `call $v = proc()` | 从子过程调用中接收返回值 |
-
-**隐式 eval**：任何没有指令关键字开头的语句，解析器自动视为 `eval`。以下两行完全等价：
-
-```
-eval $var = "hello"
-$var = "hello"               # 隐式 eval，效果完全相同
-```
-
-隐式 eval 支持所有 eval 语法：字面量赋值、函数调用、字段赋值、链式赋值等。
 
 **外部参数注入**：工作流通过 `.wf` 文件头的 `#%` 元数据声明参数，由 UI
 参数面板注入初始值。详见 [07.1-metadata.md](07.1-metadata.md)。
@@ -237,18 +239,18 @@ $var = "hello"               # 隐式 eval，效果完全相同
 
 | 来源 | 类型 | 示例 |
 |---|---|---|
-| `eval $var = "hello"` | `str` | 字符串 |
-| `eval $var = 42` | `int` | 整数 |
-| `eval $var = 1.5` | `float` | 浮点数 |
-| `eval $var = true` | `bool` | 布尔 |
-| `eval $var = null` | `null` | 空值 |
-| `eval $var = {}` / `{"k": v}` | `dict` | 字典 |
-| `eval $var = ["a"]` | `list` | 列表 |
-| `eval $var = (1, 2)` | `tuple` | 泛化元组（支持数字/变量混合：`($a, $b)`、`(1, $b)`） |
+| `$var = "hello"` | `str` | 字符串 |
+| `$var = 42` | `int` | 整数 |
+| `$var = 1.5` | `float` | 浮点数 |
+| `$var = true` | `bool` | 布尔 |
+| `$var = null` | `null` | 空值 |
+| `$var = {}` / `{"k": v}` | `dict` | 字典 |
+| `$var = ["a"]` | `list` | 列表 |
+| `$var = (1, 2)` | `tuple` | 泛化元组（支持数字/变量混合：`($a, $b)`、`(1, $b)`） |
 | `scan ... as $var` | `dict` | OCR 结果字典 |
 | `scan ... as $var by ...` | `str` | 首个命中的 Area 名 |
-| `eval $var = $other` | 同 `$other` | 类型跟随源变量 |
-| `for x in [...]` | 原始类型 | 迭代元素保持原始类型（int/str 等） |
+| `$var = $other` | 同 `$other` | 类型跟随源变量 |
+| `for $x in [...]` | 原始类型 | 迭代元素保持原始类型（int/str 等） |
 
 ### 作用域与查找
 
@@ -258,16 +260,49 @@ $var = "hello"               # 隐式 eval，效果完全相同
 - `global` 支持一次声明多个变量：`global $first, $second`；声明已有局部变量会保留并提升其当前值
 - 过程调用通过 import/def/call 模块化（见 [07-subworkflows.md](07-subworkflows.md)）
 
-## 四、表达式
+## 四、赋值语句
+
+直接通过 `$var = ...` 完成变量或字段赋值，也可直接调用有副作用的内置函数（如 `notify("...")`、`save()`）并丢弃返回值：
+
+```
+$var = func(args...)              # 函数调用并赋值
+$var = "字符串"                   # 字面量赋值
+$var = 123                        # 数字赋值
+$var = {}                         # 初始化空字典
+$var = {"k": "v"}                 # 字典字面量（支持嵌套）
+$var = ["a", "b"]                 # 列表赋值
+$var.field = value                # 字典字段赋值（单层）
+$var.f1.f2 = value                # 字典链式字段赋值（自动创建中间层）
+$var[$key] = value                # 动态字段名赋值
+func(args...)                     # 独立函数调用（丢弃返回值）
+```
+
+> 旧脚本的 `eval` 前缀仍被接受，作为空指令忽略：`eval $x = 1` 等价于 `$x = 1`，
+> `eval func(...)` 等价于 `func(...)`。新脚本直接写赋值或函数调用即可。
+
+### 容器字面量
+
+赋值右侧支持字典与列表字面量初始化，字典 key 限定为字符串，value 支持多种类型：
+
+```
+$d = {}                                       # 空字典
+$d = {"a": "b", "c": "d"}                     # 字符串值
+$d = {"count": 3, "name": $user}              # 数字值 + 变量引用
+$d = {"nested": {"k": "v"}}                   # 嵌套字典
+$d = {"list": [1, 2, $var]}                   # 列表值
+$list = [{"k": "v"}, {"k2": "v2"}]            # 列表含字典元素
+```
+
+## 五、表达式
 
 ### 算术表达式
 
-eval 赋值和 if 条件比较均支持 `+` `-` `*` `/` 四则运算：
+赋值和 if 条件比较均支持 `+` `-` `*` `/` 四则运算：
 
 ```
-eval $x = $a + $b                   # 加法
-eval $x = $a * $b / 2              # 乘除混合
-eval $x = ($a + $b) * ($c - 1)     # 括号改变优先级
+$x = $a + $b                        # 加法
+$x = $a * $b / 2                    # 乘除混合
+$x = ($a + $b) * ($c - 1)           # 括号改变优先级
 
 if $a + 1 > $b * 2                 # 条件中使用算术表达式
     log "达标"
@@ -300,6 +335,6 @@ end
 - 场景、布局与 Panel 概念 → [02-concepts.md](02-concepts.md)
 - 交互指令（click/drag） → [03.3-mouse.md](03.3-mouse.md)
 - 时间与辅助指令（wait/align/screenshot） → [03.2-interaction.md](03.2-interaction.md)
-- 基础指令（collect/eval/call/log） → [03.1-basic-commands.md](03.1-basic-commands.md)
+- 基础指令（collect/default/call/log） → [03.1-basic-commands.md](03.1-basic-commands.md)
 - 感知指令（scan/recognize/find/where） → [04-data-flow.md](04-data-flow.md) 概览，详见 04-1 / 04-2 / 04-3
 - 控制流与条件表达式 → [05-control-flow.md](05-control-flow.md)

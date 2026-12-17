@@ -598,8 +598,8 @@ def user_list_unchanged($a, $b)
     if $a is_empty -> return 0
     if len($a) != len($b) -> return 0
     eval $col = 1
-    for r in keys($b)
-        if $a.$r.$col != $b.$r.$col -> return 0
+    for $r in keys($b)
+        if $a[$r][$col] != $b[$r][$col] -> return 0
     end
     return 1
 end

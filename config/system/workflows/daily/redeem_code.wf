@@ -42,7 +42,7 @@ default $redeem_code = ""
 eval $codes = [""]
 if env("desktop")
     eval $codes = []
-    for line in split_lines($redeem_code)
+    for $line in split_lines($redeem_code)
         eval $code = trim($line)
         if not $code is_empty -> eval append($codes, $code)
     end
@@ -86,7 +86,7 @@ else
 end
 
 # ─── 逐条兑换 ─────────────────────────────────────────────────
-for code in $codes
+for $code in $codes
     click [game_settings].[redeem_code] after wait @page_refresh
     scan [game_settings].[redeem_label] as $in_redeem by contains "兑换奖励"
     if not $in_redeem

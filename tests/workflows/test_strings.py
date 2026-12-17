@@ -182,8 +182,8 @@ class TestRegexGuards:
 
 def test_regex_functions_work_in_dsl_expressions():
     values = run(
-        'eval $level = regex_find($raw, "等级\\s*(\\d+)", 1)\n'
-        'eval $ok = match($raw, "^等级")\n',
+        '$level = regex_find($raw, "等级\\s*(\\d+)", 1)\n'
+        '$ok = match($raw, "^等级")\n',
         {"raw": "等级 110 阶"},
     )
     assert values["level"] == "110"
@@ -192,7 +192,7 @@ def test_regex_functions_work_in_dsl_expressions():
 
 def test_invalid_regex_fails_loudly_inside_dsl():
     with pytest.raises(WorkflowUserError, match="非法正则"):
-        run('eval $ok = match("abc", "(")\n')
+        run('$ok = match("abc", "(")\n')
 
 
 # ─── progress_of（纯 DSL 实现）─────────────────────────────

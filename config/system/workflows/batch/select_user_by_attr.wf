@@ -29,7 +29,7 @@ def select_user_by_attr($batch_unit_members, $profile_key, $batch_unit_profile_k
 
     eval $chosen = ""
     eval $minimum = null
-    for member in $batch_unit_members
+    for $member in $batch_unit_members
         eval $username = $member.username
         eval $value = profile_get($profile_key, $username)
         # 尚无记录的配额按零进度参与选择。

@@ -105,7 +105,7 @@ def test_profile_write_enqueues_script_and_returns_before_execution(tmp_path, mo
 
     wf_path = tmp_path / "change.wf"
     wf_path.write_text(
-        'eval profile_inc("target", 1, "关联脚本")\n',
+        'profile_inc("target", 1, "关联脚本")\n',
         encoding="utf-8",
     )
     _configure_profile(tmp_path, monkeypatch, script="profile/change.wf")
@@ -130,7 +130,7 @@ def test_synchronous_script_completes_before_write_returns_without_user_lock(tmp
     from lvjiang.core.profile.service import profile_action, profile_read
 
     wf = tmp_path / 'inline.wf'
-    wf.write_text('eval profile_inc("target", 1, "example")\n', encoding='utf-8')
+    wf.write_text('profile_inc("target", 1, "example")\n', encoding='utf-8')
     _configure_profile(tmp_path, monkeypatch, script='profile/example.wf', synchronous=True)
     runner = _install_runner(tmp_path, monkeypatch, wf)
     monkeypatch.setattr('lvjiang.core.access.acquire_user',
@@ -146,7 +146,7 @@ def test_synchronous_cycle_rolls_back_and_unrelated_key_remains_writable(tmp_pat
     from lvjiang.core.profile.transactions import ProfileWriteRejected
 
     wf = tmp_path / 'inline.wf'
-    wf.write_text('eval profile_inc("source", 1, "cycle")\neval $bad = range("invalid")\n', encoding='utf-8')
+    wf.write_text('profile_inc("source", 1, "cycle")\n$bad = range("invalid")\n', encoding='utf-8')
     _configure_profile(tmp_path, monkeypatch, script='profile/example.wf', synchronous=True)
     runner = _install_runner(tmp_path, monkeypatch, wf)
     with pytest.raises(ProfileWriteRejected, match='循环'):
@@ -164,9 +164,9 @@ def test_sync_script_runs_before_parent_write_and_rejection_rolls_back_children(
     from lvjiang.core.profile.transactions import ProfileWriteRejected
 
     wf = tmp_path / 'reject.wf'
-    wf.write_text('eval profile_inc("target", 1)\n'
-                  'eval profile_inc("later", 1)\n'
-                  'eval profile_reject("limit reached")\n', encoding='utf-8')
+    wf.write_text('profile_inc("target", 1)\n'
+                  'profile_inc("later", 1)\n'
+                  'profile_reject("limit reached")\n', encoding='utf-8')
     _configure_profile(tmp_path, monkeypatch, script='profile/reject.wf', synchronous=True)
     config = schema.get_profile_config()
     config.keys_by_model['stock'].append(StockKeyDef(key='later', change_script='profile/async.wf'))
@@ -196,7 +196,7 @@ def test_cas_conflict_rolls_back_synchronous_children(tmp_path, monkeypatch):
     )
 
     wf = tmp_path / 'child.wf'
-    wf.write_text('eval profile_inc("target", 1)\n', encoding='utf-8')
+    wf.write_text('profile_inc("target", 1)\n', encoding='utf-8')
     _configure_profile(tmp_path, monkeypatch, script='profile/child.wf', synchronous=True)
     runner = _install_runner(tmp_path, monkeypatch, wf)
     with pytest.raises(ProfileWriteConflict):
@@ -214,8 +214,8 @@ def test_dsl_catching_rejection_cannot_commit_the_transaction(tmp_path, monkeypa
     from lvjiang.core.profile.transactions import ProfileWriteRejected
 
     wf = tmp_path / 'caught.wf'
-    wf.write_text('try\n    eval profile_reject("deny")\ncatch $error\n'
-                  '    eval profile_inc("target", 1)\nend\n', encoding='utf-8')
+    wf.write_text('try\n    profile_reject("deny")\ncatch $error\n'
+                  '    profile_inc("target", 1)\nend\n', encoding='utf-8')
     _configure_profile(tmp_path, monkeypatch, script='profile/caught.wf', synchronous=True)
     runner = _install_runner(tmp_path, monkeypatch, wf)
     with pytest.raises(ProfileWriteRejected, match='deny'):
@@ -231,9 +231,9 @@ def test_mixed_chain_waits_for_sync_children_not_async_queue(tmp_path, monkeypat
     from lvjiang.core.profile.service import profile_action, profile_read
 
     wf = tmp_path / 'mixed.wf'
-    wf.write_text('if $key equals "source"\n'
-                  '    eval profile_inc("target", 1)\n'
-                  '    eval profile_inc("later", 1)\nend\n', encoding='utf-8')
+    wf.write_text('if $key == "source"\n'
+                  '    profile_inc("target", 1)\n'
+                  '    profile_inc("later", 1)\nend\n', encoding='utf-8')
     _configure_profile(tmp_path, monkeypatch, script='profile/example.wf', synchronous=True)
     config = schema.get_profile_config()
     config.get_key('target').change_script = 'profile/example.wf'
@@ -269,7 +269,7 @@ def test_profile_script_cycle_is_rejected_before_second_write(tmp_path, monkeypa
 
     wf_path = tmp_path / "cycle.wf"
     wf_path.write_text(
-        'eval profile_inc("source", 1, "循环脚本")\n',
+        'profile_inc("source", 1, "循环脚本")\n',
         encoding="utf-8",
     )
     _configure_profile(tmp_path, monkeypatch, script="profile/cycle.wf")

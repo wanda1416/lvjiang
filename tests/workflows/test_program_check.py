@@ -34,10 +34,10 @@ def test_scope_accepts_params_assigned_and_global():
     code = (
         "global $shared\n"
         "def f($p)\n"
-        "    eval $local = $p + 1\n"
-        "    for item in [$local]\n"
+        "    $local = $p + 1\n"
+        "    for $item in [$local]\n"
         "        scan [s].[r] as $scanned\n"
-        "        eval $local = $scanned.r\n"
+        "        $local = $scanned.r\n"
         "    end\n"
         "    call g($shared)\n"
         "    return $local\n"
@@ -49,7 +49,7 @@ def test_scope_accepts_params_assigned_and_global():
 def test_scope_reports_missing_global():
     """漏写 global 是静默失效的典型来源。"""
     code = (
-        "eval $threshold = 0.65\n"
+        "$threshold = 0.65\n"
         "def f()\n"
         "    return $threshold\n"
         "end\n"
@@ -62,9 +62,9 @@ def test_scope_reports_missing_global():
 def test_scope_reports_typo():
     code = (
         "def f($items)\n"
-        "    eval $total = 0\n"
-        "    for item in $items\n"
-        "        eval $total = $totl + 1\n"
+        "    $total = 0\n"
+        "    for $item in $items\n"
+        "        $total = $totl + 1\n"
         "    end\n"
         "    return $total\n"
         "end\n"
@@ -77,7 +77,7 @@ def test_field_assign_does_not_define_the_root():
     code = (
         "def f()\n"
         "    if $record_result\n"
-        "        eval $record_result.status = 1\n"
+        "        $record_result.status = 1\n"
         "    end\n"
         "end\n"
     )
@@ -90,9 +90,21 @@ def test_assign_then_field_write_is_in_scope():
     """本过程里先赋过值的字典，随后写字段是合法的。"""
     code = (
         "def f()\n"
-        "    eval $record_result = {}\n"
-        "    eval $record_result.status = 1\n"
+        "    $record_result = {}\n"
+        "    $record_result.status = 1\n"
         "end\n"
+    )
+    assert _scope_problems(code) == []
+
+
+def test_call_output_var_is_bound_in_scope():
+    """call ... as $out 绑定的 output 变量不能被判成未定义读取。"""
+    code = (
+        "def f()\n"
+        '    collect 1 as "x"\n'
+        "end\n"
+        "call f() as $out\n"
+        "log $out.x\n"
     )
     assert _scope_problems(code) == []
 
@@ -123,7 +135,7 @@ def test_validate_only_ignores_unreached_library_scope(wf_root):
     library.write_text(
         "def unused()\n"
         "    if $record_result\n"
-        "        eval $record_result.status = 1\n"
+        "        $record_result.status = 1\n"
         "    end\n"
         "end\n"
         "def used()\n"

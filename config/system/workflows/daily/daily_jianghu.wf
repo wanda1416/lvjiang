@@ -240,7 +240,7 @@ def process_jianghu_cards($is_rescan)
    end
    eval $found_precompleted = false
 
-   for idx in ["1", "2", "3", "4", "5", "6"]
+   for $idx in ["1", "2", "3", "4", "5", "6"]
       if is_exit()
          log "检测到退出请求，结束剩余江湖号令卡片处理"
          break
@@ -406,7 +406,7 @@ end
 # 命中其中一个关键词。按原匹配优先级检查，候选不受用户执行开关影响。
 # 界面使用“看报”和“饮酒”，OCR 仍分别匹配“东方”和“醉意”。
 def classify_jianghu_task($text)
-   for task in [
+   for $task in [
       {"keyword": "合影", "key": "heying", "name": "合影"},
       {"keyword": "换装", "key": "huanzhuang", "name": "换装"},
       {"keyword": "情境", "key": "qingjing", "name": "情境"},
@@ -792,9 +792,9 @@ def action_kanbao($label, $idx)
    eval $nrows = panel_rows("general_action", "actions")
    eval $ncols = panel_cols("general_action", "actions")
    eval $fr = ""
-   for r in [1...$nrows]
-      for c in [1...$ncols]
-         if $acts.$r.$c contains "看报"
+   for $r in [1...$nrows]
+      for $c in [1...$ncols]
+         if $acts[$r][$c] contains "看报"
             eval $fr = $r
             eval $fc = $c
             goto found_kanbao
@@ -1219,9 +1219,9 @@ def identify_jianghu_record($is_rescan, $idx, $text, $allowed)
       eval append($jianghu_result.tasks, $task_key, {"task_name": $jianghu_item.task_name, "records": []})
       eval append($jianghu_result.summary.tasks, $task_key, {"name": $jianghu_item.task_name, "records": []})
    end
-   eval $task_group = $jianghu_result.tasks.$task_key
+   eval $task_group = $jianghu_result.tasks[$task_key]
    eval append($task_group.records, $jianghu_item)
-   eval $summary_group = $jianghu_result.summary.tasks.$task_key
+   eval $summary_group = $jianghu_result.summary.tasks[$task_key]
    eval append($summary_group.records, $jianghu_item.summary)
    return 0
 end
@@ -1320,19 +1320,19 @@ def finish_jianghu_result()
    eval $counts = {}
    eval $status = "skipped"
    eval $records = []
-   for record in $jianghu_result.unidentified
+   for $record in $jianghu_result.unidentified
       eval append($records, $record)
    end
-   for task_key in keys($jianghu_result.tasks)
-      eval $task_group = $jianghu_result.tasks.$task_key
-      for record in $task_group.records
+   for $task_key in keys($jianghu_result.tasks)
+      eval $task_group = $jianghu_result.tasks[$task_key]
+      for $record in $task_group.records
          eval append($records, $record)
       end
    end
-   for record in $records
+   for $record in $records
       eval $outcome = $record.outcome
       eval $count = 0
-      if has_key($counts, $outcome) -> eval $count = $counts.$outcome
+      if has_key($counts, $outcome) -> eval $count = $counts[$outcome]
       eval append($counts, $outcome, $count + 1)
       if $record.outcome != "disabled" and $record.outcome != "already_done"
          if $status == "skipped" -> eval $status = "success"
@@ -1386,6 +1386,6 @@ def jianghu_reason_text($reason)
       "page_check_failed": "号令页面检查失败",
       "exit_requested": "已收到退出请求"
    }
-   if has_key($descriptions, $reason) -> return $descriptions.$reason
+   if has_key($descriptions, $reason) -> return $descriptions[$reason]
    return $reason
 end

@@ -17,10 +17,10 @@ class TestLiteralArgsRuntime:
     """字面量实参要在调用方作用域求值后，以 Python 原生值注入形参。"""
 
     def test_proc_receives_resolved_values(self):
-        program = parse_text('''eval $v = "V"
+        program = parse_text('''$v = "V"
 call $out = echo(["a", $v], {"k": [1, null]}, true, false, null, [])
 def echo($lst, $dct, $t, $f, $n, $empty)
-    eval $r = {"lst": $lst, "dct": $dct, "t": $t,
+    $r = {"lst": $lst, "dct": $dct, "t": $t,
                "f": $f, "n": $n, "empty": $empty}
     return $r
 end
@@ -42,11 +42,11 @@ end
         """check_env(["..."]) 直接可用——本次改动的起因用例。"""
         eng = make_engine()
         eng.run_env = "android"
-        eng._exec_body(parse_text('eval check_env(["android", "desktop"])\n').body)
+        eng._exec_body(parse_text('check_env(["android", "desktop"])\n').body)
 
     def test_builtin_list_literal_still_rejects_bad_env(self):
         eng = make_engine()
         eng.run_env = ""
         with pytest.raises(WorkflowUserError, match="check_env"):
             eng._exec_body(
-                parse_text('eval check_env(["android", "desktop"])\n').body)
+                parse_text('check_env(["android", "desktop"])\n').body)

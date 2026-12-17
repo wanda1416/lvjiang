@@ -208,9 +208,9 @@ class TestInputBackendKind:
         engine = make_engine()
         engine._input.kind = kind
         program = parse_text(
-            "eval $hit = 0\n"
+            "$hit = 0\n"
             "if is_send()\n"
-            "    eval $hit = 1\n"
+            "    $hit = 1\n"
             "end\n"
         )
 
@@ -281,9 +281,9 @@ class TestIsDeviceInDsl:
         engine = make_engine()
         engine._input.kind = kind
         program = parse_text(
-            "eval $hit = 0\n"
+            "$hit = 0\n"
             "if is_device()\n"
-            "    eval $hit = 1\n"
+            "    $hit = 1\n"
             "end\n"
         )
 
@@ -299,8 +299,8 @@ class TestIsDeviceInDsl:
         engine = make_engine(run_env="desktop")
         engine._input.kind = InputBackendKind.ADB
         program = parse_text(
-            "eval $env_desktop = env(\"desktop\")\n"
-            "eval $on_device = is_device()\n"
+            "$env_desktop = env(\"desktop\")\n"
+            "$on_device = is_device()\n"
         )
 
         engine._exec_body(program.body)

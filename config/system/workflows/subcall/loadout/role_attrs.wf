@@ -84,7 +84,7 @@ end
 # 属性攻击至少要有一门流派的完整区间。门派列表是数据：新增流派只改这里，
 # 不再往判定式里加一组 and/or。
 def attr_attack_has_school($detail)
-    for school in ["mingjin", "lieshi", "qiansi", "pozhu"]
+    for $school in ["mingjin", "lieshi", "qiansi", "pozhu"]
         call $complete = attr_range_complete($detail, $school)
         if $complete -> return true
     end
@@ -124,9 +124,9 @@ def capture_role_base_attrs($scroll_count)
             break
         end
         eval $key = "left_" + $i
-        eval $data.$key = $current
+        eval $data[$key] = $current
         eval $previous = $current
-        for detail in $detail_fields
+        for $detail in $detail_fields
             eval $detail_key = $detail.key
             if not has_key($captured_details, $detail_key)
                 eval $detail_text = $detail.text
@@ -134,7 +134,7 @@ def capture_role_base_attrs($scroll_count)
                 if $f
                     click $f after wait stable @page_refresh
                     scan [role_detail].[detail_2] as $r2
-                    eval $data.$detail_key = $r2.detail_2
+                    eval $data[$detail_key] = $r2.detail_2
                     eval append($captured_details, $detail_key, true)
                 end
             end

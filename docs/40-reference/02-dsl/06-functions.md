@@ -1,6 +1,6 @@
 # DSL 内置函数
 
-DSL 通过 `eval` 调用引擎内置函数，支持基础运算、数据清洗、装备解析、条件判定、背包遍历、玩家档案访问等能力。eval 语法详见 [01-basics.md](01-basics.md#三变量)。
+DSL 可直接调用引擎内置函数，支持基础运算、数据清洗、装备解析、条件判定、背包遍历、玩家档案访问等能力。表达式与赋值语法详见 [01-basics.md](01-basics.md#三变量)。
 
 本地脚本还可以用 `import "lib/xxx.py"` 引入自己写的 Python 函数，调用方式与内置函数
 一致，但只允许来自 `config/local/workflows/`，且函数生命周期限于当前任务。写法与安全
@@ -50,7 +50,7 @@ DSL 通过 `eval` 调用引擎内置函数，支持基础运算、数据清洗�
 | 函数 | 签名 | 说明 |
 |---|---|---|
 | `len` | `(dict\|list\|str) -> int` | 长度：dict 返回 key 数（含空值），list 返回元素数，str 返回字符数 |
-| `keys` | `(dict) -> list` | 返回字典所有 key 的列表，可用于 `for k in keys($d)` |
+| `keys` | `(dict) -> list` | 返回字典所有 key 的列表，可用于 `for $k in keys($d)` |
 | `values` | `(dict) -> list` | 返回字典所有 value 的列表 |
 | `has_key` | `(dict, str) -> bool` | 检查字典是否包含指定 key |
 | `del_key` | `(dict, str) -> ""` | 删除字典指定 key（不存在不报错），副作用 |
@@ -179,7 +179,7 @@ DSL 通过 `eval` 调用引擎内置函数，支持基础运算、数据清洗�
 
 > 应用名是「配置管理 → 应用注册」中的注册项，控制器按当前实际连接目标选择
 > Android/PC 绑定，不依据工作流环境。指令形式 `app stop "game" timeout 15` 等价于
-> `eval app_stop("game", 15)`。
+> `app_stop("game", 15)`。
 
 ### 运行环境与后端
 

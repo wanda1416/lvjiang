@@ -123,7 +123,7 @@ def recover_to_login_page($username, $candidates, $max_roll_account, $batch_stat
         eval $tail = user_get($target_user, "tail")
     end
     if not $account or not $tail
-        for cand in $candidates
+        for $cand in $candidates
             eval $cand_account = user_get($cand, "account")
             eval $cand_tail = user_get($cand, "tail")
             if $cand_account and $cand_tail

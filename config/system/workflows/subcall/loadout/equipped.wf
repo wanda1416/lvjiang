@@ -59,7 +59,7 @@ end
 # 只读详情区域的套装关键词；识别不唯一时不沿用方案中可能过期的旧值。
 def scan_equipped_slots()
     eval $written = 0
-    for slot in ["main_weapon", "sub_weapon", "ring", "pendant"]
+    for $slot in ["main_weapon", "sub_weapon", "ring", "pendant"]
         click [bag_equip_detail].$slot after wait @step_interval
         call $scan_result = scan_equipment_detail("equip_weapon_detail")
         eval $equip = to_equipment($scan_result)
@@ -70,7 +70,7 @@ def scan_equipped_slots()
             eval $written = $written + 1
         end
     end
-    for slot in ["head", "chest", "leg", "wrist"]
+    for $slot in ["head", "chest", "leg", "wrist"]
         click [bag_equip_detail].$slot after wait @step_interval
         call $scan_result = scan_equipment_detail("equip_armor_detail")
         eval $equip = to_equipment($scan_result)

@@ -15,7 +15,7 @@ from lvjiang.workflows.grammar.ast_nodes import Return
 from tests.workflows.conftest import make_engine
 
 WF_WITH_RETURN = '''def add_one($x)
-    eval $y = $x + 1
+    $y = $x + 1
     return $y
 end
 
@@ -67,7 +67,7 @@ def test_missing_relative_file():
 def test_variable_isolation(tmp_path):
     """子过程变量作用域隔离：不污染调用方变量表"""
     wf = tmp_path / "iso.wf"
-    wf.write_text("def setx()\n    eval $x = 99\nend\n", encoding="utf-8")
+    wf.write_text("def setx()\n    $x = 99\nend\n", encoding="utf-8")
     eng = make_engine()
     eng.variables = {"x": 1}
     eng.load_subcalls(wf)
@@ -143,7 +143,7 @@ class _StubLayout:
 
 
 WF_ENV_BRANCHED_ICON = '''def main_page_icon()
-    eval $icon = ""
+    $icon = ""
     if env("android")
         scan [game_main_page].[ditu] as $icon by image
     else if env("desktop")

@@ -63,7 +63,7 @@ call $nav_result = nav_main_to_equip()
 if $nav_result < 0 -> return -1
 
 # 按原顺序扫描；武器背包仍只从主武器槽位进入一次。
-for entry in [
+for $entry in [
     {"group": "weapon", "slot": "main_weapon", "detail": "weapon"},
     {"group": "ring", "slot": "ring", "detail": "weapon"},
     {"group": "pendant", "slot": "pendant", "detail": "weapon"},
@@ -74,7 +74,7 @@ for entry in [
 ]
     eval $group = $entry.group
     if is_exit() -> break
-    if $slots.$group
+    if $slots[$group]
         call scan_slot_bag($entry.slot, $group, $entry.detail, $min_level, $min_affix_count)
     end
 end
@@ -170,7 +170,7 @@ def scan_slot_bag($slot, $group, $detail_kind, $min_level, $min_affix_count)
                         break
                     end
                 else
-                    eval $items.$fp = $equip
+                    eval $items[$fp] = $equip
                     if $min_affix_count <= 0 or $equip._extra.affix_count >= $min_affix_count
                         eval write_bag_item($group, $equip)
                         eval $total_count = $total_count + 1
@@ -202,7 +202,7 @@ def scan_slot_bag($slot, $group, $detail_kind, $min_level, $min_affix_count)
                             break
                         end
                         # 指纹已存在于本槽位 → 点击落到了空白格（详情页未刷新），结束本行
-                        if $items.$fp
+                        if $items[$fp]
                             log "    指纹已存在，空白格残留数据，结束本行"
                             break
                         end
@@ -217,7 +217,7 @@ def scan_slot_bag($slot, $group, $detail_kind, $min_level, $min_affix_count)
                                 break
                             end
                         end
-                        eval $items.$fp = $equip
+                        eval $items[$fp] = $equip
                         if $min_affix_count <= 0 or $equip._extra.affix_count >= $min_affix_count
                             eval write_bag_item($group, $equip)
                             eval $total_count = $total_count + 1

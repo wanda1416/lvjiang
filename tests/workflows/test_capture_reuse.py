@@ -48,13 +48,13 @@ def _run(engine, source):
 def test_from_last_grammar_preserves_all_vision_forms():
     # Different dispatch contracts must all accept the common source clause.
     source = '''
-scan [s].$field as $raw from last with "equip"
+scan [s].$field as $raw from last using "equip"
 scan [s].[panel][1...2][1] as $cells from last by contains "20"
 scan [s].[child].[field] as $child from last by image
 recognize [s].[field] as rich $rich from last with parse
 recognize [s].[panel][1][1] as $cell from last on group "g"
 recognize [s].[child].[field] as $child from last by contains "20"
-find [s].[right] as $found from last by contains "20" where confidence >= 0.8 with "equip"
+find [s].[right] as $found from last by contains "20" where confidence >= 0.8 using "equip"
 find as $found from last by image "icon"
 screenshot from last
 screenshot
@@ -333,7 +333,7 @@ def test_missing_frame_is_catchable_and_does_not_recapture():
 try
     scan [s].[right] as $raw from last
 catch $err
-    eval $handled = 1
+    $handled = 1
 end
 ''')
     engine._capture.capture.assert_not_called()
@@ -372,7 +372,7 @@ def test_recognition_error_restores_capture_source():
 try
     scan [s].[left] as $raw from last
 catch $err
-    eval $handled = 1
+    $handled = 1
 end
 ''')
     fresh = np.full_like(frame, 30)
@@ -384,12 +384,12 @@ end
 def test_screenshot_failure_is_nonfatal_and_never_falls_back(tmp_path, monkeypatch):
     monkeypatch.setattr("lvjiang.workflows.engine.core.PROJECT_ROOT", tmp_path)
     engine, _ = _engine()
-    _run(engine, 'screenshot from last\neval $continued = 1\n')
+    _run(engine, 'screenshot from last\n$continued = 1\n')
     engine._capture.capture.assert_not_called()
     assert not (tmp_path / "logs").exists()
     engine.capture_frame(source="seed")
     monkeypatch.setattr("lvjiang.workflows.engine.core.cv2.imwrite", lambda *args: False)
-    _run(engine, 'screenshot from last\neval $continued = 2\n')
+    _run(engine, 'screenshot from last\n$continued = 2\n')
     assert engine.variables["continued"] == 2
     engine._capture.capture.assert_called_once()
     assert not list((tmp_path / "logs" / "image").glob("*.png"))

@@ -20,7 +20,6 @@ from .ast_nodes import (
     Drag,
     # 表达式节点
     EntityRef,
-    Equals,
     Eval,
     EvalFieldChainAssign,
     FieldAccess,
@@ -87,7 +86,7 @@ __all__ = [
     "SceneDeclaration", "If", "For", "ForRange", "Loop", "WhileLoop", "UntilLoop", "Break", "Continue", "Global", "Return", "Label", "Goto", "Try", "Timeline", "TimelineEntry",
     "Eval", "EvalFieldChainAssign", "FuncCall",
     "EntityRef", "SubsceneEntityRef", "PanelRef", "PanelGridDrag", "VarRef", "KeywordRef", "Literal", "FieldAccess", "CoordPoint", "ByClause", "WhereClause",
-    "Contains", "Equals", "InList", "IsEmpty",
+    "Contains", "InList", "IsEmpty",
     "GreaterThan", "LessThan", "GreaterEqual", "LessEqual", "NotEqual", "NumericEqual",
     "Not", "And", "Or", "ArithOp",
     "TupleLiteral",

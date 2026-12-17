@@ -24,9 +24,9 @@
 # 投影成标量。
 def unique($items)
     eval $result = []
-    for item in $items
+    for $item in $items
         eval $found = false
-        for existing in $result
+        for $existing in $result
             if $item == $existing
                 eval $found = true
                 break
@@ -47,8 +47,8 @@ end
 # 返回：展开一层后的新列表；不递归展开嵌套更深的列表。
 def flatten_once($groups)
     eval $result = []
-    for group in $groups
-        for item in $group
+    for $group in $groups
+        for $item in $group
             eval append($result, $item)
         end
     end
@@ -87,11 +87,11 @@ end
 # 返回：{分组值: 行列表} 字典；缺少字段或字段为空的行走不进入结果。
 def group_by_key($rows, $key)
     eval $result = {}
-    for row in $rows
-        eval $group = $row.$key
+    for $row in $rows
+        eval $group = $row[$key]
         if $group
             if not has_key($result, $group) -> eval append($result, $group, [])
-            eval $members = $result.$group
+            eval $members = $result[$group]
             eval append($members, $row)
         end
     end

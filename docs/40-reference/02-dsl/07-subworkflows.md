@@ -76,7 +76,7 @@ import "subcall/navigation.wf"
 
 ```
 def process_slot($row, $col)
-    eval $slot_key = concat("r", $row, "c", $col)
+    $slot_key = concat("r", $row, "c", $col)
     click [bag_equip_detail].[bag_grid][$row][$col]
     scan $detail_scene.[equip_type, equip_level] as $equip_scan
     # ...
@@ -102,7 +102,7 @@ call click_area((0.1, 0.2, 0.3, 0.4))      # 传矩形 / 区间元组
 
 - 调用已定义的过程（本地 def 或 import 引入的 def）
 - 参数按位置绑定到 def 的形参
-- 参数接受与 `eval` 内置函数实参**完全相同**的一套写法：字符串、数字、
+- 参数接受与内置函数实参**完全相同**的一套写法：字符串、数字、
   `true` / `false` / `null`、列表 `[...]`、字典 `{...}`（可嵌套）、
   `(x, y)` / `(x, y, w, h)` 元组、变量 `$v`、字段访问 `$d.k`。
   列表/字典内的元素同样可以是变量，在调用方作用域求值后再注入形参
@@ -114,24 +114,23 @@ call click_area((0.1, 0.2, 0.3, 0.4))      # 传矩形 / 区间元组
 - 过程内的局部变量不影响调用方
 - 参数作为局部变量注入，过程返回后自动恢复
 - 经 `global $name` 声明的名称不参与隔离，主流程与任意深度的子过程共享其最新值
-- `session` / `context` / `_coord_meta` 共享引用（不隔离）
+- `session` / `_coord_meta` 共享引用（不隔离）
 
 ```
 # 调用方
-eval $x = "hello"
+$x = "hello"
 call my_proc($x)
 # $x 仍然是 "hello"（过程内的修改不影响调用方）
-# 但 context 的修改会保留
 ```
 
 需要共享简单变量时，可显式声明全局名称：
 
 ```
 global $count
-eval $count = 0
+$count = 0
 
 def increment()
-    eval $count = $count + 1
+    $count = $count + 1
 end
 
 call increment()
@@ -225,7 +224,7 @@ end
 call $result = some_proc()
 if $result < 0
     log "执行失败"
-else if $result is null
+else if $result == null
     log "无返回值"
 else
     log concat("成功: ", $result)
@@ -237,8 +236,6 @@ end
 ```
 call do_something()  # 不关心返回值
 ```
-
-> **与旧版 context 传递的区别**：旧版通过 `context.slot = $value` 共享引用传递返回值，需要调用方额外读取 `context`。新版 `call $var = proc()` 直接绑定到局部变量，语义更清晰。旧方式仍然可用，特别是在需要传递多个返回值时。
 
 ## 五、完整示例
 
@@ -319,7 +316,7 @@ $bonus = score_bonus($score, 90)
 ```
 
 - 必须用 `@builtin_func("名字")` 声明才对外可见；没装饰的普通函数不在命名空间里，调用它等于调用未知函数。
-- 调用形式与内置函数完全一致：`eval` 赋值、条件判断、作为其他函数的实参都可以，没有额外前缀。
+- 调用形式与内置函数完全一致：赋值、条件判断、作为其他函数的实参都可以，没有额外前缀。
 - 首参命名为 `_engine` 时自动注入引擎实例，用于在长循环里轮询 `should_stop()`——语句边界的停止检查管不到函数内部，耗时循环必须自己查。
 
 ### 安全边界

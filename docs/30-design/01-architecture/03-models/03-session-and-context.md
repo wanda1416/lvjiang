@@ -77,16 +77,18 @@
 
 ## 四、DSL 访问规范
 
-### 4.1 语法前提：裸 NAME 字段访问
+### 4.1 语法前提：字段访问统一写法
 
-`.name`（裸 NAME）等价于 `."name"`（字符串字面量），四种字段访问写法统一：
+字段访问统一为 `.name`（裸 NAME）与 `[key]`（字符串/数字/变量下标）：
 
 ```
-$result.$var      — 动态（唯一不同，key 来自变量值）
-$result."name"    — 静态（字符串字面量）
-$result.[name]    — 静态（括号字面量）
 $result.name      — 静态（裸 NAME）
+$result["name"]   — 静态（字符串字面量）
+$result[$var]     — 动态（key 来自变量值）
+$result[0]        — 列表索引 / 数字 key
 ```
+
+旧式 `$result."name"` / `$result.[name]` / `$result.$var` 已随字段访问收敛删除。
 
 这使得 `session.current_user` 这样的写法成为可能——即便当前没有脚本真的
 这样用，语法本身对任意 dict 变量同样成立，是通用能力，不是专为
@@ -99,12 +101,12 @@ $result.name      — 静态（裸 NAME）
 
 ```dsl
 # 读取 — 字段链访问
-eval $x = session.some_field
-eval $y = context.some_field
+$x = session.some_field
+$y = context.some_field
 
-# 写入 — eval 字段赋值
-eval session.some_field = "value"
-eval context.some_field = $scan_result
+# 写入 — 字段赋值
+session.some_field = "value"
+context.some_field = $scan_result
 ```
 
 ### 4.3 安全约束
@@ -118,7 +120,7 @@ eval context.some_field = $scan_result
 
 ```dsl
 # 关键操作后强制写回磁盘
-eval save()
+save()
 ```
 
 `save()` 为内置函数，经 `engine._save_callback`（UI 层注入，绑定到

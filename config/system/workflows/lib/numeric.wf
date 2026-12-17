@@ -37,7 +37,7 @@ end
 def prefix_sums($items)
     eval $result = []
     eval $total = 0
-    for item in $items
+    for $item in $items
         eval $total = $total + $item
         eval append($result, $total)
     end

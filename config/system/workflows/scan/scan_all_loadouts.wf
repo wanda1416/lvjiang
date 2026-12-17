@@ -68,7 +68,7 @@ eval $skipped_existing = 0
 eval $skipped_base_attrs = 0
 # ─── 逐方案扫描 ────────────────────────────────────────────────
 # 每轮从方案页挑一个方案：选中 → 回主页 → 扫装备 → 扫基础属性。
-for name in $names
+for $name in $names
     eval $scan_record = {"name": $name, "status": "pending", "reason": "", "base_attributes": "not_scanned"}
     eval append($scan_results, $scan_record)
     if $skip_existing and has_key($existing_names, $name)

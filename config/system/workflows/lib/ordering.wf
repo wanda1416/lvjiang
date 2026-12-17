@@ -25,7 +25,7 @@ def quicksort($items)
     eval $left = []
     eval $equal = []
     eval $right = []
-    for item in $items
+    for $item in $items
         if $item < $pivot
             eval append($left, $item)
         else
@@ -39,13 +39,13 @@ def quicksort($items)
     call $sorted_left = quicksort($left)
     call $sorted_right = quicksort($right)
     eval $result = []
-    for item in $sorted_left
+    for $item in $sorted_left
         eval append($result, $item)
     end
-    for item in $equal
+    for $item in $equal
         eval append($result, $item)
     end
-    for item in $sorted_right
+    for $item in $sorted_right
         eval append($result, $item)
     end
     return $result

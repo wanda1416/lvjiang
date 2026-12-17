@@ -431,7 +431,7 @@ def test_engine_find_image_where_threshold_accepts_string_variable(synthetic_sto
     probe = tl.locate(frame, tpl, 0, 0, 639, 359, scales=[1.0], min_score=0.0)
     assert 0.8 < probe.score < 0.999, probe.score
     eng = _engine_with(frame)
-    v = _run(eng, 'eval $th = "0.999"\nfind as $loose by image "ico"\nfind as $strict by image "ico" where confidence >= $th\n')
+    v = _run(eng, '$th = "0.999"\nfind as $loose by image "ico"\nfind as $strict by image "ico" where confidence >= $th\n')
     assert isinstance(v["loose"], FoundRegion)
     assert v["strict"] == ""
 
@@ -542,11 +542,11 @@ def test_runtime_area_locates_icon_then_reads_adjacent_text(synthetic_store):
     eng._ocr.recognize.return_value = [OCRResult(
         "89米", 0.99, [(0, 0), (20, 0), (20, 10), (0, 10)])]
     variables = _run(eng, '''
-    eval $area = (0.25, 0.08, 0.5, 0.7)
+    $area = (0.25, 0.08, 0.5, 0.7)
     find $area as $marker by image "ico"
-    eval $text_area = ($marker.x_ratio, $marker.y_ratio + $marker.h_ratio, 0.1, 0.05)
+    $text_area = ($marker.x_ratio, $marker.y_ratio + $marker.h_ratio, 0.1, 0.05)
     find $text_area as $distance from last by contains "米"
-    eval $text = $distance.text
+    $text = $distance.text
     ''')
     assert variables["marker"].x_ratio == pytest.approx(300 / 640, abs=1e-3)
     assert variables["text"] == "89米"
@@ -557,5 +557,5 @@ def test_runtime_area_locates_icon_then_reads_adjacent_text(synthetic_store):
 def test_runtime_find_rejects_empty_rectangle(synthetic_store):
     eng = _engine_with(_frame_with_icon(synthetic_store))
     with pytest.raises(WorkflowUserError, match="宽高必须大于零"):
-        _run(eng, 'eval $area = (0.25, 0.08, 0, 0.7)\nfind $area as $marker by image "ico"\n')
+        _run(eng, '$area = (0.25, 0.08, 0, 0.7)\nfind $area as $marker by image "ico"\n')
     eng._capture.capture.assert_not_called()

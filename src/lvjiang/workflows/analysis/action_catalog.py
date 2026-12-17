@@ -334,7 +334,7 @@ ACTIONS: tuple[Action, ...] = (
            keywords=("loop", "while")),
     Action("for", tr("遍历列表"), CAT_FLOW,
            "for {var} in {items}\n    \nend",
-           (Slot("var", tr("循环变量"), "raw", default="item"), Slot("items", tr("列表"), "raw", default="$list")),
+           (Slot("var", tr("循环变量"), "var", default="item"), Slot("items", tr("列表"), "raw", default="$list")),
            keywords=("for",)),
     Action("try", tr("出错也继续"), CAT_FLOW,
            "try\n    \ncatch {err}\n    log warn {err}\nend",
@@ -368,9 +368,9 @@ ACTIONS: tuple[Action, ...] = (
            (Slot("var", tr("变量"), "var"), Slot("as_", tr("输出键名"), "text", optional=True, wrap=" as {v}")),
            keywords=("collect", "output")),
     Action("screenshot", tr("截图存档"), CAT_DATA, "screenshot", (), keywords=("screenshot",)),
-    Action("notify", tr("通知"), CAT_DATA, "eval notify({msg})", (Slot("msg", tr("内容"), "text", default="完成"),),
+    Action("notify", tr("通知"), CAT_DATA, "notify({msg})", (Slot("msg", tr("内容"), "text", default="完成"),),
            keywords=("notify",)),
-    Action("pause", tr("暂停等人工"), CAT_DATA, "eval pause({msg})",
+    Action("pause", tr("暂停等人工"), CAT_DATA, "pause({msg})",
            (Slot("msg", tr("提示"), "text", default="请手动处理后点击继续"),), keywords=("pause",)),
 )
 

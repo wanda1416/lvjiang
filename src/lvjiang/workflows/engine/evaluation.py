@@ -11,7 +11,6 @@ from ..grammar import (
     ArithOp,
     Contains,
     EntityRef,
-    Equals,
     FieldAccess,
     FuncCall,
     GreaterEqual,
@@ -105,8 +104,6 @@ class _EvalMixin(_EngineMixinBase):
             fn = current.field_name
             if isinstance(fn, VarRef):
                 parts.append(f"${fn.name}")
-            elif isinstance(fn, KeywordRef):
-                parts.append(fn.name)
             elif isinstance(fn, Literal):
                 parts.append(f'"{fn.value}"')
             else:
@@ -137,11 +134,10 @@ class _EvalMixin(_EngineMixinBase):
 
         中间层返回 dict/list 以便继续链式访问，叶子层返回具体值。
         root 支持 VarRef / KeywordRef / FieldAccess。
-        field_name 支持四种类型：
+        field_name 支持三种类型：
           str      → 静态 dict key（裸 NAME）
           VarRef   → 动态 key（变量解析后查 dict / 按 index 取 list）
-          Literal  → 静态字面量 key（来自 $var."key" 或 $var.[key]）
-          KeywordRef → 关键字引用（嵌套 session/context 访问）
+          Literal  → 静态字面量 key（来自 $var["key"] 或 $var[0]）
         """
         # 先解析 root
         if isinstance(node.root, VarRef):
@@ -160,9 +156,6 @@ class _EvalMixin(_EngineMixinBase):
             key = self.variables.get(node.field_name.name, "")
         elif isinstance(node.field_name, Literal):
             key = node.field_name.value
-        elif isinstance(node.field_name, KeywordRef):
-            # field_access.session / field_access.context（罕见但合法）
-            return self._resolve(node.field_name)
         else:
             return ""
 
@@ -231,7 +224,7 @@ class _EvalMixin(_EngineMixinBase):
                 return self._eval_arith(node)
             case FuncCall():
                 return self._call_func(node)
-            case (Contains() | Equals() | InList() | IsEmpty()
+            case (Contains() | InList() | IsEmpty()
                   | GreaterThan() | LessThan() | GreaterEqual() | LessEqual()
                   | NotEqual() | NumericEqual() | Not() | And() | Or()):
                 return self._eval_condition(node)
@@ -430,9 +423,10 @@ class _EvalMixin(_EngineMixinBase):
         return str(node)
 
     def _resolve_duration(self, node) -> float | tuple[float, float]:
-        """解析拖拽时长：Literal → float，list[Literal] → tuple，VarRef → 数值或二元 tuple"""
-        if isinstance(node, list):
-            return (float(node[0].value), float(node[1].value))
+        """解析拖拽时长：Literal → float，TupleLiteral → tuple，VarRef → 数值或二元 tuple"""
+        if isinstance(node, TupleLiteral):
+            vals = self._resolve(node)
+            return (float(vals[0]), float(vals[1]))
         if isinstance(node, Literal):
             return float(node.value)
         if isinstance(node, VarRef):
@@ -492,8 +486,6 @@ class _EvalMixin(_EngineMixinBase):
         match node:
             case Contains():
                 return f"{_EvalMixin._field_path(node.left)} contains {node.right}"
-            case Equals():
-                return f"{_EvalMixin._field_path(node.left)} equals {node.right}"
             case InList():
                 return f"{_EvalMixin._field_path(node.left)} in [...]"
             case IsEmpty():

@@ -30,7 +30,7 @@ def test_discovery_and_parallel_coverage_keep_missing_and_invalid_separate(tmp_p
     (case / "scenario.json").write_text(json.dumps(spec), encoding="utf-8")
     (workflows / "observed.wf").write_bytes(task.read_bytes())
     (workflows / "missing.wf").write_text("return 0\n", encoding="utf-8")
-    (workflows / "unsafe.wf").write_text("eval save()\nreturn 0\n", encoding="utf-8")
+    (workflows / "unsafe.wf").write_text("save()\nreturn 0\n", encoding="utf-8")
     (workflows / "library.wf").write_text(
         "def local_proc()\nreturn 0\nend\n", encoding="utf-8"
     )

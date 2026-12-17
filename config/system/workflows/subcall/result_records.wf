@@ -51,7 +51,7 @@ def record_item($key, $name, $status, $reason, $data)
     if not $reason is_empty -> eval $record.reason = $reason
     # 位置、OCR、过程返回值是日志信息；只保留必要业务数据。
     eval $details = {}
-    for field in [
+    for $field in [
         "activity_name",
         "reward_keyword",
         "mail_title",
@@ -68,13 +68,13 @@ def record_item($key, $name, $status, $reason, $data)
         "purchased",
         "total"
     ]
-        if has_key($data, $field) -> eval append($details, $field, $data.$field)
+        if has_key($data, $field) -> eval append($details, $field, $data[$field])
     end
     if len($details) > 0 -> eval $record.data = $details
     if not has_key($record_result.items, $key)
         eval append($record_result.items, $key, {"name": $name, "records": []})
     end
-    eval $group = $record_result.items.$key
+    eval $group = $record_result.items[$key]
     eval append($group.records, $record)
 end
 
@@ -115,7 +115,7 @@ def record_count($key, $amount)
     if $amount == 0 -> return
     if not has_key($record_result, "counts") -> eval $record_result.counts = {}
     eval $count = 0
-    if has_key($record_result.counts, $key) -> eval $count = $record_result.counts.$key
+    if has_key($record_result.counts, $key) -> eval $count = $record_result.counts[$key]
     eval append($record_result.counts, $key, $count + $amount)
 end
 

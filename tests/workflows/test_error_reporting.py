@@ -16,7 +16,7 @@ from tests.workflows.conftest import make_engine
 # 三层嵌套（子过程 → if 体 → 顶层），逐层记账会把一次失败打印三遍。
 NESTED_SCRIPT = (
     'def inner()\n'
-    '    eval $x = pause("未进入菜单页")\n'
+    '    $x = pause("未进入菜单页")\n'
     'end\n'
     'def outer()\n'
     '    if 1\n'

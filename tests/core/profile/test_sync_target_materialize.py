@@ -35,7 +35,7 @@ def run_profile(tmp_path, monkeypatch):
 
 def _declare(run, model, key, definition):
     payload = json.dumps(definition, ensure_ascii=False)
-    result = run(f'eval $declared = profile_declare("{model}", "{key}", {payload})')
+    result = run(f'$declared = profile_declare("{model}", "{key}", {payload})')
     assert result["declared"]["ok"]
 
 
@@ -66,7 +66,7 @@ def test_dsl_regen_target_materializes_once_and_undo_reverses_only_consumption(r
     _declare_regen_target(run_profile)
     repository.db_upsert("tester", "regen", "tili", 100, event_at=_before_daily_boundary())
 
-    run_profile('eval profile_inc("counter", 30, "消耗")')
+    run_profile('profile_inc("counter", 30, "消耗")')
 
     rows = _history()
     assert [(r.op_type, r.old_value, r.new_value, r.delta_value) for r in rows] == [
@@ -79,7 +79,7 @@ def test_dsl_regen_target_materializes_once_and_undo_reverses_only_consumption(r
     assert service.profile_read("tester", "tili") == 550
 
     # 固化后同周期的后续关联写入只落业务行，不能把恢复量重复计入。
-    run_profile('eval profile_inc("counter", 10, "消耗")')
+    run_profile('profile_inc("counter", 10, "消耗")')
     assert service.profile_read("tester", "tili") == 540
     assert [r.op_type for r in _history()] == ["set", "set", "set", "regen"]
 
@@ -89,7 +89,7 @@ def test_realtime_target_uses_materialized_baseline_for_business_delta(run_profi
     stamp = (datetime.now() - timedelta(minutes=60)).isoformat(timespec="seconds")
     repository.db_upsert("tester", "regen", "tili", 20, event_at=stamp)
 
-    run_profile('eval profile_inc("counter", 30, "消耗")')
+    run_profile('profile_inc("counter", 30, "消耗")')
 
     rows = _history()
     assert [r.op_type for r in rows] == ["set", "regen"]
@@ -112,7 +112,7 @@ def test_target_business_failure_rolls_back_source_regen_and_history(run_profile
 
     monkeypatch.setattr(service, "db_upsert", fail_business)
     with pytest.raises(RuntimeError, match="目标写入失败"):
-        run_profile('eval profile_inc("counter", 30, "消耗")')
+        run_profile('profile_inc("counter", 30, "消耗")')
 
     entry = repository.db_read_entry("tester", "regen", "tili")
     assert (entry.value, entry.event_at) == (100, stamp)
@@ -130,7 +130,7 @@ def test_other_target_models_keep_their_existing_ledger(run_profile, model):
     })
     repository.db_upsert("tester", model, "target", 120, event_at=_before_daily_boundary())
 
-    run_profile('eval profile_inc("counter", 30, "增加")')
+    run_profile('profile_inc("counter", 30, "增加")')
 
     rows = _history(model, "target")
     expected = ([("set", 0, 30, 30), ("reset", 120, 0, -120)] if model == "quota"
@@ -145,7 +145,7 @@ def test_capped_regen_target_does_not_materialize_on_no_change(run_profile):
 
     # 来源减少使目标增加；目标已满时没有实际变化，不能新增恢复或业务行。
     repository.db_upsert("tester", "stock", "counter", 30)
-    run_profile('eval profile_inc("counter", -10, "返还")')
+    run_profile('profile_inc("counter", -10, "返还")')
     assert not _history()
     assert repository.db_read_entry("tester", "regen", "tili").event_at == stamp
 
@@ -165,7 +165,7 @@ def test_regen_target_trigger_event_carries_materialized_baseline(run_profile, m
     _declare_regen_target(run_profile)
     repository.db_upsert("tester", "regen", "tili", 100, event_at=_before_daily_boundary())
 
-    run_profile('eval profile_inc("counter", 30, "消耗")')
+    run_profile('profile_inc("counter", 30, "消耗")')
 
     target_events = [e for e in captured if e.key == "tili"]
     assert len(target_events) == 1

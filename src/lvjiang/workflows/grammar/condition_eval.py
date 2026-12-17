@@ -14,7 +14,6 @@ from ..errors import WorkflowUserError
 from .ast_nodes import (
     And,
     Contains,
-    Equals,
     GreaterEqual,
     GreaterThan,
     InList,
@@ -111,10 +110,6 @@ def eval_pure_condition(
                 if left is None:
                     return False
                 return str(right) in str_or_empty(left)
-            case Equals():
-                left = resolve_fn(cur.left)
-                right = resolve_fn(cur.right)
-                return str_or_empty(left) == str_or_empty(right)
             case InList():
                 left = resolve_fn(cur.left)
                 return any(

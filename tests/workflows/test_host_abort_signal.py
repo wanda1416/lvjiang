@@ -33,7 +33,7 @@ def test_abort_propagates_without_being_logged_as_an_error(monkeypatch):
     engine, errors = _engine_aborting_on_pause(monkeypatch)
     program = parse_text(
         'def inner()\n'
-        '    eval $x = pause("未进入菜单页")\n'
+        '    $x = pause("未进入菜单页")\n'
         'end\n'
         'def outer()\n'
         '    if 1\n'
@@ -53,11 +53,11 @@ def test_abort_is_not_swallowed_by_a_script_try_catch(monkeypatch):
     """脚本的兜底 catch 吞掉它，无人值守就会被消化成「成功」。"""
     engine, _errors = _engine_aborting_on_pause(monkeypatch)
     program = parse_text(
-        'eval $caught = 0\n'
+        '$caught = 0\n'
         'try\n'
-        '    eval $x = pause("未进入菜单页")\n'
+        '    $x = pause("未进入菜单页")\n'
         'catch $err\n'
-        '    eval $caught = 1\n'
+        '    $caught = 1\n'
         'end\n'
     )
     engine._procs = dict(program.procs)

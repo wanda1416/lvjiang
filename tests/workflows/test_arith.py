@@ -21,21 +21,21 @@ from tests.workflows.conftest import make_engine
 class TestArithEval:
     @case_matrix("code,variables,expected", [
         # 基础运算（int+int→int）
-        ("eval $x = 1 + 2", {}, 3),
-        ("eval $x = 10 - 3", {}, 7),
-        ("eval $x = 4 * 5", {}, 20),
-        ("eval $x = 10 / 3", {}, 10 / 3),   # 浮点除
+        ("$x = 1 + 2", {}, 3),
+        ("$x = 10 - 3", {}, 7),
+        ("$x = 4 * 5", {}, 20),
+        ("$x = 10 / 3", {}, 10 / 3),   # 浮点除
         # 变量参与
-        ("eval $x = $a + $b", {"a": 10, "b": 20}, 30),
-        ("eval $x = $a * 2 + 1", {"a": 5}, 11),
+        ("$x = $a + $b", {"a": 10, "b": 20}, 30),
+        ("$x = $a * 2 + 1", {"a": 5}, 11),
         # 括号改优先级
-        ("eval $x = (1 + 2) * 3", {}, 9),
-        ("eval $x = ($a + $b) * ($c - 1)", {"a": 2, "b": 3, "c": 4}, 15),
+        ("$x = (1 + 2) * 3", {}, 9),
+        ("$x = ($a + $b) * ($c - 1)", {"a": 2, "b": 3, "c": 4}, 15),
         # 负数
-        ("eval $x = -5 + 3", {}, -2),
-        ("eval $x = $a - 10", {"a": 3}, -7),
+        ("$x = -5 + 3", {}, -2),
+        ("$x = $a - 10", {"a": 3}, -7),
         # 复杂嵌套
-        ("eval $x = ($a + 1) * ($b - 2) / 2", {"a": 4, "b": 6}, 10.0),
+        ("$x = ($a + 1) * ($b - 2) / 2", {"a": 4, "b": 6}, 10.0),
     ])
     def test_eval_result(self, code, variables, expected):
         engine = make_engine()
@@ -52,7 +52,7 @@ class TestArithEval:
         """
         engine = make_engine()
         with pytest.raises(WorkflowUserError, match="请检查除数变量"):
-            for stmt in parse_text("eval $x = 10 / 0").body:
+            for stmt in parse_text("$x = 10 / 0").body:
                 engine._exec_stmt(stmt)
         assert "x" not in engine.variables
 
@@ -133,34 +133,34 @@ class TestArithEval:
 class TestStringConcat:
     @case_matrix("code,variables,expected", [
         # 字面量拼接
-        ('eval $x = "hello" + " world"', {}, "hello world"),
+        ('$x = "hello" + " world"', {}, "hello world"),
         # 变量 + 字面量
-        ('eval $x = $name + "!"', {"name": "hi"}, "hi!"),
+        ('$x = $name + "!"', {"name": "hi"}, "hi!"),
         # 字面量 + 变量
-        ('eval $x = "prefix_" + $val', {"val": "test"}, "prefix_test"),
+        ('$x = "prefix_" + $val', {"val": "test"}, "prefix_test"),
         # 变量 + 变量
-        ('eval $x = $a + $b', {"a": "foo", "b": "bar"}, "foobar"),
+        ('$x = $a + $b', {"a": "foo", "b": "bar"}, "foobar"),
         # 数字 + 字符串（数字转字符串）
-        ('eval $x = $n + " items"', {"n": 3}, "3 items"),
+        ('$x = $n + " items"', {"n": 3}, "3 items"),
         # 字符串 + 数字
-        ('eval $x = "count: " + $n', {"n": 42}, "count: 42"),
+        ('$x = "count: " + $n', {"n": 42}, "count: 42"),
         # null + 字符串（null 视为空串）
-        ('eval $x = $null + "text"', {}, "text"),
+        ('$x = $null + "text"', {}, "text"),
         # 字符串 + null
-        ('eval $x = "text" + $null', {}, "text"),
+        ('$x = "text" + $null', {}, "text"),
         # 链式拼接
-        ('eval $x = "a" + "b" + "c"', {}, "abc"),
+        ('$x = "a" + "b" + "c"', {}, "abc"),
         # int+int→int
-        ('eval $x = 1 + 2', {}, 3),
+        ('$x = 1 + 2', {}, 3),
         # 任一侧为 str → 字符串拼接
-        ('eval $x = $a + $b', {"a": "1.0", "b": "2.0"}, "1.02.0"),
+        ('$x = $a + $b', {"a": "1.0", "b": "2.0"}, "1.02.0"),
         # str + int → 拼接
-        ('eval $x = $a + 1', {"a": "5"}, "51"),
+        ('$x = $a + 1', {"a": "5"}, "51"),
         # int + str → 拼接
-        ('eval $x = 1 + $b', {"b": "5"}, "15"),
+        ('$x = 1 + $b', {"b": "5"}, "15"),
         # null + 数值字符串 → 拼接（null 视为空串，不应走算术）
-        ('eval $x = $null + "5"', {}, "5"),
-        ('eval $x = "5" + $null', {}, "5"),
+        ('$x = $null + "5"', {}, "5"),
+        ('$x = "5" + $null', {}, "5"),
     ])
     def test_string_concat(self, code, variables, expected):
         engine = make_engine()

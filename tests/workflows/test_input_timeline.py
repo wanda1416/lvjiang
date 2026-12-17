@@ -319,8 +319,8 @@ class TestEnvGuard:
         """不匹配的那一路编译期就被过滤掉，根本不生成步骤。"""
         host = TestCompiler._host()
         src = ("timeline\n"
-               "    @0.0  env:\"desktop\" -> press \"S\" hold 2.4\n"
-               "    @0.0  env:\"android\" -> drag [general_move]."
+               "    @0.0  if env(\"desktop\") -> press \"S\" hold 2.4\n"
+               "    @0.0  if env(\"android\") -> drag [general_move]."
                "[move_backward] duration 0.1 hold 2.4\n"
                "    @0.4  click [general_combat].[tiaoyue]\n"
                "end\n")
@@ -339,13 +339,13 @@ class TestEnvGuard:
 
     def test_rejects_empty_env_name(self):
         problems = check_syntax(
-            "timeline\n    @0.0  env:\"\" -> press \"S\" hold 1\n" "end\n")
+            "timeline\n    @0.0  if env(\"\") -> press \"S\" hold 1\n" "end\n")
         assert problems and "环境名" in problems[0]
 
     def test_guard_still_rejects_non_input_statements(self):
         """守卫不是后门：块内仍然只允许输入类语句。"""
         problems = check_syntax(
             "timeline\n"
-            "    @0.0  env:\"desktop\" -> scan [a].[b] as $x by contains \"x\"\n"
+            "    @0.0  if env(\"desktop\") -> scan [a].[b] as $x by contains \"x\"\n"
             "end\n")
         assert problems

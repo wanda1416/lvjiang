@@ -25,7 +25,7 @@ def progress_of($text)
     eval $hits = 0
     eval $current = -1
     eval $total = -1
-    for pair in $pairs
+    for $pair in $pairs
         eval $value = to_num(regex_replace($pair[1], "[,，]", ""))
         eval $limit = to_num(regex_replace($pair[2], "[,，]", ""))
         if $limit > 0 and $value <= $limit

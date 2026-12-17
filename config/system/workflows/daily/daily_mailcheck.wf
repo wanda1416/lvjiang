@@ -62,7 +62,7 @@ end
 
 eval $keywords = []
 eval $seen = {}
-for line in $title_lines
+for $line in $title_lines
     eval $kw = trim($line)
     if $kw is_empty
         log error "邮件领奖配置无效：领奖命中标题不能包含空行。"
@@ -128,7 +128,7 @@ loop 9
     end
 
     # 只有红点才点开；点开即选中这封邮件，右侧详情随后刷新
-    for dot in $dots
+    for $dot in $dots
         click $dot after wait @page_refresh
         call $res = inspect_and_claim_current($keywords)
         eval $checked_count = $checked_count + 1
@@ -166,7 +166,7 @@ def inspect_and_claim_current($keywords)
     end
 
     eval $matched_kw = ""
-    for kw in $keywords
+    for $kw in $keywords
         if $title contains $kw
             eval $matched_kw = $kw
             break

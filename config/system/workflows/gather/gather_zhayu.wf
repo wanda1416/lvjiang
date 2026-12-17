@@ -117,9 +117,9 @@ def read_zouyu_count()
 
    eval $hit = 0
    eval $count = -1
-   for r in [3, 2, 1]
-      for c in [6, 5, 4, 3, 2, 1]
-         if $grid.$r.$c != "鯫鱼" -> continue
+   for $r in [3, 2, 1]
+      for $c in [6, 5, 4, 3, 2, 1]
+         if $grid[$r][$c] != "鯫鱼" -> continue
          # 详情面板切换很快，点开只等 0.4 秒；避免 `wait stable N` 多等几秒
          click [bag_item_detail].[bag_grid][$r][$c] after wait 0.4
          scan [bag_item_detail].[item_name, item_type] as $detail

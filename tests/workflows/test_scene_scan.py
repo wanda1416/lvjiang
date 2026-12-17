@@ -157,7 +157,7 @@ def test_ref_kind_by_statement():
 
 def test_dynamic_key_collected_as_scene_only():
     """key 为 $var 时运行时才知道，只记场景不记 key"""
-    refs = _refs('eval $k = "btn"\nclick [s].$k\n')
+    refs = _refs('$k = "btn"\nclick [s].$k\n')
     assert [(r.scene, r.key) for r in refs] == [("s", None)]
 
 
@@ -198,7 +198,7 @@ def detect_jianghu_card_reward_state($label)
    return $reward_probe
 end
 def claim_reward($label, $idx)
-   eval $claimed_clicks = $claimed_clicks + 1
+   $claimed_clicks = $claimed_clicks + 1
 end
 def sync_haoling_of_week()
    return 120
@@ -346,7 +346,7 @@ def test_panel_key_checked_against_panels(wf_root):
 def test_dynamic_key_skips_key_check(wf_root):
     """key 为变量：静态只能校验到场景一级，不误报"""
     wf = _write_wf(wf_root, (
-        'eval $k = "whatever"\n'
+        '$k = "whatever"\n'
         'log "ok"\n'
         'if 1 == 2\n'
         '    click [game_main_page].$k\n'

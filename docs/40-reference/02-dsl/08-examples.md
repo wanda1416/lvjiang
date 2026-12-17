@@ -16,13 +16,13 @@
 click [bag_equip_detail].[main_weapon]
 wait @page_refresh
 scan [equip_weapon_detail] as $main_weapon_scan
-eval $main_weapon = to_equipment($main_weapon_scan)
+$main_weapon = to_equipment($main_weapon_scan)
 collect $main_weapon
 
 click [bag_equip_detail].[sub_weapon]
 wait @page_refresh
 scan [equip_weapon_detail] as $sub_weapon_scan
-eval $sub_weapon = to_equipment($sub_weapon_scan)
+$sub_weapon = to_equipment($sub_weapon_scan)
 collect $sub_weapon
 
 # ... 其他部位类似
@@ -62,7 +62,7 @@ click [equip_tune_detail].[close_btn]
 
 ```
 # 3x6 背包全槽位批量调律
-eval $all_slots = [
+$all_slots = [
     "bag_1_1", "bag_1_2", "bag_1_3", "bag_1_4", "bag_1_5", "bag_1_6",
     "bag_2_1", "bag_2_2", "bag_2_3", "bag_2_4", "bag_2_5", "bag_2_6",
     "bag_3_1", "bag_3_2", "bag_3_3", "bag_3_4", "bag_3_5", "bag_3_6"
@@ -71,7 +71,7 @@ eval $all_slots = [
 import "subcall/single_tuning.wf"
 
 for $slot in $all_slots
-    eval $bag_slot = $slot
+    $bag_slot = $slot
     call single_tuning()
 end
 ```
@@ -80,14 +80,14 @@ end
 
 ```
 # 重试扫描，最多 3 次，失败走兜底逻辑
-eval $attempt = 0
-eval $success = 0
+$attempt = 0
+$success = 0
 
 loop while $attempt < 3
-    eval $attempt = $attempt + 1
+    $attempt = $attempt + 1
     try
         scan [target_scene] as $scan_result
-        eval $success = 1
+        $success = 1
         break
     catch $err
         log concat("第 ", $attempt, " 次失败: ", $err)
@@ -101,20 +101,20 @@ if $success == 0
 end
 
 # 字典聚合：统计各分类数量
-eval $counts = {}
-for item in $items
-    eval $cat = $item.category
-    eval $has = has_key($counts, $cat)
+$counts = {}
+for $item in $items
+    $cat = $item.category
+    $has = has_key($counts, $cat)
     if $has
-        eval $counts.$cat = $counts.$cat + 1
+        $counts[$cat] = $counts[$cat] + 1
     else
-        eval $counts.$cat = 1
+        $counts[$cat] = 1
     end
 end
 
 # 遍历结果
 for k in keys($counts)
-    log concat($k, ": ", $counts.$k)
+    log concat($k, ": ", $counts[$k])
 end
 
 @fallback_handler
@@ -125,17 +125,17 @@ log "兜底处理完成"
 
 ```
 # 重试扫描，失败时询问用户是否重试，最终兜底
-eval $attempt = 0
-eval $success = false
+$attempt = 0
+$success = false
 
 loop while $attempt < 3
-    eval $attempt = $attempt + 1
+    $attempt = $attempt + 1
     try
         scan [target_scene] as $result
-        eval $success = true
+        $success = true
         break
     catch $err
-        eval $retry = confirm(concat("第 ", $attempt, " 次失败: ", $err, "\n是否重试？"))
+        $retry = confirm(concat("第 ", $attempt, " 次失败: ", $err, "\n是否重试？"))
         if not $retry
             break
         end
@@ -143,6 +143,6 @@ loop while $attempt < 3
 end
 
 if not $success
-    eval pause("自动流程失败，请手动完成后点击确定")
+    pause("自动流程失败，请手动完成后点击确定")
 end
 ```

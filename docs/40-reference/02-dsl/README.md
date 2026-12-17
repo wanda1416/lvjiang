@@ -30,7 +30,7 @@ DSL 写法、AST 节点与运行行为保持原契约。非法语法抛出 Lark 
 | [01-basics.md](01-basics.md) | 词法与值、引用模型、变量系统、表达式 |
 | [02-concepts.md](02-concepts.md) | 场景（Scene）、布局（Layout）、Area/Action、Panel |
 | [03-interaction.md](03-interaction.md) | 交互指令概览：指令分类、隐藏延迟共性、press 状态管理 |
-| [03.1-basic-commands.md](03.1-basic-commands.md) | 基础指令：collect、eval、default、call、log |
+| [03.1-basic-commands.md](03.1-basic-commands.md) | 基础指令：collect、default、call、log |
 | [03.2-interaction.md](03.2-interaction.md) | 时间与辅助：wait、wait stable、align、screenshot |
 | [03.3-mouse.md](03.3-mouse.md) | 鼠标操作：click、drag、后缀等待子句、隐藏延迟 |
 | [03.4-keyboard.md](03.4-keyboard.md) | 按压输入：press、键盘与鼠标按钮、状态管理和后端机制 |
@@ -54,7 +54,7 @@ DSL 写法、AST 节点与运行行为保持原契约。非法语法抛出 Lark 
 | [07-subworkflows.md](07-subworkflows.md) | 模块化：import/def/call、变量隔离 |
 | [07.1-metadata.md](07.1-metadata.md) | `.wf` 文件头元数据与外部参数声明 |
 | [08-examples.md](08-examples.md) | 完整示例 |
-| [09-data-channels.md](09-data-channels.md) | 数据通道：session/context/variables/output |
+| [09-data-channels.md](09-data-channels.md) | 数据通道：session/context/global/variables/output |
 
 ---
 
@@ -86,7 +86,7 @@ $var                    # 运行时变量引用
 [scene].$var            # 场景.动态区域
 $scene.[area]           # 动态场景.区域
 [f1, f2, f3]            # 多 Area 列表（scan/recognize 用）
-"text"                  # 字符串数据（用于 eval/log/by匹配/函数参数）
+"text"                  # 字符串数据（用于赋值/log/by匹配/函数参数）
 ```
 
 > `[name]` 表示配置引用，`$var` 表示变量引用。`"text"` 始终表示字符串数据，不用于配置引用。变量只是延迟求值的常量。
@@ -96,20 +96,23 @@ $scene.[area]           # 动态场景.区域
 ## 三、变量与表达式
 
 ```
-# 赋值
-eval $var = "hello"             # 显式赋值
-$var = "hello"                  # 隐式 eval（等价）
-eval $var = func(args)          # 函数返回值赋值
-eval $var = $a + $b * 2        # 算术表达式
-eval $var = {"k": "v"}          # 字典
-eval $var = ["a", "b"]          # 列表
-eval $var = (1, 2)              # 泛化元组
+# 赋值语句与函数调用
+$var = "hello"                  # 变量赋值
+$var = func(args)               # 函数返回值赋值
+$var = $a + $b * 2              # 算术表达式
+$var = {"k": "v"}               # 字典
+$var = ["a", "b"]               # 列表
+$var = (1, 2)                   # 泛化元组
+$var.field = value              # 字段赋值
+$var[$key] = value              # 动态 key 赋值
+func(args)                      # 独立函数调用（丢弃返回值）
+eval $var = func(args)          # 旧脚本的 eval 前缀仍被接受（空指令），等价于 $var = func(args)
 default $var = 10               # 仅当未从外部传入时赋值
 
 # 字段访问
 $dict.field                     # 静态字段
-$dict."field"                   # 字符串 key
-$dict.$key                      # 动态 key
+$dict["field"]                   # 字符串 key
+$dict[$key]                      # 动态 key
 $dict.a.b.c                     # 链式访问
 $list[0] / $list[$i]            # 列表索引
 
@@ -301,18 +304,16 @@ press "CTRL" up
 collect $var                            # 以变量名为 key
 collect $var as "label"                 # 以静态 label 为 key
 collect $var as $alias                  # 以动态 alias 为 key
-collect session.field                   # 以字段名为 key
 
-# eval — 赋值（可省略 eval 关键字）
-eval $var = func(args)
-eval $var.field = value
+# default — 默认值赋值（仅当未从外部传入时赋值）
+default $retry = 3
 
 # call — 调用子过程
 call proc_name()
 call proc_name($arg1, $arg2)
 call $result = proc_name()              # 接收返回值
-call proc_name() as $output             # 接收 output dict
-call $result = proc() as $output        # 同时接收
+call proc_name() as $output             # 接收子过程 collect 的 output dict
+call $result = proc_name() as $output   # 同时接收返回值与 output
 
 # log — 日志输出
 log "消息"                              # 默认 info 级别
@@ -389,7 +390,7 @@ find [scene].[area] as $var by image [game_menu_page].[back]
 | `by <mode> <target>` | 降级：dict → str/位置 | scan / recognize / find |
 | `as rich` | 升级：str → dict，并执行输出区域 OCR | 仅 recognize |
 | `with <func>` | 配合 rich | 仅 recognize |
-| `with "<清洗组>"` | 在全局默认清洗后叠加业务规则组 | scan / find |
+| `using "<清洗组>"` | 在全局默认清洗后叠加业务规则组 | scan / find |
 | `where confidence >= <n>` | 过滤 | scan / recognize / find |
 | `on group "<name>"` | 限定分组 | 仅 recognize |
 | `from last` / `from screen` / `from $var` | 切换取帧来源；`$var` 取 default/last/screen | scan / recognize / find |
@@ -398,7 +399,7 @@ by 模式：`equals "文本"` / `contains "文本"` / `equals_any $list` / `cont
 `scan` Region 另支持无 target 的 `by image`；`find` 支持
 `by image [scene].[region]`（推荐）及兼容形式 `by image "模板名"`。
 
-`with "<清洗组>"` 是 `scan` / `find` 的 OCR 结果清洗子句，与 `recognize` 的
+`using "<清洗组>"` 是 `scan` / `find` 的 OCR 结果清洗子句，与 `recognize` 的
 `with <func>` 是两个不同的东西（前者接字符串，后者接函数名）：
 所有 OCR 会先执行全局默认清洗；该子句再按配置中的清洗组做附加处理，
 不能与 `by image` 同时使用。
@@ -427,9 +428,9 @@ else
 end
 
 # 枚举循环（循环变量名不带 $）
-for item in ["a", "b", "c"] ... end   # 静态列表（元素必须是完整表达式，裸标识符非法）
-for item in $list ... end             # 列表变量
-for i in [1...$n] ... end             # 整数范围（闭区间，端点可为表达式）
+for $item in ["a", "b", "c"] ... end   # 静态列表（元素必须是完整表达式，裸标识符非法）
+for $item in $list ... end             # 列表变量
+for $i in [1...$n] ... end             # 整数范围（闭区间，端点可为表达式）
 
 # 计数循环
 loop <N> ... end                      # N 为数字或 $var
@@ -462,7 +463,7 @@ goto label_name                       # 跳转到标签
 if not $ready -> return 0
 if $seen -> call finish_scan()
 if env("desktop") -> press "F"
-env:"android" -> click [game_main_page].[menu] after wait @page_refresh   # env:"x" 是 env("x") 的简写
+if env("android") -> click [game_main_page].[menu] after wait @page_refresh
 ```
 
 ## 九、条件表达式
@@ -541,30 +542,31 @@ call $result = proc_name()            # 接收返回值
 |------|----------|--------|------|
 | **session** | 永久（跨执行） | 共享引用 | 角色级持久状态 |
 | **context** | 单次执行 | 共享引用 | 过程间数据传递 |
-| **global 变量** | 单次执行 | 显式声明后共享 | 跨过程共享简单值 |
+| **global 变量** | 单次执行 | 显式声明后共享 | 跨过程共享值 |
 | **variables** | 单次执行 | 按 call 隔离 | 过程局部计算 |
 | **output** | 单次执行 | 按 call 隔离 | 返回给上层调度者 |
 
 ```
-# session — 持久化
-eval session.key = value
-eval $val = session.key
-eval save()                           # 强制落盘
+# session — 持久化（字段写法与普通变量一致）
+$user = session.current_user
+session.equipped[$slot] = $equip
+save()                                # 强制落盘
 
 # context — 跨过程共享
-eval context.key = value
-eval $val = context.key
+context.target_material = "玄铁"
+$material = context.target_material
 
 # global — 显式声明共享变量名
 global $count
-eval $count = 0
+$count = 0
 
 # output — 返回结果
 collect $var as "label"               # 写入 output dict
 call proc() as $output                # 接收子过程 output
 ```
 
-> Profile（玩家档案）通过 `profile_get` / `profile_set` / `profile_inc` 函数访问，独立于上述五通道。详见 [09-data-channels.md](09-data-channels.md)。
+> 旧式 `session.$key` / `session."key"` / `session.[key]` 已收敛为 `session[key]`。
+> Profile（玩家档案）通过 `profile_get` / `profile_set` / `profile_inc` 函数访问，独立于上述通道。详见 [09-data-channels.md](09-data-channels.md)。
 
 ## 十三、解析期校验与实现对应
 
@@ -579,9 +581,9 @@ call proc() as $output                # 接收子过程 output
 | 坐标归一化范围 | `click` / `place` / `move` / `drag` 的绝对坐标必须 ∈ [0, 1]，`move by` 的分量 ∈ [-1, 1] |
 | `full by` 仅 recognize | `scan` / `find` 写 `full by` 报错 |
 | `by image` 可用面 | 只有 `scan` Region（无 target）与 `find`（必须带 target）支持；`recognize` 完全不支持 |
-| `by image` 与清洗组互斥 | `by image` 不能与 `with "<清洗组>"` 同时写 |
+| `by image` 与清洗组互斥 | `by image` 不能与 `using "<清洗组>"` 同时写 |
 | `as rich` 与 `by` 互斥 | recognize 两种返回语义冲突，组合即报错 |
-| `->` 单行守卫 | `->` 后必须恰有一条非块语句（块语句与空动作在解析期拒绝）；`env:"..." ->` 的环境名还必须是非空常量字符串 |
+| `->` 单行守卫 | `->` 后必须恰有一条非块语句（块语句与空动作在解析期拒绝）；`timeline` 条目守卫接受 `if env("...") ->` 与旧式 `env:"..." ->`，环境名非空 |
 
 **执行期**才校验的项：`with <func>` 必须与 `as rich` 搭配、panel 行列越界（越界写空串）、
 命名延迟 `@name` 是否存在、press 键名是否在 VK 映射表内。

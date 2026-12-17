@@ -1,8 +1,8 @@
 """整面板 scan/recognize 与 $var.[行].[列] 数字 key 访问
 
 scan [scene].[key] 的 key 命中 panel（而非 region）时分派为整面板逐格识别，
-结果为行列嵌套 dict（key 为 1-based 字符串）；配套语法 $var.[1].[2] 静态
-数字 key 与 $var.$r 动态数字 key（for 循环 int 归一化为 "1" 字符串）取值。
+结果为行列嵌套 dict（key 为 1-based 字符串）；配套语法 $var[1][2] 静态
+数字 key 与 $var[$r] 动态数字 key（for 循环 int 归一化为 "1" 字符串）取值。
 """
 
 from types import SimpleNamespace
@@ -87,10 +87,10 @@ def test_whole_panel_scan_for_loop_access(tmp_path):
     """for 循环变量（int）逐格遍历，数字 key 归一化生效"""
     wf = _write_wf(tmp_path, (
         'scan [s].[actions] as $bags\n'
-        'eval $joined = ""\n'
-        'for r in [1...2]\n'
-        '    for c in [1...2]\n'
-        '        eval $joined = concat($joined, $bags.$r.$c, ",")\n'
+        '$joined = ""\n'
+        'for $r in [1...2]\n'
+        '    for $c in [1...2]\n'
+        '        $joined = concat($joined, $bags[$r][$c], ",")\n'
         '    end\n'
         'end\n'
         'collect $joined\n'
@@ -125,7 +125,7 @@ def test_whole_panel_scan_with_by_clause_no_match(tmp_path):
 def test_whole_panel_scan_with_dynamic_panel_key(tmp_path):
     """scan [s].$pk — panel 名由变量解析，结果与静态引用一致"""
     wf = _write_wf(tmp_path, (
-        'eval $pk = "actions"\n'
+        '$pk = "actions"\n'
         'scan [s].$pk as $bags\n'
         'collect $bags\n'
     ))
@@ -139,7 +139,7 @@ def test_whole_panel_scan_with_dynamic_panel_key(tmp_path):
 def test_click_cell_with_dynamic_panel_key(tmp_path):
     """click [s].$pk[1][1] — panel 名由变量解析后查对齐缓存点击格子中心"""
     wf = _write_wf(tmp_path, (
-        'eval $pk = "actions"\n'
+        '$pk = "actions"\n'
         'click [s].$pk[1][1]\n'
     ))
     engine = _make_engine()
@@ -157,7 +157,7 @@ def test_single_cell_scan_matches_whole_panel_cell(tmp_path):
     """单格结果与整面板 $bags.[r].[c] 取值格式统一（同为纯文本）"""
     wf = _write_wf(tmp_path, (
         'scan [s].[actions] as $whole\n'
-        'eval $from_whole = $whole.[1].[2]\n'
+        '$from_whole = $whole[1][2]\n'
         'scan [s].[actions][1][2] as $single\n'
         'collect $from_whole\n'
         'collect $single\n'

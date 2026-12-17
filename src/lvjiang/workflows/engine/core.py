@@ -144,7 +144,7 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
                      _ControlFlowMixin, _EvalMixin, _TimelineMixin):
     """工作流运行时核心。
 
-    直接持有输入、截图、布局与运行时缓存，管理 session/context
+    直接持有输入、截图、布局与运行时缓存，管理 session
     生命周期并提供公共操作原语。DSL 层只负责解析 AST、求值参数并
     调用这些原语；Python 业务流经 BaseWorkflow 薄门面调用同一组能力。
     import/def/call proc 是 DSL 适配层提供的模块化编排能力。
@@ -256,9 +256,9 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
         # 执行期 _exec_replay_input_trace 直接复用，避免同一份 .lvtrace
         # 在一次运行内解码两次；每次 _load_and_validate 重新执行前清空。
         self._input_trace_cache: dict[Path, InputTrace] = {}
-        # session / context（公开属性，UI 层注入）
+        # session / context（公开属性，UI 层/内置函数注入）
         self.session: dict = {}          # 持久状态（UI 层从 SessionManager 加载）
-        self.context: dict = {}          # 运行时上下文（每次执行自动初始化空 dict）
+        self.context: dict = {}          # 内部运行时上下文（每次顶层执行自动初始化空 dict）
         # 本次运行归属的用户名（启动时由 UI 层/批量层快照注入）。
         # 整个运行生命周期只依赖此绑定值，绝不再重读全局 active user，
         # 保证运行期间 UI 切换用户不影响数据落盘归属。
@@ -514,8 +514,7 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
         Returns:
             dict: collect 累积结果
         """
-        # context 是临时状态，仅顶层执行时重置
-        # 过程中通过 context/global 共享数据；两者都不得泄漏到下一次执行。
+        # 顶层执行时重置单次运行状态（context / global 变量等不得泄漏到下一次执行）
         if _reset_context:
             # 只放掉 YAML 读缓存。进程内保存仍走变更通知；
             # Git 拉取和外部改文件要刷新或重启后才进入场景注册表等单例。

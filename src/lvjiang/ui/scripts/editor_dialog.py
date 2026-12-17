@@ -275,12 +275,12 @@ def _fmt(color: str, bold: bool = False, italic: bool = False) -> QTextCharForma
 class WfHighlighter(QSyntaxHighlighter):
     """.wf 语法高亮；关键字集合与 VS Code 扩展的 tmLanguage 同源，另补 press/move/scroll/image"""
 
-    _CONTROL = r"\b(if|else|end|for|in|loop|while|until|break|continue|return|goto|try|catch)\b"
+    _CONTROL = r"\b(if|else|end|for|in|loop|while|until|break|continue|return|goto|try|catch|timeline)\b"
     _COMMANDS = (
-        r"\b(click|move|scroll|drag|press|wait|scan|recognize|collect|log|screenshot|"
+        r"\b(app|click|place|move|scroll|drag|press|paste|replay|wait|scan|recognize|collect|log|screenshot|"
         r"scene|eval|default|global|align|find|import|def|call)\b"
     )
-    _MODIFIERS = r"\b(view|unknown|as|by|where|on|group|hold|rich|full|with|stable|threshold|interval|duration|least|from|last)\b"
+    _MODIFIERS = r"\b(view|unknown|as|by|where|on|group|hold|rich|full|with|using|stable|threshold|interval|duration|least|from|last|screen|exact|scale|to)\b"
     _TIMING = r"\b(before|after|around)\b"
     _MATCH = r"\b(equals_any|contains_any|equals|contains|image)\b"
     _CONST = r"\b(true|false|null|not|and|or|is_empty|up|down|left|right|session|context)\b"
@@ -302,8 +302,7 @@ class WfHighlighter(QSyntaxHighlighter):
             (r"#%.*$", _fmt("#008000", italic=True)),
             (r"#(?!%).*$", _fmt("#6a9955", italic=True)),
         ]
-        self._rules = [(QRegularExpression(p, QRegularExpression.PatternOption.CaseInsensitiveOption), f)
-                       for p, f in rules]
+        self._rules = [(QRegularExpression(p), f) for p, f in rules]
 
     def highlightBlock(self, text: str | None) -> None:  # noqa: N802 — Qt 虚函数
         if not text:

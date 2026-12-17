@@ -1,13 +1,13 @@
 # DSL 交互指令概览
 
-> 基础指令（collect/eval/call/log）见 [03.1-basic-commands.md](03.1-basic-commands.md)。
+> 基础指令（collect/default/call/log）见 [03.1-basic-commands.md](03.1-basic-commands.md)；赋值语句与独立函数调用见 [01-basics.md](01-basics.md#四赋值语句)。
 
 ## 指令分类
 
 | 指令 | 输入通道 | 作用 | 典型用途 |
 |------|---------|------|---------|
 | **collect** | 数据 | 收集输出 | 存入工作流结果字典 |
-| **eval** | 数据 | 赋值/运算 | 变量计算、字典操作 |
+| **default** | 数据 | 默认值赋值 | 外部未传入参数时赋兜底值 |
 | **call** | 控制 | 调用子过程 | 模块化复用 |
 | **log** | 调试 | 日志输出 | 调试信息、状态记录 |
 | **click** | 鼠标/触摸 | 点击屏幕坐标 | 点按钮、点面板格子 |
@@ -24,7 +24,7 @@
 | **app** | 进程 | 应用停止/启动 | 冷启动、崩溃重启 |
 
 按输入通道分组：
-- **基础指令**（collect / eval / call / log）→ 数据操作与控制流
+- **基础指令**（collect / default / call / log）→ 输出收集、默认值、子过程调用与日志
 - **鼠标操作**（click / place / move / scroll / drag）→ 通过坐标注入鼠标/触摸事件；`place` 是 `move` 的放置原语
 - **时间与辅助**（wait / wait stable / align / screenshot）→ 节奏控制与校准
 - **按压与文本输入**（press / paste）→ `press` 统一处理键盘键和桌面鼠标按钮；`paste` 走剪贴板 + `Ctrl+V`
@@ -115,7 +115,7 @@ press "CTRL" up          # 释放 CTRL
 
 ## 详细文档
 
-- [03.1-basic-commands.md](03.1-basic-commands.md) — collect / eval / call / log 完整语法
+- [03.1-basic-commands.md](03.1-basic-commands.md) — collect / default / call / log 完整语法
 - [03.2-interaction.md](03.2-interaction.md) — wait / align / screenshot 完整语法
 - [03.3-mouse.md](03.3-mouse.md) — click / drag 完整语法、后缀等待子句、隐藏延迟
 - [03.4-keyboard.md](03.4-keyboard.md) — press 完整语法、KeyStateRegistry、键名表

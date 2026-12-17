@@ -2,7 +2,7 @@
 
 线上事故：安卓端 money_2 面板 3×6 装不下全部货币资产，工作流会 drag 上拉
 1 行再补扫最后一行。旧实现只把补扫到的最后一行塞回 $money2
-（`eval $money2.$row_key = $money2_last.$row_key`），但整个面板上拉一行后
+（`eval $money2[$row_key] = $money2_last[$row_key]`），但整个面板上拉一行后
 屏幕上每一行的内容都会整体上移，不是只多出最后一行 —— 原第 3 行的
 宝钱/长鸣玉被补扫结果整行覆盖丢失，而它们此时实际显示在第 2 行、没人补上，
 导致 scan_get 再也找不到它们，宝钱/长鸣玉的 safe_set 日志一条都没打出来。
@@ -90,15 +90,15 @@ class TestIncidentReplay:
         'call $money2 = shift_rows_after_scroll($money2, $fresh, $rows)\n'
         'call $vals_rescan = scan_targets($money2, $rows)\n'
         'if $vals.bugan <= 0\n'
-        '    eval $vals.bugan = $vals_rescan.bugan\n'
+        '    $vals.bugan = $vals_rescan.bugan\n'
         'end\n'
         'if $vals.baoqian <= 0\n'
-        '    eval $vals.baoqian = $vals_rescan.baoqian\n'
+        '    $vals.baoqian = $vals_rescan.baoqian\n'
         'end\n'
         'if $vals.changmingyu <= 0\n'
-        '    eval $vals.changmingyu = $vals_rescan.changmingyu\n'
+        '    $vals.changmingyu = $vals_rescan.changmingyu\n'
         'end\n'
-        'eval $bugan_pos = $vals_rescan.bugan_pos\n'
+        '$bugan_pos = $vals_rescan.bugan_pos\n'
     )
 
     def test_all_three_targets_survive_the_scroll(self):

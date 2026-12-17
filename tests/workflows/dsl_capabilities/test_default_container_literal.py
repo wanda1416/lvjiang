@@ -55,9 +55,9 @@ class TestDefaultContainerLiteral:
         """核心症状：漏拆时 Literal(False) 恒真，if 分支会走错。"""
         code = (
             'default $d = {"on": true, "off": false}\n'
-            'eval $hit = "none"\n'
+            '$hit = "none"\n'
             'if $d.off\n'
-            '    eval $hit = "wrong"\n'
+            '    $hit = "wrong"\n'
             'end\n'
         )
         assert run(code)["hit"] == "none"
@@ -65,11 +65,11 @@ class TestDefaultContainerLiteral:
     def test_matches_eval_semantics(self):
         """同一个字面量，default 和 eval 必须得到完全一样的值。"""
         lit = '{"a": true, "b": false, "c": [1, "x"]}'
-        assert run(f"default $d = {lit}\n")["d"] == run(f"eval $d = {lit}\n")["d"]
+        assert run(f"default $d = {lit}\n")["d"] == run(f"$d = {lit}\n")["d"]
 
     def test_varref_inside_container_still_resolved(self):
         """原本就支持的 VarRef 解析不能被这次修复破坏。"""
-        assert run('eval $v = 7\ndefault $d = {"k": $v}\n')["d"] == {"k": 7}
+        assert run('$v = 7\ndefault $d = {"k": $v}\n')["d"] == {"k": 7}
 
     def test_injected_value_still_wins(self):
         """default 的语义是"未注入才赋值"，容器同样不能覆盖已注入的值。"""

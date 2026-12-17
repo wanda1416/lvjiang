@@ -288,6 +288,13 @@ class _ExprMixin(_ExprMixinBase):
         """term "%" factor → ArithOp(%)"""
         return ArithOp(op="%", left=items[0], right=items[1], line_no=self._line(items))
 
+    def neg_op(self, items):
+        """-operand → 0 - operand（一元负号复用二元减法）"""
+        operand = self._normalize_expr(items[0])
+        return ArithOp(
+            op="-", left=Literal(value=0), right=operand,
+            line_no=self._line(items))
+
     def string_atom(self, items):
         """STRING → Literal（算术表达式中的字符串字面量，去引号）"""
         return Literal(value=self._unquote(str(items[0])))

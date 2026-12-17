@@ -547,7 +547,17 @@ keyword_ref: "session" -> session_ref
        | dict_literal
        | rect_literal
        | range_literal
+       | minus_expr
        | "(" expression ")"
+
+// 一元负号：只覆盖非数字字面量，数字的负数仍走 number（-1 保持 Literal(-1)）。
+// 解析期脱糖为 `0 - operand`，复用二元减法语义。
+minus_expr: "-" unary_operand -> neg_op
+
+?unary_operand: var_ref
+              | field_access
+              | func_call
+              | "(" expression ")"
 
 // 数值字面量：支持负数，区分 int 和 float
 ?number: FLOAT -> number_float

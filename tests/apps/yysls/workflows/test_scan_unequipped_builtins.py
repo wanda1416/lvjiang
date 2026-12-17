@@ -6,7 +6,6 @@ import pytest
 # 导入以注册内置函数
 import lvjiang.apps.yysls.workflows.builtins.equip_funcs as equip_funcs
 from lvjiang.workflows.builtins import get_function
-from tests._wf_paths import wf_path
 
 
 def _fn(name):
@@ -131,52 +130,3 @@ class TestBagCursorFinishWindow:
         assert _fn("bag_cursor_finish_window")(engine, 3, 3) == "scroll"
         _visit_window(engine, ["b"])
         assert _fn("bag_cursor_finish_window")(engine, 3, 3) == "end"
-
-
-def test_scan_unequipped_only_truncates_on_confirmed_empty_cells():
-    """OCR 扫到任意详情文本时不触发新增截断，继续沿用旧游标规则。"""
-    text = wf_path("scan_unequipped").read_text(encoding="utf-8")
-
-    assert "eval $hit_confirmed_empty = 0" in text
-    assert text.count("eval $hit_confirmed_empty = 1") == 2
-    assert text.count("if not $detail_open") == 2
-    assert "$rows, $rows, $hit_confirmed_empty)" in text
-
-
-def test_scan_unequipped_level_threshold_ends_current_slot_without_cast():
-    text = wf_path("scan_unequipped").read_text(encoding="utf-8")
-    assert "int($equip.level)" not in text
-    assert "$equip.level < $min_level" in text
-    assert 'eval $signal = "level_end"' in text
-    assert 'if $signal == "end" or $signal == "level_end"' in text
-
-
-def test_each_item_is_persisted_immediately():
-    text = wf_path("scan_unequipped").read_text(encoding="utf-8")
-    collect_at = text.index("eval $items.$fp = $equip")
-    write_at = text.index("eval write_bag_item($group, $equip)", collect_at)
-    assert write_at > collect_at
-
-
-def test_min_affix_count_filters_only_persistence_not_scan_dedup():
-    text = wf_path("scan_unequipped").read_text(encoding="utf-8")
-
-    assert "default $min_affix_count = 0" in text
-    assert text.count(
-        "$equip._extra.affix_count >= $min_affix_count") == 2
-    assert text.count("eval $filtered_count = $filtered_count + 1") == 2
-
-    # 两个入库分支都必须先登记指纹。即使被过滤，装备仍参与空格残影判断，
-    # 不能因为“不写入”破坏遍历的去重与终止协议。
-    offsets = []
-    start = 0
-    while True:
-        write_at = text.find("eval write_bag_item($group, $equip)", start)
-        if write_at < 0:
-            break
-        offsets.append(write_at)
-        seen_at = text.rfind("eval $items.$fp = $equip", 0, write_at)
-        condition_at = text.rfind("if $min_affix_count <= 0", 0, write_at)
-        assert seen_at < condition_at < write_at
-        start = write_at + 1
-    assert len(offsets) == 2

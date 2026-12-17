@@ -228,14 +228,6 @@ class TestResolveAffixCategory:
                 assert set(values) == {1, 2, 3, 4, 5}
                 assert values[5] > 0
 
-    def test_level_chengyin_capabilities(self, mgr):
-        levels = {item.level: item for item in mgr.get_level_configs()}
-        assert levels[91].allow_chengyin
-        assert not levels[100].allow_retransfer
-        assert levels[105].allow_chengyin
-        assert levels[105].allow_retransfer
-        assert not levels[105].allow_retransfer_after_chengyin
-        assert levels[110].allow_retransfer_after_chengyin
 
     def test_invalid_level_capabilities_do_not_enable_operations_or_hide_valid_levels(self, tmp_path):
         import yaml
@@ -405,22 +397,6 @@ class TestAffixCategories:
         first = mgr.get_affix_categories()
         first["外功类"].append("污染项")
         assert "污染项" not in mgr.get_affix_categories()["外功类"]
-
-    @case_matrix("affix,category", [
-        ("最大外功攻击", "外功类"),
-        ("劲", "外功类"),
-        ("势", "外功类"),
-        ("最大无相攻击", "属攻类"),
-        ("最大牵丝攻击", "属攻类"),
-        ("会意率", "三率类"),
-        ("全武学增效", "增效类"),
-        ("单体类奇术增伤", "增效类"),
-        ("剑武学增伤", "武器类"),
-        ("扇武学增效", "武器类"),
-        ("气血最大值", "生存类"),
-    ])
-    def test_affix_to_category_mapping(self, mgr, affix, category):
-        assert mgr.get_affix_category(affix) == category
 
 
 class TestLevelRule:

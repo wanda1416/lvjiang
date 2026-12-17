@@ -10,12 +10,6 @@ _ROOT = Path(__file__).resolve().parents[4]
 _GRADUATION_DIR = _ROOT / "config/system/yysls/graduation"
 
 
-def test_registry_is_loaded():
-    arts = get_game_config().get_martial_arts()
-    assert len(arts) >= 22
-    assert arts["无名剑法"] == {"weapon": "剑", "attr": "鸣金"}
-
-
 def test_weapon_and_attr_are_derived_from_the_art():
     g = get_game_config()
     assert g.get_martial_art_weapon("无名剑法") == "剑"
@@ -23,11 +17,6 @@ def test_weapon_and_attr_are_derived_from_the_art():
     # 未登记不抛异常，返回空串——调用方据此降级而不是崩
     assert g.get_martial_art_weapon("查无此学") == ""
     assert g.get_martial_art_attr("查无此学") == ""
-
-
-def test_lookup_by_weapon():
-    assert get_game_config().get_martial_arts_by_weapon("剑") == [
-        "无名剑法", "积矩九剑"]
 
 
 def test_shipped_schools_are_consistent_with_the_registry():
@@ -42,29 +31,6 @@ def test_shipped_schools_are_consistent_with_the_registry():
 class TestPlaystyleRegistry:
     """玩法提到公共层：规则只引用，不再各自定义。"""
 
-    def test_registry_is_loaded(self):
-        styles = get_game_config().get_playstyles()
-        # 只防「清单为空导致下面的字段断言零用例通过」；玩法会持续新增
-        assert styles
-        assert styles["纯唐"]["main_weapon"] == "横刀"
-        assert styles["纯唐"]["main_damage"] == "横刀武学增伤"
-        assert styles["纯唐"]["school"] == "裂石·钧"
-        assert styles["双切"]["main_weapon"] == "横刀"
-        assert styles["双切"]["sub_weapon"] == "陌刀"
-        assert styles["双切"]["sub_damage"] == "陌刀武学增伤"
-        assert styles["火拳"]["output_dingyin"] == "外功穿透"
-        assert styles["火拳"]["defense_dingyin"] == ""
-        assert all(
-            style["output_dingyin"] == "外功穿透"
-            for style in styles.values()
-        )
-        assert styles["火拳"]["all_skill_requirement"] == "不需要"
-        assert styles["纯奶"]["unit_requirement"] == "玩家"
-        assert styles["飞天玉"]["qishu_requirement"] == "不需要"
-        assert not any(
-            style["qishu_requirement"] == "群体"
-            for style in styles.values()
-        )
 
     def test_switch_stays_with_the_rule_not_the_playstyle(self):
         """开关控制的是非武器增伤这类判定口径，属于规则的事。

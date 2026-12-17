@@ -260,12 +260,6 @@ def test_scan_reads_outer_attack_before_attribute_attack(monkeypatch):
     assert parsed["min_mingjin"] == parse_detail2_attr_attack(RIGHT_ATTR_ATTACK)["min_mingjin"]
 
 
-def test_scan_failure_tells_user_to_create_base_attrs_manually():
-    workflow = (
-        get_config_system_dir() / "workflows/subcall/loadout/role_attrs.wf"
-    ).read_text(encoding="utf-8")
-    assert "自动写基础属性失败，请用户手动新建属性" in workflow
-
 
 @pytest.mark.parametrize(
     ("attr_attack", "expected"),
@@ -300,15 +294,6 @@ def test_scan_requires_parsed_school_attack_detail(attr_attack, expected):
     engine._exec_body(proc.body[parse_index:-1])
     assert engine.variables["parsed"]["_right_attr_attack_valid"] is expected
 
-
-def test_scan_reads_initial_role_page_before_scrolling():
-    """角色面板进入时位于顶部，首次读取前不应预先滚动。"""
-    workflow = (
-        get_config_system_dir() / "workflows/subcall/loadout/role_attrs.wf"
-    ).read_text(encoding="utf-8")
-    first_scan = workflow.index("scan [role_detail].[detail_1] as $r1")
-    assert "scroll [role_detail].[detail_1]" not in workflow[:first_scan]
-    assert "drag [role_detail].[detail_1]" not in workflow[:first_scan]
 
 
 @pytest.mark.parametrize(

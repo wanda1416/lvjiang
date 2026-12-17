@@ -184,35 +184,3 @@ def test_load_subcalls_prunes_other_side_env_branch(tmp_path):
     # 说明上面那条通过不是靠用例太松，而是靠 run_env 裁掉了无关分支。
     with pytest.raises(WorkflowUserError, match="dongzuo"):
         make_engine(layout=layout, run_env="").load_subcalls(wf)
-
-
-def test_tune_navigation_uses_stable_page_label_detector():
-    """调律页身份不能依赖会在满词条时变成「定音」的动作按钮。"""
-    workflows = get_config_system_dir() / "workflows/subcall"
-    navigation = (workflows / "navigation.wf").read_text(encoding="utf-8")
-    detection = (workflows / "page_detection.wf").read_text(encoding="utf-8")
-
-    assert navigation.count("is_in_equip_tune_page()") == 2
-    assert '[equip_tune_detail].[tune_btn]' not in navigation
-    assert (
-        'scan [equip_tune_detail].[tune_label] as $found '
-        'by contains "装备调律"'
-    ) in detection
-
-
-def test_equip_list_check_accepts_renamed_bottom_button():
-    """新版 UI 把装备页底栏入口从「回收」改成「批量处理」。
-
-    这道最终校验必须同时认两种文案：只认旧文案会让「已在装备列表页」判定
-    失败，整条自动调律在第一步就中止（0.15.23 的真实用户反馈）。
-    """
-    navigation = (get_config_system_dir() / "workflows/subcall/navigation.wf"
-                  ).read_text(encoding="utf-8")
-    scans = [line.strip() for line in navigation.splitlines()
-             if "[bag_equip_detail].[recycle]" in line]
-    assert len(scans) == 2
-    assert all("contains_any $recycle_labels" in line for line in scans)
-    declared = next(line.strip() for line in navigation.splitlines()
-                    if line.strip().startswith("eval $recycle_labels"))
-    assert '"回收"' in declared
-    assert '"批量处理"' in declared

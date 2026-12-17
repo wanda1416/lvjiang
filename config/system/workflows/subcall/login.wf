@@ -863,6 +863,15 @@ def login_to_main_page()
     # 能读到 → 登录完成；否则先检查战令领奖，再尝试关闭活动弹窗
     eval $main_max_attempt = 10
     eval $main_attempt = 0
+    # PC 端登录后活动弹窗的关闭键在 close_btn 与 close_btn_2 两处随机出现。
+    # 每轮只点列表里的一个候选，点完回到循环顶部重新识别主页，确认弹窗还在
+    # 才轮到下一个落点——同一轮连点两个位置，前一个已经关掉弹窗时，后一个
+    # 就落在新页面上了。以后新增落点只往这个列表里追加 key。
+    $close_keys = ["close_btn"]
+    if env("desktop")
+        $close_keys = ["close_btn", "close_btn_2"]
+    end
+    $close_attempt = 0
     loop $main_max_attempt
         eval $main_attempt = $main_attempt + 1
         call $in_main = is_in_main_page()
@@ -899,8 +908,11 @@ def login_to_main_page()
             log "检测到战令领奖入口，先领奖"
             call claim_zhanling_reward()
         else
-            # 没有战令领奖，尝试关闭活动弹窗
-            click [game_login_page].[close_btn]
+            # 没有战令领奖：按列表顺序轮换关闭键，本轮只点一个落点。
+            $close_index = mod($close_attempt, len($close_keys))
+            $close_key = $close_keys[$close_index]
+            $close_attempt = $close_attempt + 1
+            click [game_login_page].$close_key
         end
         wait @page_refresh
     end

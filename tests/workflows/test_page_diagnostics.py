@@ -44,8 +44,15 @@ def _engine(monkeypatch, files, scan_values=None):
     monkeypatch.setattr(engine, "_exec_screenshot", screenshot)
     monkeypatch.setattr(engine, "_exec_wait", lambda node: None)
     monkeypatch.setattr(engine, "_exec_press", MagicMock())
-    monkeypatch.setattr(engine, "_exec_click", lambda node: events.append(
-        ("click", getattr(node.target, "entity", "candidate"))))
+
+    def click(node):
+        entity = getattr(node.target, "entity", "candidate")
+        if not isinstance(entity, str):
+            # [scene].$var：动态区域 key，按循环变量当前值记账
+            entity = engine.variables.get(entity.name, "")
+        events.append(("click", entity))
+
+    monkeypatch.setattr(engine, "_exec_click", click)
     return engine, events
 
 
@@ -154,6 +161,10 @@ def test_login_exhaustion_preserves_decision_frame_before_cleanup_and_pause(monk
     assert decision[3] in attempts                # 就是某一次主页判断的那一帧
     assert len(shots) == 2                        # 判断帧 + 收尾现场各一张
     assert shots[1][1:3] == (False, "screenshot")
-    final_close = max(i for i, e in enumerate(events) if e == ("click", "close_btn"))
-    assert events.index(decision) < final_close < events.index(shots[1])
+    # 关闭落点在 PC 上会轮换（close_btn / close_btn_2），这里只要求「判断帧之后
+    # 还有一次关闭动作」，不锁定它落在列表里的哪一个 key。
+    close_clicks = [i for i, e in enumerate(events)
+                    if e[0] == "click" and e[1].startswith("close_btn")]
+    assert close_clicks, "未能确认主页时应至少尝试一次关闭挡路弹窗"
+    assert events.index(decision) < max(close_clicks) < events.index(shots[1])
     assert events[-1] == ("pause",)

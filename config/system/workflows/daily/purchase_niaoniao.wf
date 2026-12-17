@@ -188,7 +188,7 @@ loop while $can_buy and $tries < $max_scroll
     else
         # 视野内无「绑」，向下滚动半行继续找
         drag [shop_detail].[items] up 0.5 after wait @step_interval
-        eval $tries = $tries + 1
+        eval $tries += 1
     end
 end
 
@@ -270,7 +270,7 @@ def claim_jingxuan_gifts($bugan_week)
             # 领完弹出奖励展示，点空白处关掉，否则挡住后面的礼包网格
             click [general_control].[blank_area] after wait @step_interval
             log "精选：已领取一袋周元通宝"
-            eval $claimed = $claimed + 1
+            eval $claimed += 1
         else
             log "精选：一袋周元通宝有「免费领取」角标，但详情区没有该按钮，跳过领取"
         end
@@ -320,7 +320,7 @@ def claim_jingxuan_gifts($bugan_week)
                         # 桃花枝每周一次：确认领到才把本周 quota 置 1（cap 1 自动收敛）
                         eval profile_inc("taohuazhi_of_week", 1, "百珍商店")
                         log "精选：已领取桃花枝礼包（" + $taohua_row + "," + $taohua_col + "），taohuazhi_of_week 置 1（卡片：" + $taohua_after + "）"
-                        eval $claimed = $claimed + 1
+                        eval $claimed += 1
                     end
                 else
                     log "精选：桃花枝礼包详情区没有「免费」按钮，跳过领取"

@@ -132,7 +132,7 @@ loop 6
     end
 
     drag [activity_main].[reward_list] up 0.5 after wait @step_interval
-    eval $scroll_count = $scroll_count + 1
+    eval $scroll_count += 1
 end
 
 for $activity_name in keys($pending)

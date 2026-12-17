@@ -118,7 +118,7 @@ def scan_slot_bag($slot, $group, $detail_kind, $min_level, $min_affix_count)
         eval $rows = panel_rows("bag_equip_detail", "bag_grid")
         eval $cols = panel_cols("bag_equip_detail", "bag_grid")
         eval $hit_confirmed_empty = 0
-        eval $window_idx = $window_idx + 1
+        eval $window_idx += 1
         log "[窗口 " + $window_idx + "] 部位 " + $group + ": 检测到 " + $rows + " 行 × " + $cols + " 列"
 
         if $rows <= 0
@@ -173,10 +173,10 @@ def scan_slot_bag($slot, $group, $detail_kind, $min_level, $min_affix_count)
                     eval $items[$fp] = $equip
                     if $min_affix_count <= 0 or $equip._extra.affix_count >= $min_affix_count
                         eval write_bag_item($group, $equip)
-                        eval $total_count = $total_count + 1
+                        eval $total_count += 1
                     else
                         eval mark_equipment_seen($equip)
-                        eval $filtered_count = $filtered_count + 1
+                        eval $filtered_count += 1
                         log "  [" + $r + ",1] 词条 " + $equip._extra.affix_count + " < " + $min_affix_count + "，不写入"
                     end
 
@@ -220,19 +220,19 @@ def scan_slot_bag($slot, $group, $detail_kind, $min_level, $min_affix_count)
                         eval $items[$fp] = $equip
                         if $min_affix_count <= 0 or $equip._extra.affix_count >= $min_affix_count
                             eval write_bag_item($group, $equip)
-                            eval $total_count = $total_count + 1
+                            eval $total_count += 1
                         else
                             eval mark_equipment_seen($equip)
-                            eval $filtered_count = $filtered_count + 1
+                            eval $filtered_count += 1
                             log "    [" + $r + "," + $c + "] 词条 " + $equip._extra.affix_count + " < " + $min_affix_count + "，不写入"
                         end
-                        eval $c = $c + 1
+                        eval $c += 1
                     end
                 end
             end
 
             if is_exit() or $signal == "end" or $signal == "level_end" -> break
-            eval $r = $r + 1
+            eval $r += 1
         end
 
         if is_exit() or $signal == "end" or $signal == "level_end" -> break

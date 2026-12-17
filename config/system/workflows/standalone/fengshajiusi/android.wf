@@ -102,7 +102,7 @@ def go_to_bed_android()
         wait (0.4, 0.6)
         call $ok = try_lie_down()
         if $ok > 0 -> return 0
-        eval $cycle = $cycle + 1
+        eval $cycle += 1
     end
 
     screenshot from last
@@ -138,7 +138,7 @@ def dismiss_clue_dialog_android()
             log info "已点确认按钮。"
             break
         end
-        eval $try = $try + 1
+        eval $try += 1
         wait (0.4, 0.6)
     end
     wait (0.6, 0.9)
@@ -234,7 +234,7 @@ def act_on_decision_android($index, $should_open, $reason)
                     call dismiss_clue_dialog()
                 end
             end
-            eval $opened_total = $opened_total + 1
+            eval $opened_total += 1
             log info "第 " + $index + " 位：放行（" + $reason + "）"
             return 1
         end
@@ -287,7 +287,7 @@ def finish_night_android()
                 call wait_standard_scene()
                 return 0
             end
-            eval $gate_tries = $gate_tries + 1
+            eval $gate_tries += 1
             if $gate_tries >= 4
                 log warn "【结算】连续 4 次只看到「再来一局」、始终看不到第二结算特征（客栈夜话/奖励），判定场景大致正确，仍点一次。"
                 click $again after wait (0.6, 0.9)
@@ -299,11 +299,11 @@ def finish_night_android()
         find [fsjs_night].[settle_title] as $settle by contains_any $settle_title_words
         if $settle
             # 只看到第二特征、没看到「再来一局」：先记着，继续等下一帧补齐。
-            eval $gate_tries = $gate_tries + 1
+            eval $gate_tries += 1
             log info "【结算】看到结算特征「" + $settle.text + "」，等待「再来一局」一并提供场景确认。"
         end
         wait (0.8, 1.1)
-        eval $waited = $waited + 1
+        eval $waited += 1
     end
     screenshot from last
     log warn "【结算】等了 40 秒场景始终不匹配（需要：再来一局 + 客栈夜话/奖励），已截图，不点任何按钮。下一轮将重新找床。"

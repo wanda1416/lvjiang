@@ -149,7 +149,7 @@ def capture_role_base_attrs($scroll_count)
             end
             wait stable @scroll_settle
         end
-        eval $i = $i + 1
+        eval $i += 1
     end
     # 四段右区详情独立解析和校验；左区的汇总值不能替代右区的基础/分流派数值。
     # 属性攻击至少要识别一门流派的完整区间；仅识别无相攻击不算成功。

@@ -484,7 +484,7 @@ def refresh_task_until_terminal($label, $idx, $initial_text)
       end
       click [activity_jianghu].$label.[refresh] after wait stable @page_refresh least 0.3
       if $jianghu_item
-         eval $jianghu_item.refresh_count = $jianghu_item.refresh_count + 1
+         eval $jianghu_item.refresh_count += 1
       end
 
       # 任务文字可能保持不变，不能据此推断完成；每次刷新后只认刷新按钮。
@@ -744,7 +744,7 @@ def action_qingjing($label)
    eval $save_i = 0
    eval $save_found = ""
    loop while $save_i < 10
-      eval $save_i = $save_i + 1
+      eval $save_i += 1
       wait @step_interval
       scan [appearance_main].[save] as $save_found by contains "保存"
       if $save_found -> break
@@ -1004,7 +1004,7 @@ def switch_game_mode($target)
    eval $in_main = 0
    loop while $waited < 60
       wait 2
-      eval $main_i = $main_i + 1
+      eval $main_i += 1
       eval $waited = clock() - $wait_start
       call $in_main = is_in_main_page()
       if $in_main

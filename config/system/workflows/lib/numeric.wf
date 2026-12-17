@@ -19,7 +19,7 @@ def gcd($a, $b)
     eval $left = abs($a)
     eval $right = abs($b)
     loop while $right != 0
-        eval $remainder = mod($left, $right)
+        eval $remainder = $left % $right
         eval $left = $right
         eval $right = $remainder
     end
@@ -38,7 +38,7 @@ def prefix_sums($items)
     eval $result = []
     eval $total = 0
     for $item in $items
-        eval $total = $total + $item
+        eval $total += $item
         eval append($result, $total)
     end
     return $result

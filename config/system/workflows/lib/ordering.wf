@@ -66,19 +66,19 @@ def merge_sorted($left, $right)
     loop while $i < len($left) and $j < len($right)
         if $left[$i] <= $right[$j]
             eval append($result, $left[$i])
-            eval $i = $i + 1
+            eval $i += 1
         else
             eval append($result, $right[$j])
-            eval $j = $j + 1
+            eval $j += 1
         end
     end
     loop while $i < len($left)
         eval append($result, $left[$i])
-        eval $i = $i + 1
+        eval $i += 1
     end
     loop while $j < len($right)
         eval append($result, $right[$j])
-        eval $j = $j + 1
+        eval $j += 1
     end
     return $result
 end
@@ -96,7 +96,7 @@ def lower_bound($items, $value)
     eval $lo = 0
     eval $hi = len($items)
     loop while $lo < $hi
-        eval $mid = ($lo + $hi - mod($lo + $hi, 2)) / 2
+        eval $mid = ($lo + $hi - ($lo + $hi) % 2) / 2
         if $items[$mid] < $value
             eval $lo = $mid + 1
         else

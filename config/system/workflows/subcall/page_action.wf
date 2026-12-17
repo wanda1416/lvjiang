@@ -87,7 +87,7 @@ def close_item_prompts()
       scan [general_control].[close_item] as $close_item by image
       if not $close_item -> break
       click [general_control].[close_item] after wait @step_interval
-      eval $closed_count = $closed_count + 1
+      eval $closed_count += 1
       if $closed_count >= 10
          log error "物品提示连续关闭 " + $closed_count + " 次仍然存在，可能是点不掉的浮窗或关闭图标模板误匹配，停止关闭并继续后续流程"
          break

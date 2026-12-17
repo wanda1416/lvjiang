@@ -210,7 +210,7 @@ eval $records = []
 
 loop while $round < $rounds
     if is_exit() -> break
-    eval $round = $round + 1
+    eval $round += 1
     log info "第 " + $round + " / " + $rounds + " 轮：开始。"
 
     # 开完下一局后人物仍站在房间里，不是躺在床上的——
@@ -220,7 +220,7 @@ loop while $round < $rounds
     if $in_bed < 0 -> log warn "没找到「躺下」提示，可能已经躺在床上，直接守夜。"
 
     call $paid = play_night($round)
-    eval $guests_total = $guests_total + $paid
+    eval $guests_total += $paid
     if is_exit() -> break
 
     call finish_night()
@@ -357,13 +357,13 @@ def wait_night_start($limit)
         # 它会盖住画面，导致「门外来客」判断一直看不到，白等到超时。
         # 每 10 次轮询试一次（没弹窗时内部直接返回，不会误操作）。
         if $tick == 0 -> call $dismissed = dismiss_clue_dialog()
-        eval $tick = $tick + 1
+        eval $tick += 1
         if $tick >= 10
             log info "【守夜】已等 " + $waited + " 秒，还没开始（多人模式要等队友都躺下）。"
             eval $tick = 0
         end
         wait (0.5, 0.6)
-        eval $waited = $waited + 1
+        eval $waited += 1
     end
     screenshot from last
     log warn "【守夜】躺下后等了 " + $limit + " 秒仍未开始（没看到「门外来客」），已截图。多人模式请确认队友是否都躺下了。"
@@ -384,7 +384,7 @@ def play_night($round)
             log "本轮没有新的敲门了，按 " + $index + " 位访客结算。"
             break
         end
-        eval $index = $index + 1
+        eval $index += 1
         call handle_guest($index, $round)
         # 等这扇门收起来，避免同一帧里把同一个人认两遍。
         call $closed = wait_door_closed(8)
@@ -411,7 +411,7 @@ def wait_knock($timeout)
         # 等待期间如果弹出「未查看线索」拦截框，顺手处理掉。
         call dismiss_clue_dialog()
         wait (0.8, 1.1)
-        eval $waited = $waited + 1
+        eval $waited += 1
     end
     return -1
 end
@@ -428,7 +428,7 @@ def wait_door_closed($timeout)
         wait (0.6, 0.9)
         find [fsjs_night].[prompt_bar] as $ask by contains_any $words_ask
         if not $ask -> return 0
-        eval $waited = $waited + 1
+        eval $waited += 1
     end
     return -1
 end
@@ -586,7 +586,7 @@ def wait_standard_scene()
             if $ce_clicked < 2
                 log info "【结算】多人匹配确认框出现，点「确认进入」（第 " + ($ce_clicked + 1) + " 次）。"
                 click $ok_btn after wait (0.6, 0.9)
-                eval $ce_clicked = $ce_clicked + 1
+                eval $ce_clicked += 1
             end
         else
             find [fsjs_night].[quest_track] as $std by contains_any $words_standard
@@ -596,7 +596,7 @@ def wait_standard_scene()
             end
         end
         wait (0.5, 0.7)
-        eval $scan = $scan + 1
+        eval $scan += 1
     end
     screenshot from last
     log warn "【结算】没等到标准开局场景（找：来到客栈/下榻休息；多人模式还找：确认进入），已截图。"

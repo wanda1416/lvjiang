@@ -388,7 +388,7 @@ def buy_zhuzhan()
             return -1
         end
         # 用本轮已确认消费计算余额，不依赖用户是否自定义了配额同步目标。
-        eval $balance = $balance - $bought * 200
+        eval $balance -= $bought * 200
     end
 
     if is_exit() -> return 0
@@ -401,8 +401,8 @@ def buy_zhuzhan()
     end
     eval $want = 0
     loop while $want < 2 - $nn and $balance >= 3000
-        eval $want = $want + 1
-        eval $balance = $balance - 3000
+        eval $want += 1
+        eval $balance -= 3000
     end
     if $want == 0
         call record_item("zhuzhan_nn", "袅袅之音·绑", "blocked", "花蕊织不足 3000 或余额未知", {})

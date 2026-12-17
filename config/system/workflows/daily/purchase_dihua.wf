@@ -321,13 +321,13 @@ def back_to_main()
         call $in_menu = is_in_menu_page()
         if $in_menu
             click [game_menu_page].[back] after wait @step_interval
-            eval $tries = $tries + 1
+            eval $tries += 1
             continue
         end
         call $in_main = is_in_main_page()
         if $in_main -> return 1
         click [shop_detail].[back] after wait @step_interval
-        eval $tries = $tries + 1
+        eval $tries += 1
     end
     call $in_menu = is_in_menu_page()
     if $in_menu
@@ -386,7 +386,7 @@ def dihua_purchase_plan($bought_month, $balance, $unit_price, $stock_left)
     if $balance < 0 -> return $remaining
     eval $want = 0
     loop while $want < $remaining and ($want + 1) * $unit_price <= $balance
-        eval $want = $want + 1
+        eval $want += 1
     end
     return $want
 end

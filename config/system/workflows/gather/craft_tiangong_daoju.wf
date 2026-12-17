@@ -74,7 +74,7 @@ loop $times
     end
 
     click [build_alchemy].[confirm] after wait @step_interval
-    eval $done = $done + 1
+    eval $done += 1
 end
 
 if is_exit()

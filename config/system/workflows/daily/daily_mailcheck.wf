@@ -131,12 +131,12 @@ loop 9
     for $dot in $dots
         click $dot after wait @page_refresh
         call $res = inspect_and_claim_current($keywords)
-        eval $checked_count = $checked_count + 1
+        eval $checked_count += 1
         if $res > 0 -> eval $claimed_count = $claimed_count + 1
     end
 
     drag [mail_main].[mail_list] up 0.5 after wait @step_interval
-    eval $scroll_count = $scroll_count + 1
+    eval $scroll_count += 1
 end
 
 # ─── 从邮件退回菜单，再退回主页 ───────────────────────────────────────

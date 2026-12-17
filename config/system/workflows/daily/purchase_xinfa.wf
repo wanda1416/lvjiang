@@ -196,7 +196,7 @@ def open_all_bag_xinfa($max_xinfa_boxes)
             end
 
             wait stable @page_refresh on [general_control].[menu_area]
-            eval $opened_count = $opened_count + 1
+            eval $opened_count += 1
             call record_count("box_open_attempts", 1)
             if $opened_count >= $max_xinfa_boxes
                 call record_item("bag_xinfa", "背包心法心得", "limit_reached", "达到开箱尝试上限", {

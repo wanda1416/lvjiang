@@ -64,7 +64,7 @@ eval $loop_count = 0
 # 安卓端进场：非战斗姿态下战斗面板不显示奇术等按钮，先点一次轻击进入战斗姿态。
 env:"android" -> click [general_combat].[qingji] after wait @step_interval
 
-eval $loop_count = $loop_count + 1
+eval $loop_count += 1
 log info "毒塔挂机：第 " + $loop_count + " 轮"
 
 # 吐火：桌面按奇术按键，安卓点奇术按钮（需在面板里把奇术设为神龙吐火）

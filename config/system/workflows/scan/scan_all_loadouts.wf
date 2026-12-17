@@ -75,12 +75,12 @@ for $name in $names
         eval $scan_record.status = "skipped"
         eval $scan_record.reason = "existing_plan"
         log info "跳过已存在的备战方案: " + $name
-        eval $skipped_existing = $skipped_existing + 1
+        eval $skipped_existing += 1
         continue
     end
     eval $scan_record.status = "failed"
     eval $scan_record.reason = "navigation_or_scan_failed"
-    eval $attempted = $attempted + 1
+    eval $attempted += 1
     if not $in_game_plans
         call $nav_result = nav_main_to_game_plans()
         if $nav_result < 0 -> return $scan_failed
@@ -127,7 +127,7 @@ for $name in $names
     end
     eval $scan_record.status = "completed"
     eval $scan_record.reason = ""
-    eval $completed = $completed + 1
+    eval $completed += 1
     if not $target.playstyle
         eval $scan_record.base_attributes = "missing_playstyle"
         log warn "备战方案没有匹配玩法，已扫描装备但跳过基础属性: " + $target.name
@@ -139,7 +139,7 @@ for $name in $names
             $target.name, $target.main_art, $target.sub_art)
         log info "跳过已存在的基础属性: " + $target.name
         eval $scan_record.base_attributes = "skipped_existing"
-        eval $skipped_base_attrs = $skipped_base_attrs + 1
+        eval $skipped_base_attrs += 1
         continue
     end
     call $saved = scan_role_base_attr_for_plan(

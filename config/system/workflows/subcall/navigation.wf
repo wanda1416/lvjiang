@@ -266,7 +266,7 @@ def nav_back_to_main()
         else
             break
         end
-        eval $tries = $tries + 1
+        eval $tries += 1
     end
 
     call $in_menu = is_in_menu_page()

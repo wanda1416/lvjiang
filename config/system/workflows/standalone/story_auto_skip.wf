@@ -22,7 +22,7 @@ default $max_rounds = 500
 eval $round = 0
 loop while $round < $max_rounds
     if is_exit() -> break
-    eval $round = $round + 1
+    eval $round += 1
 
     eval $opts = story_options("general_chat", "dialogue_options")
     if $opts

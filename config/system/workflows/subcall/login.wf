@@ -551,7 +551,7 @@ def select_account_and_login($tail, $max_roll_account, $login_target)
             log warn "回顶时已达单轮滚动上限 " + $max_roll_account \
                 + "，下一轮从当前位置开始"
         end
-        eval $pass = $pass + 1
+        eval $pass += 1
     end
 
     # 找不到 → 暂停手动处理。这里不做二次校验：选没选对只有人能判断，
@@ -731,13 +731,13 @@ def select_role_with_policy($role_index, $role, $batch_state, $skip_online_role,
                 call $landed_state = wait_role_click_result(12)
                 if $landed_state != "timeout" -> continue
                 log "点击选择角色后 12 秒仍未出现角色列表或在线提示"
-                eval $role_attempt = $role_attempt + 1
+                eval $role_attempt += 1
                 continue
             end
             # users / startup / unknown：当前页面不允许点角色入口，先等一拍。
             log "当前不在登录主页（" + $state + "），不点选择角色"
             wait @page_refresh
-            eval $role_attempt = $role_attempt + 1
+            eval $role_attempt += 1
         end
         if not $role_page
             screenshot from last
@@ -873,7 +873,7 @@ def login_to_main_page()
     end
     $close_attempt = 0
     loop $main_max_attempt
-        eval $main_attempt = $main_attempt + 1
+        eval $main_attempt += 1
         call $in_main = is_in_main_page()
         if $in_main
             log "主页加载完成"
@@ -909,9 +909,9 @@ def login_to_main_page()
             call claim_zhanling_reward()
         else
             # 没有战令领奖：按列表顺序轮换关闭键，本轮只点一个落点。
-            $close_index = mod($close_attempt, len($close_keys))
+            $close_index = $close_attempt % len($close_keys)
             $close_key = $close_keys[$close_index]
-            $close_attempt = $close_attempt + 1
+            $close_attempt += 1
             click [game_login_page].$close_key
         end
         wait @page_refresh

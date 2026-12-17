@@ -94,7 +94,7 @@ for $c in [1...4]
     eval $label = $cell.label
     eval $count = $cell.count
     if $label
-        eval $tongbao_total = $tongbao_total + $count
+        eval $tongbao_total += $count
         log "区域货币: " + $label + " = " + $count
     end
 end

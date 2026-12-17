@@ -28,7 +28,7 @@ log "等待空闲时间：开始等待 " + $wait_seconds + " 秒"
 loop while $elapsed < $wait_seconds
     if is_exit() -> break
     wait 1
-    eval $elapsed = $elapsed + 1
+    eval $elapsed += 1
     if is_exit() -> break
 end
 

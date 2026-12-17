@@ -57,7 +57,7 @@ def nav_game_plans_to_main()
         screenshot from last
         eval pause("未确认已返回主页。请手动回到主页后点击确定重新检查；无人值守会中断本次扫描并恢复页面")
         call $in_main = is_in_main_page(1)
-        eval $attempts = $attempts + 1
+        eval $attempts += 1
         if not $in_main and $attempts >= 3
             log error "连续三次确认后仍未回到主页，保持现场"
             return -1

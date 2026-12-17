@@ -71,7 +71,7 @@ def chunk($items, $size)
     loop while $start < len($items)
         eval $part = slice($items, $start, $start + $size - 1)
         eval append($result, $part)
-        eval $start = $start + $size
+        eval $start += $size
     end
     return $result
 end

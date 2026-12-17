@@ -71,7 +71,7 @@ loop $max_loops
       press $skill_key after wait @step_interval
    end
 
-   eval $loop_count = $loop_count + 1
+   eval $loop_count += 1
    if $loop_count < $max_loops
       loop 20
          if is_exit() -> break

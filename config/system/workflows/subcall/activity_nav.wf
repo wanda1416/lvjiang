@@ -90,7 +90,7 @@ def nav_activity_to_main($ask_confirm)
             # 活动子页与菜单页的返回按钮同在右上角，按菜单页返回继续退
             click [game_menu_page].[back] after wait @page_refresh
         end
-        eval $tries = $tries + 1
+        eval $tries += 1
     end
 
     call $on_main = is_in_main_page(1)

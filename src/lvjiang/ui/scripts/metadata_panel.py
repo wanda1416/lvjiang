@@ -30,7 +30,7 @@ from lvjiang.ui.widgets.combo_box import AutoWidthComboBox
 
 from ...core.config.resolver import load_available_envs
 from ...i18n import tr
-from ...workflows.metadata import CAPABILITIES, parse_metadata
+from ...workflows.metadata import CAPABILITIES, PROVIDED_CAPABILITIES, parse_metadata
 from ..widgets.button_styles import (
     apply_button_style,
     apply_compact_button_style,
@@ -656,6 +656,11 @@ class MetadataPanel(QWidget):
         for key, display in CAPABILITIES.items():
             ParameterEditor._add_choice(self.capabilities, key, display)
         form.addRow(tr("所需能力"), self.capabilities)
+        self.provided_capabilities = QListWidget()
+        self.provided_capabilities.setMaximumHeight(70)
+        for key, display in PROVIDED_CAPABILITIES.items():
+            ParameterEditor._add_choice(self.provided_capabilities, key, display)
+        form.addRow(tr("提供能力"), self.provided_capabilities)
         traits = QHBoxLayout()
         self.check_runnable = QCheckBox(tr("可独立运行"))
         self.check_batchable = QCheckBox(tr("可批量运行"))
@@ -721,7 +726,7 @@ class MetadataPanel(QWidget):
         try:
             meta = parse_metadata(text)
             raw = read_front_matter(text)
-            known = {"id", "name", "group", "note", "env", "requires", "parameters", "scope",
+            known = {"id", "name", "group", "note", "env", "requires", "provides", "parameters", "scope",
                      "hidden", "runnable", "batchable", "batch_check", "batch_user_selector"}
             unknown = set(raw) - known
             if unknown:
@@ -761,6 +766,7 @@ class MetadataPanel(QWidget):
         self.scope_radios.get(meta.get("scope") or "daily", self.scope_radios["daily"]).setChecked(True)
         self._set_env(list(meta.get("env") or []))
         self.parameters._set_checked(self.capabilities, list(meta.get("requires") or []))
+        self.parameters._set_checked(self.provided_capabilities, list(meta.get("provides") or []))
         self.check_runnable.blockSignals(True)
         self.check_batchable.blockSignals(True)
         self.check_runnable.setChecked(bool(meta.get("runnable", False)))
@@ -775,7 +781,8 @@ class MetadataPanel(QWidget):
     def _set_enabled(self, enabled: bool) -> None:
         for widget in (self.location_row, self.edit_id, self.edit_name, self.edit_group, self.edit_note,
                        self.scope_row,
-                       *self._env_checks.values(), self.capabilities, self.check_runnable,
+                       *self._env_checks.values(), self.capabilities, self.provided_capabilities,
+                       self.check_runnable,
                        self.check_batchable, self.check_hidden,
                        self.edit_batch_check, self.parameters, self.btn_apply):
             widget.setEnabled(enabled)
@@ -808,6 +815,11 @@ class MetadataPanel(QWidget):
             meta["requires"] = capabilities
         else:
             meta.pop("requires", None)
+        provided = self.parameters._checked(self.provided_capabilities)
+        if provided:
+            meta["provides"] = provided
+        else:
+            meta.pop("provides", None)
         for key, check in (("runnable", self.check_runnable),
                            ("batchable", self.check_batchable),
                            ("hidden", self.check_hidden)):

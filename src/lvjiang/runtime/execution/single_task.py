@@ -326,6 +326,8 @@ def run_item_with_lifecycle(
             outcome.failed_stage = "prepare"
             outcome.main_result = {"error": "用户准备失败: 未配置条目准备工作流"}
             return outcome
+        if hasattr(engine, "reset_progress"):
+            engine.reset_progress(lifecycle_stage="prepare")
         try:
             prep_status, prep_msg = _execute_lifecycle_phase(
                 engine, "prepare_item", lifecycle.prepare_wf, username,
@@ -350,6 +352,8 @@ def run_item_with_lifecycle(
 
     outcome.entered_task = True
     engine.return_value = None
+    if hasattr(engine, "reset_progress"):
+        engine.reset_progress(lifecycle_stage="task")
     try:
         outcome.main_result = run_main()
         outcome.main_return_value = getattr(engine, "return_value", None)
@@ -373,6 +377,8 @@ def run_item_with_lifecycle(
 
     if lifecycle is not None and lifecycle.finish_wf and not stop_check():
         outcome.cleanup_ran = True
+        if hasattr(engine, "reset_progress"):
+            engine.reset_progress(lifecycle_stage="finish")
         try:
             fin_status, fin_msg = _execute_lifecycle_phase(
                 engine, "finish_item", lifecycle.finish_wf, username,

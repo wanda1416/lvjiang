@@ -3,7 +3,7 @@
 import ctypes
 import time
 from ctypes import wintypes
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from loguru import logger
@@ -68,6 +68,9 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
 
     # 流式截图态的类级兜底：连接成功前被读也有明确默认值
     _scrcpy_streaming = False
+
+    if TYPE_CHECKING:
+        def _refresh_current_progress_ui(self) -> None: ...
 
     # ─── 已连接目标 / 执行目标 ─────────────────────────────
 
@@ -213,8 +216,13 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
                 if manager is not None else None
             if run_context is None:
                 state_text = tr("已连接") if target.ready else tr("已离线")
+                state_tooltip = ""
             else:
-                state_text = {
+                from ..execution.progress_widget import (
+                    format_progress_tooltip,
+                    format_target_state_progress,
+                )
+                base_state = {
                     "starting": tr("启动中"),
                     "running": tr("运行中"),
                     "pausing": tr("暂停中"),
@@ -222,6 +230,16 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
                     "waiting_target": tr("等待重连"),
                     "stopping": tr("结束中"),
                 }.get(run_context.state.value, tr("运行中"))
+                view = (
+                    run_context.progress_view()
+                    if callable(getattr(run_context, "progress_view", None))
+                    else None
+                )
+                state_text = format_target_state_progress(base_state, view)
+                paused = run_context.state.value in ("pausing", "paused")
+                state_tooltip = format_progress_tooltip(
+                    run_context.name, view, paused=paused,
+                ) if view is not None else ""
             item = QTreeWidgetItem([
                 target.display_name,
                 state_text,
@@ -230,6 +248,8 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
                 "×",
             ])
             item.setData(0, Qt.ItemDataRole.UserRole, target.id)
+            if state_tooltip:
+                item.setToolTip(1, state_tooltip)
             if self._identity_unconfirmed(target):
                 # 连接信息列的格式由「四个汉字 · 四个汉字」固定，这类少见的
                 # 身份问题放 tooltip，不挤占那两段。
@@ -248,6 +268,46 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
         self._resize_execution_target_columns()
         tree.blockSignals(False)
         self._apply_execution_target_colors()
+    def _update_target_progress_cells(self) -> None:
+        """原地刷新多目标列表第 2 列（状态+进度）与悬停提示，不重建整棵树。"""
+        tree = self.execution_target_list
+        manager = self._run_manager
+        if tree is None or manager is None:
+            return
+        from ..execution.progress_widget import (
+            format_progress_tooltip,
+            format_target_state_progress,
+        )
+        for index in range(tree.topLevelItemCount()):
+            item = tree.topLevelItem(index)
+            if item is None:
+                continue
+            target_id = str(item.data(0, Qt.ItemDataRole.UserRole) or "")
+            run_context = manager.run_for_target(target_id) if target_id else None
+            if run_context is None:
+                continue
+            base_state = {
+                "starting": tr("启动中"),
+                "running": tr("运行中"),
+                "pausing": tr("暂停中"),
+                "paused": tr("已暂停"),
+                "waiting_target": tr("等待重连"),
+                "stopping": tr("结束中"),
+            }.get(run_context.state.value, tr("运行中"))
+            view = (
+                run_context.progress_view()
+                if callable(getattr(run_context, "progress_view", None))
+                else None
+            )
+            item.setText(1, format_target_state_progress(base_state, view))
+            paused = run_context.state.value in ("pausing", "paused")
+            item.setToolTip(
+                1,
+                format_progress_tooltip(run_context.name, view, paused=paused)
+                if view is not None
+                else "",
+            )
+
 
     #: 连接信息列（第 4 列）：运行状态配色只作用于这一列，不动其他列。
     _CONNECTION_INFO_COLUMN = 3
@@ -478,6 +538,7 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
         self._ensure_target_plan()
         self._refresh_active_target_ui()
         self._refresh_run_button()
+        self._refresh_current_progress_ui()
         redraw_logs = getattr(self, "_redraw_log_events", None)
         log_scope = getattr(self, "_log_scope_combo", None)
         # “全部任务”视图与当前目标无关，切换时无需重建；只有按目标过滤的

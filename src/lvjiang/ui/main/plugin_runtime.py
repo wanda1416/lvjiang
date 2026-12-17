@@ -168,6 +168,11 @@ class PluginRuntime:
         if run is None and not lifecycle_active:
             return None
         metadata = dict(getattr(run, "metadata", {}) or {}) if run is not None else {}
+        progress_view = (
+            run.progress_view()
+            if run is not None and callable(getattr(run, "progress_view", None))
+            else None
+        )
         return RunSnapshot(
             owner_id=str(metadata.get("owner_id", "") or ""),
             task_run_id=str(getattr(run, "task_run_id", "") or ""),
@@ -176,6 +181,7 @@ class PluginRuntime:
             run_state=run_state,
             lifecycle_active=lifecycle_active,
             metadata=metadata,
+            progress=progress_view.to_dict() if progress_view is not None else None,
         )
 
     def control_current(

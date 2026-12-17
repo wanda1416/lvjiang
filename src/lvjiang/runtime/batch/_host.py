@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
     from ...core.config.users import SessionManager
@@ -23,6 +23,26 @@ if TYPE_CHECKING:
         _stop_check: Callable[[], bool]
         _task_stop_check: Callable[[], bool]
         _task_stop_clear: Callable[[], None]
+        _active_task_progress: dict[str, Any] | None
+
+        def current_task_progress(
+            self,
+            now_monotonic: float | None = None,
+            *,
+            paused: bool | None = None,
+        ) -> tuple[int, int, str, str, Any]: ...
+
+        def _emit_task_progress(
+            self,
+            *,
+            round_number: int = 0,
+            run_idx: int = -1,
+            script_id: str = "",
+            script_name: str = "",
+            view: Any = None,
+        ) -> None: ...
+
+        def _on_engine_task_progress(self, progress: Any) -> None: ...
 
         def _create_engine(
             self,

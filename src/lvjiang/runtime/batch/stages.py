@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import copy
+import time
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Mapping
@@ -486,7 +487,9 @@ class StageExecutionMixin(_BatchMixinBase):
 
 
     def _run_script(self, script: BatchScript, session: dict,
-                    username: str | None, *, params: dict | None = None) -> dict:
+                    username: str | None, *, params: dict | None = None,
+                    round_number: int = 0, run_idx: int = -1,
+                    repository: Any = None) -> dict:
         """执行单个脚本，返回 collect 结果
 
         参数由批量启动时生成的执行计划传入，运行过程中不回读配置。
@@ -516,6 +519,58 @@ class StageExecutionMixin(_BatchMixinBase):
             params = {}
 
         self._last_script_return_value = None
+        pending_ctx = (
+            self._active_script_progress_ctx
+            if hasattr(self, "_active_script_progress_ctx")
+            else None
+        )
+        if pending_ctx is not None:
+            p_round, p_idx, p_repo = pending_ctx
+            if round_number == 0:
+                round_number = p_round
+            if run_idx == -1:
+                run_idx = p_idx
+            if repository is None:
+                repository = p_repo
+
+        def _begin_task_progress(provides: Any) -> None:
+            provides_set = frozenset(str(x) for x in (provides or ()) if x)
+            provides_progress = "progress" in provides_set
+            estimate = None
+            if not provides_progress and script.id:
+                from ...core.history.daily import try_estimate_task_duration
+                estimate = try_estimate_task_duration(
+                    script.id,
+                    environment=self._ctx.run_env,
+                    repository=repository,
+                )
+            self._active_task_progress: dict[str, Any] | None = {
+                "round_number": round_number,
+                "run_idx": run_idx,
+                "script_id": script.id,
+                "script_name": script.name,
+                "provides_progress": provides_progress,
+                "started_monotonic": time.monotonic(),
+                "estimate": estimate,
+                "latest_progress": None,
+            }
+            if hasattr(engine, "set_progress_callback"):
+                engine.set_progress_callback(self._on_engine_task_progress)
+            r_no, r_idx, s_id, s_name, view = self.current_task_progress()
+            self._emit_task_progress(
+                round_number=r_no, run_idx=r_idx,
+                script_id=s_id, script_name=s_name, view=view,
+            )
+
+        def _end_task_progress() -> None:
+            if hasattr(engine, "set_progress_callback"):
+                engine.set_progress_callback(None)
+            self._active_task_progress = None
+            self._emit_task_progress(
+                round_number=round_number, run_idx=run_idx,
+                script_id=script.id, script_name=script.name, view=None,
+            )
+
         if script.class_name:
             from ..execution import instantiate_class_workflow
             ctx = self._ctx
@@ -532,16 +587,30 @@ class StageExecutionMixin(_BatchMixinBase):
                 stop_check=self._task_stop_check,
                 pause_event=ctx.pause_event,
             )
-            result = engine.execute(wf_instance, initial_variables=params)
-            self._last_script_return_value = getattr(engine, "return_value", None)
-            return result
+            _begin_task_progress(getattr(wf_instance, "PROVIDES", ()))
+            try:
+                result = engine.execute(wf_instance, initial_variables=params)
+                self._last_script_return_value = getattr(engine, "return_value", None)
+                return result
+            finally:
+                _end_task_progress()
 
         # DSL 工作流。批量页的候选快照可能滞后于脚本发现（升级迁移、
         # 「脚本配置」改动），所以和日常页一样按 id 自愈一次再判缺失。
         from ...workflows.discovery import resolve_workflow_path
+        from ...workflows.metadata import parse_metadata_file
         wf_path, _resolved = resolve_workflow_path(script.wf_file, script.id)
         if wf_path is None:
             raise FileNotFoundError(f"工作流文件不存在: {script.wf_file}")
-        result = engine.execute(wf_path, initial_variables=params)
-        self._last_script_return_value = getattr(engine, "return_value", None)
-        return result
+        try:
+            wf_meta = parse_metadata_file(wf_path)
+            wf_provides = wf_meta.get("provides", ())
+        except Exception:  # noqa: BLE001
+            wf_provides = ()
+        _begin_task_progress(wf_provides)
+        try:
+            result = engine.execute(wf_path, initial_variables=params)
+            self._last_script_return_value = getattr(engine, "return_value", None)
+            return result
+        finally:
+            _end_task_progress()

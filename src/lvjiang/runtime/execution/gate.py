@@ -75,6 +75,7 @@ class ExecutionRequest:
     users_dir: Path | None = None
     frozen_attributes: dict[str, str] | None = None
     exclusive_attrs: tuple[str, ...] = ()
+    #: 提交时声明的人类可读展示名称（如「用户准备 · 角色甲」）；生命周期 hook 与门禁提示优先使用。
     label: str = ""
     flow_config: Any = None
     impl_name: str = ""
@@ -379,7 +380,7 @@ class ExecutionGate:
                 username=req.username,
                 mode=req.mode,
                 source=req.source,
-                label=req.label or req.task_id or req.impl_name or req.source,
+                label=req.label or req.task_id or req.impl_name or req.hook_wf or req.source,
                 users_dir=req.users_dir,
                 target_lease=t_lease,
                 user_lease=u_lease,

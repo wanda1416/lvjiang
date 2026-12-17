@@ -4,6 +4,7 @@ import hashlib
 import posixpath
 import sys
 import threading
+import time
 import traceback
 import types
 from dataclasses import fields, is_dataclass
@@ -35,6 +36,7 @@ from ..align import GridAlignment
 from ..analysis.program_check import (
     check_metadata_defaults,
     check_proc_scope_reads,
+    check_progress_declarations,
     collect_global_names,
 )
 from ..analysis.static_check import check_refs, format_problems
@@ -85,6 +87,7 @@ from ..grammar.ast_nodes import (
     WhileLoop,
 )
 from ..grammar.parser import parse_file
+from ..progress import TaskProgress
 from . import control_flow
 from .actions import _ActionsMixin
 from .control_flow import _ControlFlowMixin
@@ -237,6 +240,9 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
         self._try_depth = 0
         # 过程调用嵌套深度，_run_proc 进出时维护，超限按脚本错误上报。
         self._call_depth = 0
+        # 导入子过程（非入口 .wf 定义的 def）调用深度：仅外部子过程降级 progress()。
+        self._subcall_depth = 0
+        self._entry_source: str = ""
         # global 声明按变量名跨 call 共享；普通变量仍由 _run_proc 隔离。
         self._global_variable_names: set[str] = set()
         self._global_variables: dict = {}
@@ -288,6 +294,195 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
         self.step_mode: bool = False
         # 单步执行 call 时把整个过程视为当前语句，不向调试器暴露过程体。
         self._debug_step_over_depth: int = 0
+        # 单任务进度状态（纯 Python 旁路，不走阻塞式 _ui_callback）
+        self._provides: frozenset[str] = frozenset()
+        self._progress_callback: Callable[[TaskProgress], None] | None = None
+        self._latest_progress: TaskProgress | None = None
+        self._progress_lifecycle_stage: str = ""
+        self._progress_anchor_monotonic: float | None = None
+        self._progress_last_emit_monotonic: float = 0.0
+        self._progress_throttle_sec: float = 0.15
+
+    @property
+    def provides(self) -> frozenset[str]:
+        """返回当前加载脚本在 ``#% provides`` 中声明的能力集合。"""
+        return self._provides
+
+    @property
+    def latest_progress(self) -> TaskProgress | None:
+        """返回最近一次记录的单任务进度快照。"""
+        return self._latest_progress
+
+    @property
+    def progress_callback(self) -> Callable[[TaskProgress], None] | None:
+        return self._progress_callback
+
+    def set_progress_callback(
+        self, callback: Callable[[TaskProgress], None] | None,
+    ) -> None:
+        self._progress_callback = callback
+
+    def _emit_progress(self, snapshot: TaskProgress, *, force: bool = False) -> None:
+        self._latest_progress = snapshot
+        cb = self._progress_callback
+        if cb is None:
+            return
+        now = snapshot.updated_monotonic or time.monotonic()
+        if not force and (now - self._progress_last_emit_monotonic) < self._progress_throttle_sec:
+            return
+        self._progress_last_emit_monotonic = now
+        try:
+            cb(snapshot)
+        except Exception as exc:  # noqa: BLE001 - 进度展示异常不得中断任务
+            logger.debug(f"进度回调异常（已忽略）: {exc}")
+
+    def report_progress(
+        self,
+        *,
+        current: int | None = None,
+        total: int | None = None,
+        stage: str | None = None,
+        detail: str = "",
+        unit: str = "",
+    ) -> None:
+        """由 ``progress()`` 内置函数或类工作流调用，上报单任务进度。"""
+        if "progress" not in self._provides:
+            logger.debug("脚本未声明 #% provides: [progress]，忽略 progress() 上报")
+            return
+        now = time.monotonic()
+        prev = self._latest_progress
+        if self._subcall_depth > 0:
+            # 子过程不得覆盖外层主进度，降级更新次级说明。
+            stage_str = "" if stage is None else stage
+            parts: list[str] = []
+            if stage_str:
+                parts.append(stage_str)
+            if current is not None and total is not None and total > 0:
+                parts.append(f"{current}/{total}{unit}")
+            elif current is not None:
+                parts.append(f"{current}{unit}")
+            if detail:
+                parts.append(detail)
+            sub_detail = " · ".join(parts)
+            if sub_detail:
+                self.update_progress_detail(sub_detail)
+            return
+
+        norm_total = total if (total is not None and total > 0) else None
+        norm_current = None if current is None else max(0, int(current))
+        if norm_total is not None:
+            if prev is None or prev.total != norm_total or self._progress_anchor_monotonic is None:
+                self._progress_anchor_monotonic = now
+        else:
+            self._progress_anchor_monotonic = None
+
+        resolved_stage = (
+            (prev.stage if prev is not None else "")
+            if stage is None
+            else stage
+        )
+        snapshot = TaskProgress(
+            current=norm_current,
+            total=norm_total,
+            unit=unit or (prev.unit if prev is not None and norm_total is not None else ""),
+            stage=resolved_stage,
+            detail=detail,
+            lifecycle_stage=self._progress_lifecycle_stage,
+            anchor_monotonic=self._progress_anchor_monotonic,
+            updated_monotonic=now,
+        )
+        force = (
+            prev is None
+            or prev.stage != snapshot.stage
+            or prev.total != snapshot.total
+            or (norm_total is not None and norm_current is not None and norm_current >= norm_total)
+        )
+        self._emit_progress(snapshot, force=force)
+
+    def step_progress(
+        self,
+        *,
+        delta: int = 1,
+        stage: str = "",
+        detail: str | None = None,
+    ) -> None:
+        """在现有总量基础上增量推进主进度。"""
+        if "progress" not in self._provides:
+            logger.debug("脚本未声明 #% provides: [progress]，忽略 progress_step() 上报")
+            return
+        if self._subcall_depth > 0:
+            if stage or detail:
+                self.update_progress_detail(
+                    " · ".join(p for p in (stage, detail or "") if p)
+                )
+            return
+        prev = self._latest_progress
+        base = int(prev.current or 0) if prev is not None else 0
+        next_current = max(0, base + int(delta))
+        self.report_progress(
+            current=next_current,
+            total=prev.total if prev is not None else None,
+            stage=stage if stage else (prev.stage if prev is not None else ""),
+            unit=prev.unit if prev is not None else "",
+            detail=(prev.detail if prev is not None else "") if detail is None else detail,
+        )
+
+    def update_progress_stage(self, stage: str, *, detail: str | None = None) -> None:
+        """仅更新阶段说明（允许在任意脚本中使用，不覆盖主进度数字）。"""
+        now = time.monotonic()
+        prev = self._latest_progress
+        if self._subcall_depth > 0 and "progress" in self._provides and prev is not None and prev.total:
+            sub = " · ".join(p for p in (stage, detail or "") if p)
+            if sub:
+                self.update_progress_detail(sub)
+            return
+        snapshot = TaskProgress(
+            current=prev.current if prev is not None else None,
+            total=prev.total if prev is not None else None,
+            unit=prev.unit if prev is not None else "",
+            stage=stage,
+            detail=(prev.detail if prev is not None else "") if detail is None else detail,
+            lifecycle_stage=self._progress_lifecycle_stage,
+            anchor_monotonic=self._progress_anchor_monotonic,
+            updated_monotonic=now,
+        )
+        self._emit_progress(snapshot, force=True)
+
+    def update_progress_detail(self, detail: str) -> None:
+        """仅更新次级说明文案。"""
+        now = time.monotonic()
+        prev = self._latest_progress
+        snapshot = TaskProgress(
+            current=prev.current if prev is not None else None,
+            total=prev.total if prev is not None else None,
+            unit=prev.unit if prev is not None else "",
+            stage=prev.stage if prev is not None else "",
+            detail=detail,
+            lifecycle_stage=self._progress_lifecycle_stage,
+            anchor_monotonic=self._progress_anchor_monotonic,
+            updated_monotonic=now,
+        )
+        self._emit_progress(snapshot, force=False)
+
+    def clear_progress_state(self) -> None:
+        """静默清空引擎内残留的进度状态（用于跨任务复用引擎，不触发回调）。"""
+        self._latest_progress = None
+        self._progress_anchor_monotonic = None
+        self._progress_last_emit_monotonic = 0.0
+        self._progress_lifecycle_stage = ""
+        self._subcall_depth = 0
+
+    def reset_progress(self, *, lifecycle_stage: str | None = None) -> None:
+        """清空当前进度，并在需要时更新外层生命周期阶段。"""
+        if lifecycle_stage is not None:
+            self._progress_lifecycle_stage = lifecycle_stage
+        self._progress_anchor_monotonic = None
+        self._progress_last_emit_monotonic = 0.0
+        snapshot = TaskProgress(
+            lifecycle_stage=self._progress_lifecycle_stage,
+            updated_monotonic=time.monotonic(),
+        )
+        self._emit_progress(snapshot, force=True)
 
     @property
     def ui_callback(self) -> Callable | None:
@@ -534,6 +729,11 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
             # 相邻两个任务即使 import 同一个文件也各注册各的，互不可见。
             self._script_funcs.clear()
             self._script_modules.clear()
+            # 清理上一轮单任务进度快照与锚点（保留 _progress_lifecycle_stage，避免冲掉外层生命周期设置）。
+            self._latest_progress = None
+            self._progress_anchor_monotonic = None
+            self._progress_last_emit_monotonic = 0.0
+            self._subcall_depth = 0
 
         if initial_variables:
             self.variables.update(initial_variables)
@@ -667,6 +867,7 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
             0 if "unbounded_loops" in required
             else control_flow._MAX_LOOP_ITERATIONS
         )
+        self._provides = frozenset(metadata.get("provides") or ())
         program = parse_file(resolved)
 
         # 解析 import 图：同一物理文件在本次加载中只处理一次，
@@ -692,6 +893,7 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
 
         self._procs = loaded_procs
         self._proc_sources = loaded_sources
+        self._entry_source = str(program.source or "")
         # 本次重新加载：上一次运行缓存的轨迹解码结果作废，校验期重新填充
         self._input_trace_cache = {}
 
@@ -705,6 +907,8 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
         self._validate_proc_scope_reads(program)
         # 静态校验：metadata 参数默认值与代码 default 语句不能各写一套。
         self._validate_metadata_defaults(program, metadata)
+        # 静态校验：#% provides: [progress] 声明与 progress() 调用双向一致。
+        self._validate_progress_declarations(program, metadata)
         # 静态校验：脚本引用的场景 / 区域 / 方向 / 面板必须已在当前布局绑定坐标
         self._validate_refs_bound(program, reachable_only=reachable_only)
         # 高精度轨迹在执行任何动作前完成路径与内容校验（含 import 引入的过程）。
@@ -1271,6 +1475,16 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
                 "批量入口按 #% parameters 的 default 注入，单跑按 default 语句，"
                 "两处必须一致")
 
+    def _validate_progress_declarations(self, program, metadata: dict) -> None:
+        """静态校验：``#% provides: [progress]`` 必须与可达进度调用一致。"""
+        problems = check_progress_declarations(
+            metadata, program, self._procs, run_env=self.run_env,
+        )
+        if problems:
+            detail = "\n".join(f"  {p.describe()}" for p in problems)
+            raise WorkflowUserError(
+                f"进度能力声明检查未通过，共 {len(problems)} 处：\n{detail}")
+
     def _collect_invalid_press_keys(
         self, stmts: list, source: str, problems: list[str],
     ) -> None:
@@ -1368,6 +1582,9 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
         # 工作流实例作为 Python 门面：期间经 call_subcall 执行的
         # DSL 子过程与业务流共用当前引擎的原语和运行时状态。
         self._workflow = workflow
+        self._provides = frozenset(
+            str(x) for x in (getattr(workflow, "PROVIDES", ()) or ()) if x
+        )
         logger.info(f"=== Python 工作流开始: {workflow.__class__.__name__} ===")
         try:
             result = workflow.run()

@@ -20,6 +20,7 @@ from . import (
     arithmetic,  # noqa: F401
     general,  # noqa: F401
     profile,  # noqa: F401
+    progress,  # noqa: F401
     strings,  # noqa: F401
     system,  # noqa: F401
     vision,  # noqa: F401

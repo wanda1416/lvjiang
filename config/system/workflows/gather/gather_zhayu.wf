@@ -4,6 +4,7 @@
 #% runnable: true
 #% batchable: true
 #% env: [android, desktop]
+#% provides: [progress]
 #% note: |-
 #%   PC 端必须关闭后台模式后运行；技能按键无法通过后台模式发送。
 #%   批量运行请确保人物在目标点且奇术配置完好。
@@ -58,6 +59,7 @@ if is_post()
 end
 
 eval $loop_count = 0
+eval progress(0, $max_loops, "炸鱼", "", "轮")
 
 # ─── 主循环：循环炸鱼 ─────────────────────────────────────────────
 # 前置：技能按键合法且处于前台模式，角色已在炸鱼点。
@@ -72,6 +74,7 @@ loop $max_loops
    end
 
    eval $loop_count += 1
+   eval progress($loop_count, $max_loops, "炸鱼", "", "轮")
    if $loop_count < $max_loops
       loop 20
          if is_exit() -> break
@@ -85,6 +88,7 @@ log "太极炸鱼已完成 " + $loop_count + " 轮"
 # ─── 收尾：可选读取走鱼数量 ─────────────────────────────────────────
 # 勾选「收尾读取数量」时进背包读一次，失败只记 warn，不影响本次炸鱼结果。
 if $read_count
+   eval progress_stage("收尾读取数量")
    call $zouyu = read_zouyu_count()
    if $zouyu < 0
       log warn "太极炸鱼：收尾读取数量未成功（原因见上一条日志）。"

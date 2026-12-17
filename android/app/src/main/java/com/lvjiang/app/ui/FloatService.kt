@@ -103,6 +103,7 @@ class FloatService : Service() {
     private var runTitle: TextView? = null
     private var runTimer: TextView? = null
     private var runProgressLabel: TextView? = null
+    private var runTaskProgressLabel: TextView? = null
     private var runProgressBar: ProgressBar? = null
     private var runInteraction: TextView? = null
     private var runActionHost: LinearLayout? = null
@@ -579,6 +580,7 @@ class FloatService : Service() {
         runTitle = null
         runTimer = null
         runProgressLabel = null
+        runTaskProgressLabel = null
         runProgressBar = null
         runInteraction = null
         runActionHost = null
@@ -750,6 +752,15 @@ class FloatService : Service() {
             visibility = View.GONE
         }
         host.addView(runProgressLabel, LinearLayout.LayoutParams(-1, -2))
+
+        runTaskProgressLabel = TextView(this).apply {
+            setTextColor(color(com.google.android.material.R.attr.colorOnSurfaceVariant))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            visibility = View.GONE
+        }
+        host.addView(runTaskProgressLabel, LinearLayout.LayoutParams(-1, -2))
 
         runProgressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
@@ -965,6 +976,9 @@ class FloatService : Service() {
         // 只有批量才有确定的 total 与"当前哪一项"，单任务不额外占一行——
         // 状态条已经写了状态和任务名，日志本身就在往下滚，不需要再复述一遍 message。
         val batch = status.optJSONObject("batch")
+        val taskProgress = status.optJSONObject("progress")
+        val paused = state == STATE_PAUSING || state == STATE_PAUSED
+        val taskSummary = formatTaskProgressSummary(taskProgress, paused)
         val total = batch?.optInt("total", 0) ?: 0
         val processed = batch?.optInt("processed", 0) ?: 0
         val rounds = batch?.optInt("rounds", 1) ?: 1
@@ -984,14 +998,57 @@ class FloatService : Service() {
                     }
                 }
             }
+            runTaskProgressLabel?.apply {
+                if (taskSummary.isNotEmpty()) {
+                    visibility = View.VISIBLE
+                    text = taskSummary
+                } else {
+                    visibility = View.GONE
+                }
+            }
             runProgressBar?.apply {
                 visibility = View.VISIBLE
+                progressTintList = ColorStateList.valueOf(
+                    color(com.google.android.material.R.attr.colorPrimary)
+                )
                 max = total
                 progress = processed.coerceIn(0, total)
             }
         } else {
-            runProgressLabel?.visibility = View.GONE
-            runProgressBar?.visibility = View.GONE
+            runTaskProgressLabel?.visibility = View.GONE
+            val mode = taskProgress?.optString("mode").orEmpty()
+            if (mode == "explicit" || mode == "historical") {
+                val ratio = taskProgress?.optDouble("ratio", 0.0) ?: 0.0
+                val maxRatio = if (mode == "historical") 0.95 else 1.0
+                val clamped = ratio.coerceIn(0.0, maxRatio)
+                val overtime = (taskProgress?.optLong("overtime_ms", 0L) ?: 0L) > 0L
+                val barColorAttr = when {
+                    mode == "explicit" -> com.google.android.material.R.attr.colorPrimary
+                    overtime -> com.google.android.material.R.attr.colorError
+                    else -> com.google.android.material.R.attr.colorSecondary
+                }
+                runProgressLabel?.apply {
+                    visibility = if (taskSummary.isNotEmpty()) View.VISIBLE else View.GONE
+                    text = taskSummary
+                }
+                runProgressBar?.apply {
+                    visibility = View.VISIBLE
+                    progressTintList = ColorStateList.valueOf(color(barColorAttr))
+                    max = 1000
+                    progress = (clamped * 1000.0).toInt().coerceIn(0, 1000)
+                }
+            } else {
+                val stage = taskProgress?.optString("stage").orEmpty()
+                runProgressLabel?.apply {
+                    if (stage.isNotEmpty()) {
+                        visibility = View.VISIBLE
+                        text = stage
+                    } else {
+                        visibility = View.GONE
+                    }
+                }
+                runProgressBar?.visibility = View.GONE
+            }
         }
 
         val interactionMessage =
@@ -1010,6 +1067,47 @@ class FloatService : Service() {
             lastActionSignature = signature
             rebuildRunActions(state, interactionId.isNotEmpty())
         }
+    }
+
+    private fun formatTaskProgressSummary(progress: JSONObject?, paused: Boolean): String {
+        if (progress == null) return ""
+        val mode = progress.optString("mode").orEmpty()
+        val stage = progress.optString("stage").orEmpty()
+        val parts = mutableListOf<String>()
+        if (stage.isNotEmpty()) parts.add(stage)
+        when (mode) {
+            "explicit" -> {
+                val cur = progress.optInt("current", 0)
+                val tot = if (progress.isNull("total")) 0 else progress.optInt("total", 0)
+                val ratio = if (progress.isNull("ratio")) 0.0 else progress.optDouble("ratio", 0.0)
+                val pct = (ratio.coerceIn(0.0, 1.0) * 100.0).toInt()
+                if (tot > 0) {
+                    parts.add("$cur/$tot")
+                } else {
+                    parts.add("$pct%")
+                }
+                if (!paused && !progress.isNull("eta_ms")) {
+                    val remSec = progress.optLong("eta_ms", 0L) / 1000.0
+                    parts.add("剩 ${formatElapsed(remSec)}")
+                }
+            }
+            "historical" -> {
+                val ratio = if (progress.isNull("ratio")) 0.0 else progress.optDouble("ratio", 0.0)
+                val pct = (ratio.coerceIn(0.0, 0.95) * 100.0).toInt()
+                val overMs = progress.optLong("overtime_ms", 0L)
+                if (overMs > 0L) {
+                    val overSec = overMs / 1000.0
+                    parts.add("超时 +${formatElapsed(overSec)}")
+                } else {
+                    parts.add("~$pct%")
+                    if (!paused && !progress.isNull("eta_ms")) {
+                        val remSec = progress.optLong("eta_ms", 0L) / 1000.0
+                        parts.add("剩 ~${formatElapsed(remSec)}")
+                    }
+                }
+            }
+        }
+        return parts.joinToString(" · ")
     }
 
     /** 顶部仅放启动或安全控制；任务全集仅在二级选择中展示。 */

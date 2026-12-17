@@ -437,3 +437,8 @@ ui_shared:
   "宏录制": "Macro recording"
   "脚本调试": "Script debugging"
   "请先结束正在运行的调试或录制任务": "Finish the running debug or recording task first"
+task_progress:
+  "剩 {time}": "ETA {time}"
+  "剩 ~{time}": "ETA ~{time}"
+  "超时 +{time}": "Over +{time}"
+  "~{pct}%（均时 {est}）": "~{pct}% (avg {est})"

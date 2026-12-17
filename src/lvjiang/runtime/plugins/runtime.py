@@ -70,6 +70,7 @@ class RunSnapshot:
     run_state: str
     lifecycle_active: bool
     metadata: dict[str, Any] = field(default_factory=dict)
+    progress: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -109,9 +110,21 @@ class RunControlChangedEvent:
     lifecycle_active: bool
     owner_meta: dict[str, Any] = field(default_factory=dict)
 
+@dataclass(frozen=True)
+class RunProgressEvent:
+    owner_id: str
+    task_run_id: str
+    target_id: str
+    username: str
+    progress: dict[str, Any] = field(default_factory=dict)
+    owner_meta: dict[str, Any] = field(default_factory=dict)
+
 
 class RunEventListener(Protocol):
-    """插件订阅宿主运行事件；所有回调都在 UI 线程执行。"""
+    """插件订阅宿主运行事件；所有回调都在 UI 线程执行。
+
+    可选实现 ``on_run_progress(self, event: RunProgressEvent) -> None`` 以接收单任务进度更新。
+    """
     def on_run_started(self, event: RunStartedEvent) -> None: ...
     def on_run_finished(self, event: RunFinishedEvent) -> None: ...
     def on_stop_requested(self, event: StopRequestedEvent) -> None: ...

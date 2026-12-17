@@ -194,6 +194,7 @@ def _discover_wf_scripts(
             "class": "",
             "parameters": meta.get("parameters") or [],
             "env": meta.get("env") or [],
+            "provides": list(meta.get("provides") or []),
             "runnable": True,
             "batchable": traits["batchable"],
             "batch_check": meta.get("batch_check") or "",
@@ -224,6 +225,7 @@ def _discover_class_scripts() -> dict[str, dict]:
             "class": name,
             "parameters": list(getattr(cls, "PARAMETERS", []) or []),
             "env": list(getattr(cls, "ENV", []) or []),
+            "provides": list(getattr(cls, "PROVIDES", ()) or ()),
             # 脚本性质由实现自己声明（如自动调律天然是专用脚本），
             # 由实现声明而非系统配置表达，用户偏好另存 session。
             "runnable": True,

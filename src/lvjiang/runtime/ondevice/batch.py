@@ -373,11 +373,16 @@ def _run(worker):
             task_runner.STATE_STOPPED if state.should_stop() or result.get("stopped") else task_runner.STATE_FAILED if result.get("error") or any(
                 r["status"] == "失败" for r in rows.values()) or any(e.get("prepare") == "失败" or e.get("finish") == "失败" for e in result.get("entries", {}).values()) or any(v == "failed" for v in result.get("lifecycle", {}).values()) else task_runner.STATE_DONE,
             result.get("error") or "批量执行已结束", result))
+        state.set_progress_provider(
+            lambda now_monotonic=None, paused=None, w=worker:
+            w.current_task_progress(now_monotonic=now_monotonic, paused=paused)[4]
+        )
         worker.run()
     except Exception as exc:
         log_failure("手机批量执行失败", exc)
         state.finish(task_runner.STATE_STOPPED if state.should_stop() else task_runner.STATE_FAILED, str(exc))
     finally:
+        state.set_progress_provider(None)
         if sink is not None:
             logger.remove(sink)
         task_runner.get_pause_gate().set()

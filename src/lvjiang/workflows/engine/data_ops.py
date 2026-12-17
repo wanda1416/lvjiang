@@ -670,6 +670,11 @@ class _DataOpsMixin(_EngineMixinBase):
         self.output = {}  # type: ignore[var-annotated]  # 子过程从空 output 开始
         saved_base_dir = self._base_dir
         proc_source = self._proc_sources.get(proc_def.name)
+        is_imported_subcall = bool(
+            proc_source and self._entry_source and proc_source != self._entry_source
+        )
+        if is_imported_subcall:
+            self._subcall_depth += 1
         if proc_source is not None:
             self._base_dir = Path(proc_source).parent
         return_value = None
@@ -685,6 +690,8 @@ class _DataOpsMixin(_EngineMixinBase):
                 return_value = e.value  # 捕获返回值
         finally:
             self._call_depth -= 1
+            if is_imported_subcall:
+                self._subcall_depth -= 1
             # 先提交子过程对全局变量的写入，再恢复调用方局部变量并注入
             # 全局最新值。即便过程通过 return 或异常退出，全局写入也不丢失。
             callee_output = dict(self.output)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
-from typing import cast
+from typing import Any, cast
 
 from loguru import logger
 from PyQt6.QtCore import Qt, QTimer
@@ -54,6 +54,7 @@ from .batch_widgets import (
 
 class _BatchExecutionMixin(_BatchTabMixinBase):
     _params_popup: QFrame | None
+    _task_progress_widget: Any = None
 
     # ─── 执行控制 ─────────────────────────────────────────
 
@@ -238,6 +239,7 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
         scroll: bool = False,
     ):
         item = QTableWidgetItem(status)
+        item.setData(Qt.ItemDataRole.UserRole, status)
         # 原因放进提示里：格子本身只放状态，扫一眼仍然是一张干净的进度表。
         item.setToolTip(f"{status}（{reason}）" if reason else status)
         color = _status_color(status)
@@ -314,6 +316,13 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
         # ⏭ 的按下态就是「正在跟随最新」：下一轮开始视图会自动跟上。
         self._round_latest_btn.setChecked(state.viewing_round == 0)
 
+    def _clear_task_progress_widget(self) -> None:
+        if not hasattr(self, "_task_progress_widget"):
+            return
+        widget = self._task_progress_widget
+        if widget is not None:
+            widget.clear()
+
     def _show_round(self, number: int) -> None:
         """切到指定轮次；0 表示回到最新并恢复自动跟随。"""
         state = self._run_progress.get(self._visible_run_id)
@@ -323,6 +332,7 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
             number = max(1, min(number, state.rounds_total))
             # 停在当前最新轮时仍然固定，不自动跟随；只有 >> 才恢复跟随。
             state.viewing_round = number
+            _BatchExecutionMixin._clear_task_progress_widget(self)
         else:
             state.viewing_round = 0
         self._render_progress_rows(state)
@@ -330,6 +340,10 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
         self._refresh_round_header(state)
         if not state.viewing_round:
             self._scroll_to_running_row()
+            host = self._host if hasattr(self, "_host") else None
+            refresh_progress = getattr(host, "_refresh_current_progress_ui", None)
+            if callable(refresh_progress):
+                refresh_progress()
 
     def _on_prev_round(self) -> None:
         state = self._run_progress.get(self._visible_run_id)
@@ -351,7 +365,10 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
         """跟随最新时把视图定位到当前正在跑的行，避免要手动往下翻。"""
         for row in range(self._progress_table.rowCount()):
             item = self._progress_table.item(row, 2)
-            if item is not None and item.text() == ST_RUNNING:
+            if item is not None and (
+                item.data(Qt.ItemDataRole.UserRole) == ST_RUNNING
+                or item.text().startswith(ST_RUNNING)
+            ):
                 self._progress_table.scrollToItem(item)
                 return
 
@@ -386,6 +403,7 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
         )
         self._run_progress[task_run_id] = state
         self._visible_run_id = task_run_id
+        _BatchExecutionMixin._clear_task_progress_widget(self)
         # 上一条运行的表格内容还留在控件里；先按新状态整表重绘，第一帧就是对的。
         self._render_progress_rows(state)
         self._refresh_round_header(state)
@@ -399,6 +417,7 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
 
     def _show_run_contents(self, task_run_id: str) -> None:
         """恢复任务进度内容；调用方负责暂停表格重绘。"""
+        _BatchExecutionMixin._clear_task_progress_widget(self)
         state = self._run_progress.get(task_run_id)
         if state is None:
             self._visible_run_id = ""
@@ -576,19 +595,63 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
             task_run_id, round_number, run_idx, entry_label, script_id,
             status, reason)
 
+    def update_run_task_progress(
+        self,
+        task_run_id: str,
+        round_number: int,
+        run_idx: int,
+        script_id: str,
+        script_name: str,
+        view: object,
+    ) -> None:
+        """更新批量进度页中当前单任务的进度卡片与运行中单元格文本。"""
+        if self._visible_run_id != task_run_id:
+            return
+        state = self._run_progress.get(task_run_id)
+        if state is not None and state.viewing_round and state.viewing_round != round_number:
+            _BatchExecutionMixin._clear_task_progress_widget(self)
+            return
+        paused = getattr(self._host, "_run_state", "") in (STATE_PAUSING, "paused")
+        widget = self._task_progress_widget
+        if widget is not None:
+            widget.update_progress(cast(object, view), task_name=script_name, paused=paused)
+        if view is None or run_idx < 0 or not script_id:
+            return
+        row = self._progress_row_index.get((run_idx, script_id))
+        if row is None or row >= self._progress_table.rowCount():
+            return
+        item = self._progress_table.item(row, 2)
+        if item is None:
+            return
+        base_status = str(item.data(Qt.ItemDataRole.UserRole) or item.text())
+        if base_status != ST_RUNNING:
+            return
+        from ...workflows.progress import ProgressView
+        from ..execution.progress_widget import (
+            format_batch_cell_progress,
+            format_progress_tooltip,
+        )
+        typed_view = view if isinstance(view, ProgressView) else None
+        item.setText(format_batch_cell_progress(ST_RUNNING, typed_view))
+        item.setToolTip(format_progress_tooltip(script_name, typed_view, paused=paused))
+
     def _refresh_status_colors(self, _theme: str) -> None:
         """实时切换主题后重绘现有进度行。"""
         for row in range(self._progress_table.rowCount()):
             item = self._progress_table.item(row, 2)
             if item is None:
                 continue
-            color = _status_color(item.text())
+            status = str(item.data(Qt.ItemDataRole.UserRole) or item.text())
+            color = _status_color(status)
             if color is not None:
                 item.setBackground(color)
 
     def on_batch_finished(self, summary: dict):
         """批量全部结束（由 host 调用）"""
         self._running = False
+        widget = self._task_progress_widget
+        if widget is not None:
+            widget.clear()
         self._refresh_run_button("idle")
 
     def finish_run(self, task_run_id: str) -> None:

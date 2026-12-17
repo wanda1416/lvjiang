@@ -106,6 +106,8 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
     finished_all: Any
     #: 可选的带外进度通道；宿主不接时为 None，不影响既有语义。
     progress_detail: Any = None
+    #: 可选的单任务实时进度通道：(round_number, run_idx, script_id, script_name, ProgressView | None)
+    task_progress: Any = None
     _active_engine: WorkflowEngine | None = None
     def __init__(
         self,
@@ -159,7 +161,80 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
         self._last_summary: dict[str, Any] = {}
         self._terminal_status: str = ""
         self._final_user: str = ""
+        self._active_task_progress: dict[str, Any] | None = None
+        self._active_script_progress_ctx: tuple[int, int, Any] | None = None
         self._build_execution_plan()
+
+    def current_task_progress(
+        self,
+        now_monotonic: float | None = None,
+        *,
+        paused: bool | None = None,
+    ) -> tuple[int, int, str, str, Any]:
+        """返回当前正在执行的单任务进度视图 ``(round, run_idx, script_id, script_name, ProgressView | None)``。"""
+        meta = self._active_task_progress
+        if not meta:
+            return 0, -1, "", "", None
+        from ...workflows.progress import build_progress_view
+        if paused is None:
+            pause_ev = getattr(self._ctx, "pause_event", None)
+            is_paused = pause_ev is not None and not pause_ev.is_set()
+        else:
+            is_paused = bool(paused)
+        if now_monotonic is not None:
+            effective_now = now_monotonic
+        elif is_paused:
+            effective_now = float(meta.setdefault("paused_monotonic", time.monotonic()))
+        else:
+            meta.pop("paused_monotonic", None)
+            effective_now = time.monotonic()
+        started = float(meta.get("started_monotonic") or effective_now)
+        view = build_progress_view(
+            provides_progress=bool(meta.get("provides_progress", False)),
+            started_monotonic=started,
+            now_monotonic=effective_now,
+            progress=meta.get("latest_progress"),
+            estimate=meta.get("estimate"),
+            paused=is_paused,
+        )
+        raw_run_idx = meta.get("run_idx")
+        return (
+            int(meta.get("round_number") or 0),
+            int(raw_run_idx) if raw_run_idx is not None else -1,
+            str(meta.get("script_id") or ""),
+            str(meta.get("script_name") or ""),
+            view,
+        )
+    def _emit_task_progress(
+        self,
+        *,
+        round_number: int = 0,
+        run_idx: int = -1,
+        script_id: str = "",
+        script_name: str = "",
+        view: Any = None,
+    ) -> None:
+        channel = self.task_progress
+        if channel is None:
+            return
+        try:
+            channel.emit(round_number, run_idx, script_id, script_name, view)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _on_engine_task_progress(self, progress: Any) -> None:
+        meta = self._active_task_progress
+        if not meta:
+            return
+        meta["latest_progress"] = progress
+        round_number, run_idx, script_id, script_name, view = self.current_task_progress()
+        self._emit_task_progress(
+            round_number=round_number,
+            run_idx=run_idx,
+            script_id=script_id,
+            script_name=script_name,
+            view=view,
+        )
 
     @property
     def final_user(self) -> str:
@@ -762,8 +837,17 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                                 f"batch_run_id={batch_run_id}, task_id={script.id}")
                         try:
                             self._last_script_return_value = None
-                            result = self._run_script(
-                                script, session, username, params=params)
+                            self._active_script_progress_ctx = (
+                                round_number,
+                                run_idx,
+                                batch_run.repository if batch_run is not None else None,
+                            )
+                            try:
+                                result = self._run_script(
+                                    script, session, username, params=params,
+                                )
+                            finally:
+                                self._active_script_progress_ctx = None
                             batch_stopped = self._stop_check()
                             task_stopped = self._task_was_stopped()
                             result, failure_msg = normalize_script_failure(
@@ -1358,9 +1442,18 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                             with capture:
                                 self._diagnostic_task_id = task_run.task_run_id if task_run is not None else ""
                                 self._last_script_return_value = None
-                                result = self._run_script(
-                                    script, session, username,
-                                    params=copy.deepcopy(planned.params))
+                                self._active_script_progress_ctx = (
+                                    round_number,
+                                    run_idx,
+                                    batch_run.repository if batch_run is not None else None,
+                                )
+                                try:
+                                    result = self._run_script(
+                                        script, session, username,
+                                        params=copy.deepcopy(planned.params),
+                                    )
+                                finally:
+                                    self._active_script_progress_ctx = None
                                 batch_stopped = self._stop_check()
                                 task_stopped = self._task_was_stopped()
                                 result, failure_msg = normalize_script_failure(

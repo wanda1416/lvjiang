@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import threading
+import time
 import uuid
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -61,6 +62,47 @@ class ExecutionRunContext:
     # 协作式软退出信号（如调度器「跳过当前」）：置位后不触发硬中断，由脚本通过 is_exit() 主动收尾退出。
     soft_stop_event: threading.Event = field(default_factory=threading.Event)
     metadata: dict[str, object] = field(default_factory=dict)
+    progress_provides: frozenset[str] = field(default_factory=frozenset)
+    progress_started_monotonic: float = 0.0
+    progress_estimate: Any = None
+    latest_progress: Any = None
+    progress_paused_monotonic: float | None = None
+
+    def progress_view(self, now_monotonic: float | None = None) -> Any:
+        """基于当前运行上下文生成两层 + 兜底的 ProgressView；未初始化时返回 None。"""
+        paused = self.state in (RunState.PAUSING, RunState.PAUSED)
+        batch_worker = self.metadata.get("batch_worker")
+        progress_getter = getattr(batch_worker, "current_task_progress", None)
+        if callable(progress_getter):
+            effective_now = (
+                self.progress_paused_monotonic
+                if paused and self.progress_paused_monotonic is not None
+                else now_monotonic
+            )
+            _, _, _, _, b_view = progress_getter(
+                now_monotonic=effective_now, paused=paused,
+            )
+            return b_view
+        if self.progress_started_monotonic <= 0.0 and self.latest_progress is None:
+            return None
+        from ...workflows.progress import build_progress_view
+        if paused and self.progress_paused_monotonic is not None:
+            effective_now = self.progress_paused_monotonic
+        else:
+            effective_now = time.monotonic() if now_monotonic is None else now_monotonic
+        started = (
+            self.progress_started_monotonic
+            if self.progress_started_monotonic > 0.0
+            else effective_now
+        )
+        return build_progress_view(
+            provides_progress="progress" in self.progress_provides,
+            started_monotonic=started,
+            now_monotonic=effective_now,
+            progress=self.latest_progress,
+            estimate=self.progress_estimate,
+            paused=paused,
+        )
 
 
 class ExecutionRunManager:

@@ -29,6 +29,7 @@ from ..grammar.ast_nodes import (
     Find,
     For,
     ForRange,
+    FuncCall,
     Global,
     Literal,
     ProcDef,
@@ -296,3 +297,69 @@ def _same_default(meta_value: Any, code_value: Any) -> bool:
     if isinstance(meta_value, str) and isinstance(code_value, str):
         return _normalize_text(meta_value) == _normalize_text(code_value)
     return False
+@dataclass(frozen=True)
+class ProgressDeclarationProblem:
+    """``#% provides: [progress]`` 声明与脚本进度调用不一致。"""
+
+    kind: str  # "missing_call" | "missing_declaration"
+    line_no: int = 0
+
+    def describe(self) -> str:
+        if self.kind == "missing_call":
+            return (
+                "声明了 #% provides: [progress]，但可达代码中未调用 "
+                "progress() 或 progress_step()"
+            )
+        loc = f"（行 {self.line_no}）" if self.line_no else ""
+        return (
+            f"调用了 progress() / progress_step(){loc}，但文件头未声明 "
+            "#% provides: [progress]"
+        )
+
+
+_PROGRESS_REPORT_FUNCS = frozenset({"progress", "progress_step"})
+
+
+def _find_progress_call_lines(bodies: list[list]) -> list[int]:
+    lines: list[int] = []
+    for body in bodies:
+        for node in _walk(body):
+            if isinstance(node, Eval) and node.func_name in _PROGRESS_REPORT_FUNCS:
+                lines.append(getattr(node, "line_no", 0) or 0)
+            elif isinstance(node, FuncCall) and node.func_name in _PROGRESS_REPORT_FUNCS:
+                lines.append(getattr(node, "line_no", 0) or 0)
+    return lines
+
+
+def check_progress_declarations(
+    metadata: dict,
+    program,
+    procs: dict,
+    *,
+    run_env: str = "",
+) -> list[ProgressDeclarationProblem]:
+    """核对主入口脚本的 ``#% provides: [progress]`` 声明与进度调用是否一致。
+
+    非可运行脚本（例如 ``subcall/`` 过程库）不做此项检查。
+    """
+    is_entry = bool(metadata.get("runnable")) or bool(metadata.get("batchable"))
+    if not is_entry:
+        return []
+    provides = set(metadata.get("provides") or ())
+    declares_progress = "progress" in provides
+
+    local_procs = dict(getattr(program, "procs", None) or {})
+    bodies: list[list] = [program.body]
+    for name in reachable_procs(program.body, procs, run_env):
+        proc = local_procs.get(name)
+        if isinstance(proc, ProcDef):
+            bodies.append(proc.body)
+    call_lines = _find_progress_call_lines(bodies)
+
+    if declares_progress and not call_lines:
+        return [ProgressDeclarationProblem(kind="missing_call")]
+    if not declares_progress and call_lines:
+        return [ProgressDeclarationProblem(
+            kind="missing_declaration", line_no=call_lines[0],
+        )]
+    return []

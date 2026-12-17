@@ -39,6 +39,8 @@ if TYPE_CHECKING:
         _loop_limit: int
         _try_depth: int
         _call_depth: int
+        _subcall_depth: int
+        _entry_source: str
         _coord_meta: dict[str, dict[str, Any]]
         _panel_alignments: dict[tuple[str, str], GridAlignment]
         _script_funcs: dict[str, Callable[..., Any]]

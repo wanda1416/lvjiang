@@ -2,6 +2,7 @@
 
 import copy
 import threading
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -105,6 +106,13 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
     _custom_context: tuple[str, Any, str] | None = None
     _auxiliary_activity_probes: dict[int, tuple[object, Any]] | None = None
     _resume_blocked_dialog: Any = None
+    _progress_tick_timer: Any = None
+    _daily_progress_widget: Any = None
+    run_progress_updated: Any = None
+
+    if TYPE_CHECKING:
+        def _update_target_progress_cells(self) -> None: ...
+        def _apply_tray_state(self) -> None: ...
 
     @property
     def _running(self) -> bool:
@@ -701,8 +709,21 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             refresh_targets = getattr(self, "_refresh_execution_targets_ui", None)
             if callable(refresh_targets):
                 refresh_targets()
+            timer = self._progress_tick_timer if hasattr(self, "_progress_tick_timer") else None
+            manager = self._run_manager
+            if timer is not None and manager is not None and not manager.is_any_running():
+                timer.stop()
             logger.info(f"后台运行实例结束: {name}")
             return
+        progress_widget = (
+            self._daily_progress_widget if hasattr(self, "_daily_progress_widget") else None
+        )
+        if progress_widget is not None:
+            progress_widget.clear()
+        timer = self._progress_tick_timer if hasattr(self, "_progress_tick_timer") else None
+        manager = self._run_manager
+        if timer is not None and (manager is None or not manager.is_any_running()):
+            timer.stop()
         if context is None:
             self._stop_requested = False
             self._run_state = "idle"
@@ -1094,6 +1115,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             return
         from .execution_runs import RunState
         self._run_manager.set_state(run_context.task_run_id, RunState.PAUSED)
+        run_context.progress_paused_monotonic = time.monotonic()
         gate_lease = getattr(run_context, "gate_lease", None)
         if gate_lease is not None:
             RunControlMixin._get_execution_gate(self).mark_paused(gate_lease.lease_id)
@@ -1104,6 +1126,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         self._run_state = 'paused'
         self._refresh_pause_button()
         self._refresh_run_button()
+        self._refresh_current_progress_ui()
         hk = self._user_config.hotkeys
         paused_status = self._hotkey_status(
             tr("已暂停"), (hk.pause, tr("恢复")), (hk.stop, tr("停止")))
@@ -1141,12 +1164,14 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         if run_context is not None:
             from .execution_runs import RunState
             self._run_manager.set_state(run_context.task_run_id, RunState.RUNNING)
+            run_context.progress_paused_monotonic = None
             self._emit_run_instance_state(run_context, RunState.RUNNING.value)
         pause_event = getattr(self, '_pause_event', None)
         if pause_event is not None:
             pause_event.set()  # 唤醒工作流线程
         self._refresh_pause_button()
         self._refresh_run_button()  # 广播 "running" 状态给插件 Tab
+        self._refresh_current_progress_ui()
         hk = self._user_config.hotkeys
         self.append_log(tr("[操作] 已恢复，继续执行..."))
         self.statusBar().showMessage(self._hotkey_status(
@@ -1487,6 +1512,14 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         )
         # 保存 engine 引用供完成回调使用
         self._current_engine = engine
+        self._setup_run_progress(
+            run_context,
+            engine,
+            flow_id=flow_id,
+            provides=flow_cfg.get("provides", ()),
+            environment=current_env,
+            enable_history=True,
+        )
         # 面板已在启动前保存；此处只构造该用户的执行快照。
         flow_params, _parameter_source = resolve_effective_params(
             flow_id,
@@ -1559,18 +1592,46 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
 
     # ─── 异步工作流执行 ────────────────────────────────────
 
+    @staticmethod
+    def _resolve_hook_display_name(
+        *,
+        hook_wf: str,
+        label: str = "",
+        username: str = "",
+        variables: dict[str, Any] | None = None,
+    ) -> str:
+        """解析生命周期 hook 的展示名：优先使用提交时声明的 label，再按阶段+用户兜底。"""
+        explicit = label.strip()
+        if explicit:
+            return explicit
+        phase = str((variables or {}).get("batch_phase") or "").strip()
+        phase_labels = {
+            "batch_setup": tr("批次准备"),
+            "batch_teardown": tr("批次收尾"),
+            "prepare_item": tr("用户准备"),
+            "finish_item": tr("用户收尾"),
+            "select_user": tr("用户选择"),
+            "recover_unattended": tr("异常恢复"),
+        }
+        phase_text = phase_labels.get(phase, "")
+        if phase_text:
+            return f"{phase_text} · {username}" if username else phase_text
+        return hook_wf
+
     def _on_run_workflow_hook(
         self,
         *,
         hook_wf: str,
         username: str,
         variables: dict[str, Any],
+        label: str = "",
         owner: RunOwner | None = None,
         unattended: bool = False,
         exclusive_attrs: tuple[str, ...] = (),
     ) -> None:
         """执行一次生命周期 hook（不写任务历史、不保存 session）。"""
         from ...workflows.discovery import resolve_workflow_path
+        from ...workflows.metadata import parse_metadata_file
 
         wf_path, _ = resolve_workflow_path(hook_wf, "")
         if wf_path is None:
@@ -1583,8 +1644,11 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             self.append_log(f"[错误] {message}")
             self.statusBar().showMessage(tr("未连接 | 请先定位窗口或连接设备"))
             return
+        display_name = self._resolve_hook_display_name(
+            hook_wf=hook_wf, label=label, username=username, variables=variables,
+        )
         if not self._begin_automation(
-            hook_wf, username=username, execution_scope="daily",
+            display_name, username=username, execution_scope="daily",
             owner=owner,
             exclusive_attrs=exclusive_attrs,
         ):
@@ -1597,7 +1661,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         if not layout:
             self._last_start_denial = "layout_unavailable"
             self.append_log(f"[错误] 无法加载布局: {layout_name}")
-            self._end_automation(hook_wf)
+            self._end_automation(display_name)
             return
         try:
             target_snapshot = self._running_target_snapshot
@@ -1637,6 +1701,18 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             )
             self._current_engine = engine
             run_context.metadata["hook_run"] = True
+            try:
+                wf_provides = parse_metadata_file(wf_path).get("provides", ())
+            except Exception:  # noqa: BLE001
+                wf_provides = ()
+            self._setup_run_progress(
+                run_context,
+                engine,
+                flow_id=hook_wf,
+                provides=wf_provides,
+                environment=self._selected_run_env(),
+                enable_history=False,
+            )
 
             def _hook_fn():
                 result = engine.execute(wf_path, initial_variables=dict(variables or {}))
@@ -1646,14 +1722,14 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
                 return result
 
             self._start_workflow(
-                hook_wf, hook_wf, _hook_fn,
+                hook_wf, display_name, _hook_fn,
                 record_history=False, username=username, params=variables,
             )
         except Exception as exc:  # noqa: BLE001 - 启动失败必须释放门禁与运行实例
             logger.exception(f"生命周期 hook 启动失败: {hook_wf}: {exc}")
             self._last_start_denial = "hook_setup_failed"
             self.append_log(f"[错误] 生命周期 hook 启动失败: {hook_wf}: {exc}")
-            self._end_automation(hook_wf)
+            self._end_automation(display_name)
 
     def _start_workflow(
         self, flow_id: str, flow_name: str, workflow_fn, *,
@@ -1863,6 +1939,150 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         logger.info(f"工作流结果已保存: {save_path}")
         self.append_log(f"[保存] {flow_id} → logs/output/{save_path.relative_to(OUTPUT_DIR)}")
         return save_path
+
+    # ─── 单任务进度上报与 1s 刷新 ──────────────────────────
+
+    def _setup_run_progress(
+        self,
+        run_context,
+        engine: WorkflowEngine,
+        *,
+        flow_id: str,
+        provides: Any = (),
+        environment: str = "",
+        enable_history: bool = True,
+    ) -> None:
+        """为单任务运行上下文绑定进度回调与（未声明显式进度时的）历史耗时估算。"""
+        provides_set = frozenset(str(item) for item in (provides or ()) if item)
+        run_context.progress_provides = provides_set
+        run_context.progress_started_monotonic = time.monotonic()
+        run_context.latest_progress = None
+        run_context.progress_paused_monotonic = None
+        if enable_history and "progress" not in provides_set and flow_id:
+            from ...core.history.daily import try_estimate_task_duration
+            run_context.progress_estimate = try_estimate_task_duration(
+                flow_id, environment=environment,
+            )
+        else:
+            run_context.progress_estimate = None
+
+        signal = self.run_progress_updated
+        if signal is not None:
+            engine.set_progress_callback(
+                lambda prog, run_id=run_context.task_run_id, sig=signal: sig.emit(run_id, prog)
+            )
+        timer = self._progress_tick_timer
+        if timer is not None and not timer.isActive():
+            timer.start()
+        self._refresh_current_progress_ui()
+
+    def _on_run_progress_updated(self, task_run_id: str, progress: Any) -> None:
+        """接收工作流线程上报的 TaskProgress（已排队到 UI 线程）。"""
+        manager = self._run_manager
+        run_context = manager.run(task_run_id) if manager is not None else None
+        if run_context is None:
+            return
+        prev_progress = run_context.latest_progress
+        prev_stage = getattr(prev_progress, "lifecycle_stage", "") if prev_progress is not None else ""
+        new_stage = getattr(progress, "lifecycle_stage", "") if progress is not None else ""
+        if new_stage == "task" and prev_stage != "task":
+            ts = getattr(progress, "updated_monotonic", 0.0) or time.monotonic()
+            run_context.progress_started_monotonic = float(ts)
+        run_context.latest_progress = progress
+        view = run_context.progress_view()
+        if view is not None:
+            _emit_run_progress(self, run_context, view)
+        if run_context is self._current_run_context:
+            self._refresh_current_progress_ui()
+        self._update_target_progress_cells()
+
+    def _on_batch_task_progress(
+        self,
+        task_run_id: str,
+        round_number: int,
+        run_idx: int,
+        script_id: str,
+        script_name: str,
+        view: Any,
+    ) -> None:
+        """接收批量工作线程上报的单任务进度，更新批量页、多目标列与插件事件。"""
+        batch_tab = self._batch_tab
+        if batch_tab is not None and callable(getattr(batch_tab, "update_run_task_progress", None)):
+            batch_tab.update_run_task_progress(
+                task_run_id, round_number, run_idx, script_id, script_name, view,
+            )
+        manager = self._run_manager
+        run_context = manager.run(task_run_id) if manager is not None else None
+        if run_context is not None and view is not None:
+            _emit_run_progress(self, run_context, view)
+        self._update_target_progress_cells()
+
+    def _on_progress_tick(self) -> None:
+        """1 秒定时刷新：更新已运行时间、平滑倒计时、历史推算进度与多目标列表。"""
+        manager = self._run_manager
+        if manager is None or not manager.is_any_running():
+            timer = self._progress_tick_timer
+            if timer is not None:
+                timer.stop()
+            widget = self._daily_progress_widget
+            if widget is not None:
+                widget.clear()
+            batch_tab = self._batch_tab
+            batch_widget = getattr(batch_tab, "_task_progress_widget", None) if batch_tab is not None else None
+            if batch_widget is not None:
+                batch_widget.clear()
+            return
+        self._refresh_current_progress_ui()
+        self._update_target_progress_cells()
+        self._apply_tray_state()
+
+    def _refresh_current_progress_ui(self) -> None:
+        """把当前查看目标的进度投影到日常页进度卡片与底部状态栏。"""
+        widget = self._daily_progress_widget
+        ctx = self._current_run_context
+        batch_tab = self._batch_tab
+        if ctx is None or ctx.metadata.get("batch"):
+            if widget is not None:
+                widget.clear()
+            if ctx is not None and ctx.metadata.get("batch"):
+                batch_worker = ctx.metadata.get("batch_worker")
+                progress_getter = getattr(batch_worker, "current_task_progress", None)
+                if (
+                    callable(progress_getter)
+                    and batch_tab is not None
+                    and callable(getattr(batch_tab, "update_run_task_progress", None))
+                ):
+                    paused = ctx.state.value in (STATE_PAUSING, "paused")
+                    effective_now = (
+                        ctx.progress_paused_monotonic
+                        if paused and ctx.progress_paused_monotonic is not None
+                        else None
+                    )
+                    r_no, r_idx, s_id, s_name, b_view = progress_getter(
+                        now_monotonic=effective_now, paused=paused,
+                    )
+                    batch_tab.update_run_task_progress(
+                        ctx.task_run_id, r_no, r_idx, s_id, s_name, b_view,
+                    )
+            else:
+                batch_widget = getattr(batch_tab, "_task_progress_widget", None) if batch_tab is not None else None
+                if batch_widget is not None:
+                    batch_widget.clear()
+            return
+        batch_widget = getattr(batch_tab, "_task_progress_widget", None) if batch_tab is not None else None
+        if batch_widget is not None:
+            batch_widget.clear()
+        view = ctx.progress_view()
+        paused = ctx.state.value in (STATE_PAUSING, "paused")
+        if widget is not None:
+            widget.update_progress(view, task_name=ctx.name, paused=paused)
+        if view is not None and ctx.state.value == "running":
+            from ..execution.progress_widget import format_status_bar_progress
+            status_bar = self.statusBar()
+            if status_bar is not None:
+                status_bar.showMessage(
+                    format_status_bar_progress(ctx.name, view, paused=paused)
+                )
 
     # ─── 运行事件广播（插件订阅） ──────────────────────────
 
@@ -2287,3 +2507,24 @@ def _emit_run_control_changed(host: Any) -> None:
         lifecycle_active=lifecycle_active,
         owner_meta=dict(metadata.get("owner_meta") or {}),
     ))
+def _emit_run_progress(host: Any, context: Any, view: Any) -> None:
+    """向实现了可选 ``on_run_progress`` 回调的插件监听器广播进度。"""
+    from ...runtime.plugins.runtime import RunProgressEvent
+    fields = _owner_event_fields(context)
+    payload = view.to_dict() if hasattr(view, "to_dict") else dict(view or {})
+    event = RunProgressEvent(
+        owner_id=fields["owner_id"],
+        task_run_id=fields["task_run_id"],
+        target_id=fields["target_id"],
+        username=fields["username"],
+        progress=payload,
+        owner_meta=fields["owner_meta"],
+    )
+    for listener in _iter_run_event_listeners(host):
+        handler = getattr(listener, "on_run_progress", None)
+        if not callable(handler):
+            continue
+        try:
+            handler(event)
+        except Exception:  # noqa: BLE001
+            logger.exception("运行进度监听器回调失败: on_run_progress")

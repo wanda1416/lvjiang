@@ -4,6 +4,7 @@
 #% runnable: true
 #% batchable: true
 #% env: [android, desktop]
+#% provides: [progress]
 #% parameters:
 #%   - name: scroll_count
 #%     label: 基础属性滚动次数
@@ -66,9 +67,14 @@ eval $completed = 0
 eval $attempted = 0
 eval $skipped_existing = 0
 eval $skipped_base_attrs = 0
+eval $total_plans = len($names)
+eval $plan_idx = 0
+eval progress(0, $total_plans, "扫描备战方案", "", "套")
 # ─── 逐方案扫描 ────────────────────────────────────────────────
 # 每轮从方案页挑一个方案：选中 → 回主页 → 扫装备 → 扫基础属性。
 for $name in $names
+    eval progress($plan_idx, $total_plans, "扫描备战方案", $name, "套")
+    eval $plan_idx += 1
     eval $scan_record = {"name": $name, "status": "pending", "reason": "", "base_attributes": "not_scanned"}
     eval append($scan_results, $scan_record)
     if $skip_existing and has_key($existing_names, $name)
@@ -154,6 +160,7 @@ for $name in $names
 end
 
 # ─── 收尾：回到主页并汇报结果 ─────────────────────────────────────────
+eval progress($total_plans, $total_plans, "收尾返回主页", "", "套")
 if $in_game_plans
     call $nav_result = nav_game_plans_to_main()
     if $nav_result < 0 -> return $scan_failed

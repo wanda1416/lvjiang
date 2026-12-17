@@ -292,6 +292,7 @@ class MainWindow(
     # 宿主信号：自动化状态（含暂停中/结束中过渡态）与用户切换
     automation_state_changed = pyqtSignal(str)
     run_instance_state_changed = pyqtSignal(str, str, str)
+    run_progress_updated = pyqtSignal(str, object)
     concurrency_changed = pyqtSignal(int)
     user_changed = pyqtSignal(str)
     # app 业务事件统一走带命名空间的 AppEvent 信封。
@@ -418,6 +419,12 @@ class MainWindow(
         self._setup_ui()
         self._init_plugin_lifecycle()
         self._build_tray_icon()
+        self.run_progress_updated.connect(  # type: ignore[call-arg]
+            self._on_run_progress_updated, Qt.ConnectionType.QueuedConnection,
+        )
+        self._progress_tick_timer = QTimer(self)
+        self._progress_tick_timer.setInterval(1000)
+        self._progress_tick_timer.timeout.connect(self._on_progress_tick)
         # 启动即后台恢复账号登录态并预取数据；账户管理对话框因此开箱即已登录。
         # 只读实例由 restore_async 内部直接跳过（不碰凭据库、不联网）。
         from ..users.account_dialog import account_holder, ensure_account_restored
@@ -1087,6 +1094,10 @@ class MainWindow(
         self._daily_start_feedback = ExecutionFeedback()
         daily_layout.addWidget(self._daily_start_feedback)
 
+        from ..execution.progress_widget import TaskProgressWidget
+        self._daily_progress_widget = TaskProgressWidget()
+        daily_layout.addWidget(self._daily_progress_widget)
+
         from ..execution.user_selector import ExecutionUserSelector
         self._daily_execution_user_selector = ExecutionUserSelector(
             self._user_manager)
@@ -1522,6 +1533,7 @@ class MainWindow(
                 hook_wf=str(req.hook_wf or ""),
                 username=str(req.username or ""),
                 variables=dict(req.params_override or {}),
+                label=str(req.label or ""),
                 owner=RunOwner.from_request(req),
                 unattended=bool(req.unattended),
                 exclusive_attrs=tuple(getattr(req, "exclusive_attrs", ()) or ()),
@@ -1721,13 +1733,20 @@ class MainWindow(
             tab.update_run_progress(
                 run_id, round_number, run_idx, label, script_id, status),
             Qt.ConnectionType.QueuedConnection)
-        # 「跳过」只有一种状态，原因是另一条带外信息：宿主接了就显示在格子提示里。
         worker.progress_detail.connect(  # type: ignore[call-arg]
             lambda round_number, run_idx, label, script_id, status, reason,
             run_id=run_context.task_run_id, tab=batch_tab:
             tab.update_run_progress_detail(
                 run_id, round_number, run_idx, label, script_id, status, reason),
             Qt.ConnectionType.QueuedConnection)
+        worker.task_progress.connect(  # type: ignore[call-arg]
+            lambda round_number, run_idx, script_id, script_name, view,
+            run_id=run_context.task_run_id:
+            self._on_batch_task_progress(
+                run_id, round_number, run_idx, script_id, script_name, view),
+            Qt.ConnectionType.QueuedConnection)
+        if not self._progress_tick_timer.isActive():
+            self._progress_tick_timer.start()
         worker.selected_task_plan.connect(  # type: ignore[call-arg]
             lambda run_idx, plan, run_id=run_context.task_run_id, tab=batch_tab:
             tab.apply_run_selected_unit_plan(run_id, run_idx, plan),

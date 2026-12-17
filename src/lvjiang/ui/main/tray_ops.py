@@ -175,6 +175,12 @@ class TrayOpsMixin:
         # 当前目标的文案 + 其余任务的数量：两者都要，缺一个就看不出“这台在跑”
         # 还是“别的在跑”。
         others = max(0, self._tray_run_count - (1 if state in active_states else 0))
+        ctx = self._current_run_context if hasattr(self, "_current_run_context") else None
+        if state in ("running", "paused") and ctx is not None and callable(
+            getattr(ctx, "progress_view", None)
+        ):
+            from ..execution.progress_widget import format_target_state_progress
+            status_text = format_target_state_progress(status_text, ctx.progress_view())
         tooltip = f"{self.windowTitle()} - {status_text}"
         if others > 0:
             tooltip += " | " + tr("另有 {count} 个任务运行").format(count=others)

@@ -67,6 +67,12 @@ class _TaskState:
         self._finished_at = 0.0
         self._result: dict[str, Any] = {}
         self._batch: dict[str, Any] = {}
+        self._progress_provides: bool = False
+        self._progress_started_monotonic: float = 0.0
+        self._progress_estimate: Any = None
+        self._latest_progress: Any = None
+        self._progress_provider: Any = None
+        self._progress_paused_monotonic: float | None = None
         self._logs: deque[str] = deque(maxlen=_LOG_CAPACITY)
         self._log_records: deque[dict[str, Any]] = deque(maxlen=_LOG_CAPACITY)
         self._log_seq = 0
@@ -89,6 +95,61 @@ class _TaskState:
             self._log_seq += 1
             self._log_records.append({"seq": self._log_seq, "text": text, "level": level})
 
+    def begin_progress(self, *, provides_progress: bool, estimate: Any = None) -> None:
+        with self._lock:
+            self._progress_provides = bool(provides_progress)
+            self._progress_started_monotonic = time.monotonic()
+            self._progress_estimate = estimate
+            self._latest_progress = None
+            self._progress_provider = None
+            self._progress_paused_monotonic = None
+
+    def update_progress(self, progress: Any) -> None:
+        with self._lock:
+            self._latest_progress = progress
+
+    def set_progress_provider(self, provider: Any) -> None:
+        with self._lock:
+            self._progress_provider = provider
+
+    def _build_progress_dict(self) -> dict[str, Any] | None:
+        if self._state not in ACTIVE_STATES:
+            return None
+        if callable(self._progress_provider):
+            try:
+                paused = self._state in {STATE_PAUSING, STATE_PAUSED}
+                effective_now = (
+                    self._progress_paused_monotonic
+                    if paused and self._progress_paused_monotonic is not None
+                    else None
+                )
+                view = self._progress_provider(now_monotonic=effective_now, paused=paused)
+                return view.to_dict() if view is not None else None
+            except Exception:  # noqa: BLE001
+                return None
+        if self._progress_started_monotonic <= 0.0 and self._latest_progress is None:
+            return None
+        from ...workflows.progress import build_progress_view
+        paused = self._state in {STATE_PAUSING, STATE_PAUSED}
+        now = (
+            self._progress_paused_monotonic
+            if paused and self._progress_paused_monotonic is not None
+            else time.monotonic()
+        )
+        started = (
+            self._progress_started_monotonic
+            if self._progress_started_monotonic > 0.0
+            else now
+        )
+        view = build_progress_view(
+            provides_progress=self._progress_provides,
+            started_monotonic=started,
+            now_monotonic=now,
+            progress=self._latest_progress,
+            estimate=self._progress_estimate,
+            paused=paused,
+        )
+        return view.to_dict()
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
             elapsed = (
@@ -108,6 +169,7 @@ class _TaskState:
                 "stopping": self._stop_event.is_set() and self._state in ACTIVE_STATES,
                 "result": self._result,
                 "batch": dict(self._batch),
+                "progress": self._build_progress_dict(),
                 "logs": list(self._logs),
                 "log_records": [dict(record) for record in self._log_records],
                 "log_generation": self._log_generation,
@@ -116,6 +178,12 @@ class _TaskState:
     def begin(self, task_id: str, task_name: str, username: str = "") -> None:
         with self._lock:
             self._batch = {}
+            self._progress_provides = False
+            self._progress_started_monotonic = 0.0
+            self._progress_estimate = None
+            self._latest_progress = None
+            self._progress_provider = None
+            self._progress_paused_monotonic = None
             self._stop_event.clear()
             self._state = STATE_RUNNING
             self._task_id = task_id
@@ -138,6 +206,8 @@ class _TaskState:
             self._message = message
             self._finished_at = time.time()
             self._result = result or {}
+            self._progress_provider = None
+            self._progress_paused_monotonic = None
             self._interaction = {}
 
     def set_message(self, message: str) -> None:
@@ -164,6 +234,8 @@ class _TaskState:
                 return False
             self._state = STATE_PAUSING
             self._message = message or "正在暂停，等当前步骤结束"
+            if self._progress_paused_monotonic is None:
+                self._progress_paused_monotonic = time.monotonic()
             _PAUSE_GATE.clear()
             return True
 
@@ -171,6 +243,8 @@ class _TaskState:
         with self._lock:
             if self._state == STATE_PAUSING:
                 self._state = STATE_PAUSED
+                if self._progress_paused_monotonic is None:
+                    self._progress_paused_monotonic = time.monotonic()
 
     def resume(self) -> bool:
         with self._lock:
@@ -178,6 +252,7 @@ class _TaskState:
                 return False
             self._state = STATE_RUNNING
             self._message = "执行中"
+            self._progress_paused_monotonic = None
             _PAUSE_GATE.set()
             return True
 
@@ -189,6 +264,8 @@ class _TaskState:
             self._answer = None
             self._state = STATE_PAUSED
             self._message = message
+            if self._progress_paused_monotonic is None:
+                self._progress_paused_monotonic = time.monotonic()
             _PAUSE_GATE.clear()
 
     def respond(self, request_id: str, accepted: bool) -> bool:
@@ -199,6 +276,7 @@ class _TaskState:
             self._interaction = {}
             self._state = STATE_RUNNING
             self._message = "执行中"
+            self._progress_paused_monotonic = None
             _PAUSE_GATE.set()
             return True
 
@@ -272,6 +350,8 @@ def _reset_engine_state(engine) -> None:
     from ... import constants
     from ...core.users.document import resolve_active_username
 
+    if hasattr(engine, "clear_progress_state"):
+        engine.clear_progress_state()
     username = _STATE.snapshot()["username"] or resolve_active_username()
     engine.run_username = username if isinstance(username, str) else ""
     engine.users_dir = constants.USERS_DIR
@@ -621,8 +701,22 @@ def _run_in_thread(task: dict, variables: dict | None) -> None:
         assert history.repository is not None
         history.repository.update_task_params(history.task_run_id, params)
         source = _build_source(task, engine)
+        provides_progress = "progress" in (task.get("provides") or ())
+        estimate = None
+        if not provides_progress:
+            from ...core.history.daily import try_estimate_task_duration
+            estimate = try_estimate_task_duration(
+                task["id"], environment="android", repository=history.repository,
+            )
+        _STATE.begin_progress(provides_progress=provides_progress, estimate=estimate)
+        if hasattr(engine, "set_progress_callback"):
+            engine.set_progress_callback(_STATE.update_progress)
         _STATE.set_message("执行中")
-        result = engine.execute(source, initial_variables=params)
+        try:
+            result = engine.execute(source, initial_variables=params)
+        finally:
+            if hasattr(engine, "set_progress_callback"):
+                engine.set_progress_callback(None)
 
         if _STATE.should_stop():
             _STATE.log("任务被停止")

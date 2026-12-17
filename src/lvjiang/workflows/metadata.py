@@ -28,12 +28,18 @@ _TOP_LEVEL_FIELDS = {
     "batch_user_selector",
     "batch_unit_profile_keys",
     "requires",
+    "provides",
 }
 #: 脚本可声明的运行能力。声明的目的是**加载期就能判定**能不能跑，而不是跑到
 #: 那一条指令才失败——并发输入只有 a11y 手势能落地，ADB shell input 做不到。
 CAPABILITIES = {
     "device_gesture": "设备端执行（安卓输入设为「设备端执行」）",
     "unbounded_loops": "不限循环次数（条件循环可超过 100 万次，需自行保证能退出）",
+}
+#: 脚本向宿主/引擎承诺提供的能力（与 ``requires`` 方向相反）。
+#: 加载期据此确定运行策略（如是否启用显式进度而非历史耗时推算）。
+PROVIDED_CAPABILITIES = {
+    "progress": "主动上报任务进度（通过 progress / progress_step 上报，引擎不再按历史耗时推算）",
 }
 #: 脚本 id 是稳定逻辑标识，不是路径。首字符必须是 Unicode 字母，
 #: 后续允许 Unicode 字母、数字和下划线；中文脚本名属于合法 id。
@@ -236,6 +242,20 @@ def _validate_requires(value: Any) -> None:
             raise _error("requires", f"未知能力 {item!r}；可用：{known}")
 
 
+def _validate_provides(value: Any) -> list[str]:
+    """``provides`` 必须是已登记提供能力的非空列表。"""
+    if not isinstance(value, list) or not value:
+        raise _error("provides", "必须是非空列表")
+    normalized: list[str] = []
+    for item in value:
+        if not isinstance(item, str) or item not in PROVIDED_CAPABILITIES:
+            known = "、".join(sorted(PROVIDED_CAPABILITIES))
+            raise _error("provides", f"未知能力 {item!r}；可用：{known}")
+        if item not in normalized:
+            normalized.append(item)
+    return normalized
+
+
 def _validate_profile_key_list(value: Any) -> list[str]:
     """``batch_unit_profile_keys``：属性单元选人键的候选列表。
 
@@ -271,6 +291,8 @@ def _validate_metadata(data: Any) -> dict:
         _validate_env_list(normalized["env"], "env")
     if "requires" in normalized:
         _validate_requires(normalized["requires"])
+    if "provides" in normalized:
+        normalized["provides"] = _validate_provides(normalized["provides"])
     if "batch_unit_profile_keys" in normalized:
         normalized["batch_unit_profile_keys"] = _validate_profile_key_list(
             normalized["batch_unit_profile_keys"])
@@ -415,4 +437,5 @@ def build_flow_config(path: str | Path) -> dict:
         "parameters": meta.get("parameters") or [],
         "env": meta.get("env") or [],
         "requires": meta.get("requires") or [],
+        "provides": meta.get("provides") or [],
     }

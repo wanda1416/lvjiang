@@ -106,6 +106,15 @@ class BatchRunRecord:
     target_label: str = ""
 
 
+@dataclass(frozen=True)
+class DurationEstimate:
+    """基于历史完成记录估算的任务耗时。"""
+
+    estimated_ms: int
+    sample_count: int
+    bucket: str = ""
+
+
 def _migration_1(conn: sqlite3.Connection) -> None:
     """建立 0.13.x 初始任务历史结构。
 
@@ -510,6 +519,45 @@ class TaskHistoryRepository:
             target_label=str(row["target_label"]),
         )
 
+    def estimate_task_duration(
+        self,
+        task_id: str,
+        environment: str = "",
+        *,
+        min_samples: int = 100,
+        window: int = 100,
+        min_duration_ms: int = 3000,
+    ) -> DurationEstimate | None:
+        """基于历史完成记录估算任务耗时（最近 ``window`` 条有效记录的中间 80% 截尾均值）。
+
+        有效样本不足 ``min_samples`` 条时返回 ``None``，避免少量样本误导用户。
+        """
+        if not task_id:
+            return None
+        limit = max(int(min_samples), int(window))
+        sql = (
+            "SELECT duration_ms FROM task_runs "
+            "WHERE task_id = ? AND environment = ? "
+            "AND status = 'completed' AND duration_ms >= ? "
+            "ORDER BY started_at DESC LIMIT ?"
+        )
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                sql, (task_id, environment, int(min_duration_ms), limit),
+            ).fetchall()
+        if len(rows) < int(min_samples):
+            return None
+        durations = sorted(int(row["duration_ms"]) for row in rows[: int(window)])
+        n = len(durations)
+        trim = int(n * 0.1)
+        middle = durations[trim: n - trim] if (n - 2 * trim) > 0 else durations
+        estimated_ms = int(round(sum(middle) / len(middle)))
+        return DurationEstimate(
+            estimated_ms=estimated_ms,
+            sample_count=n,
+            bucket=f"{task_id}:{environment}",
+        )
+
 
 class TaskRunSession:
     """一次单任务执行：生成 task_run_id 并归档该线程的日志。
@@ -657,4 +705,30 @@ def try_create_batch_run(**kwargs) -> BatchRunSession | None:
         return BatchRunSession(**kwargs)
     except Exception as exc:  # noqa: BLE001
         logger.warning(f"批量历史创建失败，继续执行批量任务: {exc}")
+        return None
+
+
+def try_estimate_task_duration(
+    task_id: str,
+    environment: str = "",
+    *,
+    repository: TaskHistoryRepository | None = None,
+    min_samples: int = 100,
+    window: int = 100,
+    min_duration_ms: int = 3000,
+):
+    """安全查询历史耗时估算；历史库不可用时返回 ``None``，不阻断任务启动。"""
+    try:
+        if repository is None and not default_db_path().exists():
+            return None
+        repo = repository or TaskHistoryRepository()
+        return repo.estimate_task_duration(
+            task_id,
+            environment,
+            min_samples=min_samples,
+            window=window,
+            min_duration_ms=min_duration_ms,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.debug(f"历史耗时估算查询失败，降级为无估算: {exc}")
         return None

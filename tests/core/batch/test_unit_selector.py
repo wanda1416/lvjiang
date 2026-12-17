@@ -47,9 +47,6 @@ def test_batch_scheduler_select_user_toctou_and_all_conflict_deferral(
     monkeypatch.setattr(
         "lvjiang.core.history.daily.try_create_batch_run", lambda **kw: None,
     )
-    monkeypatch.setattr(
-        sched_mod.BatchScheduler, "_needs_portrait_recovery", lambda self: False,
-    )
 
     spec = BatchRunSpec(
         group_id="g1",
@@ -125,9 +122,6 @@ def test_batch_scheduler_all_members_locked_defers_without_calling_select_user(
 
     monkeypatch.setattr(
         "lvjiang.core.history.daily.try_create_batch_run", lambda **kw: None,
-    )
-    monkeypatch.setattr(
-        sched_mod.BatchScheduler, "_needs_portrait_recovery", lambda self: False,
     )
 
     spec = BatchRunSpec(

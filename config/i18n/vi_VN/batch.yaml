@@ -91,7 +91,6 @@ batch:
   无人值守撞上异常暂停后，用它把目标恢复到公共初始界面。主页面的「无人值守」要等这里配好才能勾选: Dùng để đưa mục tiêu về màn hình khởi đầu chung sau khi tạm dừng bất thường ở chế độ tự động. Cần cấu hình trước khi bật Tự động
   本次长时间无人看守时勾选：任务遇到异常暂停时不再等人，该任务按失败记录并跳过，随后由配置组的「异常恢复 wf」把目标恢复到公共初始界面，再继续下一个任务。确认、输入和选择仍等待用户交互: 'Chọn khi chạy tự động dài hạn: khi tạm dừng bất thường, tác vụ sẽ ghi thất bại và bỏ qua, luồng khôi phục đưa mục tiêu về màn hình khởi đầu chung rồi chạy tác vụ kế tiếp. Xác nhận, nhập liệu và lựa chọn vẫn chờ người dùng'
   需要先在「工具 → 批量配置」为本配置组配置「异常恢复 wf」：无人值守撞上异常暂停后要靠它把目标恢复到公共初始界面: Cần cấu hình luồng khôi phục cho nhóm này trong Công cụ → Cấu hình hàng loạt trước để đưa mục tiêu về màn hình khởi đầu chung sau tạm dừng bất thường
-  安卓目标批量开始时若处于竖屏，只要交换宽高后与布局画布比例一致就允许启动；启动后先由配置组的「异常恢复」流程回到公共初始界面，再由「用户准备」流程进入目标状态。两者的流程都要在「工具 → 批量配置」里配置: 'Cho phép chạy hàng loạt ở chế độ dọc trên Android nếu đổi rộng/cao khớp tỷ lệ bố cục: Khôi phục đưa về màn hình khởi đầu chung rồi Chuẩn bị người dùng đưa vào trạng thái mục tiêu. Cấu hình cả hai trong Công cụ → Cấu hình hàng loạt'
 batch_report:
   （执行通道中断，整批中止）: ' (kênh thực thi bị gián đoạn, toàn bộ lô đã hủy)'
   （用户中断）: (Người dùng ngắt)

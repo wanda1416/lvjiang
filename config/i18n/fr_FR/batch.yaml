@@ -91,7 +91,6 @@ batch:
   无人值守撞上异常暂停后，用它把目标恢复到公共初始界面。主页面的「无人值守」要等这里配好才能勾选: Ramène la cible vers l'écran initial commun après une pause anormale sans surveillance. Doit être configuré avant de cocher « Sans surveillance »
   本次长时间无人看守时勾选：任务遇到异常暂停时不再等人，该任务按失败记录并跳过，随后由配置组的「异常恢复 wf」把目标恢复到公共初始界面，再继续下一个任务。确认、输入和选择仍等待用户交互: 'À cocher pour une exécution sans surveillance : en cas de pause anormale, la tâche est marquée en échec et ignorée, le flux de récupération ramène la cible à l''écran initial commun puis passe à la suite. Confirmations, saisies et choix restent interactifs'
   需要先在「工具 → 批量配置」为本配置组配置「异常恢复 wf」：无人值守撞上异常暂停后要靠它把目标恢复到公共初始界面: Configurez d'abord le flux de récupération de ce groupe dans « Outils → Configuration par lot » pour ramener la cible à l'écran initial commun après une pause anormale
-  安卓目标批量开始时若处于竖屏，只要交换宽高后与布局画布比例一致就允许启动；启动后先由配置组的「异常恢复」流程回到公共初始界面，再由「用户准备」流程进入目标状态。两者的流程都要在「工具 → 批量配置」里配置: 'Autorise le démarrage en portrait sur Android si l''inversion largeur/hauteur correspond au ratio du layout : Récupération revient à l''écran initial commun, puis Préparer l''utilisateur entre dans l''état cible. Configurez les deux dans Outils → Configuration par lot'
 batch_report:
   （执行通道中断，整批中止）: ' (canal d''exécution interrompu, lot annulé)'
   （用户中断）: (Interrompu par l'utilisateur)

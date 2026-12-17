@@ -142,6 +142,9 @@ end
 # ─── 从邮件退回菜单，再退回主页 ───────────────────────────────────────
 click [mail_main].[back] after wait @step_interval
 click [game_menu_page].[back] after wait @step_interval
+# 领奖后的物品说明浮窗可能到退回主页后才露出，收尾再清一遍，避免挡住下一个
+# 日常任务的第一步；桌面端由 close_item_prompts 内部直接返回、不做点击。
+call close_item_prompts()
 log "每日邮件领奖结束：共点开 " + $checked_count + " 封红点邮件，领取 " + $claimed_count + " 封。"
 call record_count("checked", $checked_count)
 call record_count("claimed", $claimed_count)

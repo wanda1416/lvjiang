@@ -285,12 +285,6 @@ def _build_spec_for_package(
 
     wf = BatchWorkflows.from_dict(pkg.workflows)
     unattended = bool(pkg.unattended and wf.recover_unattended)
-    allow_portrait = bool(
-        pkg.allow_portrait
-        and pkg.switch_mode != "never"
-        and wf.recover_unattended
-        and wf.prepare_item
-    )
     return BatchRunSpec(
         group_id=pkg.package_id,
         name=pkg.name,
@@ -304,7 +298,6 @@ def _build_spec_for_package(
         skip_lifecycle_for_single_item=pkg.skip_lifecycle_for_single_item,
         switch_mode=pkg.switch_mode,
         unattended=unattended,
-        allow_portrait=allow_portrait,
         excluded=excluded,
         param_overrides=copy.deepcopy(pkg.param_overrides),
     )

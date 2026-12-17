@@ -114,24 +114,18 @@ class TestBlocks:
         assert "0.50%" in message          # 容差
 
 
-class TestPortraitAllowed:
-    """安卓批量允许竖屏：只有交换宽高后能匹配才放行。"""
+class TestOrientationAgnosticAspect:
+    """比例门禁不区分横竖屏：交换宽高后能匹配就放行，对不上仍拦截。"""
 
-    def test_swapped_aspect_passes_when_allowed(self, qtbot):
+    def test_swapped_aspect_passes(self, qtbot):
         host = _host(aspect="20:9", tolerance=0.015,
                      canvas=CanvasConfig(), size=(1080, 2400))
         qtbot.addWidget(host)
-        assert host._layout_aspect_error(allow_portrait=True) == ""
-
-    def test_swapped_aspect_is_still_blocked_without_option(self, qtbot):
-        host = _host(aspect="20:9", tolerance=0.015,
-                     canvas=CanvasConfig(), size=(1080, 2400))
-        qtbot.addWidget(host)
-        assert host._layout_aspect_error() != ""
+        assert host._layout_aspect_error() == ""
 
     def test_portrait_with_incompatible_swapped_aspect_is_blocked(self, qtbot):
         """1080×1920 交换后是 16:9，和 20:9 布局仍然不是一路。"""
         host = _host(aspect="20:9", tolerance=0.015,
                      canvas=CanvasConfig(), size=(1080, 1920))
         qtbot.addWidget(host)
-        assert host._layout_aspect_error(allow_portrait=True) != ""
+        assert host._layout_aspect_error() != ""

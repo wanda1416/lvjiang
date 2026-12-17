@@ -93,10 +93,6 @@ class BatchRunSpec:
 
     `unattended` 存的是**有效值**：草稿勾了无人值守、且配置组确实配了异常恢复
     wf，才会是真。这个与运算只在构造快照时做一次，调度器不必再判断前提。
-
-    `allow_portrait` 同样是有效值：草稿勾了允许竖屏、且配置组配了异常恢复 wf，
-    才允许安卓批量在竖屏画面下启动；启动后先走一次异常恢复回到登录主页。
-
     生命周期参数也来自运行草稿。真实生效的键仍由 wf 文件头实时声明的参数集合
     决定，草稿里换工作流后残留的同名旧值不会生效。
 
@@ -121,7 +117,6 @@ class BatchRunSpec:
     skip_lifecycle_for_single_item: bool = True
     switch_mode: str = "auto"
     unattended: bool = False
-    allow_portrait: bool = False
     #: 用户声明跳过的「用户 × 任务」：{用户名: 排好序的 task id 元组}。
     #: 只影响执行：任务列照旧生成，进度表照旧有这一行，状态记「跳过」。
     excluded: dict[str, tuple[str, ...]] = field(default_factory=dict)
@@ -163,14 +158,6 @@ class BatchRunSpec:
             # 无人值守必须配套恢复 wf，否则改道弹窗只会让整批在错误页面上连环失败
             unattended=bool(
                 draft.unattended and item.workflows.recover_unattended),
-            # 允许竖屏同样离不开恢复 wf：放行后要先回到登录主页再进入游戏；
-            # 也离不开条目准备——把客户端收回登录页之后只有它能再把人送进游戏，
-            # 少了它整批会在登录页上逐条失败。
-            allow_portrait=bool(
-                draft.allow_portrait
-                and draft.switch_mode != "never"
-                and item.workflows.recover_unattended
-                and item.workflows.prepare_item),
             # 排序后存元组：快照会整体写进执行历史（asdict → JSON），set 既不能
             # 序列化，顺序也会随进程变化。空集合不保留键。
             excluded={

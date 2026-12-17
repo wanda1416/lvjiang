@@ -129,7 +129,6 @@ class BatchRunDraft:
     rounds: int = 1
     switch_mode: str = "auto"
     unattended: bool = False
-    allow_portrait: bool = False
     #: 生命周期参数，按阶段存。参数定义仍从 wf 文件头实时读取，这里只存取值；
     #: 换工作流后由快照按实际声明的参数名过滤，不会有残留值生效。
     workflow_params: dict[str, dict] = field(default_factory=dict)
@@ -156,7 +155,6 @@ class BatchRunDraft:
         self.rounds = min(999, max(1, self.rounds))
         self.switch_mode = _switch_mode(self.switch_mode)
         self.unattended = bool(self.unattended)
-        self.allow_portrait = bool(self.allow_portrait)
         self.workflow_params = _workflow_params(self.workflow_params)
 
     def to_dict(self) -> dict:
@@ -169,7 +167,6 @@ class BatchRunDraft:
             "rounds": self.rounds,
             "switch_mode": _switch_mode(self.switch_mode),
             "unattended": self.unattended,
-            "allow_portrait": self.allow_portrait,
             "workflow_params": {
                 phase: dict(values)
                 for phase, values in self.workflow_params.items()
@@ -194,7 +191,6 @@ class BatchRunDraft:
             and not isinstance(rounds, bool) else 1,
             switch_mode=_switch_mode(source.get("switch_mode")),
             unattended=bool(source.get("unattended", False)),
-            allow_portrait=bool(source.get("allow_portrait", False)),
             workflow_params=_workflow_params(source.get("workflow_params")),
         )
 

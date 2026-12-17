@@ -315,6 +315,15 @@ class AndroidStreamCapture(CaptureBackend):
         )
 
     @property
+    def is_standby(self) -> bool:
+        """省流模式当前是否处于未建流待机状态（尚无实时画面帧，方向未知）。"""
+        return bool(
+            self._on_demand
+            and not self.is_streaming
+            and self._fallback_capture is None
+        )
+
+    @property
     def is_degraded(self) -> bool:
         """省流模式建流失败后是否已自动降级到单帧截图。"""
         return self._fallback_capture is not None
@@ -970,6 +979,9 @@ class AndroidStreamCapture(CaptureBackend):
 
     def get_capture_size(self) -> tuple[int, int]:
         """返回实际截图尺寸 (width, height)"""
+        fallback = self._fallback_capture
+        if fallback is not None:
+            return fallback.get_capture_size()
         if self._size is not None:
             return self._size
         deadline = time.monotonic() + 3.0

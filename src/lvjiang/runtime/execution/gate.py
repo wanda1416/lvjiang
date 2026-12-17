@@ -66,7 +66,6 @@ class ExecutionRequest:
     batch_spec: Any = None
     params_override: dict[str, Any] = field(default_factory=dict)
     unattended: bool = False
-    allow_portrait: bool = False
     mode: Literal["production", "debug_test"] = "production"
     source: Literal["direct", "flow", "cli", "debug", "mcp"] = "direct"
     busy_policy: Literal["reject", "wait"] = "reject"

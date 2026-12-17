@@ -37,7 +37,6 @@ def _spec(**kwargs) -> BatchRunSpec:
     recover = kwargs.pop("recover_wf", _RECOVER_WF)
     prepare = kwargs.pop("prepare_wf", "")
     unattended = kwargs.pop("unattended", True)
-    allow_portrait = kwargs.pop("allow_portrait", False)
     skip_lifecycle = kwargs.pop("skip_lifecycle", True)
     scripts = kwargs.pop("scripts", [])
     entries = kwargs.pop("entries", ["u1"])
@@ -50,7 +49,7 @@ def _spec(**kwargs) -> BatchRunSpec:
     return BatchRunSpec.build(
         item,
         BatchRunDraft(
-            unattended=unattended, allow_portrait=allow_portrait,
+            unattended=unattended,
             workflow_params=workflow_params),
         entries=entries, scripts=scripts)
 
@@ -63,15 +62,6 @@ def test_effective_unattended_requires_a_recovery_workflow():
     assert _spec(unattended=True, recover_wf="").unattended is False
     assert _spec(unattended=True).unattended is True
     assert _spec(unattended=False).unattended is False
-
-
-def test_effective_allow_portrait_requires_recovery_and_prepare_workflows():
-    """竖屏放行后先回登录主页，必须有人再把客户端送进游戏，否则整批空跑。"""
-    assert _spec(allow_portrait=True, recover_wf="",
-                 prepare_wf=_PREPARE_WF).allow_portrait is False
-    assert _spec(allow_portrait=True, prepare_wf="").allow_portrait is False
-    assert _spec(allow_portrait=True, prepare_wf=_PREPARE_WF).allow_portrait is True
-    assert _spec(allow_portrait=False, prepare_wf=_PREPARE_WF).allow_portrait is False
 
 
 def test_snapshot_freezes_lifecycle_params_from_the_run_draft():
@@ -234,110 +224,6 @@ def _android_worker(tmp_path, spec, size: tuple[int, int]) -> BatchWorker:
         BatchContext(_SizedCapture(size), None, None, layout,
                      target_kind="adb"),
         SessionManager(tmp_path), lambda: False)
-
-
-def _run_start_scenario(tmp_path, monkeypatch, *, size, allow_portrait=True):
-    import lvjiang.core.history.daily as history
-    monkeypatch.setattr(history, "try_create_batch_run", lambda **_kw: None)
-    monkeypatch.setattr(history, "try_create_task_run", lambda **_kw: None)
-    monkeypatch.setattr(BatchReport, "write", lambda self: None)
-
-    worker = _android_worker(
-        tmp_path,
-        _spec(
-            scripts=[BatchScript("task0", "任务0")],
-            prepare_wf=_PREPARE_WF,
-            allow_portrait=allow_portrait),
-        size)
-    executed: list[str] = []
-    stages: list[tuple[str, dict]] = []
-
-    def run_stage(phase, _wf, _idx, _username, _state, *_args, **kwargs):
-        stages.append((phase, kwargs.get("extra_variables") or {}))
-        return BatchStageResult(state={})
-
-    monkeypatch.setattr(worker, "_run_script",
-                        lambda script, *_a, **_kw: executed.append(script.id) or {})
-    monkeypatch.setattr(worker, "_run_stage", run_stage)
-    monkeypatch.setattr(worker, "_save_result", lambda *_args: None)
-    worker.run()
-    return executed, stages
-
-
-def test_portrait_start_recovers_to_login_and_forces_lifecycle(
-    tmp_path, monkeypatch, qapp,
-):
-    """竖屏起步：先回登录主页，再强制走生命周期把用户送进游戏。
-
-    单用户直通默认会跳过 prepare_item；竖屏恢复只到登录主页，若继续直通，
-    脚本会在登录页上必然失败，所以这一次必须把生命周期补回来。
-    """
-    executed, stages = _run_start_scenario(
-        tmp_path, monkeypatch, size=(1080, 2400))
-
-    assert [phase for phase, _ in stages] == [
-        "recover_unattended", "batch_setup", "prepare_item",
-        "finish_item", "batch_teardown"]
-    recovery = stages[0][1]
-    assert recovery["batch_recover_pending"] is False
-    assert recovery["batch_recover_username"] == "u1"
-    assert recovery["batch_recover_candidates"] == ["u1"]
-    assert executed == ["task0"]
-
-
-def test_portrait_start_passes_candidates_without_business_attribute_filter(
-    tmp_path, monkeypatch, qapp,
-):
-    """起步恢复不按业务属性筛人：始终透传默认首位和保序去重候选列表，由恢复 wf 自行判定。"""
-    import lvjiang.core.history.daily as history
-    monkeypatch.setattr(history, "try_create_batch_run", lambda **_kw: None)
-    monkeypatch.setattr(history, "try_create_task_run", lambda **_kw: None)
-    monkeypatch.setattr(BatchReport, "write", lambda self: None)
-
-    save_user_metadata(User("u_incomplete", attributes={}), tmp_path)
-    save_user_metadata(
-        User("u_full", attributes={"account": "acc", "tail": ".com"}), tmp_path)
-    layout = Layout(
-        key="android", name="安卓", canvas=CanvasConfig(),
-        aspect="20:9", aspect_tolerance=0.015)
-    worker = BatchWorker(
-        _spec(
-            entries=("u_incomplete", "u_full"),
-            scripts=[BatchScript("task0", "任务0")],
-            prepare_wf=_PREPARE_WF,
-            allow_portrait=True,
-        ),
-        BatchContext(_SizedCapture((1080, 2400)), None, None, layout,
-                     target_kind="adb"),
-        SessionManager(tmp_path), lambda: False)
-    stages: list[tuple[str, dict]] = []
-
-    def run_stage(phase, _wf, _idx, _username, _state, *_args, **kwargs):
-        stages.append((phase, kwargs.get("extra_variables") or {}))
-        return BatchStageResult(state={})
-
-    monkeypatch.setattr(worker, "_run_script", lambda *_a, **_kw: {})
-    monkeypatch.setattr(worker, "_run_stage", run_stage)
-    monkeypatch.setattr(worker, "_save_result", lambda *_args: None)
-    worker.run()
-
-    recovery = stages[0][1]
-    assert stages[0][0] == "recover_unattended"
-    assert recovery["batch_recover_username"] == "u_incomplete"
-    assert recovery["batch_recover_candidates"] == ["u_incomplete", "u_full"]
-
-
-def test_landscape_start_keeps_single_user_shortcut(
-    tmp_path, monkeypatch, qapp,
-):
-    """横屏起步行为不变：不跑恢复，单用户直通也不补生命周期。"""
-    executed, stages = _run_start_scenario(
-        tmp_path, monkeypatch, size=(2400, 1080))
-
-    phases = [phase for phase, _ in stages]
-    assert "recover_unattended" not in phases
-    assert "prepare_item" not in phases
-    assert executed == ["task0"]
 
 
 def test_stage_abort_is_recorded_as_a_redirect_not_a_stage_error(

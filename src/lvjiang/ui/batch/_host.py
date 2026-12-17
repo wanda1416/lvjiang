@@ -46,7 +46,6 @@ if TYPE_CHECKING:
         _user_list: Any
         _rounds_spin: QSpinBox
         _unattended_check: QCheckBox
-        _allow_portrait_check: QCheckBox
         _lifecycle_panel: Any
 
         def _set_progress_column_widths(self) -> None: ...

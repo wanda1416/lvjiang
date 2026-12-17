@@ -153,23 +153,6 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
             self._show_start_error(unit_key_error)
             return
 
-        # 允许竖屏会先把目标恢复到公共初始界面，只有用户准备能再将其切入目标状态；
-        # 缺它时整批会在初始界面上逐条失败，所以在动目标之前就拦住。
-        if (
-            self._draft.allow_portrait
-            and config.workflows.recover_unattended
-            and not config.workflows.prepare_item
-        ):
-            from PyQt6.QtWidgets import QMessageBox
-            self._show_start_error(tr("允许竖屏需要先配置用户准备流程"))
-            QMessageBox.warning(
-                self, tr("无法开始批量任务"),
-                tr("「允许竖屏」启动时会先由异常恢复流程把目标恢复到公共初始界面，"
-                   "需要用户准备流程再进入目标状态。请先在「工具 → 批量配置」"
-                   "为该配置组配置用户准备流程。"),
-            )
-            return
-
         # 设备执行占用原本只在每个条目准备时获取，手机端正在跑任务时整批会逐条失败
         # 并重复同一句原因。这里先确认一次，占用就整批不启动。
         busy = self._device_busy()

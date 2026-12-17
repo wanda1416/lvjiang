@@ -1524,7 +1524,6 @@ class MainWindow(
                 variables=dict(req.params_override or {}),
                 owner=RunOwner.from_request(req),
                 unattended=bool(req.unattended),
-                allow_portrait=bool(req.allow_portrait),
                 exclusive_attrs=tuple(getattr(req, "exclusive_attrs", ()) or ()),
             )
             return bool(self._running)
@@ -1544,7 +1543,6 @@ class MainWindow(
                 parameter_overrides=dict(req.params_override) if req.params_override else None,
                 owner=RunOwner.from_request(req),
                 unattended=bool(req.unattended),
-                allow_portrait=bool(req.allow_portrait),
                 lifecycle=req.lifecycle,
                 exclusive_attrs=tuple(getattr(req, "exclusive_attrs", ()) or ()),
             )
@@ -1627,7 +1625,6 @@ class MainWindow(
         # 获取用户执行锁，并按既有语义记录跳过原因后继续。
         if not self._begin_automation(
             tr("批量执行"), username="", execution_scope="batch",
-            allow_portrait=spec.allow_portrait,
             check_device_busy=not prechecked_device_busy,
             owner=owner,
         ):

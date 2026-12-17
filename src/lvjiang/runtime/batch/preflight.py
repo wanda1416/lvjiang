@@ -158,13 +158,6 @@ def build_batch_run_spec_prune_only(
     if not entries:
         raise ValueError(f"批量配置组「{item.name}」没有可执行单元")
 
-    if (
-        draft.allow_portrait
-        and item.workflows.recover_unattended
-        and not item.workflows.prepare_item
-    ):
-        raise ValueError(f"批量配置组「{item.name}」开启允许竖屏时必须配置条目准备工作流")
-
     excluded = collect_exclusions(
         valid_users if attr_mode else entries,
         selected_task_ids,

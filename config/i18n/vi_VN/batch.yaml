@@ -74,7 +74,6 @@ batch:
   实际只选择一个用户单元时，直接执行任务，不调用调度流程: Khi chỉ chọn một đơn vị người dùng, chạy thẳng tác vụ không gọi luồng điều phối
   按属性调度时不适用：一个属性值可能对应多名用户，必须由用户准备流程选定并回传用户名，所以调度流程始终执行。切回「用户名」会恢复你原来的选择: 'Không áp dụng khi điều phối theo thuộc tính: một giá trị thuộc tính có thể ứng với nhiều người dùng nên luồng Chuẩn bị người dùng phải chọn và trả về tên người dùng, do đó luồng điều phối luôn chạy. Chuyển lại sang Tên người dùng sẽ khôi phục lựa chọn cũ.'
   按用户名调度，还是按用户资料的某个属性调度。它决定主页面候选列表的内容、调度流程契约和用户准备流程的合法性，所以属于配置组定义: Điều phối theo tên người dùng hay theo một thuộc tính hồ sơ. Nó quyết định danh sách ứng viên, hợp đồng luồng điều phối và tính hợp lệ của luồng Chuẩn bị người dùng nên thuộc định nghĩa nhóm cấu hình.
-  允许竖屏需要先配置用户准备流程: Cho phép màn hình dọc cần cấu hình luồng Chuẩn bị người dùng trước
   占用目标 {target}，用户 {user}: Mục tiêu {target} đang được giữ bởi {user}
   留空时直接使用当前单元用户名: Để trống để dùng trực tiếp tên người dùng của đơn vị
   用户选择: Chọn người dùng
@@ -93,8 +92,6 @@ batch:
   本次长时间无人看守时勾选：任务遇到异常暂停时不再等人，该任务按失败记录并跳过，随后由配置组的「异常恢复 wf」把目标恢复到公共初始界面，再继续下一个任务。确认、输入和选择仍等待用户交互: 'Chọn khi chạy tự động dài hạn: khi tạm dừng bất thường, tác vụ sẽ ghi thất bại và bỏ qua, luồng khôi phục đưa mục tiêu về màn hình khởi đầu chung rồi chạy tác vụ kế tiếp. Xác nhận, nhập liệu và lựa chọn vẫn chờ người dùng'
   需要先在「工具 → 批量配置」为本配置组配置「异常恢复 wf」：无人值守撞上异常暂停后要靠它把目标恢复到公共初始界面: Cần cấu hình luồng khôi phục cho nhóm này trong Công cụ → Cấu hình hàng loạt trước để đưa mục tiêu về màn hình khởi đầu chung sau tạm dừng bất thường
   安卓目标批量开始时若处于竖屏，只要交换宽高后与布局画布比例一致就允许启动；启动后先由配置组的「异常恢复」流程回到公共初始界面，再由「用户准备」流程进入目标状态。两者的流程都要在「工具 → 批量配置」里配置: 'Cho phép chạy hàng loạt ở chế độ dọc trên Android nếu đổi rộng/cao khớp tỷ lệ bố cục: Khôi phục đưa về màn hình khởi đầu chung rồi Chuẩn bị người dùng đưa vào trạng thái mục tiêu. Cấu hình cả hai trong Công cụ → Cấu hình hàng loạt'
-  需要先在「工具 → 批量配置」为本配置组配置「异常恢复」与「用户准备」流程，且切换模式不为「不切换直跑」：允许竖屏启动会先回到公共初始界面，没有用户准备就无法进入目标状态: Cần cấu hình Khôi phục và Chuẩn bị người dùng trong Công cụ → Cấu hình hàng loạt với chế độ khác Chạy thẳng không chuyển
-  「允许竖屏」启动时会先由异常恢复流程把目标恢复到公共初始界面，需要用户准备流程再进入目标状态。请先在「工具 → 批量配置」为该配置组配置用户准备流程。: Cho phép dọc sẽ đưa mục tiêu về màn hình khởi đầu chung qua Khôi phục và cần Chuẩn bị người dùng để vào trạng thái mục tiêu. Hãy cấu hình trong Công cụ → Cấu hình hàng loạt.
 batch_report:
   （执行通道中断，整批中止）: ' (kênh thực thi bị gián đoạn, toàn bộ lô đã hủy)'
   （用户中断）: (Người dùng ngắt)
@@ -119,7 +116,6 @@ common:
   执行轮数: Số lượt chạy
   指定排序: Sắp xếp theo
   无人值守: Không giám sát
-  允许竖屏: Cho phép màn hình dọc
   未配置: Chưa cấu hình
   用户名: Tên người dùng
   调度单元: Đơn vị điều phối

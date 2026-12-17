@@ -56,7 +56,7 @@ def test_rename_failure_keeps_journal_and_restart_converges(tmp_path, monkeypatc
         json.dumps({
             "alert_history": {"tester:credits:orange:current": "2026-11-10"},
             "batch": {"drafts": {"group": {
-                "rounds": 1, "unattended": False, "allow_portrait": False,
+                "rounds": 1, "unattended": False,
                 "workflow_params": {"prepare_item": {
                     "profile_key": "stock:credits", "max_roll_account": 5}},
             }}},

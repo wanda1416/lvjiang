@@ -74,7 +74,6 @@ batch:
   实际只选择一个用户单元时，直接执行任务，不调用调度流程: Com apenas uma unidade de usuário, executa as tarefas diretamente sem chamar os fluxos de agendamento
   按属性调度时不适用：一个属性值可能对应多名用户，必须由用户准备流程选定并回传用户名，所以调度流程始终执行。切回「用户名」会恢复你原来的选择: 'Não aplicável ao agendamento por atributo: um valor pode corresponder a vários usuários, portanto o fluxo Preparar usuário deve selecionar e retornar um nome de usuário e os fluxos sempre são executados. Voltar para Nome de usuário restaura sua escolha.'
   按用户名调度，还是按用户资料的某个属性调度。它决定主页面候选列表的内容、调度流程契约和用户准备流程的合法性，所以属于配置组定义: Agendar por nome de usuário ou por um atributo do perfil. Define a lista de candidatos, o contrato dos fluxos e a validade de Preparar usuário, pertencendo à definição do grupo.
-  允许竖屏需要先配置用户准备流程: Permitir retrato requer um fluxo Preparar usuário
   占用目标 {target}，用户 {user}: Alvo {target} ocupado pelo usuário {user}
   留空时直接使用当前单元用户名: Deixe vazio para usar diretamente o usuário da unidade
   用户选择: Seleção de usuário
@@ -93,8 +92,6 @@ batch:
   本次长时间无人看守时勾选：任务遇到异常暂停时不再等人，该任务按失败记录并跳过，随后由配置组的「异常恢复 wf」把目标恢复到公共初始界面，再继续下一个任务。确认、输入和选择仍等待用户交互: 'Marque para execução autônoma prolongada: em pausa anormal a tarefa é marcada como falha e pulada, o fluxo de recuperação restaura o alvo para a tela inicial comum e segue para a próxima tarefa. Confirmações, entradas e escolhas continuam aguardando interação'
   需要先在「工具 → 批量配置」为本配置组配置「异常恢复 wf」：无人值守撞上异常暂停后要靠它把目标恢复到公共初始界面: Configure primeiro o fluxo de recuperação deste grupo em "Ferramentas → Configuração em lote" para restaurar o alvo à tela inicial comum após uma pausa anormal
   安卓目标批量开始时若处于竖屏，只要交换宽高后与布局画布比例一致就允许启动；启动后先由配置组的「异常恢复」流程回到公共初始界面，再由「用户准备」流程进入目标状态。两者的流程都要在「工具 → 批量配置」里配置: 'Permite iniciar em retrato no Android se trocar largura/altura corresponder à proporção do layout: Recuperação retorna à tela inicial comum e Preparar usuário entra no estado alvo. Configure ambos em Ferramentas → Configuração em lote'
-  需要先在「工具 → 批量配置」为本配置组配置「异常恢复」与「用户准备」流程，且切换模式不为「不切换直跑」：允许竖屏启动会先回到公共初始界面，没有用户准备就无法进入目标状态: Configure Recuperação e Preparar usuário em Ferramentas → Configuração em lote com modo diferente de "Executar sem trocar"
-  「允许竖屏」启动时会先由异常恢复流程把目标恢复到公共初始界面，需要用户准备流程再进入目标状态。请先在「工具 → 批量配置」为该配置组配置用户准备流程。: '"Permitir retrato" usa Recuperação para voltar à tela inicial comum ao iniciar e exige Preparar usuário para entrar no estado alvo. Configure em Ferramentas → Configuração em lote.'
 batch_report:
   （执行通道中断，整批中止）: ' (canal de execução interrompido, lote abortado)'
   （用户中断）: (Interrompido pelo usuário)
@@ -119,7 +116,6 @@ common:
   执行轮数: Rodadas
   指定排序: Ordenar por
   无人值守: Modo autônomo
-  允许竖屏: Permitir retrato
   未配置: não configurado
   用户名: Nome de usuário
   调度单元: Unidade de agendamento

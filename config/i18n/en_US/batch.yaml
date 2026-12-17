@@ -74,7 +74,6 @@ batch:
   实际只选择一个用户单元时，直接执行任务，不调用调度流程: Run tasks directly without schedule flows when only one user unit is selected
   按属性调度时不适用：一个属性值可能对应多名用户，必须由用户准备流程选定并回传用户名，所以调度流程始终执行。切回「用户名」会恢复你原来的选择: 'Not applicable for attribute scheduling: one attribute value may map to multiple users, so the User Prepare flow must select and return a username and schedule flows always run. Switching back to Username restores your previous choice.'
   按用户名调度，还是按用户资料的某个属性调度。它决定主页面候选列表的内容、调度流程契约和用户准备流程的合法性，所以属于配置组定义: Schedule by username or by a user profile attribute. It determines the candidate list, schedule flow contract, and User Prepare flow validity, so it belongs to the group definition.
-  允许竖屏需要先配置用户准备流程: Allow Portrait requires a User Prepare flow
   占用目标 {target}，用户 {user}: Target {target} held by user {user}
   留空时直接使用当前单元用户名: Leave empty to use the unit username directly
   用户选择: User Selection
@@ -93,8 +92,6 @@ batch:
   本次长时间无人看守时勾选：任务遇到异常暂停时不再等人，该任务按失败记录并跳过，随后由配置组的「异常恢复 wf」把目标恢复到公共初始界面，再继续下一个任务。确认、输入和选择仍等待用户交互: 'Check when leaving the machine unattended for a long time: on an abnormal pause the task no longer waits — it''s recorded as failed and skipped, then the group''s recovery workflow restores the target to the common initial screen and the next task runs. Confirmations, inputs and choices still wait for interaction'
   需要先在「工具 → 批量配置」为本配置组配置「异常恢复 wf」：无人值守撞上异常暂停后要靠它把目标恢复到公共初始界面: 'First configure this group''s "recovery workflow" in "Tools → Batch Configuration": unattended mode relies on it to restore the target to the common initial screen after an abnormal pause'
   安卓目标批量开始时若处于竖屏，只要交换宽高后与布局画布比例一致就允许启动；启动后先由配置组的「异常恢复」流程回到公共初始界面，再由「用户准备」流程进入目标状态。两者的流程都要在「工具 → 批量配置」里配置: If an Android target starts in portrait mode, batch execution is allowed when swapping width/height matches the layout aspect ratio; the group's Recovery flow first returns to the common initial screen, then the User Prepare flow enters the target state. Configure both in Tools → Batch Config.
-  需要先在「工具 → 批量配置」为本配置组配置「异常恢复」与「用户准备」流程，且切换模式不为「不切换直跑」：允许竖屏启动会先回到公共初始界面，没有用户准备就无法进入目标状态: 'Configure both Recovery and User Prepare flows for this group in Tools → Batch Config first, with switch mode not set to Run without switching: Allow Portrait returns to the common initial screen on startup and requires User Prepare to enter the target state.'
-  「允许竖屏」启动时会先由异常恢复流程把目标恢复到公共初始界面，需要用户准备流程再进入目标状态。请先在「工具 → 批量配置」为该配置组配置用户准备流程。: Allow Portrait uses the Recovery flow to restore the target to the common initial screen on startup and requires a User Prepare flow to enter the target state. Please configure a User Prepare flow for this group in Tools → Batch Config.
 batch_report:
   （执行通道中断，整批中止）: ' (execution channel lost, batch aborted)'
   （用户中断）: (User Interrupted)
@@ -119,7 +116,6 @@ common:
   执行轮数: Rounds
   指定排序: Sort by
   无人值守: Unattended
-  允许竖屏: Allow Portrait
   未配置: not configured
   用户名: Username
   调度单元: Scheduling unit

@@ -475,30 +475,16 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
             for run_idx, username in enumerate(self._usernames)
         ]
         total = len(visits)
-        portrait_start = self._needs_portrait_recovery()
-        use_lifecycle = (
-            not (
-                len(self._usernames) == 1
-                and self._spec.skip_lifecycle_for_single_item
-            )
-            or portrait_start
+        use_lifecycle = not (
+            len(self._usernames) == 1
+            and self._spec.skip_lifecycle_for_single_item
         )
-        if portrait_start and not self._spec.workflows.prepare_item:
-            # 启动会先把目标恢复到公共初始界面；没有条目准备就无法进入目标状态，
-            # 整批只会在初始界面上逐条失败。UI 与快照都会先拦，这里是外部入口的兜底。
-            raise RuntimeError(
-                "允许竖屏需要条目准备工作流：启动会先回到公共初始界面，"
-                "没有条目准备无法进入目标状态。"
-                "请先在「工具 → 批量配置」为该配置组配置条目准备 wf")
         self._log(f"[批量] 开始：{len(self._usernames)} 用户 × "
                       f"{len(self._scripts)} 脚本 × {rounds} 轮")
         self._log("[批量] 执行用户：" + "、".join(self._usernames))
         self._log("[批量] 执行任务：" + "、".join(
             script.name for script in self._scripts))
-        if portrait_start:
-            self._log("[批量] 启动画面为竖屏：本次强制使用批量生命周期，"
-                      "先执行异常恢复再按条目执行准备")
-        elif not use_lifecycle:
+        if not use_lifecycle:
             self._log("[批量] 单用户直通：跳过批量生命周期工作流")
         for run_idx, username in enumerate(self._usernames):
             for script in self._scripts:
@@ -526,8 +512,6 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
         report.start_batch()
 
         batch_state: dict = {}
-        if portrait_start:
-            batch_state = self._recover_to_login_at_start(batch_state)
         can_run = True
         if use_lifecycle:
             setup = self._run_stage(
@@ -1050,8 +1034,6 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
         )
         report.start_batch()
         batch_state: dict = {}
-        if self._needs_portrait_recovery():
-            batch_state = self._recover_to_login_at_start(batch_state)
         setup = self._run_stage(
             "batch_setup", self._spec.workflows.batch_setup,
             -1, "", batch_state)

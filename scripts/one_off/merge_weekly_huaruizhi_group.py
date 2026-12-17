@@ -82,7 +82,6 @@ def main() -> int:
         order=list(ACCOUNTS), checked=list(ACCOUNTS))
     draft.rounds = 100
     draft.unattended = False
-    draft.allow_portrait = True
     draft.workflow_params["prepare_item"] = {
         "profile_key": SORT_KEY,
         "max_roll_account": 50,

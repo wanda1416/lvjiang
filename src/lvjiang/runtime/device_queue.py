@@ -40,7 +40,6 @@ class DeviceQueuePackage:
     skip_lifecycle_for_single_item: bool = True
     switch_mode: str = "auto"
     unattended: bool = False
-    allow_portrait: bool = False
     #: 可选不透明映射：``unit_slot_key -> 调用方单元 ID``，供结果回填精准匹配。
     unit_ids: dict[str, str] = field(default_factory=dict)
 
@@ -60,7 +59,6 @@ class DeviceQueuePackage:
             "skip_lifecycle_for_single_item": bool(self.skip_lifecycle_for_single_item),
             "switch_mode": self.switch_mode,
             "unattended": bool(self.unattended),
-            "allow_portrait": bool(self.allow_portrait),
             "unit_ids": dict(self.unit_ids),
         }
 
@@ -150,7 +148,6 @@ class DeviceQueuePackage:
             ),
             switch_mode=switch_mode,
             unattended=bool(raw.get("unattended", False)),
-            allow_portrait=bool(raw.get("allow_portrait", False)),
             unit_ids=unit_ids,
         )
 

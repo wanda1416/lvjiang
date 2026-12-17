@@ -113,35 +113,28 @@ def canvas_aspect_matches(
     layout: Layout | None,
     width: float,
     height: float,
-    *,
-    allow_portrait: bool = False,
-) -> tuple[bool, bool]:
-    """判断截图尺寸与布局声明的画布宽高比是否相容。
+) -> bool:
+    """判断截图尺寸与布局声明的画布宽高比是否相容（忽略横竖屏方向）。
 
-    返回 ``(是否通过, 是否由交换宽高后的竖屏匹配通过)``。``allow_portrait``
-    为真时，正常比较失败后会把宽高互换，再按同一套画布比例与容差比较；
-    只有交换后通过才标记为竖屏匹配。未声明宽高比、尺寸非法时放行——门禁
-    只拦已知错配，不拦「还不知道」。
+    正常比较与宽高互换比较任一在容差内即放行；未声明宽高比、尺寸非法时
+    也放行——门禁只拦已知的比例错配（如 16:9 配 20:9），不拦横竖屏朝向。
     """
     if layout is None or not layout.aspect or width <= 0 or height <= 0:
-        return True, False
+        return True
     try:
         expected = parse_aspect_ratio(layout.aspect)
     except ValueError:
-        return True, False
+        return True
     if expected is None:
-        return True, False
+        return True
     canvas = layout.canvas
     deviation = canvas_aspect_deviation(
         expected, canvas.w_ratio * width, canvas.h_ratio * height)
     if deviation is None or deviation <= layout.aspect_tolerance:
-        return True, False
-    if allow_portrait:
-        swapped = canvas_aspect_deviation(
-            expected, canvas.w_ratio * height, canvas.h_ratio * width)
-        if swapped is not None and swapped <= layout.aspect_tolerance:
-            return True, True
-    return False, False
+        return True
+    swapped = canvas_aspect_deviation(
+        expected, canvas.w_ratio * height, canvas.h_ratio * width)
+    return swapped is not None and swapped <= layout.aspect_tolerance
 
 
 @dataclass(frozen=True)

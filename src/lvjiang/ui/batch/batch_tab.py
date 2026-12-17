@@ -287,10 +287,6 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         self._unattended_check = QCheckBox()
         self._unattended_check.toggled.connect(self._on_unattended_toggled)
         summary_form.addRow(tr_label('无人值守'), self._unattended_check)
-        self._allow_portrait_check = QCheckBox()
-        self._allow_portrait_check.toggled.connect(
-            self._on_allow_portrait_toggled)
-        summary_form.addRow(tr_label('允许竖屏'), self._allow_portrait_check)
         self._workflow_labels: dict[str, QLabel] = {}
         for key, label in (
             ("batch_setup", tr("批次准备") + "："),
@@ -767,7 +763,6 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         self._summary_form.setRowVisible(self._profile_sort_label, user_unit)
         recover_wf = (item.workflows.recover_unattended
                       if item is not None else "")
-        prepare_wf = (item.workflows.prepare_item if item is not None else "")
         self._switch_mode_combo.blockSignals(True)
         mode_idx = self._switch_mode_combo.findData(self._draft.switch_mode)
         self._switch_mode_combo.setCurrentIndex(mode_idx if mode_idx >= 0 else 0)
@@ -784,23 +779,6 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         ) if recover_wf else tr(
             "需要先在「工具 → 批量配置」为本配置组配置「异常恢复 wf」：无人值守"
             "撞上异常暂停后要靠它把目标恢复到公共初始界面"))
-        # 允许竖屏会先把目标恢复到公共初始界面，所以还要有用户准备将其切入目标状态。
-        portrait_ready = bool(
-            recover_wf and prepare_wf and self._draft.switch_mode != "never"
-        )
-        self._allow_portrait_check.blockSignals(True)
-        self._allow_portrait_check.setChecked(
-            self._draft.allow_portrait and portrait_ready)
-        self._allow_portrait_check.blockSignals(False)
-        self._allow_portrait_check.setEnabled(portrait_ready)
-        self._allow_portrait_check.setToolTip(tr(
-            "安卓目标批量开始时若处于竖屏，只要交换宽高后与布局画布比例一致就"
-            "允许启动；启动后先由配置组的「异常恢复」流程回到公共初始界面，再由"
-            "「用户准备」流程进入目标状态。两者的流程都要在「工具 → 批量配置」里配置"
-        ) if portrait_ready else tr(
-            "需要先在「工具 → 批量配置」为本配置组配置「异常恢复」与"
-            "「用户准备」流程，且切换模式不为「不切换直跑」：允许竖屏启动会先回到"
-            "公共初始界面，没有用户准备就无法进入目标状态"))
         for key, label in self._workflow_labels.items():
             path = getattr(item.workflows, key) if item is not None else ""
             if key == "select_user" and not path and user_unit:
@@ -895,26 +873,10 @@ class BatchTab(_BatchExecutionMixin, QWidget):
             mode if mode in {"auto", "always", "never"} else "auto"
         )
         self._save_draft()
-        if self._item is not None:
-            recover_wf = self._item.workflows.recover_unattended
-            prepare_wf = self._item.workflows.prepare_item
-            portrait_ready = bool(
-                recover_wf and prepare_wf and self._draft.switch_mode != "never"
-            )
-            self._allow_portrait_check.blockSignals(True)
-            self._allow_portrait_check.setChecked(
-                self._draft.allow_portrait and portrait_ready)
-            self._allow_portrait_check.blockSignals(False)
-            self._allow_portrait_check.setEnabled(portrait_ready)
 
     def _on_unattended_toggled(self, checked: bool) -> None:
         self._draft.unattended = bool(checked)
         self._save_draft()
-
-    def _on_allow_portrait_toggled(self, checked: bool) -> None:
-        self._draft.allow_portrait = bool(checked)
-        self._save_draft()
-
     def _unit_candidates(self, config: BatchConfigItem) -> list[str]:
         if config.execution_unit_key == "user":
             return list(config.usernames)

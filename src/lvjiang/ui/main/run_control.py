@@ -334,7 +334,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
 
     def _begin_automation(
         self, name: str, *, username: str | None = None,
-        execution_scope: str = "daily", allow_portrait: bool = False,
+        execution_scope: str = "daily",
         check_device_busy: bool = True, owner: RunOwner | None = None,
         exclusive_attrs: tuple[str, ...] = (),
     ) -> bool:
@@ -389,9 +389,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             self.statusBar().showMessage(admin_error)
             self._show_workflow_start_error(admin_error, scope=execution_scope)
             return False
-        aspect_error = self._layout_aspect_error(
-            allow_portrait=(
-                allow_portrait and target is not None and target.kind == "adb"))
+        aspect_error = self._layout_aspect_error()
         if aspect_error:
             self.statusBar().showMessage(aspect_error)
             self._show_workflow_start_error(aspect_error, scope=execution_scope)
@@ -550,15 +548,12 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             "请关闭律匠，右键选择「以管理员身份运行」，然后重新执行。"
         ).format(name=plan.name)
 
-    def _layout_aspect_error(self, *, allow_portrait: bool = False) -> str:
+    def _layout_aspect_error(self) -> str:
         """返回画布宽高比不符合布局声明的说明；空串表示通过。
 
-        布局声明了画布尺寸（如 20:9）却对不上，说明目标窗口或设备的画面形态跟这个
-        布局压根不是一路的——最典型的是端游窗口模式选了「桌面全屏」，或者设备不是
-        20:9。这种错配不会报错，只会让所有坐标整体偏移，所以在启动前拦住。
-
-        ``allow_portrait`` 为真时（仅安卓批量开启），宽高交换后能匹配的竖屏画面
-        也放行——客户端还没起来时设备就是竖屏，属于正常的临时形态。
+        忽略横竖屏方向：``canvas_aspect_matches`` 会在正常与宽高互换两种朝向
+        中任一匹配即放行，因此仍可拦住比例错配（如 16:9 配 20:9 或桌面全屏），
+        不会因为手机暂处竖屏或省流待机预填物理竖屏尺寸而误拒启动。
 
         未声明尺寸、未定位窗口、拿不到截图尺寸时一律放行：门禁只拦已知的错配，
         不拦「还不知道」。
@@ -583,9 +578,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         except Exception as exc:  # noqa: BLE001
             logger.debug(f"取截图尺寸失败，跳过画布尺寸校验: {exc}")
             return ""
-        passed, _ = canvas_aspect_matches(
-            layout, float(width), float(height), allow_portrait=allow_portrait)
-        if passed:
+        if canvas_aspect_matches(layout, float(width), float(height)):
             return ""
         expected = parse_aspect_ratio(layout.aspect)
         if expected is None:
@@ -1329,7 +1322,6 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         parameter_overrides=None,
         owner: RunOwner | None = None,
         unattended: bool | None = None,
-        allow_portrait: bool = False,
         lifecycle: Any = None,
         exclusive_attrs: tuple[str, ...] = (),
     ):
@@ -1432,7 +1424,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             return
 
         if not self._begin_automation(
-            flow_name, username=username, allow_portrait=allow_portrait, owner=owner,
+            flow_name, username=username, owner=owner,
             exclusive_attrs=exclusive_attrs,
         ):
             return
@@ -1575,7 +1567,6 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         variables: dict[str, Any],
         owner: RunOwner | None = None,
         unattended: bool = False,
-        allow_portrait: bool = False,
         exclusive_attrs: tuple[str, ...] = (),
     ) -> None:
         """执行一次生命周期 hook（不写任务历史、不保存 session）。"""
@@ -1594,7 +1585,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             return
         if not self._begin_automation(
             hook_wf, username=username, execution_scope="daily",
-            allow_portrait=allow_portrait, owner=owner,
+            owner=owner,
             exclusive_attrs=exclusive_attrs,
         ):
             return

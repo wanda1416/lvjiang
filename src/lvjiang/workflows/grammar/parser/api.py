@@ -58,9 +58,9 @@ def _preprocess_line_continuation(text: str) -> tuple[str, list[int]]:
     也 %ignore 掉它），既不参与计数，也不会把注释文字带进续行之后的逻辑行——
     括号内的 `[1, # 注释` 换行时才不会连下一行的内容一起被注释吃掉。
 
-    字符串转义口径以文法为准：``STRING`` 是 ``"[^"\\n]*"``，不支持 ``\\"``
-    转义，因此这里遇到 ``"`` 一律翻转字符串状态——曾经按 ``\\"`` 判转义，
-    与词法层分叉，含反斜杠的字符串会在预处理和解析两端得到不同结论。
+    字符串转义口径以文法为准：``STRING`` 是 ``"(?:[^"\\\\\\n]|\\\\.)*"``，支持 ``\\"``
+    与 ``\\\\`` 等转义，因此字符串内遇到反斜杠时会连同后续一个非换行字符一并跳过，
+    避免把转义引号误判成字符串边界。
     """
     result: list[str] = []
     origin: list[int] = []
@@ -81,6 +81,12 @@ def _preprocess_line_continuation(text: str) -> tuple[str, list[int]]:
                 i += 1
                 continue  # 注释内容整段丢弃
             in_comment = False  # 换行结束注释，下面按普通换行处理
+        if in_string and ch == '\\' and i + 1 < len(text) and text[i + 1] not in ('\n', '\r'):
+            # 字符串内转义序列（如 \"、\\）：两字符原样透传，不翻转 in_string
+            emit(ch, i)
+            emit(text[i + 1], i + 1)
+            i += 2
+            continue
         if ch == '"':
             in_string = not in_string
             emit(ch, i)

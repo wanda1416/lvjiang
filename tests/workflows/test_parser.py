@@ -834,3 +834,43 @@ def test_new_1_0_converged_syntax_parses():
         'goto start\n'
     )
     assert len(program.body) == 13
+
+
+def test_string_escaped_quote_with_comment_and_line_continuation():
+    """续行预处理必须识别字符串内转义引号，不把后续 # 当注释或把 \\ 续行吃坏。"""
+    prog1 = parse_text('log "a\\"b # c"\n')
+    assert prog1.body[0].message.value == 'a"b # c'
+
+    prog2 = parse_text('$s = concat("a\\"b", \\\n    "c")\n')
+    assert len(prog2.body) == 1
+
+    from lark.exceptions import LarkError
+
+    with pytest.raises(LarkError):
+        parse_text('$s = "a\\"\nb"\n')
+
+
+def test_mod_non_numeric_and_unary_minus_offset(tmp_path):
+    """mod() 对非数字/null 模数与 % 同样按 0 报错；一元负号支持 Offset。"""
+    from lvjiang.core.layout.coord_types import Offset
+    from lvjiang.workflows.engine import WorkflowEngine
+    from lvjiang.workflows.engine.signals import WorkflowUserError
+
+    engine = WorkflowEngine(capture=None, ocr=None, input_ctrl=None, layout=None)
+    for idx, code in enumerate([
+        '$x = mod(5, "abc")\n',
+        '$x = mod(5, null)\n',
+        '$x = 5 % "abc"\n',
+    ]):
+        wf = tmp_path / f"mod_{idx}.wf"
+        wf.write_text(code, encoding="utf-8")
+        with pytest.raises(WorkflowUserError):
+            engine.execute(wf)
+
+    neg_wf = tmp_path / "neg_offset.wf"
+    neg_wf.write_text('$neg = -$delta\n', encoding="utf-8")
+    engine.execute(
+        neg_wf,
+        initial_variables={"delta": Offset(0.1, -0.2)},
+    )
+    assert engine.variables["neg"] == Offset(-0.1, 0.2)

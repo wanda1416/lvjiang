@@ -392,6 +392,13 @@ class _EvalMixin(_EngineMixinBase):
                     return left - right
                 if isinstance(left, Offset) and isinstance(right, Offset):
                     return left - right
+                if (
+                    left == 0
+                    and isinstance(left, (int, float))
+                    and not isinstance(left, bool)
+                    and isinstance(right, Offset)
+                ):
+                    return -right
             case "*":
                 if isinstance(left, Offset) and isinstance(right, (int, float)):
                     return left * right

@@ -298,7 +298,7 @@ class WfHighlighter(QSyntaxHighlighter):
             (r"\$[A-Za-z_][A-Za-z0-9_]*", _fmt("#001080")),
             (r"@[A-Za-z_][A-Za-z0-9_]*", _fmt("#795e26")),
             (r"\[[^\]\n]+\]", _fmt("#267f99")),
-            (r"\"[^\"\n]*\"", _fmt("#a31515")),
+            (r"\"(?:[^\"\\\n]|\\.)*\"", _fmt("#a31515")),
             (r"#%.*$", _fmt("#008000", italic=True)),
             (r"#(?!%).*$", _fmt("#6a9955", italic=True)),
         ]

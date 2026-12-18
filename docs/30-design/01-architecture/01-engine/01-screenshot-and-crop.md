@@ -138,9 +138,9 @@ self._coord_meta[var_name] = {r.key: r for r in regions}
 ```
 eval $slots = ["material_1", "material_2", "material_3", "material_4",
                "material_5", "material_6", "material_7"]
-for slot_name in $slots
+for $slot_name in $slots
     recognize [equip_tune_detail].$slot_name as $m   # ← 每次循环都截一次屏!
-    if $m[$slot_name] equals $material_name
+    if $m[$slot_name] == $material_name
         ...
     end
 end
@@ -156,8 +156,8 @@ end
 ```
 recognize [equip_tune_detail].[material_1, material_2, material_3, material_4,
                               material_5, material_6, material_7] as $m
-for slot_name in $slots
-    if $m[$slot_name] equals $material_name
+for $slot_name in $slots
+    if $m[$slot_name] == $material_name
         eval $found = $slot_name
         collect $found as "slot_name"
         return

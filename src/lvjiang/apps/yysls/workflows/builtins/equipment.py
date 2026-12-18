@@ -261,7 +261,7 @@ def _evaluate(equip_data: dict, *args) -> dict:
     .wf 用法:
         eval $equip = to_equipment($scan)
         eval $result = evaluate($equip)
-        if $result.rating equals "顶级"
+        if $result.rating == "顶级"
             log "顶级装备！"
         end
     """

@@ -588,3 +588,67 @@ def test_resolve_hook_display_name() -> None:
         username="",
         variables={},
     ) == "custom/hook.wf"
+
+
+def test_refresh_current_progress_ui_clears_stale_status_bar_only_when_owned() -> None:
+    """切到空闲/暂停/批量目标时应清掉本模块写入的单任务进度，但不冲掉其他状态栏提示。"""
+    from types import SimpleNamespace
+
+    from lvjiang.ui.main.run_control import RunControlMixin
+    from lvjiang.workflows.progress import ProgressView
+
+    class _FakeStatusBar:
+        def __init__(self) -> None:
+            self.msg = ""
+
+        def showMessage(self, text: str) -> None:
+            self.msg = text
+
+        def currentMessage(self) -> str:
+            return self.msg
+
+        def clearMessage(self) -> None:
+            self.msg = ""
+
+    class _FakeHost:
+        def __init__(self) -> None:
+            self._daily_progress_widget = None
+            self._batch_tab = None
+            self._current_run_context = None
+            self._status_bar = _FakeStatusBar()
+            self._status_bar_progress_text = ""
+
+        def statusBar(self) -> _FakeStatusBar:
+            return self._status_bar
+
+        _clear_progress_status_bar_message = RunControlMixin._clear_progress_status_bar_message
+        _refresh_current_progress_ui = RunControlMixin._refresh_current_progress_ui
+
+    host = _FakeHost()
+    view = ProgressView(mode="explicit", current=2, total=5, ratio=0.4, elapsed_ms=10_000)
+    host._current_run_context = SimpleNamespace(
+        name="任务A",
+        metadata={},
+        state=SimpleNamespace(value="running"),
+        progress_view=lambda: view,
+    )
+    host._refresh_current_progress_ui()
+    assert "任务A" in host._status_bar.msg
+
+    # 切换到空闲目标：自动清掉旧进度文案
+    host._current_run_context = None
+    host._refresh_current_progress_ui()
+    assert host._status_bar.msg == ""
+
+    # 切到其他目标前若状态栏已被别的提示覆盖，不得误清
+    host._current_run_context = SimpleNamespace(
+        name="任务A",
+        metadata={},
+        state=SimpleNamespace(value="running"),
+        progress_view=lambda: view,
+    )
+    host._refresh_current_progress_ui()
+    host._status_bar.showMessage("配置已保存")
+    host._current_run_context = None
+    host._refresh_current_progress_ui()
+    assert host._status_bar.msg == "配置已保存"

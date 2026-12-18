@@ -113,7 +113,7 @@ for $item in $items
 end
 
 # 遍历结果
-for k in keys($counts)
+for $k in keys($counts)
     log concat($k, ": ", $counts[$k])
 end
 

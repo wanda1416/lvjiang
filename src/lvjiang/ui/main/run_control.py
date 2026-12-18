@@ -2031,6 +2031,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             batch_widget = getattr(batch_tab, "_task_progress_widget", None) if batch_tab is not None else None
             if batch_widget is not None:
                 batch_widget.clear()
+            self._clear_progress_status_bar_message()
             return
         self._refresh_current_progress_ui()
         self._update_target_progress_cells()
@@ -2068,6 +2069,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
                 batch_widget = getattr(batch_tab, "_task_progress_widget", None) if batch_tab is not None else None
                 if batch_widget is not None:
                     batch_widget.clear()
+            self._clear_progress_status_bar_message()
             return
         batch_widget = getattr(batch_tab, "_task_progress_widget", None) if batch_tab is not None else None
         if batch_widget is not None:
@@ -2080,9 +2082,21 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             from ..execution.progress_widget import format_status_bar_progress
             status_bar = self.statusBar()
             if status_bar is not None:
-                status_bar.showMessage(
-                    format_status_bar_progress(ctx.name, view, paused=paused)
-                )
+                msg = format_status_bar_progress(ctx.name, view, paused=paused)
+                self._status_bar_progress_text = msg
+                status_bar.showMessage(msg)
+        else:
+            self._clear_progress_status_bar_message()
+
+    def _clear_progress_status_bar_message(self) -> None:
+        """仅当状态栏仍显示本模块写入的单任务进度时才清空，不冲掉其他提示。"""
+        last = self._status_bar_progress_text if hasattr(self, "_status_bar_progress_text") else ""
+        if not last:
+            return
+        self._status_bar_progress_text = ""
+        status_bar = self.statusBar() if hasattr(self, "statusBar") else None
+        if status_bar is not None and status_bar.currentMessage() == last:
+            status_bar.clearMessage()
 
     # ─── 运行事件广播（插件订阅） ──────────────────────────
 

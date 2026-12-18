@@ -388,3 +388,26 @@ def test_document_symbol_range_ignores_single_line_guards(parse_cache_server):
     assert symbols[0].range.start.line == 0
     assert symbols[0].range.end.line == 6
     _assert_selection_inside(symbols[0])
+
+
+def test_folding_range_ignores_env_single_line_guard(parse_cache_server):
+    # 单行 env:"..." -> 守卫没有 end，不应产出折叠区，也不应吃掉后续块的 end。
+    guard_only = 'env:"android" -> log "hi"\n'
+    only_ranges: list = []
+    parse_cache_server._collect_block_ranges(
+        parse_text(guard_only).body, only_ranges, guard_only.splitlines(),
+    )
+    assert only_ranges == []
+
+    text = (
+        'env:"android" -> log "hi"\n'
+        "if $flag\n"
+        '    log "ok"\n'
+        "end\n"
+    )
+    program = parse_text(text)
+    ranges: list = []
+    parse_cache_server._collect_block_ranges(program.body, ranges, text.splitlines())
+    assert len(ranges) == 1
+    assert ranges[0].start_line > 0
+    assert ranges[0].end_line == 3

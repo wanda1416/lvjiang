@@ -353,7 +353,7 @@ def _profile_model(_engine, key: str, *args) -> str:
 
     .wf 用法:
         eval $model = profile_model("weekly_task")
-        if $model equals "quota"
+        if $model == "quota"
             log "这是配额类型"
         end
     """

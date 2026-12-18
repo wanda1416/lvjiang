@@ -36,8 +36,10 @@ def _mod(a, b, *args):
     from ..engine.signals import WorkflowUserError
 
     a_num, b_num = to_number(a), to_number(b)
-    if a_num is None or b_num is None:
-        return 0
+    if a_num is None:
+        a_num = 0
+    if b_num is None:
+        b_num = 0
     if b_num == 0:
         raise WorkflowUserError(
             f"取模不合法: mod({a}, 0)。请检查模数变量是否可能为 0")

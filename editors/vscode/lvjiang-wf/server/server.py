@@ -674,9 +674,9 @@ def _collect_block_ranges(body: list, result: list[FoldingRange],
             if start_line <= 0:
                 continue
 
-        # 单行守卫（if ... -> statement）会复用 If AST，但源文本没有 end，不是可折叠块。
+        # 单行守卫（if ... -> / env:"..." ->）会复用 If AST，但源文本没有 end，不是可折叠块。
         if (isinstance(stmt, If) and source_lines
-                and re.match(r"\s*if\b.*->", source_lines[start_line - 1])):
+                and re.match(r"\s*(?:if\b|env\s*:).*->", source_lines[start_line - 1])):
             continue
 
         # Find the max line_no in all nested statements, then +1 for 'end'

@@ -147,6 +147,7 @@ def test_legacy_database_migrates_without_losing_records(tmp_path):
     assert record.task_run_id == "legacy-run"
     assert record.target_id == ""
     assert record.target_kind == ""
+    assert record.active_duration_ms is None
 
 
 def test_status_filters_before_limit_and_keeps_batch_task_count(tmp_path):

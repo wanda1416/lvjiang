@@ -17,6 +17,7 @@ from loguru import logger
 from ... import constants
 from ..db import Database, Migration, Schema
 from ..fs_util import dated_output_dir
+from ..timing import ActiveClock
 
 
 def default_db_path() -> Path:
@@ -87,6 +88,7 @@ class TaskRunRecord:
     environment: str = ""
     layout: str = ""
     input_kind: str = ""
+    active_duration_ms: int | None = None
 
 
 @dataclass(frozen=True)
@@ -104,6 +106,7 @@ class BatchRunRecord:
     target_id: str = ""
     target_kind: str = ""
     target_label: str = ""
+    active_duration_ms: int | None = None
 
 
 @dataclass(frozen=True)
@@ -184,9 +187,19 @@ def _migration_2(conn: sqlite3.Connection) -> None:
         conn.execute(statement)
 
 
+def _migration_3(conn: sqlite3.Connection) -> None:
+    """为任务与批次记录增加扣除暂停后的实际运行耗时。"""
+    for statement in (
+        "ALTER TABLE task_runs ADD COLUMN active_duration_ms INTEGER DEFAULT NULL",
+        "ALTER TABLE batch_runs ADD COLUMN active_duration_ms INTEGER DEFAULT NULL",
+    ):
+        conn.execute(statement)
+
+
 _MIGRATIONS = (
     (1, "initial task history schema", _migration_1),
     (2, "track execution target snapshot", _migration_2),
+    (3, "track active duration excluding pauses", _migration_3),
 )
 
 SCHEMA = Schema(
@@ -209,6 +222,11 @@ class TaskHistoryRepository:
         return self._db.version()
 
     def create_task_run(self, record: TaskRunRecord) -> None:
+        active_ms = (
+            None
+            if record.active_duration_ms is None
+            else max(0, int(record.active_duration_ms))
+        )
         with self._db.transaction() as conn:
             conn.execute("""
                 INSERT INTO task_runs (
@@ -216,8 +234,8 @@ class TaskHistoryRepository:
                     task_scope, source, status, started_at, finished_at,
                     duration_ms, params_json, result_path, log_path,
                     error_message, target_id, target_kind, target_label,
-                    environment, layout, input_kind
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    environment, layout, input_kind, active_duration_ms
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 record.task_run_id, record.batch_run_id or None,
                 record.username, record.task_id, record.task_name,
@@ -226,21 +244,29 @@ class TaskHistoryRepository:
                 _json(record.params), record.result_path, record.log_path,
                 record.error_message, record.target_id, record.target_kind,
                 record.target_label, record.environment, record.layout,
-                record.input_kind,
+                record.input_kind, active_ms,
             ))
 
     def finish_task_run(
         self, task_run_id: str, *, status: str, finished_at: str,
         duration_ms: int, result_path: Path | None = None,
-        error_message: str = "",
+        error_message: str = "", active_duration_ms: int | None = None,
     ) -> None:
+        wall_ms = max(0, int(duration_ms))
+        active_ms = (
+            None
+            if active_duration_ms is None
+            else min(wall_ms, max(0, int(active_duration_ms)))
+        )
         with self._db.transaction() as conn:
             conn.execute("""
                 UPDATE task_runs SET status=?, finished_at=?, duration_ms=?,
-                    result_path=?, error_message=? WHERE task_run_id=?
+                    result_path=?, error_message=?, active_duration_ms=?
+                WHERE task_run_id=?
             """, (
-                status, finished_at, max(0, int(duration_ms)),
-                stored_history_path(result_path), error_message, task_run_id,
+                status, finished_at, wall_ms,
+                stored_history_path(result_path), error_message,
+                active_ms, task_run_id,
             ))
 
     def update_task_params(self, task_run_id: str, params: dict[str, Any]) -> None:
@@ -364,33 +390,46 @@ class TaskHistoryRepository:
         return self._task_from_row(row) if row is not None else None
 
     def create_batch_run(self, record: BatchRunRecord) -> None:
+        active_ms = (
+            None
+            if record.active_duration_ms is None
+            else max(0, int(record.active_duration_ms))
+        )
         with self._db.transaction() as conn:
             conn.execute("""
                 INSERT INTO batch_runs (
                     batch_run_id, config_name, status, started_at, finished_at,
                     duration_ms, input_snapshot_json, report_path, error_message,
-                    target_id, target_kind, target_label
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    target_id, target_kind, target_label, active_duration_ms
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 record.batch_run_id, record.config_name, record.status,
                 record.started_at, record.finished_at, record.duration_ms,
                 _json(record.input_snapshot), record.report_path,
                 record.error_message, record.target_id, record.target_kind,
-                record.target_label,
+                record.target_label, active_ms,
             ))
 
     def finish_batch_run(
         self, batch_run_id: str, *, status: str, finished_at: str,
         duration_ms: int, report_path: Path | None = None,
-        error_message: str = "",
+        error_message: str = "", active_duration_ms: int | None = None,
     ) -> None:
+        wall_ms = max(0, int(duration_ms))
+        active_ms = (
+            None
+            if active_duration_ms is None
+            else min(wall_ms, max(0, int(active_duration_ms)))
+        )
         with self._db.transaction() as conn:
             conn.execute("""
                 UPDATE batch_runs SET status=?, finished_at=?, duration_ms=?,
-                    report_path=?, error_message=? WHERE batch_run_id=?
+                    report_path=?, error_message=?, active_duration_ms=?
+                WHERE batch_run_id=?
             """, (
-                status, finished_at, max(0, int(duration_ms)),
-                stored_history_path(report_path), error_message, batch_run_id,
+                status, finished_at, wall_ms,
+                stored_history_path(report_path), error_message,
+                active_ms, batch_run_id,
             ))
 
     @staticmethod
@@ -501,6 +540,10 @@ class TaskHistoryRepository:
             target_label=str(row["target_label"]),
             environment=str(row["environment"]), layout=str(row["layout"]),
             input_kind=str(row["input_kind"]),
+            active_duration_ms=(
+                None if row["active_duration_ms"] is None
+                else int(row["active_duration_ms"])
+            ),
         )
 
     @staticmethod
@@ -517,6 +560,10 @@ class TaskHistoryRepository:
             target_id=str(row["target_id"]),
             target_kind=str(row["target_kind"]),
             target_label=str(row["target_label"]),
+            active_duration_ms=(
+                None if row["active_duration_ms"] is None
+                else int(row["active_duration_ms"])
+            ),
         )
 
     def estimate_task_duration(
@@ -530,15 +577,18 @@ class TaskHistoryRepository:
     ) -> DurationEstimate | None:
         """基于历史完成记录估算任务耗时（最近 ``window`` 条有效记录的中间 80% 截尾均值）。
 
+        优先取扣除暂停后的 ``active_duration_ms``；旧版本未采集该列时自动回退 ``duration_ms``。
         有效样本不足 ``min_samples`` 条时返回 ``None``，避免少量样本误导用户。
         """
         if not task_id:
             return None
         limit = max(int(min_samples), int(window))
         sql = (
-            "SELECT duration_ms FROM task_runs "
+            "SELECT COALESCE(active_duration_ms, duration_ms) AS effective_ms "
+            "FROM task_runs "
             "WHERE task_id = ? AND environment = ? "
-            "AND status = 'completed' AND duration_ms >= ? "
+            "AND status = 'completed' "
+            "AND COALESCE(active_duration_ms, duration_ms) >= ? "
             "ORDER BY started_at DESC LIMIT ?"
         )
         with self._db.connect() as conn:
@@ -547,7 +597,7 @@ class TaskHistoryRepository:
             ).fetchall()
         if len(rows) < int(min_samples):
             return None
-        durations = sorted(int(row["duration_ms"]) for row in rows[: int(window)])
+        durations = sorted(int(row["effective_ms"]) for row in rows[: int(window)])
         n = len(durations)
         trim = int(n * 0.1)
         middle = durations[trim: n - trim] if (n - 2 * trim) > 0 else durations
@@ -576,6 +626,7 @@ class TaskRunSession:
         log_root: Path | None = None,
         started_at: datetime | None = None,
         record_history: bool = True,
+        active_clock: ActiveClock | None = None,
     ):
         self.record_history = bool(record_history)
         self.repository = (
@@ -587,7 +638,12 @@ class TaskRunSession:
         self.target_label = target_label
         self.started_at = (started_at.isoformat(timespec="milliseconds")
                            if started_at is not None else _now())
-        self._started_monotonic = time.monotonic()
+        now = time.monotonic()
+        self._started_monotonic = now
+        self._active_clock = active_clock
+        self._started_active = (
+            active_clock.active_time(now) if active_clock is not None else now
+        )
         start_time = datetime.fromisoformat(self.started_at)
         user_dir = dated_output_dir(
             (log_root or default_log_root()) / _safe_component(username, "default"),
@@ -646,11 +702,21 @@ class TaskRunSession:
         if not self.record_history:
             return
         assert self.repository is not None
+        now = time.monotonic()
+        wall_ms = max(0, int((now - self._started_monotonic) * 1000))
+        if self._active_clock is not None:
+            active_ms = min(
+                wall_ms,
+                max(0, int((self._active_clock.active_time(now) - self._started_active) * 1000)),
+            )
+        else:
+            active_ms = wall_ms
         finished = datetime.now().astimezone()
         self.repository.finish_task_run(
             self.task_run_id, status=status,
             finished_at=finished.isoformat(timespec="milliseconds"),
-            duration_ms=int((time.monotonic() - self._started_monotonic) * 1000),
+            duration_ms=wall_ms,
+            active_duration_ms=active_ms,
             result_path=result_path, error_message=error_message,
         )
 
@@ -662,13 +728,19 @@ class BatchRunSession:
                  target_id: str = "", target_kind: str = "",
                  target_label: str = "",
                  repository: TaskHistoryRepository | None = None,
-                 record_history: bool = True):
+                 record_history: bool = True,
+                 active_clock: ActiveClock | None = None):
         self.record_history = bool(record_history)
         self.repository = (
             (repository or TaskHistoryRepository()) if self.record_history
             else repository)
         self.batch_run_id = uuid.uuid4().hex
-        self._started_monotonic = time.monotonic()
+        now = time.monotonic()
+        self._started_monotonic = now
+        self._active_clock = active_clock
+        self._started_active = (
+            active_clock.active_time(now) if active_clock is not None else now
+        )
         if not self.record_history:
             return
         assert self.repository is not None
@@ -685,9 +757,19 @@ class BatchRunSession:
         if not self.record_history:
             return
         assert self.repository is not None
+        now = time.monotonic()
+        wall_ms = max(0, int((now - self._started_monotonic) * 1000))
+        if self._active_clock is not None:
+            active_ms = min(
+                wall_ms,
+                max(0, int((self._active_clock.active_time(now) - self._started_active) * 1000)),
+            )
+        else:
+            active_ms = wall_ms
         self.repository.finish_batch_run(
             self.batch_run_id, status=status, finished_at=_now(),
-            duration_ms=int((time.monotonic() - self._started_monotonic) * 1000),
+            duration_ms=wall_ms,
+            active_duration_ms=active_ms,
             report_path=report_path, error_message=error_message,
         )
 

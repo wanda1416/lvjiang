@@ -99,6 +99,7 @@ def test_roundtrip_keeps_details_and_paths_of_plugin_channel(histories, tmp_path
     records = TaskHistoryRepository(pc / "config/session/daily_history.db").list_task_runs()
     assert [r.task_run_id for r in records] == [task.task_run_id]
     assert records[0].batch_run_id == batch.batch_run_id
+    assert records[0].active_duration_ms == records[0].duration_ms
     assert (pc / records[0].log_path).read_text(encoding="utf-8") == "手机日志\n"
     assert json.loads((pc / records[0].result_path).read_text(encoding="utf-8")) == {"结果": 1}
     with closing(sqlite3.connect(pc / "config/session/demo_history.db")) as conn:

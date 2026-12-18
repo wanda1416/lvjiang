@@ -468,8 +468,11 @@ class WorkbenchUi(
                     })
                 } else {
                     val state = singleLabels[record.optString("status")].orEmpty()
+                    val totalMs = record.optLong("duration_ms", 0L)
+                    val activeMs = if (record.isNull("active_duration_ms")) totalMs else record.optLong("active_duration_ms", totalMs)
+                    val durationText = if (totalMs - activeMs >= 1000L) "${activeMs / 1000} 秒（总 ${totalMs / 1000} 秒）" else "${activeMs / 1000} 秒"
                     parent.addView(SettingsUi.row(activity, record.optString("task_name"),
-                        "${SettingsUi.userLabel(record.optString("username"))} · $state\n${record.optString("started_at")} · ${record.optLong("duration_ms") / 1000} 秒").apply {
+                        "${SettingsUi.userLabel(record.optString("username"))} · $state\n${record.optString("started_at")} · $durationText").apply {
                         setOnClickListener {
                             request({ PyBridge.taskHistory(activity, record.optString("task_run_id")) }) { data ->
                                 if (!data.optBoolean("ok")) toast(data.optString("message")) else {

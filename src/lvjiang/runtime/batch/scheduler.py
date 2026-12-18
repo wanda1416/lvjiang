@@ -27,6 +27,7 @@ from loguru import logger
 
 from ...core.android.recovery import ChannelFaultError
 from ...core.config.users import SessionManager
+from ...core.timing import ActiveClock
 from ...errors import log_failure
 from ...i18n import tr
 from ...workflows.engine import WorkflowEngine
@@ -165,6 +166,16 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
         self._active_script_progress_ctx: tuple[int, int, Any] | None = None
         self._build_execution_plan()
 
+    @property
+    def _active_clock(self) -> ActiveClock:
+        """动态读取 ``self._ctx.active_clock``，兼容安卓端在 ``_plan()`` 之后再绑定的时序。"""
+        clock = getattr(self._ctx, "active_clock", None)
+        if isinstance(clock, ActiveClock):
+            return clock
+        clock = ActiveClock()
+        self._ctx.active_clock = clock
+        return clock
+
     def current_task_progress(
         self,
         now_monotonic: float | None = None,
@@ -176,18 +187,13 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
         if not meta:
             return 0, -1, "", "", None
         from ...workflows.progress import build_progress_view
+        clock = self._active_clock
         if paused is None:
             pause_ev = getattr(self._ctx, "pause_event", None)
-            is_paused = pause_ev is not None and not pause_ev.is_set()
+            is_paused = (pause_ev is not None and not pause_ev.is_set()) or clock.is_paused
         else:
-            is_paused = bool(paused)
-        if now_monotonic is not None:
-            effective_now = now_monotonic
-        elif is_paused:
-            effective_now = float(meta.setdefault("paused_monotonic", time.monotonic()))
-        else:
-            meta.pop("paused_monotonic", None)
-            effective_now = time.monotonic()
+            is_paused = bool(paused) or clock.is_paused
+        effective_now = clock.active_time(now_monotonic)
         started = float(meta.get("started_monotonic") or effective_now)
         view = build_progress_view(
             provides_progress=bool(meta.get("provides_progress", False)),
@@ -518,6 +524,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
         batch_run = try_create_batch_run(
             config_name=self._spec.name,
             record_history=self._ctx.record_history,
+            active_clock=self._active_clock,
             **self._history_target_kwargs(),
             input_snapshot={
                 "usernames": list(self._usernames),
@@ -583,6 +590,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                        if use_lifecycle else {}),
             total_rows=total,
             batch_run_id=batch_run_id,
+            active_clock=self._active_clock,
         )
         report.start_batch()
 
@@ -822,6 +830,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                     params=params, source=self._ctx.history_source, batch_run_id=batch_run_id,
                     started_at=task_started_at,
                     record_history=self._ctx.record_history,
+                    active_clock=self._active_clock,
                     repository=(batch_run.repository
                                 if batch_run is not None else None),
                     **self._task_history_target_kwargs(),
@@ -1089,6 +1098,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
         batch_run = try_create_batch_run(
             config_name=self._spec.name,
             record_history=self._ctx.record_history,
+            active_clock=self._active_clock,
             **self._history_target_kwargs(),
             input_snapshot={
                 "execution_unit_key": unit_key,
@@ -1115,6 +1125,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
             workflows=self._spec.workflows.to_dict(),
             total_rows=len(self._usernames) * self._spec.rounds,
             batch_run_id=batch_run_id,
+            active_clock=self._active_clock,
         )
         report.start_batch()
         batch_state: dict = {}
@@ -1408,6 +1419,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                                 params=copy.deepcopy(planned.params), source=self._ctx.history_source,
                                 batch_run_id=batch_run_id,
                                 record_history=self._ctx.record_history,
+                                active_clock=self._active_clock,
                                 repository=(batch_run.repository
                                             if batch_run is not None else None),
                                 **self._task_history_target_kwargs(),
@@ -1432,6 +1444,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
                             params=copy.deepcopy(planned.params), source=self._ctx.history_source,
                             batch_run_id=batch_run_id, started_at=task_started_at,
                             record_history=self._ctx.record_history,
+                            active_clock=self._active_clock,
                             repository=(batch_run.repository
                                         if batch_run is not None else None),
                             **self._task_history_target_kwargs(),
@@ -1699,6 +1712,7 @@ class BatchScheduler(StageExecutionMixin, UnattendedMixin):
             stop_check=self._task_stop_check,
             pause_event=ctx.pause_event,
             unattended=self._unattended_active(),
+            active_clock=self._active_clock,
         )
         # 生命周期与条目脚本必须复用宿主的主线程 UI broker；否则
         # pause/confirm 会退化为无法被 F10 关闭的系统原生阻塞框。

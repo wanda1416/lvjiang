@@ -24,6 +24,7 @@ from collections import deque
 from typing import Any
 from uuid import uuid4
 
+from ...core.timing import ActiveClock
 from ...i18n import tr
 from ...workflows.errors import WorkflowAbort
 
@@ -72,7 +73,9 @@ class _TaskState:
         self._progress_estimate: Any = None
         self._latest_progress: Any = None
         self._progress_provider: Any = None
-        self._progress_paused_monotonic: float | None = None
+        self._active_clock: ActiveClock = ActiveClock()
+        self._started_active: float = 0.0
+        self._finished_active_elapsed: float | None = None
         self._logs: deque[str] = deque(maxlen=_LOG_CAPACITY)
         self._log_records: deque[dict[str, Any]] = deque(maxlen=_LOG_CAPACITY)
         self._log_seq = 0
@@ -95,14 +98,17 @@ class _TaskState:
             self._log_seq += 1
             self._log_records.append({"seq": self._log_seq, "text": text, "level": level})
 
+    @property
+    def active_clock(self) -> ActiveClock:
+        return self._active_clock
+
     def begin_progress(self, *, provides_progress: bool, estimate: Any = None) -> None:
         with self._lock:
             self._progress_provides = bool(provides_progress)
-            self._progress_started_monotonic = time.monotonic()
+            self._progress_started_monotonic = self._active_clock.active_time()
             self._progress_estimate = estimate
             self._latest_progress = None
             self._progress_provider = None
-            self._progress_paused_monotonic = None
 
     def update_progress(self, progress: Any) -> None:
         with self._lock:
@@ -115,27 +121,17 @@ class _TaskState:
     def _build_progress_dict(self) -> dict[str, Any] | None:
         if self._state not in ACTIVE_STATES:
             return None
+        paused = self._state in {STATE_PAUSING, STATE_PAUSED} or self._active_clock.is_paused
         if callable(self._progress_provider):
             try:
-                paused = self._state in {STATE_PAUSING, STATE_PAUSED}
-                effective_now = (
-                    self._progress_paused_monotonic
-                    if paused and self._progress_paused_monotonic is not None
-                    else None
-                )
-                view = self._progress_provider(now_monotonic=effective_now, paused=paused)
+                view = self._progress_provider(now_monotonic=None, paused=paused)
                 return view.to_dict() if view is not None else None
             except Exception:  # noqa: BLE001
                 return None
         if self._progress_started_monotonic <= 0.0 and self._latest_progress is None:
             return None
         from ...workflows.progress import build_progress_view
-        paused = self._state in {STATE_PAUSING, STATE_PAUSED}
-        now = (
-            self._progress_paused_monotonic
-            if paused and self._progress_paused_monotonic is not None
-            else time.monotonic()
-        )
+        now = self._active_clock.active_time()
         started = (
             self._progress_started_monotonic
             if self._progress_started_monotonic > 0.0
@@ -150,13 +146,15 @@ class _TaskState:
             paused=paused,
         )
         return view.to_dict()
+
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
-            elapsed = (
-                (self._finished_at or time.time()) - self._started_at
-                if self._started_at
-                else 0.0
-            )
+            if not self._started_at:
+                elapsed = 0.0
+            elif self._finished_active_elapsed is not None:
+                elapsed = self._finished_active_elapsed
+            else:
+                elapsed = max(0.0, self._active_clock.active_time() - self._started_active)
             return {
                 "state": self._state,
                 "task_id": self._task_id,
@@ -183,7 +181,9 @@ class _TaskState:
             self._progress_estimate = None
             self._latest_progress = None
             self._progress_provider = None
-            self._progress_paused_monotonic = None
+            self._active_clock = ActiveClock()
+            self._started_active = self._active_clock.active_time()
+            self._finished_active_elapsed = None
             self._stop_event.clear()
             self._state = STATE_RUNNING
             self._task_id = task_id
@@ -198,16 +198,21 @@ class _TaskState:
             self._logs.clear()
             self._log_records.clear()
             self._log_generation += 1
+            _PAUSE_GATE.bind_clock(self._active_clock)
             _PAUSE_GATE.set()
 
     def finish(self, state: str, message: str, result: dict | None = None) -> None:
         with self._lock:
+            if self._started_at:
+                self._finished_active_elapsed = max(
+                    0.0, self._active_clock.active_time() - self._started_active,
+                )
+            _PAUSE_GATE.unbind_clock()
             self._state = state
             self._message = message
             self._finished_at = time.time()
             self._result = result or {}
             self._progress_provider = None
-            self._progress_paused_monotonic = None
             self._interaction = {}
 
     def set_message(self, message: str) -> None:
@@ -234,8 +239,6 @@ class _TaskState:
                 return False
             self._state = STATE_PAUSING
             self._message = message or "正在暂停，等当前步骤结束"
-            if self._progress_paused_monotonic is None:
-                self._progress_paused_monotonic = time.monotonic()
             _PAUSE_GATE.clear()
             return True
 
@@ -243,8 +246,6 @@ class _TaskState:
         with self._lock:
             if self._state == STATE_PAUSING:
                 self._state = STATE_PAUSED
-                if self._progress_paused_monotonic is None:
-                    self._progress_paused_monotonic = time.monotonic()
 
     def resume(self) -> bool:
         with self._lock:
@@ -252,7 +253,6 @@ class _TaskState:
                 return False
             self._state = STATE_RUNNING
             self._message = "执行中"
-            self._progress_paused_monotonic = None
             _PAUSE_GATE.set()
             return True
 
@@ -264,8 +264,6 @@ class _TaskState:
             self._answer = None
             self._state = STATE_PAUSED
             self._message = message
-            if self._progress_paused_monotonic is None:
-                self._progress_paused_monotonic = time.monotonic()
             _PAUSE_GATE.clear()
 
     def respond(self, request_id: str, accepted: bool) -> bool:
@@ -276,7 +274,6 @@ class _TaskState:
             self._interaction = {}
             self._state = STATE_RUNNING
             self._message = "执行中"
-            self._progress_paused_monotonic = None
             _PAUSE_GATE.set()
             return True
 
@@ -289,8 +286,36 @@ _STATE = _TaskState()
 
 
 class _PauseGate(threading.Event):
+    def __init__(self) -> None:
+        super().__init__()
+        self._clock_lock = threading.Lock()
+        self._clock: ActiveClock | None = None
+
+    def bind_clock(self, clock: ActiveClock | None) -> None:
+        with self._clock_lock:
+            if self._clock is not None and self._clock is not clock:
+                self._clock.end_pause("pause_gate")
+            self._clock = clock
+
+    def unbind_clock(self) -> None:
+        with self._clock_lock:
+            if self._clock is not None:
+                self._clock.end_pause("pause_gate")
+                self._clock = None
+
+    def set(self) -> None:
+        with self._clock_lock:
+            clock = self._clock
+        if clock is not None:
+            clock.end_pause("pause_gate")
+        super().set()
+
     def wait(self, timeout=None):
         if not self.is_set():
+            with self._clock_lock:
+                clock = self._clock
+            if clock is not None:
+                clock.begin_pause("pause_gate")
             _STATE.acknowledge_pause()
         return super().wait(timeout)
 
@@ -379,9 +404,10 @@ def _task_ui(action: str, **kwargs):
         _STATE.request_confirmation(text)
     else:
         _STATE.request_pause(text)
-    while not _PAUSE_GATE.wait(0.2):
-        if _STATE.should_stop():
-            break
+    with _STATE.active_clock.paused():
+        while not _PAUSE_GATE.wait(0.2):
+            if _STATE.should_stop():
+                break
     if _STATE.should_stop():
         raise WorkflowAbort("用户已结束任务")
     return _STATE._answer if action == "confirm" else None
@@ -675,7 +701,8 @@ def _run_in_thread(task: dict, variables: dict | None) -> None:
         history = TaskRunSession(username=_STATE.snapshot()["username"], task_id=task["id"],
                                  task_name=name, task_scope=task.get("scope", "daily"), params={},
                                  source=SOURCE, target_kind="android", target_id="ondevice",
-                                 target_label="本机独立执行", environment="android")
+                                 target_label="本机独立执行", environment="android",
+                                 active_clock=_STATE.active_clock)
         history_logs = history.capture_logs()
         history_logs.__enter__()
         _STATE.set_message("正在初始化引擎")
@@ -683,6 +710,8 @@ def _run_in_thread(task: dict, variables: dict | None) -> None:
         record("task_begin", task["id"])
         engine = _get_engine()
         _reset_engine_state(engine)
+        if hasattr(engine, "set_active_clock"):
+            engine.set_active_clock(_STATE.active_clock)
         from types import SimpleNamespace
         engine.task_run_id = history.task_run_id
         engine.execution_target_snapshot = SimpleNamespace(

@@ -7,10 +7,11 @@ from pathlib import Path
 from typing import Any, Callable
 
 from loguru import logger
-from PyQt6.QtCore import QObject, Qt, QThread, pyqtSignal
+from PyQt6.QtCore import QObject, Qt, QThread, QTimer, pyqtSignal
 from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtWidgets import QMessageBox
 
+from ...core.timing import ActiveClock
 from ...errors import log_failure
 from ...i18n import tr
 
@@ -75,9 +76,15 @@ def other_task_running_label(host: Any, scope: str) -> str:
 class _AcknowledgedPauseEvent(threading.Event):
     """首次被工作线程观察为 clear 时通知 UI 已到达暂停临界点。"""
 
-    def __init__(self, acknowledged: Callable[[], None]):
+    def __init__(
+        self,
+        acknowledged: Callable[[], None],
+        *,
+        active_clock: ActiveClock | None = None,
+    ):
         super().__init__()
         self._acknowledged = acknowledged
+        self._active_clock = active_clock
         self._ack_lock = threading.Lock()
         self._ack_sent = False
 
@@ -86,6 +93,11 @@ class _AcknowledgedPauseEvent(threading.Event):
             self._ack_sent = False
         super().clear()
 
+    def set(self) -> None:
+        if self._active_clock is not None:
+            self._active_clock.end_pause("pause_event")
+        super().set()
+
     def _ack_if_paused(self) -> None:
         if super().is_set():
             return
@@ -93,6 +105,8 @@ class _AcknowledgedPauseEvent(threading.Event):
             if self._ack_sent:
                 return
             self._ack_sent = True
+        if self._active_clock is not None:
+            self._active_clock.begin_pause("pause_event")
         self._acknowledged()
 
     def is_set(self) -> bool:
@@ -280,9 +294,15 @@ class _UIHelper(QObject):
                 logger.error(f"工作流交互结果处理失败: {exc}")
                 result = None
             self._complete(req, result)
+            refresh = getattr(self._window, "_refresh_current_progress_ui", None)
+            if callable(refresh):
+                QTimer.singleShot(0, refresh)
 
         dialog.finished.connect(finished)
         _show_modeless_dialog(dialog)
+        refresh = getattr(self._window, "_refresh_current_progress_ui", None)
+        if callable(refresh):
+            refresh()
 
     def _show_non_modal(self, req: dict) -> None:
         action = req["action"]

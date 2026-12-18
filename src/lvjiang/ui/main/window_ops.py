@@ -236,7 +236,10 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
                     else None
                 )
                 state_text = format_target_state_progress(base_state, view)
-                paused = run_context.state.value in ("pausing", "paused")
+                paused = (
+                    run_context.state.value in ("pausing", "paused")
+                    or bool(getattr(view, "paused", False))
+                )
                 state_tooltip = format_progress_tooltip(
                     run_context.name, view, paused=paused,
                 ) if view is not None else ""
@@ -300,7 +303,10 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
                 else None
             )
             item.setText(1, format_target_state_progress(base_state, view))
-            paused = run_context.state.value in ("pausing", "paused")
+            paused = (
+                run_context.state.value in ("pausing", "paused")
+                or bool(getattr(view, "paused", False))
+            )
             item.setToolTip(
                 1,
                 format_progress_tooltip(run_context.name, view, paused=paused)

@@ -706,14 +706,15 @@ class DailyHistoryDialog(QDialog):
         try:
             self._task_table.setRowCount(len(self._task_records))
             for row, record in enumerate(self._task_records):
+                dur_text, dur_tooltip = self._format_duration_cell(record)
                 values = (
                     _format_time(record.started_at), record.username or tr("未记录用户"),
                     record.task_name, _STATUS_LABELS.get(record.status, record.status),
-                    self._duration(record.duration_ms, bool(record.finished_at)),
+                    dur_text,
                 )
                 for column, value in enumerate(values):
                     item = QTableWidgetItem(value)
-                    item.setToolTip(value)
+                    item.setToolTip(dur_tooltip if column == 4 else value)
                     self._task_table.setItem(row, column, item)
             self._task_table.resizeColumnsToContents()
             header = self._task_table.horizontalHeader()
@@ -777,15 +778,16 @@ class DailyHistoryDialog(QDialog):
         try:
             self._batch_table.setRowCount(len(self._batch_records))
             for row, record in enumerate(self._batch_records):
+                dur_text, dur_tooltip = self._format_duration_cell(record)
                 values = (
                     _format_time(record.started_at), record.config_name,
                     _STATUS_LABELS.get(record.status, record.status),
-                    self._duration(record.duration_ms, bool(record.finished_at)),
+                    dur_text,
                     str(record.task_count),
                 )
                 for column, value in enumerate(values):
                     item = QTableWidgetItem(value)
-                    item.setToolTip(value)
+                    item.setToolTip(dur_tooltip if column == 3 else value)
                     self._batch_table.setItem(row, column, item)
             self._batch_table.resizeColumnsToContents()
             header = self._batch_table.horizontalHeader()
@@ -866,11 +868,23 @@ class DailyHistoryDialog(QDialog):
     def _detail_text(record: TaskRunRecord | BatchRunRecord, fields: dict) -> str:
         lines = [
             tr("状态") + f"：{_STATUS_LABELS.get(record.status, record.status)}",
-            tr("耗时") + f"：{DailyHistoryDialog._duration(record.duration_ms, bool(record.finished_at))}",
+        ]
+        finished = bool(record.finished_at)
+        active_ms = getattr(record, "active_duration_ms", None)
+        if finished and active_ms is not None and (record.duration_ms - active_ms) >= 1000:
+            paused_ms = record.duration_ms - active_ms
+            lines.append(tr("实际耗时") + f"：{active_ms / 1000:.1f} s")
+            lines.append(tr("总耗时") + f"：{record.duration_ms / 1000:.1f} s")
+            lines.append(tr("暂停时长") + f"：{paused_ms / 1000:.1f} s")
+        else:
+            lines.append(
+                tr("耗时") + f"：{DailyHistoryDialog._duration(record.duration_ms, finished)}",
+            )
+        lines.extend([
             tr("执行目标") + f"：{record.target_label or record.target_id or '—'}",
             tr("开始时间") + f"：{_format_time(record.started_at)}",
             tr("结束时间") + f"：{_format_time(record.finished_at)}",
-        ]
+        ])
         for label, value in fields.items():
             if not value:
                 continue
@@ -981,6 +995,27 @@ class DailyHistoryDialog(QDialog):
     @staticmethod
     def _duration(duration_ms: int, finished: bool) -> str:
         return f"{duration_ms / 1000:.1f} s" if finished else "—"
+
+    @staticmethod
+    def _format_duration_cell(record: TaskRunRecord | BatchRunRecord) -> tuple[str, str]:
+        """返回历史表格「耗时」列的展示文本与悬停拆分说明。"""
+        if not record.finished_at:
+            return "—", "—"
+        active_ms = getattr(record, "active_duration_ms", None)
+        if active_ms is not None and (record.duration_ms - active_ms) >= 1000:
+            paused_ms = record.duration_ms - active_ms
+            cell = tr("{active}（总 {total}）").format(
+                active=f"{active_ms / 1000:.1f} s",
+                total=f"{record.duration_ms / 1000:.1f} s",
+            )
+            tooltip = (
+                f"{tr('实际耗时')}：{active_ms / 1000:.1f} s\n"
+                f"{tr('总耗时')}：{record.duration_ms / 1000:.1f} s\n"
+                f"{tr('暂停时长')}：{paused_ms / 1000:.1f} s"
+            )
+            return cell, tooltip
+        text = f"{record.duration_ms / 1000:.1f} s"
+        return text, text
 
     def _show_read_error(self, exc: Exception) -> None:
         logger.warning(f"任务历史读取失败: {exc}")

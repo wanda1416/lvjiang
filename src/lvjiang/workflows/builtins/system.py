@@ -45,7 +45,11 @@ def _confirm(_engine=None, message: str = "", *args) -> bool:
     if _engine is not None and getattr(_engine, '_ui_callback', None) is not None:
         return bool(_engine._ui_callback("confirm", message=text))
     # 回退：平台原生弹窗（无 Qt 环境）
-    return native_confirm(text)
+    from contextlib import nullcontext
+
+    clock = getattr(_engine, "active_clock", None) if _engine is not None else None
+    with (clock.paused() if clock is not None else nullcontext()):
+        return native_confirm(text)
 
 
 def pause_user(_engine=None, message: str = "", *args) -> str:
@@ -54,7 +58,11 @@ def pause_user(_engine=None, message: str = "", *args) -> str:
     if _engine is not None and getattr(_engine, '_ui_callback', None) is not None:
         _engine._ui_callback("pause", message=text)
         return ""
-    native_pause(text)
+    from contextlib import nullcontext
+
+    clock = getattr(_engine, "active_clock", None) if _engine is not None else None
+    with (clock.paused() if clock is not None else nullcontext()):
+        native_pause(text)
     return ""
 
 

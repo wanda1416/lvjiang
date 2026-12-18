@@ -198,6 +198,7 @@ class BatchContext:
     # 用户锁冲突时，宿主据此说明是哪个目标的哪个运行实例占着这个用户。
     # 用户锁本身是进程级的，不知道目标，所以必须由持有 RunManager 的宿主回答。
     user_conflict_describer: Callable[[str], str] | None = None
+    active_clock: object | None = None  # ActiveClock | None
 
 
 @dataclass(frozen=True)

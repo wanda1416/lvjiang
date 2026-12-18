@@ -11,7 +11,6 @@
 from __future__ import annotations
 
 import copy
-import time
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Mapping
@@ -550,7 +549,7 @@ class StageExecutionMixin(_BatchMixinBase):
                 "script_id": script.id,
                 "script_name": script.name,
                 "provides_progress": provides_progress,
-                "started_monotonic": time.monotonic(),
+                "started_monotonic": self._active_clock.active_time(),
                 "estimate": estimate,
                 "latest_progress": None,
             }

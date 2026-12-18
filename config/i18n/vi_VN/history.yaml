@@ -38,6 +38,10 @@ daily_history:
   窗口: Cửa sổ
   结束时间: Thời gian kết thúc
   耗时: Thời lượng
+  "实际耗时": "Thời gian chạy thực"
+  "总耗时": "Tổng thời gian"
+  "暂停时长": "Thời gian tạm dừng"
+  "{active}（总 {total}）": "{active} (tổng {total})"
   返回全部任务: Quay lại tất cả tác vụ
   配置: Cấu hình
   任务: Tác vụ

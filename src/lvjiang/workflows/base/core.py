@@ -107,13 +107,18 @@ class BaseWorkflow(
 
         Python 工作流子类在关键操作前调用此方法以支持暂停/恢复。
         """
-        if self._pause_event is None:
+        if self._pause_event is None or self._pause_event.is_set():
             return
-        while not self._pause_event.is_set():
-            if self._stop_check():
-                from ..engine.signals import _BreakSignal
-                raise _BreakSignal()
-            self._pause_event.wait(timeout=1.0)
+        from contextlib import nullcontext
+
+        clock = getattr(self._engine, "active_clock", None) if self._engine is not None else None
+        ctx = clock.paused() if clock is not None else nullcontext()
+        with ctx:
+            while not self._pause_event.is_set():
+                if self._stop_check():
+                    from ..engine.signals import _BreakSignal
+                    raise _BreakSignal()
+                self._pause_event.wait(timeout=1.0)
 
     # ─── 通用参考图识别器 ──────────────────────────────────
 

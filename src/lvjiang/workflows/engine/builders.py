@@ -12,6 +12,7 @@ from ...core.input.base import InputBackend
 from ...core.input.capture_base import CaptureBackend
 from ...core.layout.models import Layout
 from ...core.ocr.engine import OCREngine
+from ...core.timing import ActiveClock
 from ...core.users.document import load_user_metadata
 from .core import WorkflowEngine
 
@@ -49,6 +50,7 @@ class DeviceWorkflowEngineBuilder:
         soft_stop_check: Callable[[], bool] | None = None,
         pause_event: threading.Event | None = None,
         unattended: bool = False,
+        active_clock: ActiveClock | None = None,
     ) -> None:
         self._kwargs = {
             "capture": capture,
@@ -66,6 +68,7 @@ class DeviceWorkflowEngineBuilder:
             "soft_stop_check": soft_stop_check,
             "pause_event": pause_event,
             "unattended": unattended,
+            "active_clock": active_clock,
         }
 
     def build(self) -> WorkflowEngine:

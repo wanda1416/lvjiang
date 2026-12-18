@@ -70,6 +70,7 @@ def bind_engine_to_batch_context(engine, ctx: BatchContext) -> None:
     )
     ctx.layout_name = engine._layout.key
     ctx.task_run_id = uuid4().hex
+    ctx.active_clock = task_runner.get_task_state().active_clock
 
 
 def attach_thread_log_sink(

@@ -611,7 +611,10 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
         if state is not None and state.viewing_round and state.viewing_round != round_number:
             _BatchExecutionMixin._clear_task_progress_widget(self)
             return
-        paused = getattr(self._host, "_run_state", "") in (STATE_PAUSING, "paused")
+        paused = (
+            getattr(self._host, "_run_state", "") in (STATE_PAUSING, "paused")
+            or bool(getattr(view, "paused", False))
+        )
         widget = self._task_progress_widget
         if widget is not None:
             widget.update_progress(cast(object, view), task_name=script_name, paused=paused)

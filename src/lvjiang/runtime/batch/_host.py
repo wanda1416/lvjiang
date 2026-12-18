@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
     from ...core.config.users import SessionManager
+    from ...core.timing import ActiveClock
     from ...workflows.engine import WorkflowEngine
     from .models import BatchContext, BatchRunSpec, BatchStageResult
 
@@ -24,6 +25,9 @@ if TYPE_CHECKING:
         _task_stop_check: Callable[[], bool]
         _task_stop_clear: Callable[[], None]
         _active_task_progress: dict[str, Any] | None
+
+        @property
+        def _active_clock(self) -> ActiveClock: ...
 
         def current_task_progress(
             self,

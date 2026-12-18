@@ -38,6 +38,10 @@ daily_history:
   窗口: Fenêtre
   结束时间: Heure de fin
   耗时: Durée
+  "实际耗时": "Durée active"
+  "总耗时": "Durée totale"
+  "暂停时长": "Durée en pause"
+  "{active}（总 {total}）": "{active} (total {total})"
   返回全部任务: Retour à toutes les tâches
   配置: Configuration
   任务: Tâche

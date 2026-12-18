@@ -15,8 +15,12 @@ CLI/控制面）共用同一套 `WorkflowEngine`，但进入单个 `.wf` 执行�
 - `engine._ui_callback` 是同步阻塞的交互通道（`confirm` / `pause` / `input`），不能复用为高频进度通道；
 - `TuningProgressHub` 强耦合自动调律业务与 PyQt6，无法复用于通用 `.wf` 与 Android/CLI。
 
-本计划引入一套**零 Qt 依赖、Python 3.10 兼容、面向未来可扩展**的单任务进度机制，遵循 RPA 语义
-（计时反映真实时间，不补偿人工 `pause`，不改动现有 `clock()` 与超时逻辑），实现：
+本计划引入一套**零 Qt 依赖、Python 3.10 兼容、面向未来可扩展**的单任务进度机制，严格划分两套时钟边界：
+
+- **RPA 墙钟（保持不变）**：DSL `clock()`、动作/轮询超时、`RuntimeClock` 与任务历史 `duration_ms` 始终测量目标侧真实时间，不补偿人工 `pause`；
+- **活动时钟（`ActiveClock`，扣除人工暂停）**：单任务进度展示（`elapsed_ms`、显式进度速率与 `eta_ms`、历史推算）、历史均值估算与 `active_duration_ms` 跳过暂停与阻塞交互弹窗时间，避免暂停导致 ETA 失真或进度条跳变；
+
+实现：
 
 1. 通过 `#% provides` 能力声明显式区分「脚本自报进度」与「引擎历史推算」；
 2. 无声明且历史数据充足的任务零改造即可获得可靠的历史耗时预估；
@@ -90,7 +94,7 @@ CLI/控制面）共用同一套 `WorkflowEngine`，但进入单个 `.wf` 执行�
 1. **样本过滤条件**：
    - `task_id = ? AND environment = ?`
    - `status = 'completed'`（严格排除 `interrupted` / `failed` / `skipped` / `running`）
-   - `duration_ms >= 3000`（剔除前置检查秒退/空跑样本，避免双峰分布拉偏均值）
+   - `COALESCE(active_duration_ms, duration_ms) >= 3000`（优先取扣除暂停后的实际运行耗时，旧记录无该列时自动回退 `duration_ms`；剔除前置检查秒退/空跑样本，避免双峰分布拉偏均值）
 2. **有效性门槛**：先确认该桶满足条件的有效记录数 **`>= 100`**；不足 100 条直接返回 `None`（进入层 0，不做估算）。
 3. **计算口径（最近 100 条的中间 80% 截尾均值）**：
    - 按 `started_at DESC LIMIT 100` 取出最近 100 条有效样本（既保证统计稳定，又能随脚本版本演进自然漂移收敛）；

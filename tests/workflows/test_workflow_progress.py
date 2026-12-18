@@ -433,6 +433,7 @@ def test_batch_execution_context_delegation_and_pause_freeze() -> None:
     """批量运行上下文通过 batch_worker 委托提供进度，并在暂停态冻结显示时间。"""
     from types import SimpleNamespace
 
+    from lvjiang.core.timing import ActiveClock
     from lvjiang.ui.main.execution_runs import ExecutionRunContext, RunState
 
     est_view = build_progress_view(
@@ -449,6 +450,8 @@ def test_batch_execution_context_delegation_and_pause_freeze() -> None:
             calls.append((now_monotonic, paused))
             return 1, 0, "s1", "任务一", est_view
 
+    clock = ActiveClock(clock=lambda: 130.0)
+    clock.begin_pause("pause_event", now=130.0)
     ctx = ExecutionRunContext(
         task_run_id="batch_1",
         target_id="t1",
@@ -456,12 +459,12 @@ def test_batch_execution_context_delegation_and_pause_freeze() -> None:
         name="批量",
         username="角色甲",
         state=RunState.PAUSED,
-        progress_paused_monotonic=130.0,
+        active_clock=clock,
         metadata={"batch": True, "batch_worker": _Worker()},
     )
     view = ctx.progress_view()
     assert view is est_view
-    assert calls == [(130.0, True)]
+    assert calls == [(None, True)]
 
 
 def test_batch_tab_clears_task_progress_on_round_switch_and_idle(qtbot) -> None:
@@ -652,3 +655,396 @@ def test_refresh_current_progress_ui_clears_stale_status_bar_only_when_owned() -
     host._current_run_context = None
     host._refresh_current_progress_ui()
     assert host._status_bar.msg == "配置已保存"
+
+
+class TestActiveClockAndPauseExclusion:
+    def test_active_clock_multi_and_overlapping_pauses(self) -> None:
+        from lvjiang.core.timing import ActiveClock
+
+        now = [100.0]
+        clock = ActiveClock(clock=lambda: now[0])
+        assert clock.active_time() == pytest.approx(100.0)
+        assert not clock.is_paused
+
+        # 第一次暂停 10 分钟（600s）
+        clock.begin_pause("pause_event", now=110.0)
+        clock.begin_pause("pause_event", now=120.0)  # 同源幂等
+        now[0] = 300.0
+        assert clock.is_paused
+        assert clock.active_time() == pytest.approx(110.0)
+
+        # 重叠交互弹窗，不重复扣除
+        with clock.paused("ui_dialog"):
+            now[0] = 500.0
+            assert clock.active_time() == pytest.approx(110.0)
+
+        # ui_dialog 结束但 pause_event 仍在，保持冻结
+        now[0] = 710.0
+        assert clock.is_paused
+        assert clock.active_time() == pytest.approx(110.0)
+
+        # 恢复后从 110.0 平滑继续
+        clock.end_pause("pause_event", now=710.0)
+        assert not clock.is_paused
+        assert clock.paused_seconds() == pytest.approx(600.0)
+        assert clock.active_time() == pytest.approx(110.0)
+
+        now[0] = 720.0
+        assert clock.active_time() == pytest.approx(120.0)
+
+    def test_explicit_eta_and_drift_ignore_10min_pause(self) -> None:
+        from lvjiang.core.timing import ActiveClock
+
+        now = [100.0]
+        clock = ActiveClock(clock=lambda: now[0])
+        engine = WorkflowEngine(
+            capture=None, ocr=None, input_ctrl=None, layout=None, active_clock=clock,
+        )
+        engine._provides = frozenset({"progress"})
+
+        # t=100: 确立 total=10
+        engine.report_progress(current=0, total=10, stage="炸鱼")
+        # 跑 1 轮耗 10s
+        now[0] = 110.0
+        engine.report_progress(current=1, total=10, stage="炸鱼")
+
+        # 暂停 10 分钟 (600s)
+        clock.begin_pause("pause_event", now=115.0)
+        now[0] = 400.0
+        view_paused = build_progress_view(
+            provides_progress=True,
+            started_monotonic=100.0,
+            now_monotonic=clock.active_time(),
+            progress=engine.latest_progress,
+            paused=True,
+        )
+        # 暂停期间 elapsed=15s, drift=5s -> 90s - 5s = 85s，不因 paused=True 往回跳
+        assert view_paused.elapsed_ms == 15_000
+        assert view_paused.eta_ms == 85_000
+
+        # 恢复后继续跑第 2 轮（又实际跑了 5s）
+        clock.end_pause("pause_event", now=715.0)
+        now[0] = 720.0
+        engine.report_progress(current=2, total=10, stage="炸鱼")
+        view_resumed = build_progress_view(
+            provides_progress=True,
+            started_monotonic=100.0,
+            now_monotonic=clock.active_time(),
+            progress=engine.latest_progress,
+            paused=False,
+        )
+        assert view_resumed.elapsed_ms == 20_000
+        # 2 轮共实际耗时 20s -> 每轮 10s -> 剩 8 轮 = 80s（绝不会拉爆成数千秒）
+        assert view_resumed.eta_ms == 80_000
+
+    def test_historical_progress_no_jump_across_pause_and_late_batch_clock(self) -> None:
+        from types import SimpleNamespace
+
+        from lvjiang.core.timing import ActiveClock
+        from lvjiang.runtime.batch.models import BatchContext, BatchRunSpec, BatchScript
+        from lvjiang.runtime.batch.scheduler import BatchScheduler
+        from lvjiang.runtime.ondevice.task_runner import _TaskState
+        from lvjiang.ui.main.execution_runs import ExecutionRunContext, RunState
+
+        now = [100.0]
+        clock = ActiveClock(clock=lambda: now[0])
+        est = DurationEstimate(estimated_ms=100_000, sample_count=100)
+
+        # 1. ExecutionRunContext 历史估算在暂停恢复后不跳变
+        ctx = ExecutionRunContext(
+            task_run_id="r1",
+            target_id="t1",
+            target_snapshot=SimpleNamespace(id="t1", display_name="目标1"),
+            name="任务",
+            username="角色甲",
+            state=RunState.RUNNING,
+            progress_provides=frozenset(),
+            progress_started_monotonic=clock.active_time(),
+            progress_estimate=est,
+            active_clock=clock,
+        )
+        now[0] = 120.0
+        clock.begin_pause("pause_event")
+        ctx.state = RunState.PAUSED
+        now[0] = 720.0
+        v_paused = ctx.progress_view()
+        assert v_paused.elapsed_ms == 20_000
+        assert v_paused.ratio == pytest.approx(0.20)
+        assert v_paused.paused is True
+
+        clock.end_pause("pause_event")
+        ctx.state = RunState.RUNNING
+        now[0] = 730.0
+        v_resumed = ctx.progress_view()
+        assert v_resumed.elapsed_ms == 30_000
+        assert v_resumed.ratio == pytest.approx(0.30)
+        assert v_resumed.overtime_ms == 0
+
+        # 2. BatchScheduler 在构造后才绑定 ctx.active_clock（模拟 Android batch）
+        b_ctx = BatchContext(capture=None, ocr=None, input_ctrl=None, layout=None)
+        spec = BatchRunSpec(
+            group_id="g1",
+            name="测试组",
+            entries=["角色甲"],
+            scripts=[BatchScript(id="s1", name="脚本1")],
+        )
+        scheduler = BatchScheduler(
+            spec,
+            b_ctx,
+            SimpleNamespace(_users_dir=Path(".")),
+            lambda: False,
+        )
+        b_ctx.active_clock = clock
+        scheduler._active_task_progress = {
+            "round_number": 1,
+            "run_idx": 0,
+            "script_id": "s1",
+            "script_name": "脚本1",
+            "provides_progress": False,
+            "started_monotonic": clock.active_time(),
+            "estimate": est,
+            "latest_progress": None,
+        }
+        now[0] = 740.0
+        _, _, _, _, b_view = scheduler.current_task_progress()
+        assert b_view.elapsed_ms == 10_000
+        assert b_view.ratio == pytest.approx(0.10)
+        clock.begin_pause("pause_event")
+        now[0] = 840.0
+        _, _, _, _, b_paused = scheduler.current_task_progress()
+        assert b_paused.elapsed_ms == 10_000
+        assert b_paused.paused is True
+        clock.end_pause("pause_event")
+        now[0] = 850.0
+        _, _, _, _, b_resumed = scheduler.current_task_progress()
+        assert b_resumed.elapsed_ms == 20_000
+        assert b_resumed.ratio == pytest.approx(0.20)
+
+        # 3. ondevice _TaskState 使用 active_clock，paused 时冻结 progress 与 elapsed
+        st = _TaskState()
+        st.begin("t1", "测试", "角色甲")
+        st._active_clock = clock
+        st._started_active = clock.active_time()
+        st._progress_started_monotonic = clock.active_time()
+        st._progress_estimate = est
+        now[0] = 860.0
+        clock.begin_pause("pause_gate")
+        st._state = "paused"
+        now[0] = 900.0
+        snap = st.snapshot()
+        assert snap["elapsed"] == pytest.approx(10.0)
+        assert snap["progress"]["elapsed_ms"] == 10_000
+        assert snap["progress"]["paused"] is True
+
+    def test_blocking_ui_callback_greys_progress_and_excludes_wait(
+        self, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from types import SimpleNamespace
+
+        from lvjiang.core.timing import ActiveClock
+        from lvjiang.ui.main import run_control
+        from lvjiang.ui.main.execution_runs import ExecutionRunContext, RunState
+
+        now = [100.0]
+        clock = ActiveClock(clock=lambda: now[0])
+        ctx = ExecutionRunContext(
+            task_run_id="r1",
+            target_id="t1",
+            target_snapshot=SimpleNamespace(id="t1", display_name="目标1"),
+            name="任务",
+            username="角色甲",
+            state=RunState.RUNNING,
+            progress_provides=frozenset(),
+            progress_started_monotonic=100.0,
+            active_clock=clock,
+        )
+        observed: list[tuple[str, bool, bool]] = []
+
+        class _FakeSignal:
+            def emit(self, req: dict) -> None:
+                view = ctx.progress_view()
+                observed.append((req["action"], ctx.active_clock.is_paused, bool(view.paused)))
+                now[0] += 60.0
+                req["result"] = req["action"]
+                req["done"].set()
+
+        class _FakeHelper:
+            def __init__(self, _host, **_kwargs) -> None:
+                self.request = _FakeSignal()
+
+        monkeypatch.setattr(run_control, "_UIHelper", _FakeHelper)
+        host = SimpleNamespace(
+            _current_run_context=ctx,
+            _is_stopped=lambda: False,
+            _ui_helper=None,
+        )
+        cb = run_control.RunControlMixin._create_ui_callback(host, ctx)
+
+        for action in ("pause", "confirm", "choose", "input"):
+            assert cb(action, message="m") == action
+            assert not ctx.active_clock.is_paused
+        assert observed == [
+            ("pause", True, True),
+            ("confirm", True, True),
+            ("choose", True, True),
+            ("input", True, True),
+        ]
+        # 四次各 60s 的阻塞交互弹窗全部被扣除
+        assert ctx.progress_view().elapsed_ms == 0
+
+        # notify / app_event 非阻塞不应置灰也不扣除耗时
+        observed.clear()
+        assert cb("notify", message="m") == "notify"
+        assert ctx.progress_view().elapsed_ms == 60_000
+        assert cb("app_event", event=None) == "app_event"
+        assert ctx.progress_view().elapsed_ms == 120_000
+        assert observed == [
+            ("notify", False, False),
+            ("app_event", False, False),
+        ]
+
+    def test_history_estimate_uses_active_duration_and_legacy_fallback(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from lvjiang.core.history.daily import TaskRunSession
+        from lvjiang.core.timing import ActiveClock
+
+        repo = TaskHistoryRepository(tmp_path / "hist.db")
+        # 100 条包含超长暂停但实际仅 10s 的记录 -> 均值应为 10_000ms，不能被 610_000ms 拉高
+        base = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+        for idx in range(100):
+            started = base + timedelta(minutes=idx)
+            finished = started + timedelta(milliseconds=610_000)
+            repo.create_task_run(
+                TaskRunRecord(
+                    task_run_id=f"p_{idx}",
+                    batch_run_id="",
+                    username="u1",
+                    task_id="fish",
+                    task_name="炸鱼",
+                    task_scope="daily",
+                    source="single",
+                    status="completed",
+                    started_at=started.isoformat(),
+                    finished_at=finished.isoformat(),
+                    duration_ms=610_000,
+                    active_duration_ms=10_000,
+                    params={},
+                    result_path="",
+                    log_path="",
+                    error_message="",
+                    environment="desktop",
+                )
+            )
+        est = repo.estimate_task_duration("fish", environment="desktop")
+        assert est is not None
+        assert est.estimated_ms == 10_000
+
+        # 旧记录 active_duration_ms=None 时通过 COALESCE 回退 duration_ms
+        for idx in range(100):
+            started = base + timedelta(minutes=idx)
+            finished = started + timedelta(milliseconds=25_000)
+            repo.create_task_run(
+                TaskRunRecord(
+                    task_run_id=f"leg_{idx}",
+                    batch_run_id="",
+                    username="u1",
+                    task_id="legacy_task",
+                    task_name="旧任务",
+                    task_scope="daily",
+                    source="single",
+                    status="completed",
+                    started_at=started.isoformat(),
+                    finished_at=finished.isoformat(),
+                    duration_ms=25_000,
+                    active_duration_ms=None,
+                    params={},
+                    result_path="",
+                    log_path="",
+                    error_message="",
+                    environment="desktop",
+                )
+            )
+        est_leg = repo.estimate_task_duration("legacy_task", environment="desktop")
+        assert est_leg is not None
+        assert est_leg.estimated_ms == 25_000
+
+        # TaskRunSession 写入时同时记录 wall duration_ms 和 active_duration_ms
+        now = [1000.0]
+        monkeypatch.setattr("lvjiang.core.history.daily.time.monotonic", lambda: now[0])
+        clock = ActiveClock(clock=lambda: now[0])
+        sess = TaskRunSession(
+            username="u1",
+            task_id="t_sess",
+            task_name="会话",
+            task_scope="daily",
+            params={},
+            source="single",
+            repository=repo,
+            log_root=tmp_path / "logs",
+            active_clock=clock,
+        )
+        now[0] = 1005.0
+        clock.begin_pause("pause_event")
+        now[0] = 1065.0
+        clock.end_pause("pause_event")
+        now[0] = 1070.0
+        sess.finish(status="completed")
+        saved = repo.get_task_run(sess.task_run_id)
+        assert saved is not None
+        assert saved.duration_ms == 70_000
+        assert saved.active_duration_ms == 10_000
+
+    def test_batch_report_renders_active_and_pause_durations(
+        self, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from lvjiang.core.timing import ActiveClock
+        from lvjiang.runtime.batch.report import BatchReport
+
+        now = [100.0]
+        monkeypatch.setattr("lvjiang.runtime.batch.report.time.monotonic", lambda: now[0])
+        clock = ActiveClock(clock=lambda: now[0])
+
+        report = BatchReport("测试组", [("s1", "炸鱼")], {}, total_rows=1, active_clock=clock)
+        report.start_batch()
+        report.start_entry("角色甲", "角色甲")
+        report.start_script("s1", "炸鱼")
+        now[0] = 110.0
+        clock.begin_pause("pause_event")
+        now[0] = 170.0
+        clock.end_pause("pause_event")
+        now[0] = 175.0
+        report.end_script("成功")
+        report.end_entry()
+        report.end_batch()
+
+        md = report.render()
+        assert "实际运行 15.0s" in md
+        assert "暂停 1m 00s" in md
+        assert "（15.0s，总 1m 15s，暂停 1m 00s）" in md
+
+    def test_daily_history_duration_cell_formatting(self) -> None:
+        from lvjiang.ui.daily_history_dialog import DailyHistoryDialog
+
+        rec_paused = TaskRunRecord(
+            task_run_id="r1", batch_run_id="", username="u1", task_id="t1",
+            task_name="炸鱼", task_scope="daily", source="single", status="completed",
+            started_at="2026-01-01T00:00:00", finished_at="2026-01-01T00:10:15",
+            duration_ms=615_000, active_duration_ms=15_000,
+            params={}, result_path="", log_path="", error_message="",
+        )
+        cell, tip = DailyHistoryDialog._format_duration_cell(rec_paused)
+        assert cell == "15.0 s（总 615.0 s）"
+        assert "615.0 s" in tip
+        assert "600.0 s" in tip
+
+        rec_legacy = TaskRunRecord(
+            task_run_id="r2", batch_run_id="", username="u1", task_id="t1",
+            task_name="炸鱼", task_scope="daily", source="single", status="completed",
+            started_at="2026-01-01T00:00:00", finished_at="2026-01-01T00:00:15",
+            duration_ms=15_000, active_duration_ms=None,
+            params={}, result_path="", log_path="", error_message="",
+        )
+        cell_leg, tip_leg = DailyHistoryDialog._format_duration_cell(rec_legacy)
+        assert cell_leg == "15.0 s"
+        assert tip_leg == "15.0 s"

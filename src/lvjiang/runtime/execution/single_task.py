@@ -50,6 +50,7 @@ def build_device_engine(
     soft_stop_check: Callable[[], bool] | None = None,
     pause_event: Any = None,
     unattended: bool = False,
+    active_clock: Any = None,
 ) -> Any:
     """统一组装 ``DeviceWorkflowEngineBuilder`` 并构建 ``WorkflowEngine``。"""
     from ...workflows.engine import DeviceWorkflowEngineBuilder
@@ -70,6 +71,7 @@ def build_device_engine(
         soft_stop_check=soft_stop_check,
         pause_event=pause_event,
         unattended=unattended,
+        active_clock=active_clock,
     ).build()
 
 

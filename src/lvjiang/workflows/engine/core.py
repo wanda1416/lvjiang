@@ -31,7 +31,7 @@ from ...core.layout.key_validation import validate_key_name
 from ...core.layout.models import Layout
 from ...core.ocr.engine import OCREngine
 from ...core.recognizers import ReferenceRecognizer
-from ...core.timing import RuntimeClock
+from ...core.timing import ActiveClock, RuntimeClock
 from ..align import GridAlignment
 from ..analysis.program_check import (
     check_metadata_defaults,
@@ -181,9 +181,13 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
         unattended: bool = False,
         capture_observer: Callable | None = None,
         runtime_clock: RuntimeClock | None = None,
+        active_clock: ActiveClock | None = None,
     ):
         # 硬件后端（直接持有）
         self.runtime_clock = runtime_clock
+        self._active_clock: ActiveClock = (
+            active_clock if active_clock is not None else ActiveClock()
+        )
         self._capture = capture
         self._ocr = ocr
         self._input = input_ctrl
@@ -322,15 +326,25 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
     ) -> None:
         self._progress_callback = callback
 
+    @property
+    def active_clock(self) -> ActiveClock:
+        """返回当前引擎使用的活动时钟（扣除暂停）。"""
+        return self._active_clock
+
+    def set_active_clock(self, clock: ActiveClock | None) -> None:
+        """绑定或替换活动时钟（供复用引擎的端侧执行器每轮注入）。"""
+        self._active_clock = clock if clock is not None else ActiveClock()
+
     def _emit_progress(self, snapshot: TaskProgress, *, force: bool = False) -> None:
         self._latest_progress = snapshot
         cb = self._progress_callback
         if cb is None:
             return
-        now = snapshot.updated_monotonic or time.monotonic()
-        if not force and (now - self._progress_last_emit_monotonic) < self._progress_throttle_sec:
+        # 节流按墙钟频率控制，避免长时间暂停恢复后误跳过或阻塞 UI 刷新。
+        wall_now = time.monotonic()
+        if not force and (wall_now - self._progress_last_emit_monotonic) < self._progress_throttle_sec:
             return
-        self._progress_last_emit_monotonic = now
+        self._progress_last_emit_monotonic = wall_now
         try:
             cb(snapshot)
         except Exception as exc:  # noqa: BLE001 - 进度展示异常不得中断任务
@@ -349,7 +363,7 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
         if "progress" not in self._provides:
             logger.debug("脚本未声明 #% provides: [progress]，忽略 progress() 上报")
             return
-        now = time.monotonic()
+        now = self._active_clock.active_time()
         prev = self._latest_progress
         if self._subcall_depth > 0:
             # 子过程不得覆盖外层主进度，降级更新次级说明。
@@ -429,7 +443,7 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
 
     def update_progress_stage(self, stage: str, *, detail: str | None = None) -> None:
         """仅更新阶段说明（允许在任意脚本中使用，不覆盖主进度数字）。"""
-        now = time.monotonic()
+        now = self._active_clock.active_time()
         prev = self._latest_progress
         if self._subcall_depth > 0 and "progress" in self._provides and prev is not None and prev.total:
             sub = " · ".join(p for p in (stage, detail or "") if p)
@@ -450,7 +464,7 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
 
     def update_progress_detail(self, detail: str) -> None:
         """仅更新次级说明文案。"""
-        now = time.monotonic()
+        now = self._active_clock.active_time()
         prev = self._latest_progress
         snapshot = TaskProgress(
             current=prev.current if prev is not None else None,
@@ -480,7 +494,7 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
         self._progress_last_emit_monotonic = 0.0
         snapshot = TaskProgress(
             lifecycle_stage=self._progress_lifecycle_stage,
-            updated_monotonic=time.monotonic(),
+            updated_monotonic=self._active_clock.active_time(),
         )
         self._emit_progress(snapshot, force=True)
 
@@ -585,12 +599,13 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
         - _stop_check 返回 True → raise _BreakSignal 终止
         - _wait_if_paused 阻塞 → 直到 resume（event set）或 stop → 若 stop 则 raise
         """
-        if self._pause_event is None:
+        if self._pause_event is None or self._pause_event.is_set():
             return
-        while not self._pause_event.is_set():
-            if self._stop_check():
-                raise _BreakSignal()
-            self._pause_event.wait(timeout=1.0)
+        with self._active_clock.paused():
+            while not self._pause_event.is_set():
+                if self._stop_check():
+                    raise _BreakSignal()
+                self._pause_event.wait(timeout=1.0)
 
     def _ensure_capture_channel(self) -> None:
         """语句前确认画面通道可用。

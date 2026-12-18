@@ -36,7 +36,7 @@ class TaskProgress:
 
 @dataclass(frozen=True)
 class ProgressView:
-    """供桌面、批量、插件与 Android 悬浮窗共用的派生进度视图。"""
+    """供桌面、批量、插件与 Android 悬浮窗共用的派生进度视图（基于活动时间坐标系）。"""
 
     mode: ProgressMode
     lifecycle_stage: str = ""
@@ -93,7 +93,11 @@ def build_progress_view(
     estimate: DurationEstimate | None = None,
     paused: bool = False,
 ) -> ProgressView:
-    """按「层 1 显式进度 / 层 2 历史推算 / 层 0 无推算」生成统一展示视图。"""
+    """按「层 1 显式进度 / 层 2 历史推算 / 层 0 无推算」生成统一展示视图。
+
+    ``started_monotonic``、``now_monotonic`` 与 ``progress`` 内的时间戳均应处于
+    同一单调活动时间坐标系（已扣除暂停时长）。
+    """
     now = time.monotonic() if now_monotonic is None else float(now_monotonic)
     elapsed_ms = max(0, int((now - started_monotonic) * 1000))
     lifecycle_stage = progress.lifecycle_stage if progress is not None else ""
@@ -129,7 +133,7 @@ def build_progress_view(
                 elapsed_for_rate = max(0.0, ref_now - anchor)
                 if elapsed_for_rate > 0:
                     raw_remaining = (elapsed_for_rate / current) * (total - current)
-                    drift = 0.0 if paused else max(0.0, now - ref_now)
+                    drift = max(0.0, now - ref_now)
                     eta_ms = max(0, int(round((raw_remaining - drift) * 1000)))
             return ProgressView(
                 mode="explicit",

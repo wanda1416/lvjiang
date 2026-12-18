@@ -18,6 +18,7 @@ from pathlib import Path
 
 from ...constants import PROJECT_ROOT
 from ...core.fs_util import dated_output_dir
+from ...core.timing import ActiveClock
 from ...i18n import tr
 
 # 报告输出目录
@@ -31,24 +32,36 @@ class _ScriptRecord:
     script_name: str
     status: str = ""
     duration: float = 0.0
+    active_duration: float | None = None
     collect_summary: str = ""
     #: 跳过/检查失败的具体原因（角色在线、声明跳过、进度已满……）。
     #: 状态只有一个「跳过」，原因才是用户真正要分辨的东西。
     reason: str = ""
     _start: float = 0.0
+    _active_start: float | None = None
 
-    def start(self) -> None:
-        self._start = time.perf_counter()
+    def start(self, active_clock: ActiveClock | None = None) -> None:
+        now = time.monotonic()
+        self._start = now
+        self._active_start = (
+            active_clock.active_time(now) if active_clock is not None else None
+        )
 
     def finish(
         self, status: str, collect_result: dict | None = None,
-        reason: str = "",
+        reason: str = "", active_clock: ActiveClock | None = None,
     ) -> None:
         self.status = status
         if reason:
             self.reason = str(reason)
         if self._start:
-            self.duration = time.perf_counter() - self._start
+            now = time.monotonic()
+            self.duration = max(0.0, now - self._start)
+            if active_clock is not None and self._active_start is not None:
+                self.active_duration = min(
+                    self.duration,
+                    max(0.0, active_clock.active_time(now) - self._active_start),
+                )
         if collect_result:
             self.collect_summary = _summarize_collect(collect_result)
 
@@ -66,14 +79,26 @@ class _EntryRecord:
     error: str = ""
     scripts: list[_ScriptRecord] = field(default_factory=list)
     duration: float = 0.0
+    active_duration: float | None = None
     _start: float = 0.0
+    _active_start: float | None = None
 
-    def start(self) -> None:
-        self._start = time.perf_counter()
+    def start(self, active_clock: ActiveClock | None = None) -> None:
+        now = time.monotonic()
+        self._start = now
+        self._active_start = (
+            active_clock.active_time(now) if active_clock is not None else None
+        )
 
-    def finish(self) -> None:
+    def finish(self, active_clock: ActiveClock | None = None) -> None:
         if self._start:
-            self.duration = time.perf_counter() - self._start
+            now = time.monotonic()
+            self.duration = max(0.0, now - self._start)
+            if active_clock is not None and self._active_start is not None:
+                self.active_duration = min(
+                    self.duration,
+                    max(0.0, active_clock.active_time(now) - self._active_start),
+                )
 
 
 class BatchReport:
@@ -101,15 +126,21 @@ class BatchReport:
         workflows: dict[str, str],         # 生命周期 wf
         total_rows: int = 0,
         batch_run_id: str = "",
+        active_clock: ActiveClock | None = None,
     ):
         self._config_name = config_name
         self._scripts = scripts
         self._workflows = workflows
         self._total_rows = total_rows
         self._batch_run_id = batch_run_id
+        self._active_clock = active_clock
 
         self._start_time: datetime | None = None
         self._end_time: datetime | None = None
+        self._batch_wall_start: float = 0.0
+        self._batch_active_start: float | None = None
+        self._batch_wall_duration: float | None = None
+        self._batch_active_duration: float | None = None
         self._stopped = False
         #: 通道级故障（画面流/ADB/代理不可恢复）导致的中止
         self._aborted = False
@@ -122,10 +153,17 @@ class BatchReport:
 
     def start_batch(self) -> None:
         self._start_time = datetime.now()
+        now = time.monotonic()
+        self._batch_wall_start = now
+        self._batch_active_start = (
+            self._active_clock.active_time(now)
+            if self._active_clock is not None
+            else None
+        )
 
     def start_entry(self, label: str, username: str) -> None:
         entry = _EntryRecord(label=label, username=username)
-        entry.start()
+        entry.start(self._active_clock)
         self._entries.append(entry)
         self._current_entry = entry
 
@@ -166,7 +204,7 @@ class BatchReport:
 
     def start_script(self, script_id: str, script_name: str) -> None:
         rec = _ScriptRecord(script_id=script_id, script_name=script_name)
-        rec.start()
+        rec.start(self._active_clock)
         if self._current_entry:
             self._current_entry.scripts.append(rec)
         self._current_script = rec
@@ -176,23 +214,36 @@ class BatchReport:
         *, reason: str = "",
     ) -> None:
         if self._current_script:
-            self._current_script.finish(status, collect_result, reason)
+            self._current_script.finish(
+                status, collect_result, reason, active_clock=self._active_clock,
+            )
             self._current_script = None
 
     def end_entry(self) -> None:
         if self._current_entry:
-            self._current_entry.finish()
+            self._current_entry.finish(self._active_clock)
             self._current_entry = None
 
     def finish_pending(self) -> None:
         """中断时关闭尚未结束的脚本记录"""
         if self._current_script:
-            self._current_script.finish(tr("跳过"))
+            self._current_script.finish(
+                tr("跳过"), active_clock=self._active_clock,
+            )
             self._current_script = None
 
     def end_batch(self, stopped: bool = False) -> None:
         self._end_time = datetime.now()
         self._stopped = stopped
+        if self._batch_wall_start:
+            now = time.monotonic()
+            wall_sec = max(0.0, now - self._batch_wall_start)
+            self._batch_wall_duration = wall_sec
+            if self._active_clock is not None and self._batch_active_start is not None:
+                self._batch_active_duration = min(
+                    wall_sec,
+                    max(0.0, self._active_clock.active_time(now) - self._batch_active_start),
+                )
 
     # ─── 报告生成 ──────────────────────────────────────
 
@@ -234,8 +285,20 @@ class BatchReport:
             else:
                 tag = tr("（正常完成）")
             lines.append(f"- 结束时间：{self._end_time:%H:%M:%S}{tag}")
-            total_sec = (self._end_time - st).total_seconds()
-            lines.append(f"- 总耗时：{_fmt_duration(total_sec)}")
+            total_sec = (
+                self._batch_wall_duration
+                if self._batch_wall_duration is not None
+                else max(0.0, (self._end_time - st).total_seconds())
+            )
+            active_sec = self._batch_active_duration
+            if active_sec is not None and (total_sec - active_sec) >= 1.0:
+                paused_sec = total_sec - active_sec
+                lines.append(
+                    f"- 总耗时：{_fmt_duration(total_sec)}"
+                    f"（实际运行 {_fmt_duration(active_sec)}，暂停 {_fmt_duration(paused_sec)}）"
+                )
+            else:
+                lines.append(f"- 总耗时：{_fmt_duration(total_sec)}")
         lines.append(f"- 计划执行：{self._total_rows} 单元轮次")
         lines.append(f"- 实际尝试：{len(self._entries)} 次")
 
@@ -264,7 +327,14 @@ class BatchReport:
             lines.append("")
             if entry.username:
                 lines.append(f"- 用户：{entry.username}")
-            lines.append(f"- 耗时：{_fmt_duration(entry.duration)}")
+            if entry.active_duration is not None and (entry.duration - entry.active_duration) >= 1.0:
+                paused = entry.duration - entry.active_duration
+                lines.append(
+                    f"- 耗时：{_fmt_duration(entry.active_duration)}"
+                    f"（总 {_fmt_duration(entry.duration)}，暂停 {_fmt_duration(paused)}）"
+                )
+            else:
+                lines.append(f"- 耗时：{_fmt_duration(entry.duration)}")
 
             if entry.prepare_status:
                 lines.append(f"- 条目准备：{entry.prepare_status}")
@@ -280,7 +350,14 @@ class BatchReport:
                 status_icon = {tr("成功"): "✓", tr("失败"): "✗", tr("跳过"): "⊘"}.get(
                     sr.status, "?")
                 line = f"- {sr.script_name}：{status_icon} {sr.status}"
-                line += f"（{_fmt_duration(sr.duration)}）"
+                if sr.active_duration is not None and (sr.duration - sr.active_duration) >= 1.0:
+                    paused = sr.duration - sr.active_duration
+                    line += (
+                        f"（{_fmt_duration(sr.active_duration)}，"
+                        f"总 {_fmt_duration(sr.duration)}，暂停 {_fmt_duration(paused)}）"
+                    )
+                else:
+                    line += f"（{_fmt_duration(sr.duration)}）"
                 # 同一个「跳过」有不同来由（声明跳过 / 角色在线 / 进度已满……），
                 # 报告里必须写出来，否则事后无法分辨这一格为什么没跑。
                 if sr.reason and sr.status != tr("成功"):

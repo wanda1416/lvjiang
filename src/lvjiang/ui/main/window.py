@@ -1702,6 +1702,7 @@ class MainWindow(
             ui_callback=self._create_ui_callback(run_context),
             window_rebind_hook=rebind_batch_window,
             user_conflict_describer=self._describe_running_user,
+            active_clock=run_context.active_clock,
         )
 
         worker = BatchWorker(

@@ -133,8 +133,11 @@ internal fun WorkbenchUi.showBatchResult(runId: String) {
         objects(result.optJSONArray("tasks")).groupBy { it.optString("username") }.forEach { (user, tasks) ->
             text(content, SettingsUi.userLabel(user), 16f)
             tasks.forEach { task ->
+                val totalMs = task.optLong("duration_ms", 0L)
+                val activeMs = if (task.isNull("active_duration_ms")) totalMs else task.optLong("active_duration_ms", totalMs)
+                val durationText = if (totalMs - activeMs >= 1000L) "${activeMs / 1000} 秒（总 ${totalMs / 1000} 秒）" else "${activeMs / 1000} 秒"
                 content.addView(SettingsUi.row(activity, task.optString("task_name"),
-                    "${labels[task.optString("status")] ?: task.optString("status")} · ${task.optLong("duration_ms") / 1000} 秒").apply {
+                    "${labels[task.optString("status")] ?: task.optString("status")} · $durationText").apply {
                     setOnClickListener {
                         request({ PyBridge.taskHistory(activity, task.optString("task_run_id")) }) { detail ->
                             if (!detail.optBoolean("ok")) toast(detail.optString("message"))

@@ -2,7 +2,6 @@
 
 import copy
 import threading
-import time
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -520,7 +519,9 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         notify = (lambda: signal.emit(run_context.task_run_id)) \
             if signal is not None \
             else (lambda: self._on_pause_acknowledged(run_context.task_run_id))
-        self._pause_event = _AcknowledgedPauseEvent(notify)
+        self._pause_event = _AcknowledgedPauseEvent(
+            notify, active_clock=run_context.active_clock,
+        )
         self._pause_event.set()  # 初始为运行状态
         run_context.pause_event = self._pause_event
         self._refresh_run_button()
@@ -842,11 +843,20 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             # 工作流在 F10 后才走到交互语句时直接取消，不再投递弹窗。
             if stop_check():
                 return None
+            from contextlib import nullcontext
+
             done_event = threading.Event()
             req = {"action": action, "kwargs": kwargs,
                    "result": None, "done": done_event}
-            helper.request.emit(req)
-            done_event.wait()
+            blocking = action in {"pause", "confirm", "choose", "input"}
+            clock_ctx = (
+                context.active_clock.paused()
+                if blocking and context is not None
+                else nullcontext()
+            )
+            with clock_ctx:
+                helper.request.emit(req)
+                done_event.wait()
             return req["result"]
 
         return callback
@@ -1115,7 +1125,6 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             return
         from .execution_runs import RunState
         self._run_manager.set_state(run_context.task_run_id, RunState.PAUSED)
-        run_context.progress_paused_monotonic = time.monotonic()
         gate_lease = getattr(run_context, "gate_lease", None)
         if gate_lease is not None:
             RunControlMixin._get_execution_gate(self).mark_paused(gate_lease.lease_id)
@@ -1164,7 +1173,6 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         if run_context is not None:
             from .execution_runs import RunState
             self._run_manager.set_state(run_context.task_run_id, RunState.RUNNING)
-            run_context.progress_paused_monotonic = None
             self._emit_run_instance_state(run_context, RunState.RUNNING.value)
         pause_event = getattr(self, '_pause_event', None)
         if pause_event is not None:
@@ -1495,6 +1503,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             soft_stop_check=run_context.soft_stop_event.is_set,
             pause_event=self._pause_event,
             unattended=bool(unattended),
+            active_clock=run_context.active_clock,
         )
         # session/context 初始化：启动时快照执行用户，全程只依赖此绑定值
         self._bind_engine_user(engine, username)
@@ -1685,6 +1694,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
                 soft_stop_check=run_context.soft_stop_event.is_set,
                 pause_event=self._pause_event,
                 unattended=bool(unattended),
+                active_clock=run_context.active_clock,
             )
             if username:
                 self._bind_engine_user(engine, username)
@@ -1759,6 +1769,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
                 params=params if params is not None else {}, source="single",
                 task_run_id=run_context.task_run_id,
                 started_at=run_context.metadata["output_started_at"],
+                active_clock=run_context.active_clock,
                 **target_kwargs)
         lease = run_context.lease
         def execute_authorized():
@@ -1955,9 +1966,8 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         """为单任务运行上下文绑定进度回调与（未声明显式进度时的）历史耗时估算。"""
         provides_set = frozenset(str(item) for item in (provides or ()) if item)
         run_context.progress_provides = provides_set
-        run_context.progress_started_monotonic = time.monotonic()
+        run_context.progress_started_monotonic = run_context.active_clock.active_time()
         run_context.latest_progress = None
-        run_context.progress_paused_monotonic = None
         if enable_history and "progress" not in provides_set and flow_id:
             from ...core.history.daily import try_estimate_task_duration
             run_context.progress_estimate = try_estimate_task_duration(
@@ -1986,7 +1996,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         prev_stage = getattr(prev_progress, "lifecycle_stage", "") if prev_progress is not None else ""
         new_stage = getattr(progress, "lifecycle_stage", "") if progress is not None else ""
         if new_stage == "task" and prev_stage != "task":
-            ts = getattr(progress, "updated_monotonic", 0.0) or time.monotonic()
+            ts = getattr(progress, "updated_monotonic", 0.0) or run_context.active_clock.active_time()
             run_context.progress_started_monotonic = float(ts)
         run_context.latest_progress = progress
         view = run_context.progress_view()
@@ -2053,14 +2063,13 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
                     and batch_tab is not None
                     and callable(getattr(batch_tab, "update_run_task_progress", None))
                 ):
-                    paused = ctx.state.value in (STATE_PAUSING, "paused")
-                    effective_now = (
-                        ctx.progress_paused_monotonic
-                        if paused and ctx.progress_paused_monotonic is not None
-                        else None
+                    clock = getattr(ctx, "active_clock", None)
+                    paused = (
+                        ctx.state.value in (STATE_PAUSING, "paused")
+                        or bool(getattr(clock, "is_paused", False))
                     )
                     r_no, r_idx, s_id, s_name, b_view = progress_getter(
-                        now_monotonic=effective_now, paused=paused,
+                        now_monotonic=None, paused=paused,
                     )
                     batch_tab.update_run_task_progress(
                         ctx.task_run_id, r_no, r_idx, s_id, s_name, b_view,
@@ -2075,7 +2084,12 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         if batch_widget is not None:
             batch_widget.clear()
         view = ctx.progress_view()
-        paused = ctx.state.value in (STATE_PAUSING, "paused")
+        clock = getattr(ctx, "active_clock", None)
+        paused = (
+            ctx.state.value in (STATE_PAUSING, "paused")
+            or bool(getattr(clock, "is_paused", False))
+            or bool(getattr(view, "paused", False))
+        )
         if widget is not None:
             widget.update_progress(view, task_name=ctx.name, paused=paused)
         if view is not None and ctx.state.value == "running":
@@ -2388,6 +2402,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             stop_check=stop_check,
             soft_stop_check=run_context.soft_stop_event.is_set,
             pause_event=self._pause_event,
+            active_clock=run_context.active_clock,
         )
         engine.window_rebind_hook = (
             lambda window, target_id=run_context.target_id:

@@ -320,6 +320,7 @@ class TestTaskProgressWidget:
         assert widget._bar.isVisible()
         assert widget._bar.value() == 250
         assert "50/200" in widget._metric_label.text()
+        explicit_height = widget.sizeHint().height()
 
         est = DurationEstimate(estimated_ms=60_000, sample_count=100, bucket="android")
         v_hist = build_progress_view(
@@ -334,6 +335,7 @@ class TestTaskProgressWidget:
         assert widget._metric_label.text() == "~95%"
         assert "100" not in widget._detail_label.text()
         assert "超时" in widget._time_label.text()
+        assert widget.sizeHint().height() == explicit_height
 
         v_none = build_progress_view(
             provides_progress=False,
@@ -343,6 +345,20 @@ class TestTaskProgressWidget:
         widget.update_progress(v_none, task_name="新任务")
         assert not widget._bar.isVisible()
         assert not widget._bottom_row.isVisible()
+        assert widget._bar.sizePolicy().retainSizeWhenHidden()
+        assert widget._bottom_row.sizePolicy().retainSizeWhenHidden()
+        assert widget.sizeHint().height() == explicit_height
+
+        v_none_detail = build_progress_view(
+            provides_progress=False,
+            started_monotonic=10.0,
+            now_monotonic=22.0,
+            progress=TaskProgress(detail="准备中", updated_monotonic=22.0),
+        )
+        widget.update_progress(v_none_detail, task_name="用户准备 · 角色甲")
+        assert not widget._bar.isVisible()
+        assert widget._bottom_row.isVisible()
+        assert widget.sizeHint().height() == explicit_height
 
         widget.clear()
         assert not widget.isVisible()
@@ -655,6 +671,70 @@ def test_refresh_current_progress_ui_clears_stale_status_bar_only_when_owned() -
     host._current_run_context = None
     host._refresh_current_progress_ui()
     assert host._status_bar.msg == "配置已保存"
+
+
+def test_refresh_current_progress_ui_formats_task_and_username(qtbot) -> None:
+    """正式任务展示「任务名 · 用户名」，已含用户名的阶段标题不重复拼接。"""
+    from types import SimpleNamespace
+
+    from lvjiang.ui.execution.progress_widget import TaskProgressWidget
+    from lvjiang.ui.main.run_control import RunControlMixin
+    from lvjiang.workflows.progress import ProgressView
+
+    widget = TaskProgressWidget()
+    qtbot.addWidget(widget)
+
+    class _FakeStatusBar:
+        def __init__(self) -> None:
+            self.msg = ""
+
+        def showMessage(self, text: str) -> None:
+            self.msg = text
+
+        def currentMessage(self) -> str:
+            return self.msg
+
+        def clearMessage(self) -> None:
+            self.msg = ""
+
+    class _FakeHost:
+        def __init__(self) -> None:
+            self._daily_progress_widget = widget
+            self._batch_tab = None
+            self._current_run_context = None
+            self._status_bar = _FakeStatusBar()
+            self._status_bar_progress_text = ""
+
+        def statusBar(self) -> _FakeStatusBar:
+            return self._status_bar
+
+        _clear_progress_status_bar_message = RunControlMixin._clear_progress_status_bar_message
+        _refresh_current_progress_ui = RunControlMixin._refresh_current_progress_ui
+
+    host = _FakeHost()
+    view_task = ProgressView(mode="historical", ratio=0.3, elapsed_ms=10_000, eta_ms=20_000)
+    host._current_run_context = SimpleNamespace(
+        name="太极炸鱼",
+        username="角色甲",
+        metadata={},
+        state=SimpleNamespace(value="running"),
+        progress_view=lambda: view_task,
+    )
+    host._refresh_current_progress_ui()
+    assert widget._title_label.text() == "太极炸鱼 · 角色甲"
+    assert host._status_bar.msg.startswith("太极炸鱼 · 角色甲 · ")
+
+    view_prep = ProgressView(mode="none", elapsed_ms=5_000)
+    host._current_run_context = SimpleNamespace(
+        name="用户准备 · 角色甲",
+        username="角色甲",
+        metadata={},
+        state=SimpleNamespace(value="running"),
+        progress_view=lambda: view_prep,
+    )
+    host._refresh_current_progress_ui()
+    assert widget._title_label.text() == "用户准备 · 角色甲"
+    assert host._status_bar.msg.startswith("用户准备 · 角色甲 · ")
 
 
 class TestActiveClockAndPauseExclusion:

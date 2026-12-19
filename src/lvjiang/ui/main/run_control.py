@@ -2090,13 +2090,17 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             or bool(getattr(clock, "is_paused", False))
             or bool(getattr(view, "paused", False))
         )
+        display_name = _format_progress_task_name(
+            str(getattr(ctx, "name", "") or ""),
+            str(getattr(ctx, "username", "") or ""),
+        )
         if widget is not None:
-            widget.update_progress(view, task_name=ctx.name, paused=paused)
+            widget.update_progress(view, task_name=display_name, paused=paused)
         if view is not None and ctx.state.value == "running":
             from ..execution.progress_widget import format_status_bar_progress
             status_bar = self.statusBar()
             if status_bar is not None:
-                msg = format_status_bar_progress(ctx.name, view, paused=paused)
+                msg = format_status_bar_progress(display_name, view, paused=paused)
                 self._status_bar_progress_text = msg
                 status_bar.showMessage(msg)
         else:
@@ -2536,6 +2540,19 @@ def _emit_run_control_changed(host: Any) -> None:
         lifecycle_active=lifecycle_active,
         owner_meta=dict(metadata.get("owner_meta") or {}),
     ))
+def _format_progress_task_name(name: str, username: str) -> str:
+    """统一日常进度展示标题为「任务名 · 用户名」（已含用户名时不重复拼接）。"""
+    clean_name = name.strip()
+    clean_user = username.strip()
+    if not clean_user:
+        return clean_name
+    if not clean_name:
+        return clean_user
+    if clean_name == clean_user or clean_name.endswith(f" · {clean_user}"):
+        return clean_name
+    return f"{clean_name} · {clean_user}"
+
+
 def _emit_run_progress(host: Any, context: Any, view: Any) -> None:
     """向实现了可选 ``on_run_progress`` 回调的插件监听器广播进度。"""
     from ...runtime.plugins.runtime import RunProgressEvent

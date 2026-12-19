@@ -993,6 +993,8 @@ def switch_game_mode($target)
    click [game_menu_page].[mode] after wait @step_interval
    click [game_menu_page].$mode_key after wait @step_interval
    click [game_menu_page].[enter_mode] after wait @page_refresh
+   # 游戏切换多人/单人世界时可能弹出标准确认弹窗（如解散队伍提示），走公共确认兜底。
+   call $confirmed = scan_and_confirm("切换" + $target_name, false)
 
    # 踏入后每 2s 检测一次游戏主页；超时按**真实耗时**算 60 秒，不再按轮询次数写死。
    # 每轮含 2 秒等待 + 一次 is_in_main_page（截图 + 最多两次识别，实测每轮约 3.5 秒），
@@ -1010,6 +1012,9 @@ def switch_game_mode($target)
       if $in_main
          log "已进入" + $target_name + "，回到游戏主页"
          break
+      end
+      if not $confirmed and $main_i <= 2
+         call $confirmed = scan_and_confirm("切换" + $target_name, false)
       end
    end
    if not $in_main

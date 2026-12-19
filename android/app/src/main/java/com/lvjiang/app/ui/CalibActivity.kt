@@ -18,7 +18,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.appcompat.widget.AppCompatImageView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -60,7 +59,6 @@ class CalibActivity : AppCompatActivity() {
     private var livePath: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        delegate.localNightMode = AppCompatDelegate.MODE_NIGHT_YES
         super.onCreate(savedInstanceState)
         buildUi()
         // 从悬浮面板进来时游戏在底下：先藏着截一张再显示

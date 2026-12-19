@@ -51,7 +51,7 @@
     <!-- 透明标定层：截图标定时叠在游戏画面上，游戏窗口保持
          可见、进程留在 visible 层不被 LMK 回收（全屏不透明 Activity 会把
          游戏挤到后台，11GB 设备上游戏秒被杀）。80% 黑底保证表单可读。 -->
-    <style name="Theme.Lvjiang.Translucent">
+    <style name="Theme.Lvjiang.Translucent" parent="Theme.Material3.Dark.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">#CC000000</item>
     </style>

@@ -4,13 +4,20 @@ from math import gcd
 
 from loguru import logger
 from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtGui import QKeySequence
 from PyQt6.QtWidgets import (
+    QAbstractSpinBox,
     QApplication,
+    QComboBox,
     QDialog,
+    QFileDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
+    QMenu,
     QMessageBox,
+    QPlainTextEdit,
     QPushButton,
     QSplitter,
     QStatusBar,
@@ -44,6 +51,14 @@ from ...i18n import tr, tr_label
 from ..reference.combo_sizing import set_combo_minimum_character_capacity
 from ..widgets.button_styles import apply_button_style
 from ..widgets.dialog_guards import EscapeCloseConfirmationMixin
+from ..widgets.image_io import (
+    default_image_import_dir,
+    extract_image_paths_from_urls,
+    image_file_filter,
+    load_bgr_from_clipboard,
+    load_bgr_from_file,
+    remember_image_import_dir,
+)
 from ..widgets.theme import get_theme_manager
 from .layout_ops import LayoutOpsMixin
 from .recognition_ops import RecognitionOpsMixin
@@ -108,6 +123,7 @@ class SceneEditorDialog(
             | Qt.WindowType.WindowMaximizeButtonHint
         )
         self.setSizeGripEnabled(True)
+        self.setAcceptDrops(True)
 
         self._manager = layout_manager if layout_manager is not None else LayoutConfigManager()
         self._refresh_callback = refresh_callback
@@ -295,7 +311,7 @@ class SceneEditorDialog(
 
         top_bar.addSpacing(20)
 
-        # ── 分裂按钮：刷新截图 | + ──
+        # ── 分裂按钮：刷新截图 | ▾ ──
         _split_widget = QWidget()
         _split_lay = QHBoxLayout(_split_widget)
         _split_lay.setContentsMargins(0, 0, 0, 0)
@@ -308,10 +324,13 @@ class SceneEditorDialog(
         _sep.setFrameShape(QFrame.Shape.VLine)
         _sep.setStyleSheet("color: palette(mid);")
         _split_lay.addWidget(_sep)
-        self._btn_add_screenshot = QPushButton("+")
+        self._btn_add_screenshot = QPushButton("▾")
         self._btn_add_screenshot.setFixedWidth(28)
-        self._btn_add_screenshot.setToolTip(tr("截取新图并追加为新的截图"))
-        self._btn_add_screenshot.clicked.connect(self._on_add_screenshot)
+        self._btn_add_screenshot.setToolTip(
+            tr("更多截图方式：追加通道截图、导入本地图片或从剪贴板粘贴")
+        )
+        self._screenshot_menu = self._build_screenshot_menu()
+        self._btn_add_screenshot.clicked.connect(self._show_screenshot_menu)
         _split_lay.addWidget(self._btn_add_screenshot)
         top_bar.addWidget(_split_widget)
 
@@ -848,12 +867,76 @@ class SceneEditorDialog(
             return None, error_msg or tr("截图失败")
         return new_image, None
 
-    def _on_refresh_image(self):
-        """刷新当前场景的活动截图（覆盖当前选中的截图序号）"""
-        new_image, error_msg = self._capture_new_image()
-        if new_image is None:
-            self._status_bar.showMessage(error_msg or tr("刷新截图失败"))
-            return
+    def _build_screenshot_menu(self) -> QMenu:
+        menu = QMenu(self)
+        act_add_capture = menu.addAction(tr("追加通道截图"))
+        assert act_add_capture is not None
+        act_add_capture.triggered.connect(self._on_add_screenshot)
+
+        menu.addSeparator()
+
+        act_import_replace = menu.addAction(tr("导入图片（覆盖当前）..."))
+        assert act_import_replace is not None
+        act_import_replace.triggered.connect(self._on_import_image_replace)
+
+        act_import_append = menu.addAction(tr("导入图片（追加新截图）..."))
+        assert act_import_append is not None
+        act_import_append.triggered.connect(self._on_import_images_append)
+
+        menu.addSeparator()
+
+        act_paste_replace = menu.addAction(tr("从剪贴板粘贴（覆盖当前）"))
+        assert act_paste_replace is not None
+        act_paste_replace.triggered.connect(self._on_paste_image_replace)
+
+        act_paste_append = menu.addAction(tr("从剪贴板粘贴（追加新截图）"))
+        assert act_paste_append is not None
+        act_paste_append.triggered.connect(self._on_paste_image_append)
+        return menu
+
+    def _show_screenshot_menu(self) -> None:
+        pos = self._btn_add_screenshot.mapToGlobal(
+            self._btn_add_screenshot.rect().bottomLeft()
+        )
+        self._screenshot_menu.exec(pos)
+
+    def _confirm_screenshot_size(self, current_image, new_image) -> bool:
+        if (
+            current_image is None
+            or current_image.shape[:2] == new_image.shape[:2]
+        ):
+            return True
+        old_height, old_width = current_image.shape[:2]
+        new_height, new_width = new_image.shape[:2]
+        reply = QMessageBox.question(
+            self,
+            tr("截图尺寸不匹配"),
+            tr(
+                "当前截图大小不匹配，是否确认截图？\n\n"
+                "当前截图：{old_width} × {old_height}\n"
+                "新截图：{new_width} × {new_height}"
+            ).format(
+                old_width=old_width,
+                old_height=old_height,
+                new_width=new_width,
+                new_height=new_height,
+            ),
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        return reply == QMessageBox.StandardButton.Yes
+
+    def _apply_screenshot_replace(
+        self,
+        new_image,
+        *,
+        cancel_message: str,
+        success_verb: str = "保存",
+    ) -> bool:
+        if self._current_layout is None or not self._current_scene_key:
+            self._status_bar.showMessage(tr("请先选择布局和场景"))
+            return False
         scene_key = self._current_scene_key
         layout_name = self._current_layout.key
         current_tab = self._tabs.get(scene_key)
@@ -862,49 +945,146 @@ class SceneEditorDialog(
             current_tab.current_screenshot_index if current_tab else 1)
         current_image = load_scene_screenshot(
             layout_name, scene_key, view, active_idx)
-        if (
-            current_image is not None
-            and current_image.shape[:2] != new_image.shape[:2]
+        if not SceneEditorDialog._confirm_screenshot_size(
+            self, current_image, new_image
         ):
-            old_height, old_width = current_image.shape[:2]
-            new_height, new_width = new_image.shape[:2]
-            reply = QMessageBox.question(
-                self,
-                tr("截图尺寸不匹配"),
-                tr(
-                    "当前截图大小不匹配，是否确认截图？\n\n"
-                    "当前截图：{old_width} × {old_height}\n"
-                    "新截图：{new_width} × {new_height}"
-                ).format(
-                    old_width=old_width,
-                    old_height=old_height,
-                    new_width=new_width,
-                    new_height=new_height,
-                ),
-                QMessageBox.StandardButton.Yes
-                | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No,
-            )
-            if reply != QMessageBox.StandardButton.Yes:
-                self._status_bar.showMessage(tr("已取消刷新截图"))
-                return
+            self._status_bar.showMessage(cancel_message)
+            return False
         try:
             stored_image = save_scene_screenshot(
                 layout_name, scene_key, new_image, view, active_idx)
         except (OSError, ValueError) as exc:
             self._status_bar.showMessage(tr("保存截图失败：{reason}").format(reason=exc))
-            return
+            return False
         display_image = stored_image if stored_image is not None else new_image
         self._img_cache[
             (layout_name, scene_key, view, active_idx)] = display_image
         self._loaded_scenes.add(scene_key)
         if current_tab:
+            if hasattr(current_tab, "_refresh_screenshot_combo"):
+                current_tab._refresh_screenshot_combo()
             current_tab.canvas.set_image(display_image)
             if is_subscene(scene_key):
                 current_tab.canvas.focus_canvas()
         scene_name = get_scene_name(scene_key)
-        self._status_bar.showMessage(f"已保存「{scene_name}」场景截图")
+        self._status_bar.showMessage(f"已{success_verb}「{scene_name}」场景截图")
         self._update_info_label()
+        return True
+
+    def _apply_screenshots_append(
+        self,
+        images: list,
+        *,
+        cancel_message: str,
+        success_verb: str = "追加",
+    ) -> int:
+        if not images:
+            return 0
+        if self._current_layout is None or not self._current_scene_key:
+            self._status_bar.showMessage(tr("请先选择布局和场景"))
+            return 0
+        scene_key = self._current_scene_key
+        layout_name = self._current_layout.key
+        current_tab = self._tabs.get(scene_key)
+        view = current_tab.current_view if current_tab else ""
+        indices = list_scene_screenshots(layout_name, scene_key, view)
+        active_idx = (
+            current_tab.current_screenshot_index
+            if current_tab
+            else get_active_screenshot_index(layout_name, scene_key, view)
+        )
+        ref_image = (
+            load_scene_screenshot(layout_name, scene_key, view, active_idx)
+            if indices
+            else None
+        )
+
+        confirmed_sizes: set[tuple[int, int]] = set()
+        rejected_sizes: set[tuple[int, int]] = set()
+        added_count = 0
+        skipped_mismatch = 0
+        last_index: int | None = None
+        last_display = None
+
+        for new_image in images:
+            if (
+                ref_image is not None
+                and ref_image.shape[:2] != new_image.shape[:2]
+            ):
+                shape = new_image.shape[:2]
+                if shape in rejected_sizes:
+                    skipped_mismatch += 1
+                    continue
+                if shape not in confirmed_sizes:
+                    if not SceneEditorDialog._confirm_screenshot_size(
+                        self, ref_image, new_image
+                    ):
+                        rejected_sizes.add(shape)
+                        skipped_mismatch += 1
+                        continue
+                    confirmed_sizes.add(shape)
+
+            next_index = max(indices) + 1 if indices else 1
+            try:
+                stored_image = save_scene_screenshot(
+                    layout_name, scene_key, new_image, view, next_index)
+            except (OSError, ValueError) as exc:
+                self._status_bar.showMessage(
+                    tr("保存截图失败：{reason}").format(reason=exc)
+                )
+                break
+            indices.append(next_index)
+            display_image = (
+                stored_image if stored_image is not None else new_image
+            )
+            self._img_cache[
+                (layout_name, scene_key, view, next_index)] = display_image
+            if ref_image is None:
+                ref_image = new_image
+            last_index = next_index
+            last_display = display_image
+            added_count += 1
+
+        if added_count == 0 or last_index is None:
+            if skipped_mismatch > 0:
+                self._status_bar.showMessage(cancel_message)
+            return 0
+
+        set_active_screenshot_index(
+            layout_name, scene_key, view, last_index)
+        self._loaded_scenes.add(scene_key)
+        if current_tab:
+            current_tab._refresh_screenshot_combo()
+            current_tab.canvas.set_image(last_display)
+            if is_subscene(scene_key):
+                current_tab.canvas.focus_canvas()
+        scene_name = get_scene_name(scene_key)
+        if added_count == 1:
+            self._status_bar.showMessage(
+                f"已{success_verb}「{scene_name}」截图 {last_index}")
+        else:
+            self._status_bar.showMessage(
+                tr("已添加「{scene}」{count} 张截图（当前：截图 {idx}）").format(
+                    scene=scene_name,
+                    count=added_count,
+                    idx=last_index,
+                )
+            )
+        self._update_info_label()
+        return added_count
+
+    def _on_refresh_image(self):
+        """刷新当前场景的活动截图（覆盖当前选中的截图序号）"""
+        new_image, error_msg = self._capture_new_image()
+        if new_image is None:
+            self._status_bar.showMessage(error_msg or tr("刷新截图失败"))
+            return
+        SceneEditorDialog._apply_screenshot_replace(
+            self,
+            new_image,
+            cancel_message=tr("已取消刷新截图"),
+            success_verb="保存",
+        )
 
     def _on_add_screenshot(self):
         """追加新截图到当前 (scene, view) 的截图集"""
@@ -912,33 +1092,151 @@ class SceneEditorDialog(
         if new_image is None:
             self._status_bar.showMessage(error_msg or tr("追加截图失败"))
             return
-        scene_key = self._current_scene_key
-        layout_name = self._current_layout.key
-        current_tab = self._tabs.get(scene_key)
-        view = current_tab.current_view if current_tab else ""
-        indices = list_scene_screenshots(layout_name, scene_key, view)
-        next_index = max(indices) + 1 if indices else 1
-        try:
-            stored_image = save_scene_screenshot(
-                layout_name, scene_key, new_image, view, next_index)
-        except (OSError, ValueError) as exc:
-            self._status_bar.showMessage(tr("保存截图失败：{reason}").format(reason=exc))
+        SceneEditorDialog._apply_screenshots_append(
+            self,
+            [new_image],
+            cancel_message=tr("已取消追加截图"),
+            success_verb="追加",
+        )
+
+    def _on_import_image_replace(self) -> None:
+        """从本地导入单张图片并覆盖当前活动截图"""
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            tr("导入场景截图（覆盖当前）"),
+            default_image_import_dir(),
+            image_file_filter(),
+        )
+        if not path:
             return
-        set_active_screenshot_index(
-            layout_name, scene_key, view, next_index)
-        display_image = stored_image if stored_image is not None else new_image
-        self._img_cache[
-            (layout_name, scene_key, view, next_index)] = display_image
-        self._loaded_scenes.add(scene_key)
-        if current_tab:
-            current_tab._refresh_screenshot_combo()
-            current_tab.canvas.set_image(display_image)
-            if is_subscene(scene_key):
-                current_tab.canvas.focus_canvas()
-        scene_name = get_scene_name(scene_key)
-        self._status_bar.showMessage(
-            f"已追加「{scene_name}」截图 {next_index}")
-        self._update_info_label()
+        remember_image_import_dir(path)
+        new_image = load_bgr_from_file(path)
+        if new_image is None:
+            self._status_bar.showMessage(tr("无法读取所选图片文件"))
+            return
+        SceneEditorDialog._apply_screenshot_replace(
+            self,
+            new_image,
+            cancel_message=tr("已取消导入截图"),
+            success_verb="导入",
+        )
+
+    def _on_import_images_append(self) -> None:
+        """从本地导入一张或多张图片并追加到当前截图集"""
+        paths, _ = QFileDialog.getOpenFileNames(
+            self,
+            tr("导入场景截图（追加新截图）"),
+            default_image_import_dir(),
+            image_file_filter(),
+        )
+        if not paths:
+            return
+        self._import_image_files_append(paths)
+
+    def _import_image_files_append(self, paths: list[str]) -> None:
+        if not paths:
+            return
+        remember_image_import_dir(paths[0])
+        images = []
+        failed = 0
+        for path in paths:
+            img = load_bgr_from_file(path)
+            if img is None:
+                failed += 1
+                continue
+            images.append(img)
+        if not images:
+            self._status_bar.showMessage(tr("无法读取所选图片文件"))
+            return
+        added = SceneEditorDialog._apply_screenshots_append(
+            self,
+            images,
+            cancel_message=tr("已取消导入截图"),
+            success_verb="导入",
+        )
+        if failed > 0 and added > 0:
+            self._status_bar.showMessage(
+                f"{self._status_bar.currentMessage()}"
+                + tr("（{count} 个文件读取失败已跳过）").format(count=failed)
+            )
+
+    def _on_paste_image_replace(self) -> None:
+        """从剪贴板粘贴图片并覆盖当前活动截图"""
+        images, error_msg = load_bgr_from_clipboard()
+        if not images:
+            self._status_bar.showMessage(error_msg or tr("剪贴板中没有图片"))
+            return
+        SceneEditorDialog._apply_screenshot_replace(
+            self,
+            images[0],
+            cancel_message=tr("已取消粘贴截图"),
+            success_verb="粘贴",
+        )
+
+    def _on_paste_image_append(self) -> None:
+        """从剪贴板粘贴图片并追加到当前截图集（若当前无截图则写入截图 1）"""
+        images, error_msg = load_bgr_from_clipboard()
+        if not images:
+            self._status_bar.showMessage(error_msg or tr("剪贴板中没有图片"))
+            return
+        SceneEditorDialog._apply_screenshots_append(
+            self,
+            images,
+            cancel_message=tr("已取消粘贴截图"),
+            success_verb="粘贴",
+        )
+
+    @staticmethod
+    def _is_text_input_focused() -> bool:
+        focus = QApplication.focusWidget()
+        if focus is None:
+            return False
+        if isinstance(
+            focus,
+            (QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox),
+        ):
+            return True
+        if isinstance(focus, QComboBox) and focus.isEditable():
+            return True
+        return False
+
+    def keyPressEvent(self, event) -> None:  # type: ignore[override]
+        if (
+            event is not None
+            and event.matches(QKeySequence.StandardKey.Paste)
+            and not self._is_text_input_focused()
+        ):
+            self._on_paste_image_append()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def dragEnterEvent(self, event) -> None:  # type: ignore[override]
+        if event is None:
+            return
+        mime = event.mimeData()
+        if (
+            mime is not None
+            and mime.hasUrls()
+            and extract_image_paths_from_urls(mime.urls())
+        ):
+            event.acceptProposedAction()
+            return
+        event.ignore()
+
+    def dropEvent(self, event) -> None:  # type: ignore[override]
+        if event is None:
+            return
+        mime = event.mimeData()
+        if mime is None or not mime.hasUrls():
+            event.ignore()
+            return
+        paths = extract_image_paths_from_urls(mime.urls())
+        if not paths:
+            event.ignore()
+            return
+        event.acceptProposedAction()
+        self._import_image_files_append(paths)
 
     def _refresh_ref_group_combo(self):
         """刷新参考图分组下拉：保留当前选中（如有），重新加载图库分组"""

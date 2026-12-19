@@ -180,7 +180,6 @@ scene_editor:
   快速选择当前场景内的目标视图: Sélectionner rapidement une vue cible dans la scène actuelle
   恢复当前布局最近一次保存的状态: Restaurer le dernier état enregistré de la mise en page actuelle
   截取新图并覆盖当前活动截图: Prendre une nouvelle capture et écraser la capture active
-  截取新图并追加为新的截图: Prendre une nouvelle capture et l'ajouter à la liste
   截取模版: Capturer le modèle
   截图尺寸不匹配: Taille de capture incompatible
   截图管理: Gestionnaire de captures
@@ -381,3 +380,27 @@ story_dialog:
   」: »
 user_manager:
   当前用户: Utilisateur actuel
+  "从剪贴板粘贴（覆盖当前）": "Coller depuis le presse-papiers (remplacer l'actuel)"
+  "从剪贴板粘贴（追加新截图）": "Coller depuis le presse-papiers (ajouter)"
+  "从本地选择一张或多张图片追加到当前截图集": "Sélectionner une ou plusieurs images locales à ajouter à cet ensemble de captures"
+  "图片文件 (*.png *.jpg *.jpeg *.bmp *.webp);;所有文件 (*.*)": "Fichiers image (*.png *.jpg *.jpeg *.bmp *.webp);;Tous les fichiers (*.*)"
+  "导入图片...": "Importer une image..."
+  "导入图片（覆盖当前）...": "Importer une image (remplacer l'actuel)..."
+  "导入图片（追加新截图）...": "Importer une image (ajouter)..."
+  "导入场景截图": "Importer une capture de scène"
+  "导入场景截图（覆盖当前）": "Importer une capture de scène (remplacer l'actuel)"
+  "导入场景截图（追加新截图）": "Importer une capture de scène (ajouter)"
+  "已添加「{scene}」{count} 张截图（当前：截图 {idx}）": "{count} captures ajoutées à « {scene} » (actuelle : capture {idx})"
+  "已取消导入截图": "Importation de la capture annulée"
+  "已取消粘贴截图": "Collage de la capture annulé"
+  "已取消追加截图": "Ajout de la capture annulé"
+  "无法解析剪贴板中的图片": "Impossible de décoder l'image du presse-papiers"
+  "无法访问剪贴板": "Impossible d'accéder au presse-papiers"
+  "无法读取剪贴板中的图片文件": "Impossible de lire le fichier image du presse-papiers"
+  "无法读取所选图片文件": "Impossible de lire le fichier image sélectionné"
+  "更多截图方式：追加通道截图、导入本地图片或从剪贴板粘贴": "Autres options de capture : ajouter une capture du canal, importer une image locale ou coller depuis le presse-papiers"
+  "有 {count} 个文件无法作为图片读取，已跳过。": "{count} fichier(s) n'ont pas pu être lus comme images et ont été ignorés."
+  "请先选择布局和场景": "Veuillez d'abord sélectionner une disposition et une scène"
+  "追加通道截图": "Ajouter une capture du canal"
+  "部分文件导入失败": "Échec de l'importation de certains fichiers"
+  "（{count} 个文件读取失败已跳过）": " ({count} fichier(s) illisibles ignorés)"

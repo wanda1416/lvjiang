@@ -180,7 +180,6 @@ scene_editor:
   快速选择当前场景内的目标视图: Selecciona rápidamente una vista de destino dentro de la escena actual
   恢复当前布局最近一次保存的状态: Restaurar el último estado guardado del diseño actual
   截取新图并覆盖当前活动截图: Tomar una nueva captura y sobrescribir la captura activa
-  截取新图并追加为新的截图: Tomar una nueva captura y añadirla como captura adicional
   截取模版: Capturar plantilla
   截图尺寸不匹配: El tamaño de la captura no coincide
   截图管理: Gestor de capturas
@@ -381,3 +380,27 @@ story_dialog:
   」: »
 user_manager:
   当前用户: Usuario actual
+  "从剪贴板粘贴（覆盖当前）": "Pegar desde el portapapeles (reemplazar actual)"
+  "从剪贴板粘贴（追加新截图）": "Pegar desde el portapapeles (añadir nueva)"
+  "从本地选择一张或多张图片追加到当前截图集": "Seleccionar una o más imágenes locales para añadirlas a este conjunto de capturas"
+  "图片文件 (*.png *.jpg *.jpeg *.bmp *.webp);;所有文件 (*.*)": "Archivos de imagen (*.png *.jpg *.jpeg *.bmp *.webp);;Todos los archivos (*.*)"
+  "导入图片...": "Importar imagen..."
+  "导入图片（覆盖当前）...": "Importar imagen (reemplazar actual)..."
+  "导入图片（追加新截图）...": "Importar imagen (añadir nueva)..."
+  "导入场景截图": "Importar captura de escena"
+  "导入场景截图（覆盖当前）": "Importar captura de escena (reemplazar actual)"
+  "导入场景截图（追加新截图）": "Importar captura de escena (añadir nueva)"
+  "已添加「{scene}」{count} 张截图（当前：截图 {idx}）": "Se añadieron {count} capturas a \"{scene}\" (actual: captura {idx})"
+  "已取消导入截图": "Importación de captura cancelada"
+  "已取消粘贴截图": "Pegado de captura cancelado"
+  "已取消追加截图": "Adición de captura cancelada"
+  "无法解析剪贴板中的图片": "No se pudo decodificar la imagen del portapapeles"
+  "无法访问剪贴板": "No se puede acceder al portapapeles"
+  "无法读取剪贴板中的图片文件": "No se pudo leer el archivo de imagen del portapapeles"
+  "无法读取所选图片文件": "No se pudo leer el archivo de imagen seleccionado"
+  "更多截图方式：追加通道截图、导入本地图片或从剪贴板粘贴": "Más opciones de captura: añadir captura del canal, importar imagen local o pegar desde el portapapeles"
+  "有 {count} 个文件无法作为图片读取，已跳过。": "{count} archivo(s) no se pudieron leer como imágenes y se omitieron."
+  "请先选择布局和场景": "Seleccione primero un diseño y una escena"
+  "追加通道截图": "Añadir captura del canal"
+  "部分文件导入失败": "Error al importar algunos archivos"
+  "（{count} 个文件读取失败已跳过）": " ({count} archivo(s) no se pudieron leer y se omitieron)"

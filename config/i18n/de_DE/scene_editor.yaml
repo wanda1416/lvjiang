@@ -180,7 +180,6 @@ scene_editor:
   快速选择当前场景内的目标视图: Zielansicht innerhalb der aktuellen Szene schnell auswählen
   恢复当前布局最近一次保存的状态: Zuletzt gespeicherten Zustand des aktuellen Layouts wiederherstellen
   截取新图并覆盖当前活动截图: Neuen Screenshot aufnehmen und den aktuell aktiven überschreiben
-  截取新图并追加为新的截图: Neuen Screenshot aufnehmen und als weiteren hinzufügen
   截取模版: Vorlage erfassen
   截图尺寸不匹配: Screenshot-Größe stimmt nicht überein
   截图管理: Screenshot-Verwaltung
@@ -381,3 +380,27 @@ story_dialog:
   」: “
 user_manager:
   当前用户: Aktueller Benutzer
+  "从剪贴板粘贴（覆盖当前）": "Aus Zwischenablage einfügen (Aktuellen ersetzen)"
+  "从剪贴板粘贴（追加新截图）": "Aus Zwischenablage einfügen (Neu anhängen)"
+  "从本地选择一张或多张图片追加到当前截图集": "Ein oder mehrere lokale Bilder auswählen und an diese Screenshot-Sammlung anhängen"
+  "图片文件 (*.png *.jpg *.jpeg *.bmp *.webp);;所有文件 (*.*)": "Bilddateien (*.png *.jpg *.jpeg *.bmp *.webp);;Alle Dateien (*.*)"
+  "导入图片...": "Bild importieren..."
+  "导入图片（覆盖当前）...": "Bild importieren (Aktuellen ersetzen)..."
+  "导入图片（追加新截图）...": "Bild importieren (Neu anhängen)..."
+  "导入场景截图": "Szenen-Screenshot importieren"
+  "导入场景截图（覆盖当前）": "Szenen-Screenshot importieren (Aktuellen ersetzen)"
+  "导入场景截图（追加新截图）": "Szenen-Screenshot importieren (Neu anhängen)"
+  "已添加「{scene}」{count} 张截图（当前：截图 {idx}）": "{count} Screenshots zu \"{scene}\" hinzugefügt (aktuell: Screenshot {idx})"
+  "已取消导入截图": "Screenshot-Import abgebrochen"
+  "已取消粘贴截图": "Einfügen des Screenshots abgebrochen"
+  "已取消追加截图": "Anhängen des Screenshots abgebrochen"
+  "无法解析剪贴板中的图片": "Bild aus der Zwischenablage konnte nicht dekodiert werden"
+  "无法访问剪贴板": "Kein Zugriff auf die Zwischenablage"
+  "无法读取剪贴板中的图片文件": "Bilddatei aus der Zwischenablage konnte nicht gelesen werden"
+  "无法读取所选图片文件": "Ausgewählte Bilddatei konnte nicht gelesen werden"
+  "更多截图方式：追加通道截图、导入本地图片或从剪贴板粘贴": "Weitere Screenshot-Optionen: Kanalaufnahme anhängen, lokales Bild importieren oder aus Zwischenablage einfügen"
+  "有 {count} 个文件无法作为图片读取，已跳过。": "{count} Datei(en) konnten nicht als Bild gelesen werden und wurden übersprungen."
+  "请先选择布局和场景": "Bitte zuerst Layout und Szene auswählen"
+  "追加通道截图": "Kanalaufnahme anhängen"
+  "部分文件导入失败": "Import einiger Dateien fehlgeschlagen"
+  "（{count} 个文件读取失败已跳过）": " ({count} Datei(en) konnten nicht gelesen werden und wurden übersprungen)"

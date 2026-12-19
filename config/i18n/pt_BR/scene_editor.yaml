@@ -180,7 +180,6 @@ scene_editor:
   快速选择当前场景内的目标视图: Selecionar rapidamente uma visualização de destino na cena atual
   恢复当前布局最近一次保存的状态: Restaurar o layout atual para o último estado salvo
   截取新图并覆盖当前活动截图: Capturar uma nova imagem e sobrescrever a captura ativa atual
-  截取新图并追加为新的截图: Capturar uma nova imagem e adicioná-la como nova captura
   截取模版: Capturar modelo
   截图尺寸不匹配: Tamanho da captura incompatível
   截图管理: Gerenciar capturas
@@ -381,3 +380,27 @@ story_dialog:
   」: ”
 user_manager:
   当前用户: Usuário atual
+  "从剪贴板粘贴（覆盖当前）": "Colar da área de transferência (substituir atual)"
+  "从剪贴板粘贴（追加新截图）": "Colar da área de transferência (adicionar nova)"
+  "从本地选择一张或多张图片追加到当前截图集": "Selecionar uma ou mais imagens locais para adicionar a este conjunto de capturas"
+  "图片文件 (*.png *.jpg *.jpeg *.bmp *.webp);;所有文件 (*.*)": "Arquivos de imagem (*.png *.jpg *.jpeg *.bmp *.webp);;Todos os arquivos (*.*)"
+  "导入图片...": "Importar imagem..."
+  "导入图片（覆盖当前）...": "Importar imagem (substituir atual)..."
+  "导入图片（追加新截图）...": "Importar imagem (adicionar nova)..."
+  "导入场景截图": "Importar captura de cena"
+  "导入场景截图（覆盖当前）": "Importar captura de cena (substituir atual)"
+  "导入场景截图（追加新截图）": "Importar captura de cena (adicionar nova)"
+  "已添加「{scene}」{count} 张截图（当前：截图 {idx}）": "{count} capturas adicionadas a \"{scene}\" (atual: captura {idx})"
+  "已取消导入截图": "Importação de captura cancelada"
+  "已取消粘贴截图": "Colagem de captura cancelada"
+  "已取消追加截图": "Adição de captura cancelada"
+  "无法解析剪贴板中的图片": "Não foi possível decodificar a imagem da área de transferência"
+  "无法访问剪贴板": "Não foi possível acessar a área de transferência"
+  "无法读取剪贴板中的图片文件": "Não foi possível ler o arquivo de imagem da área de transferência"
+  "无法读取所选图片文件": "Não foi possível ler o arquivo de imagem selecionado"
+  "更多截图方式：追加通道截图、导入本地图片或从剪贴板粘贴": "Mais opções de captura: adicionar captura do canal, importar imagem local ou colar da área de transferência"
+  "有 {count} 个文件无法作为图片读取，已跳过。": "{count} arquivo(s) não puderam ser lidos como imagens e foram ignorados."
+  "请先选择布局和场景": "Selecione primeiro um layout e uma cena"
+  "追加通道截图": "Adicionar captura do canal"
+  "部分文件导入失败": "Falha ao importar alguns arquivos"
+  "（{count} 个文件读取失败已跳过）": " ({count} arquivo(s) falharam na leitura e foram ignorados)"

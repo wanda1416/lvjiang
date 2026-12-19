@@ -4,6 +4,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QImage, QPixmap
 from PyQt6.QtWidgets import (
     QDialog,
+    QFileDialog,
     QHBoxLayout,
     QLabel,
     QListWidget,
@@ -22,12 +23,19 @@ from ...core.layout.manager import (
     list_scene_screenshots,
     load_scene_screenshot,
     reindex_scene_screenshots,
+    save_scene_screenshot,
     set_active_screenshot_index,
     set_scene_screenshot_format,
 )
 from ...core.scene.registry import get_scene_name
 from ...i18n import tr, tr_label
 from ..widgets.button_styles import apply_button_style, fit_button_width
+from ..widgets.image_io import (
+    default_image_import_dir,
+    image_file_filter,
+    load_bgr_from_file,
+    remember_image_import_dir,
+)
 from .task_package_ops import bind_package_scope
 
 _PREVIEW_HEIGHT = 200
@@ -87,6 +95,11 @@ class ScreenshotManagerDialog(QDialog):
 
         # ── 操作按钮行 ──
         btn_row = QHBoxLayout()
+        self._btn_import = QPushButton(tr("导入图片..."))
+        self._btn_import.setToolTip(tr("从本地选择一张或多张图片追加到当前截图集"))
+        self._btn_import.clicked.connect(self._on_import)
+        btn_row.addWidget(self._btn_import)
+
         self._btn_activate = QPushButton(tr("设为活动"))
         self._btn_activate.clicked.connect(self._on_activate)
         btn_row.addWidget(self._btn_activate)
@@ -111,7 +124,7 @@ class ScreenshotManagerDialog(QDialog):
 
         apply_button_style(self._btn_activate)
         apply_button_style(
-            self._btn_up, self._btn_down, variant="neutral")
+            self._btn_import, self._btn_up, self._btn_down, variant="neutral")
         apply_button_style(self._btn_delete, variant="danger")
         fit_button_width(self._btn_up, self._btn_down, minimum=32)
         layout.addLayout(btn_row)
@@ -234,6 +247,118 @@ class ScreenshotManagerDialog(QDialog):
         self._preview.setPixmap(scaled)
 
     # ─── 操作 ────────────────────────────────────────────
+
+    def _select_by_index(self, target_idx: int) -> None:
+        for row in range(self._list.count()):
+            item = self._list.item(row)
+            if (
+                item is not None
+                and item.data(Qt.ItemDataRole.UserRole) == target_idx
+            ):
+                self._list.setCurrentRow(row)
+                return
+
+    def _on_import(self) -> None:
+        paths, _ = QFileDialog.getOpenFileNames(
+            self,
+            tr("导入场景截图"),
+            default_image_import_dir(),
+            image_file_filter(),
+        )
+        if not paths:
+            return
+        remember_image_import_dir(paths[0])
+
+        indices = self._indices()
+        ref_image = (
+            load_scene_screenshot(
+                self._layout_name,
+                self._scene_key,
+                self._view,
+                self._active_index(),
+            )
+            if indices
+            else None
+        )
+
+        confirmed_sizes: set[tuple[int, int]] = set()
+        rejected_sizes: set[tuple[int, int]] = set()
+        added_count = 0
+        failed_count = 0
+        last_index: int | None = None
+
+        for path in paths:
+            img = load_bgr_from_file(path)
+            if img is None:
+                failed_count += 1
+                continue
+            if ref_image is not None and ref_image.shape[:2] != img.shape[:2]:
+                shape = img.shape[:2]
+                if shape in rejected_sizes:
+                    continue
+                if shape not in confirmed_sizes:
+                    old_h, old_w = ref_image.shape[:2]
+                    new_h, new_w = img.shape[:2]
+                    reply = QMessageBox.question(
+                        self,
+                        tr("截图尺寸不匹配"),
+                        tr(
+                            "当前截图大小不匹配，是否确认截图？\n\n"
+                            "当前截图：{old_width} × {old_height}\n"
+                            "新截图：{new_width} × {new_height}"
+                        ).format(
+                            old_width=old_w,
+                            old_height=old_h,
+                            new_width=new_w,
+                            new_height=new_h,
+                        ),
+                        QMessageBox.StandardButton.Yes
+                        | QMessageBox.StandardButton.No,
+                        QMessageBox.StandardButton.No,
+                    )
+                    if reply != QMessageBox.StandardButton.Yes:
+                        rejected_sizes.add(shape)
+                        continue
+                    confirmed_sizes.add(shape)
+
+            next_index = max(indices) + 1 if indices else 1
+            try:
+                save_scene_screenshot(
+                    self._layout_name,
+                    self._scene_key,
+                    img,
+                    self._view,
+                    next_index,
+                )
+            except (OSError, ValueError) as exc:
+                QMessageBox.warning(
+                    self,
+                    tr("导入失败"),
+                    tr("保存截图失败：{reason}").format(reason=exc),
+                )
+                break
+            indices.append(next_index)
+            if ref_image is None:
+                ref_image = img
+            last_index = next_index
+            added_count += 1
+
+        if added_count > 0 and last_index is not None:
+            set_active_screenshot_index(
+                self._layout_name, self._scene_key, self._view, last_index
+            )
+            self._changed = True
+            self._refresh()
+            self._select_by_index(last_index)
+
+        if failed_count > 0:
+            QMessageBox.warning(
+                self,
+                tr("部分文件导入失败"),
+                tr("有 {count} 个文件无法作为图片读取，已跳过。").format(
+                    count=failed_count
+                ),
+            )
 
     def _on_activate(self):
         idx = self._selected_index()

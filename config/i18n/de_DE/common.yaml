@@ -1495,7 +1495,6 @@ scene_editor:
   快速选择当前场景内的目标视图: Schnellauswahl einer Zielansicht innerhalb der aktuellen Szene
   恢复当前布局最近一次保存的状态: Letzten gespeicherten Zustand des aktuellen Layouts wiederherstellen
   截取新图并覆盖当前活动截图: Neues Bild erfassen und das aktive Bildschirmfoto überschreiben
-  截取新图并追加为新的截图: Neues Bild erfassen und als weiteres Bildschirmfoto anhängen
   截取模版: Vorlage erfassen
   截图尺寸不匹配: Größe des Bildschirmfotos weicht ab
   截图管理: Bildschirmfoto-Verwaltung

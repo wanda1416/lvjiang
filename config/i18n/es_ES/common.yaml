@@ -1495,7 +1495,6 @@ scene_editor:
   快速选择当前场景内的目标视图: Selecciona rápidamente una vista de destino dentro de la escena actual
   恢复当前布局最近一次保存的状态: Restaurar el último estado guardado del diseño actual
   截取新图并覆盖当前活动截图: Tomar una nueva captura y sobrescribir la captura activa
-  截取新图并追加为新的截图: Tomar una nueva captura y añadirla como captura adicional
   截取模版: Capturar plantilla
   截图尺寸不匹配: El tamaño de la captura no coincide
   截图管理: Gestor de capturas

@@ -1495,7 +1495,6 @@ scene_editor:
   快速选择当前场景内的目标视图: Quickly select a target view in the current scene
   恢复当前布局最近一次保存的状态: Restore the current layout's last saved state
   截取新图并覆盖当前活动截图: Capture a new shot and overwrite the active screenshot
-  截取新图并追加为新的截图: Capture a new shot and append it as an extra screenshot
   截取模版: Capture Template
   截图尺寸不匹配: Screenshot size mismatch
   截图管理: Screenshot Manager

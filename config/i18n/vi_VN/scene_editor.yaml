@@ -180,7 +180,6 @@ scene_editor:
   快速选择当前场景内的目标视图: Chọn nhanh chế độ xem đích trong cảnh hiện tại
   恢复当前布局最近一次保存的状态: Khôi phục trạng thái lưu gần nhất của bố cục hiện tại
   截取新图并覆盖当前活动截图: Chụp ảnh mới và ghi đè ảnh chụp đang hoạt động
-  截取新图并追加为新的截图: Chụp ảnh mới và thêm làm ảnh chụp bổ sung
   截取模版: Chụp mẫu
   截图尺寸不匹配: Kích thước ảnh chụp không khớp
   截图管理: Quản lý ảnh chụp
@@ -381,3 +380,27 @@ story_dialog:
   」: ”
 user_manager:
   当前用户: Người dùng hiện tại
+  "从剪贴板粘贴（覆盖当前）": "Dán từ bảng nhớ tạm (ghi đè hiện tại)"
+  "从剪贴板粘贴（追加新截图）": "Dán từ bảng nhớ tạm (thêm ảnh mới)"
+  "从本地选择一张或多张图片追加到当前截图集": "Chọn một hoặc nhiều ảnh cục bộ để thêm vào bộ ảnh chụp hiện tại"
+  "图片文件 (*.png *.jpg *.jpeg *.bmp *.webp);;所有文件 (*.*)": "Tệp hình ảnh (*.png *.jpg *.jpeg *.bmp *.webp);;Tất cả tệp (*.*)"
+  "导入图片...": "Nhập ảnh..."
+  "导入图片（覆盖当前）...": "Nhập ảnh (ghi đè hiện tại)..."
+  "导入图片（追加新截图）...": "Nhập ảnh (thêm ảnh mới)..."
+  "导入场景截图": "Nhập ảnh chụp cảnh"
+  "导入场景截图（覆盖当前）": "Nhập ảnh chụp cảnh (ghi đè hiện tại)"
+  "导入场景截图（追加新截图）": "Nhập ảnh chụp cảnh (thêm ảnh mới)"
+  "已添加「{scene}」{count} 张截图（当前：截图 {idx}）": "Đã thêm {count} ảnh chụp vào \"{scene}\" (hiện tại: Ảnh chụp {idx})"
+  "已取消导入截图": "Đã hủy nhập ảnh chụp"
+  "已取消粘贴截图": "Đã hủy dán ảnh chụp"
+  "已取消追加截图": "Đã hủy thêm ảnh chụp"
+  "无法解析剪贴板中的图片": "Không thể giải mã hình ảnh trong bảng nhớ tạm"
+  "无法访问剪贴板": "Không thể truy cập bảng nhớ tạm"
+  "无法读取剪贴板中的图片文件": "Không thể đọc tệp hình ảnh từ bảng nhớ tạm"
+  "无法读取所选图片文件": "Không thể đọc tệp hình ảnh đã chọn"
+  "更多截图方式：追加通道截图、导入本地图片或从剪贴板粘贴": "Thêm tùy chọn chụp ảnh: thêm ảnh từ kênh, nhập ảnh cục bộ hoặc dán từ bảng nhớ tạm"
+  "有 {count} 个文件无法作为图片读取，已跳过。": "Có {count} tệp không thể đọc dưới dạng hình ảnh và đã được bỏ qua."
+  "请先选择布局和场景": "Vui lòng chọn bố cục và cảnh trước"
+  "追加通道截图": "Thêm ảnh chụp từ kênh"
+  "部分文件导入失败": "Không thể nhập một số tệp"
+  "（{count} 个文件读取失败已跳过）": " (đã bỏ qua {count} tệp không đọc được)"

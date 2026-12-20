@@ -460,3 +460,151 @@ def test_ondevice_queue_stopped_then_resumed_does_not_claim_completed(tmp_path, 
     assert st["state"] == "stopped"
     assert st["packages"][0]["state"] == "stopped"
     assert st["packages"][1]["state"] == "completed"
+
+
+def _setup_real_scheduler_env(tmp_path, monkeypatch):
+    _setup_queue_env(tmp_path, monkeypatch)
+    users_dir = tmp_path / "users"
+    users_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(
+        "lvjiang.core.config.wf_configs.get_wf_config",
+        lambda _sid: {},
+    )
+    monkeypatch.setattr(
+        "lvjiang.core.users.document.load_user_metadata",
+        lambda _u, _d=None: SimpleNamespace(attributes={}, workflow_params={}),
+    )
+    monkeypatch.setattr(
+        "lvjiang.core.history.daily.try_create_batch_run",
+        lambda **_kw: None,
+    )
+    monkeypatch.setattr(
+        "lvjiang.core.history.daily.try_create_task_run",
+        lambda **_kw: None,
+    )
+    monkeypatch.setattr(
+        "lvjiang.runtime.ondevice.batch.bind_engine_to_batch_context",
+        lambda _engine, ctx: setattr(ctx, "record_history", False),
+    )
+    monkeypatch.setattr(
+        "lvjiang.runtime.batch.report.BatchReport.write",
+        lambda _self: None,
+    )
+
+
+def test_real_scheduler_stop_and_cancel_all_trigger_task_stop_check(tmp_path, monkeypatch):
+    _setup_real_scheduler_env(tmp_path, monkeypatch)
+    started_task = threading.Event()
+    saw_stop_check: list[bool] = []
+
+    def _blocking_run_script(self, script, _session, _username, **_kw):
+        started_task.set()
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline:
+            if self._task_stop_check():
+                saw_stop_check.append(True)
+                return {}
+            time.sleep(0.01)
+        saw_stop_check.append(False)
+        return {}
+
+    monkeypatch.setattr(BatchScheduler, "_run_script", _blocking_run_script)
+
+    plan = DeviceQueuePlan(
+        queue_id="q-real-stop",
+        packages=(
+            DeviceQueuePackage(
+                package_id="p1",
+                name="包1",
+                entries=("alice",),
+                candidate_usernames=("alice",),
+                script_ids=("task_a",),
+            ),
+            DeviceQueuePackage(
+                package_id="p2",
+                name="包2",
+                entries=("bob",),
+                candidate_usernames=("bob",),
+                script_ids=("task_b",),
+            ),
+        ),
+    )
+    assert json.loads(ondevice_queue.push(json.dumps(plan.to_dict())))["ok"] is True
+    assert json.loads(ondevice_queue.start("q-real-stop"))["ok"] is True
+    assert started_task.wait(timeout=3.0)
+
+    assert json.loads(ondevice_queue.stop())["ok"] is True
+    _wait_idle()
+    assert saw_stop_check == [True]
+
+    st = json.loads(ondevice_queue.status("q-real-stop"))
+    assert st["state"] == "stopped"
+    assert st["packages"][0]["state"] == "stopped"
+    assert st["packages"][1]["state"] == "pending"
+
+    # 再测 cancel_all：重新推包后在途立即响应 stop_check 并撤销全部
+    started_task.clear()
+    saw_stop_check.clear()
+    plan2 = DeviceQueuePlan(
+        queue_id="q-real-cancel",
+        packages=plan.packages,
+    )
+    assert json.loads(ondevice_queue.push(json.dumps(plan2.to_dict())))["ok"] is True
+    assert json.loads(ondevice_queue.start("q-real-cancel"))["ok"] is True
+    assert started_task.wait(timeout=3.0)
+
+    assert json.loads(ondevice_queue.cancel_all())["ok"] is True
+    _wait_idle()
+    assert saw_stop_check == [True]
+
+    st2 = json.loads(ondevice_queue.status("q-real-cancel"))
+    assert st2["state"] == "cancelled"
+    assert st2["packages"][0]["state"] == "cancelled"
+    assert st2["packages"][1]["state"] == "cancelled"
+
+
+def test_real_scheduler_skip_current_records_skipped_and_completes_package(tmp_path, monkeypatch):
+    _setup_real_scheduler_env(tmp_path, monkeypatch)
+    started_a = threading.Event()
+    executed: list[str] = []
+
+    def _run_script(self, script, _session, _username, **_kw):
+        executed.append(script.id)
+        if script.id == "task_a":
+            started_a.set()
+            deadline = time.monotonic() + 3.0
+            while time.monotonic() < deadline:
+                if self._task_stop_check():
+                    return {}
+                time.sleep(0.01)
+            raise AssertionError("task_a 未收到 skip_current 触发的 task_stop_check")
+        return {"ok": True}
+
+    monkeypatch.setattr(BatchScheduler, "_run_script", _run_script)
+
+    plan = DeviceQueuePlan(
+        queue_id="q-real-skip",
+        packages=(
+            DeviceQueuePackage(
+                package_id="p1",
+                name="包1",
+                entries=("alice",),
+                candidate_usernames=("alice",),
+                script_ids=("task_a", "task_b"),
+            ),
+        ),
+    )
+    assert json.loads(ondevice_queue.push(json.dumps(plan.to_dict())))["ok"] is True
+    assert json.loads(ondevice_queue.start("q-real-skip"))["ok"] is True
+    assert started_a.wait(timeout=3.0)
+
+    assert json.loads(ondevice_queue.skip_current())["ok"] is True
+    _wait_idle()
+
+    assert executed == ["task_a", "task_b"]
+    st = json.loads(ondevice_queue.status("q-real-skip"))
+    assert st["state"] == "completed"
+    assert st["packages"][0]["state"] == "completed"
+    assert st["packages"][0]["units"]["0:0:task_a"]["status"] == "skipped"
+    assert st["packages"][0]["units"]["0:0:task_a"]["reason"]
+    assert st["packages"][0]["units"]["0:0:task_b"]["status"] == "completed"

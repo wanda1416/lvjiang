@@ -184,11 +184,25 @@ def _validate_package(
         if not candidates:
             raise ValueError(f"任务组「{pkg.name}」没有可用的手机候选用户")
     for username in candidates:
+        entry_value = ""
+        if pkg.execution_unit_key != "user":
+            from ...core.users.document import load_user_metadata
+
+            meta = load_user_metadata(username, constants.USERS_DIR)
+            entry_value = (
+                str(meta.attributes.get(pkg.execution_unit_key, "")).strip()
+                if meta is not None
+                else ""
+            )
         for sid in pkg.script_ids:
             merged_override: dict[str, Any] = {}
             star = pkg.param_overrides.get("*", {}).get(sid)
             if isinstance(star, dict):
                 merged_override.update(star)
+            if entry_value:
+                entry_ov = pkg.param_overrides.get(entry_value, {}).get(sid)
+                if isinstance(entry_ov, dict):
+                    merged_override.update(entry_ov)
             user_ov = pkg.param_overrides.get(username, {}).get(sid)
             if isinstance(user_ov, dict):
                 merged_override.update(user_ov)
@@ -379,8 +393,17 @@ def start(queue_id: str = "") -> str:
             total_units = sum(
                 len(p.get("units") or {}) for p in ledger.get("packages") or []
             )
+            first_user = next(
+                (
+                    str(u).strip()
+                    for idx in pending_indices
+                    for u in plan.packages[idx].candidate_usernames
+                    if str(u).strip()
+                ),
+                "",
+            )
             state = task_runner.get_task_state()
-            state.begin(f"queue:{plan.queue_id}", ledger["name"])
+            state.begin(f"queue:{plan.queue_id}", ledger["name"], first_user)
             state.set_batch(
                 {
                     "queue_id": plan.queue_id,
@@ -484,7 +507,7 @@ def _run_queue(plan: DeviceQueuePlan, pending_indices: list[int]) -> None:
                 ctx,
                 SessionManager(constants.USERS_DIR),
                 state.should_stop,
-                task_stop_check=_SKIP_TASK_EVENT.is_set,
+                task_stop_check=lambda: state.should_stop() or _SKIP_TASK_EVENT.is_set(),
                 task_stop_clear=_SKIP_TASK_EVENT.clear,
             )
 
@@ -532,12 +555,15 @@ def _run_queue(plan: DeviceQueuePlan, pending_indices: list[int]) -> None:
                 )
                 state.set_message(f"{_pkg.name} · {label} · {task_name} · {status_text}")
 
-                mapped = _STATUS_TO_UNIT_STATE.get(status_text)
-                if not mapped:
-                    return
                 slot = unit_slot_key(round_number - 1, index, task_id)
                 now = _now_iso()
                 with _QUEUE_LOCK:
+                    if status_text == ST_STOPPED and not state.should_stop() and not _STOP_MODE:
+                        mapped = "skipped"
+                    else:
+                        mapped = _STATUS_TO_UNIT_STATE.get(status_text, "")
+                    if not mapped:
+                        return
                     cur = _load_ledger_locked()
                     if cur is None or cur.get("queue_id") != plan.queue_id:
                         return
@@ -545,6 +571,8 @@ def _run_queue(plan: DeviceQueuePlan, pending_indices: list[int]) -> None:
                     unit_rec = units.get(slot)
                     if unit_rec is not None:
                         unit_rec["status"] = mapped
+                        if mapped == "skipped" and not unit_rec.get("reason"):
+                            unit_rec["reason"] = "已跳过"
                         if mapped == "running" and not unit_rec.get("started_at"):
                             unit_rec["started_at"] = now
                         if mapped in UNIT_TERMINAL_STATES:

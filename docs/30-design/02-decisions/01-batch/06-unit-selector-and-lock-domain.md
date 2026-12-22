@@ -139,8 +139,8 @@
 - 插件仓库 `plugins/flow_schedule/`：新增 `FlowDefaults.exclusive_attrs` 与 `workspace_exclusive_attrs`（工作台配置 + 批量调度单元自动推导），改造 `selection.py` 支持 `deferred_entries` 跨条目越过扫描与 Gate 竞态回退（保持 `pending`）。
 
 ### Phase 2：主仓库编排层选择器（`select_user`）
-- 新增 `config/system/workflows/batch/select_user_by_attr.wf`（含具名 `def`）与共享无设备执行函数 `run_select_user_workflow(...)`，重构 `prepare_item_by_attr.wf` 复用之；`prepare_item.wf` 支持优先读 `$batch_selected_username`。
-- 更新 `src/lvjiang/runtime/batch/{config,preflight,stages,scheduler}.py`（含选人后加锁 TOCTOU 排除重选循环）、`src/lvjiang/runtime/ondevice/batch.py`、`src/lvjiang/ui/batch/{batch_config_dialog,batch_tab,lifecycle_params}.py` 及 12 语言 i18n（含 `select_user` 与 `batch_unit_prepare` 互斥拦截、引导切换时 `profile_key` 承接与默认值差异提示）。
+- 新增 `config/system/workflows/batch/select_user_by_attr.wf`（含具名 `def`）与共享无设备执行函数 `run_select_user_workflow(...)`；`prepare_item.wf` 优先读 `$batch_selected_username`。`prepare_item_by_attr.wf` 与 `#% batch_unit_prepare` 已删除。
+- 更新 `src/lvjiang/runtime/batch/{config,preflight,stages,scheduler}.py`（含选人后加锁 TOCTOU 排除重选循环）、`src/lvjiang/runtime/ondevice/batch.py`、`src/lvjiang/ui/batch/{batch_config_dialog,batch_tab,lifecycle_params}.py` 及 12 语言 i18n（用户选择槽位、按属性调度未配置选人时拦截，`profile_key` 配在用户选择上）。
 
 ### Phase 3：插件仓库 `flow_schedule` 选择器对齐
 - `DispatchPolicy` 增加 `select_user` 字段与 UI 展示。

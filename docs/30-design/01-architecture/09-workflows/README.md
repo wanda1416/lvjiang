@@ -28,7 +28,7 @@
 | 层 | 位置 | 进入日常下拉 | 职责 |
 |---|---|---|---|
 | 可运行脚本 | 功能分组子目录（`daily/`、`scan/`、`gather/`、`stake/`、`standalone/` 等），**不在根层** | 是（`runnable: true`） | 一段用户能自己点开跑完的完整业务流程 |
-| 内部过程库 | `subcall/`（含 `loadout/`、`record/`、`fengsha/` 子目录）、`lib/` | 否 | 被上面的脚本 `import` 后调用，自身没有入口 |
+| 内部过程库 | `subcall/`（含 `loadout/`）、`lib/`，以及任务包内的平台过程文件 | 否 | 被上面的脚本 `import` 后调用，自身没有入口 |
 | 批量生命周期钩子 | `batch/` | 否 | 批次/条目准备、收尾与异常恢复，由调度器按批量配置调用 |
 
 功能分组子目录只用于归类，既不进默认 `id`，也不改变可见性——把脚本挪进或挪出
@@ -59,9 +59,8 @@ test_workflows_layout.py` 守着这条）：脚本以 `#% id` 被引用，路径
 [07-subworkflows.md](../../../40-reference/02-dsl/07-subworkflows.md)。
 
 `subcall/loadout/` 收纳备战方案相关的一组过程：装备详情统一扫描、指定方案的装备扫描、
-游戏内备战方案导航、指定方案的基础属性扫描。`subcall/record/` 收纳录制产出的固定路线
-——纯按键时间线，不做页面判定与到位校验，起点或地图一变即失效，改动前先确认它还是不是
-唯一可用的走法。
+游戏内备战方案导航、指定方案的基础属性扫描。风沙酒肆的桌面与安卓过程放在
+`standalone/fengshajiusi/`，由入口脚本按环境 `import`，不单独注册。
 
 ### 平台差异的两种既有写法
 
@@ -78,15 +77,15 @@ test_workflows_layout.py` 守着这条）：脚本以 `#% id` 被引用，路径
 
 ### 批量钩子的接入点
 
-`batch/` 下四个文件对应调度器的四个阶段，行为规范写在
-[批量任务](../../../60-guide/04-desktop/03.04-batch-tasks.md)，`batch_check` / `batch_unit_prepare`
+`batch/` 下四个文件对应调度器的选人、准备、收尾与异常恢复。行为规范写在
+[批量任务](../../../60-guide/04-desktop/03.04-batch-tasks.md)，`batch_check` / `batch_user_selector`
 的元数据语义见 [07.1-metadata.md](../../../40-reference/02-dsl/07.1-metadata.md)：
 
 | 文件 | 阶段 | 说明 |
 |---|---|---|
-| `prepare_item.wf` | 条目准备 | 从登录页进入该用户的角色，启动时校验 `account` / `role` / `role_index` |
-| `prepare_item_by_attr.wf` | 属性单元条目准备 | 声明 `batch_unit_prepare`，返回值须给出选定的 `username` |
-| `finish_item.wf` | 条目收尾 | 退出并回到登录页，可选结束时直接停止应用 |
+| `select_user_by_attr.wf` | 用户选择 | 声明 `batch_user_selector`。按 Profile 数值从候选成员里选出 `username`，不登录、不占设备 |
+| `prepare_item.wf` | 用户准备 | 从登录页进入已选定角色，启动时校验 `account` / `role` / `role_index`。属性调度时优先读 `$batch_selected_username` |
+| `finish_item.wf` | 用户收尾 | 退出并回到登录页，可选结束时直接停止应用 |
 | `recover_to_login.wf` | 异常恢复 | 仅无人值守模式：任务撞上异常暂停后把游戏收回登录主页 |
 
 条目准备与收尾通过共享的 `$batch_state` 交接现场：`login.wf` 就地更新它的

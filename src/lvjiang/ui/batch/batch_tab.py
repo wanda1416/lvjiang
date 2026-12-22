@@ -325,10 +325,6 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         layout = QVBoxLayout(widget)
         layout.setContentsMargins(4, 4, 4, 4)
 
-        from ..execution.progress_widget import TaskProgressWidget
-        self._task_progress_widget = TaskProgressWidget(compact=True)
-        layout.addWidget(self._task_progress_widget)
-
         self._progress_table = QTableWidget(0, 3)
         self._progress_table.setHorizontalHeaderLabels([tr("条目"), tr("脚本"), tr("状态")])
         self._progress_table.setTextElideMode(Qt.TextElideMode.ElideRight)

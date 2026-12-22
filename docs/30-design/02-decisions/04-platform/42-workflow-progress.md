@@ -139,14 +139,16 @@ class ProgressView:
 | 阶段/提示 | 展示 `stage` 与可选 `detail` | Tooltip 展示样本数与均时（如「基于近 100 次完成记录」） | 仅显示 `运行中`（若有 `stage` 则附带） |
 | 暂停态 | 冻结剩余时间显示，进度条置灰并标「已暂停」 | 同左 | 显示「已暂停」 |
 
+桌面左侧顶栏是例外：三档都画出同一条轨道，层 0 与空闲时轨道留空，避免页签跟着显隐跳动。Android 悬浮窗仍按上表隐藏层 0 的进度条。
+
 ### 7.2 各 UI 落点
 
-1. **桌面 · 日常页（执行按钮下方）**：新增轻量 `TaskProgressWidget`（约 48–56px 高，空闲时完全隐藏，仅在当前目标运行且归属本页时展示），支持明暗主题与窄面板换行。
+1. **桌面 · 左侧页签顶栏**：`TaskProgressWidget` 固定在「日常 / 批量 / 插件页签」之上，一行文案加一条始终画出的轨道。空闲显示「就绪」、轨道为空，高度与运行中相同，页签和开始按钮不随任务有无移动。它投影当前选中目标，切到任何左页都还在；当前目标以外仍有任务时，同一行末尾写「另有 N 个任务运行」。明细放在悬停提示里，不换行、不加高。
 2. **桌面 · 执行目标列表（`execution_target_list`）**：第 1 列「状态」升级为紧凑内联进度（层 1：`运行中 · 128/500`；层 2：`运行中 · ~54%` / `运行中 · 超时`；层 0：`运行中`），Tooltip 展示完整 `stage`、`detail` 与剩余耗时。
 3. **桌面 · 批量执行页（`BatchTab`）**：
    - `ST_RUNNING` 单元格显示紧凑短进度（`运行中 128/500` / `运行中 ~54%`），Tooltip 展示详情；
-   - 进度表上方摘要行保留批量总进度，并在查看当前轮时附带一行「当前任务内进度」（回看历史轮时隐藏）。
-4. **桌面 · 状态栏、托盘与 `flow_schedule`**：底部 `statusBar` 与最小化托盘 Tooltip 同步展示当前目标单行摘要；`flow_schedule` 通过 `RunSnapshot.progress` 透传展示。
+   - 当前子任务的摘要用左侧顶栏，进度页不再放第二张卡片。回看历史轮时不把正在跑的进度写进那一轮的格子。
+4. **桌面 · 托盘与 `flow_schedule`**：最小化托盘 Tooltip 继续展示当前目标的短进度；底部状态栏留给热键和短提示，不再写任务进度。`flow_schedule` 通过 `RunSnapshot.progress` 透传展示，不感知顶栏位置。
 5. **Android · 悬浮面板（`FloatService.kt`）**：直接复用运行骨架既有的 `runProgressLabel` 与 `runProgressBar`：
    - 单任务：层 1 主色条 + 步数/剩余时间；层 2 浅色条（封顶 95%）+ 历史预估/剩余或超时；层 0 保持隐藏。
    - 批量任务：`runProgressBar` 固定展示批量总进度，`runProgressLabel` 展示「批量 `processed/total`」，紧下方的独立单行 `runTaskProgressLabel` 展示「当前子任务层 1/层 2 短进度」（避免窄面板折行裁切）。
@@ -156,6 +158,6 @@ class ProgressView:
 | 批次 | 范围 | 核心改动 | 验收标准 |
 |---|---|---|---|
 | **Batch 1** | 能力声明、引擎内核与历史估算 | `workflows/metadata.py`（`provides` + `PROVIDED_CAPABILITIES`）、`analysis/program_check.py`、`workflows/progress.py`、`workflows/builtins/progress.py`、`workflows/engine/core.py`、`runtime/execution/single_task.py`、`core/history/daily.py`（历史估算器） | 1. 元数据解析/拒绝未知能力单测通过；<br>2. 静态检查能抓出「声明未调用」与「调用未声明」；<br>3. 历史估算器满足 `<100` 返回 `None`、`>=100` 过滤 `<3s` 并取近 100 条中间 80% 均值；<br>4. 全部核心模块无 PyQt6 依赖且 Python 3.10 兼容。 |
-| **Batch 2** | 桌面 UI、脚本编辑器与插件透传 | `ui/scripts/metadata_panel.py`、`ui/execution/` 进度条控件、`ui/main/execution_runs.py` / `window.py` / `run_control.py`、`ui/batch/`、`runtime/plugins/runtime.py` | 1. 层 1 / 层 2 / 层 0 三态在日常页、目标列、批量页、状态栏与明暗主题下展示正确且空闲零占位；<br>2. 多目标并发切换不串台；<br>3. `prepare_item` / `finish_item` 不误套主任务耗时；<br>4. 12 语言 i18n 覆盖测试通过。 |
+| **Batch 2** | 桌面 UI、脚本编辑器与插件透传 | `ui/scripts/metadata_panel.py`、`ui/execution/` 进度条控件、`ui/main/execution_runs.py` / `window.py` / `run_control.py`、`ui/batch/`、`runtime/plugins/runtime.py` | 1. 层 1 / 层 2 / 层 0 三态在左侧顶栏、目标列、批量单元格与明暗主题下展示正确；顶栏空闲仍占同一高度；<br>2. 多目标并发切换不串台；<br>3. `prepare_item` / `finish_item` 不误套主任务耗时；<br>4. 12 语言 i18n 覆盖测试通过。 |
 | **Batch 3** | Android 端侧与悬浮窗 | `runtime/ondevice/task_runner.py`、`runtime/ondevice/batch.py`、`android/.../ui/FloatService.kt` | 1. 单任务层 1 / 层 2 / 层 0 在悬浮窗正确显隐与配色；<br>2. 批量模式进度条不跳变、两行文案清晰；<br>3. Chaquopy Python 3.10 实机/测试正常。 |
 | **Batch 4** | 典型 `.wf` 接入 | 优先为 `gather_zhayu.wf`、`scan_all_loadouts.wf` 添加 `#% provides: [progress]` 与少量上报调用（`daily_jianghu.wf` 因单卡耗时方差大，走历史截尾均值更准） | 静态检查、模拟/单测与实跑均显示准确步数与平滑 ETA；未接入脚本零回归。 |

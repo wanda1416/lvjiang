@@ -996,6 +996,10 @@ class MainWindow(
         left_layout.setContentsMargins(0, 0, 0, 0)
         left_layout.setSpacing(4)
 
+        from ..execution.progress_widget import TaskProgressWidget
+        self._task_progress_strip = TaskProgressWidget()
+        left_layout.addWidget(self._task_progress_strip, 0)
+
         self._left_tabs = QTabWidget()
         self._left_tabs.setMinimumWidth(240)
         self._build_left_tabs()
@@ -1093,10 +1097,6 @@ class MainWindow(
         from ..execution.feedback import ExecutionFeedback
         self._daily_start_feedback = ExecutionFeedback()
         daily_layout.addWidget(self._daily_start_feedback)
-
-        from ..execution.progress_widget import TaskProgressWidget
-        self._daily_progress_widget = TaskProgressWidget()
-        daily_layout.addWidget(self._daily_progress_widget)
 
         from ..execution.user_selector import ExecutionUserSelector
         self._daily_execution_user_selector = ExecutionUserSelector(

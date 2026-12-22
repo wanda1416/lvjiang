@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
-from typing import Any, cast
+from typing import cast
 
 from loguru import logger
 from PyQt6.QtCore import Qt, QTimer
@@ -54,7 +54,6 @@ from .batch_widgets import (
 
 class _BatchExecutionMixin(_BatchTabMixinBase):
     _params_popup: QFrame | None
-    _task_progress_widget: Any = None
 
     # ─── 执行控制 ─────────────────────────────────────────
 
@@ -316,13 +315,6 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
         # ⏭ 的按下态就是「正在跟随最新」：下一轮开始视图会自动跟上。
         self._round_latest_btn.setChecked(state.viewing_round == 0)
 
-    def _clear_task_progress_widget(self) -> None:
-        if not hasattr(self, "_task_progress_widget"):
-            return
-        widget = self._task_progress_widget
-        if widget is not None:
-            widget.clear()
-
     def _show_round(self, number: int) -> None:
         """切到指定轮次；0 表示回到最新并恢复自动跟随。"""
         state = self._run_progress.get(self._visible_run_id)
@@ -332,7 +324,6 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
             number = max(1, min(number, state.rounds_total))
             # 停在当前最新轮时仍然固定，不自动跟随；只有 >> 才恢复跟随。
             state.viewing_round = number
-            _BatchExecutionMixin._clear_task_progress_widget(self)
         else:
             state.viewing_round = 0
         self._render_progress_rows(state)
@@ -403,7 +394,6 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
         )
         self._run_progress[task_run_id] = state
         self._visible_run_id = task_run_id
-        _BatchExecutionMixin._clear_task_progress_widget(self)
         # 上一条运行的表格内容还留在控件里；先按新状态整表重绘，第一帧就是对的。
         self._render_progress_rows(state)
         self._refresh_round_header(state)
@@ -417,7 +407,6 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
 
     def _show_run_contents(self, task_run_id: str) -> None:
         """恢复任务进度内容；调用方负责暂停表格重绘。"""
-        _BatchExecutionMixin._clear_task_progress_widget(self)
         state = self._run_progress.get(task_run_id)
         if state is None:
             self._visible_run_id = ""
@@ -604,20 +593,16 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
         script_name: str,
         view: object,
     ) -> None:
-        """更新批量进度页中当前单任务的进度卡片与运行中单元格文本。"""
+        """更新批量进度表里正在运行的单元格。当前任务摘要在主窗口顶栏。"""
         if self._visible_run_id != task_run_id:
             return
         state = self._run_progress.get(task_run_id)
         if state is not None and state.viewing_round and state.viewing_round != round_number:
-            _BatchExecutionMixin._clear_task_progress_widget(self)
             return
         paused = (
             getattr(self._host, "_run_state", "") in (STATE_PAUSING, "paused")
             or bool(getattr(view, "paused", False))
         )
-        widget = self._task_progress_widget
-        if widget is not None:
-            widget.update_progress(cast(object, view), task_name=script_name, paused=paused)
         if view is None or run_idx < 0 or not script_id:
             return
         row = self._progress_row_index.get((run_idx, script_id))
@@ -652,9 +637,6 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
     def on_batch_finished(self, summary: dict):
         """批量全部结束（由 host 调用）"""
         self._running = False
-        widget = self._task_progress_widget
-        if widget is not None:
-            widget.clear()
         self._refresh_run_button("idle")
 
     def finish_run(self, task_run_id: str) -> None:

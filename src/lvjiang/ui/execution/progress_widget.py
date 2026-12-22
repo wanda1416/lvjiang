@@ -3,7 +3,7 @@
 严格遵循两层 + 兜底展示规则：
 - ``explicit``：脚本声明 ``provides: [progress]`` 且上报了 ``total > 0``，显示真实进度条（主色）与剩余时间。
 - ``historical``：未声明显式进度且有效历史样本达标，显示推算进度条（浅色/超时警告色，封顶 95%）与 ``~`` 剩余时间。
-- ``none``：不显示进度条和剩余时间，仅展示已运行时间与可选阶段说明。
+- ``none``：轨道留空，右侧只展示已运行时间；阶段说明放在悬停提示里。
 """
 
 from __future__ import annotations
@@ -45,46 +45,6 @@ def format_target_state_progress(state_text: str, view: ProgressView | None) -> 
 def format_batch_cell_progress(status_text: str, view: ProgressView | None) -> str:
     """批量进度表「状态」列的紧凑单任务进度文案。"""
     return format_target_state_progress(status_text, view)
-
-
-def format_status_bar_progress(
-    task_name: str,
-    view: ProgressView | None,
-    *,
-    paused: bool = False,
-) -> str:
-    """主窗口底部状态栏使用的单行紧凑摘要。"""
-    head = task_name or tr("运行中")
-    if paused:
-        return f"{tr('已暂停')} · {head}" if task_name else tr("已暂停")
-    if view is None:
-        return head
-    parts = [head]
-    if view.stage:
-        parts.append(view.stage)
-    if view.mode == "explicit":
-        if view.total is not None and view.total > 0:
-            parts.append(f"{view.current}/{view.total}")
-        elif view.ratio is not None:
-            parts.append(f"{int(view.ratio * 100)}%")
-        if view.eta_ms is not None:
-            parts.append(tr("剩 {time}").format(time=format_duration_ms(view.eta_ms)))
-    elif view.mode == "historical":
-        if view.overtime_ms > 0:
-            parts.append(format_duration_ms(view.elapsed_ms))
-            parts.append(
-                tr("超时 +{time}").format(time=format_duration_ms(view.overtime_ms))
-            )
-        else:
-            pct = int((view.ratio or 0.0) * 100)
-            parts.append(f"~{pct}%")
-            if view.eta_ms is not None:
-                parts.append(
-                    tr("剩 ~{time}").format(time=format_duration_ms(view.eta_ms))
-                )
-    else:
-        parts.append(format_duration_ms(view.elapsed_ms))
-    return " · ".join(parts)
 
 
 def format_progress_tooltip(
@@ -135,35 +95,31 @@ def format_progress_tooltip(
 
 
 class TaskProgressWidget(QFrame):
-    """紧凑的单任务运行进度卡片，用于日常页与批量进度页。"""
+    """左侧页签上方的固定进度条。空闲也占同一高度，不随任务有无伸缩。"""
 
     def __init__(self, parent: QWidget | None = None, *, compact: bool = False) -> None:
         super().__init__(parent)
-        self._compact = compact
+        del compact
         self._last_mode: str = "none"
         self._last_overtime: bool = False
         self._last_paused: bool = False
+        self._title_full = ""
         self.setObjectName("TaskProgressWidget")
-        self.setFrameShape(QFrame.Shape.StyledPanel)
+        self.setFrameShape(QFrame.Shape.NoFrame)
 
         root = QVBoxLayout(self)
-        margin_v = 5 if compact else 7
-        margin_h = 8 if compact else 10
-        root.setContentsMargins(margin_h, margin_v, margin_h, margin_v)
+        root.setContentsMargins(8, 6, 8, 6)
         root.setSpacing(4)
 
         top = QHBoxLayout()
         top.setContentsMargins(0, 0, 0, 0)
-        top.setSpacing(6)
-        self._title_label = QLabel()
-        self._title_label.setTextFormat(Qt.TextFormat.PlainText)
-        self._title_label.setSizePolicy(
-            QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred,
-        )
-        self._metric_label = QLabel()
-        self._metric_label.setTextFormat(Qt.TextFormat.PlainText)
-        self._metric_label.setAlignment(
+        top.setSpacing(8)
+        self._title_label = self._text_label()
+        self._metric_label = self._text_label(
             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+        )
+        self._metric_label.setSizePolicy(
+            QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed,
         )
         top.addWidget(self._title_label, 1)
         top.addWidget(self._metric_label, 0)
@@ -173,38 +129,28 @@ class TaskProgressWidget(QFrame):
         self._bar.setRange(0, 1000)
         self._bar.setValue(0)
         self._bar.setTextVisible(False)
-        self._bar.setFixedHeight(5)
-        bar_sp = self._bar.sizePolicy()
-        bar_sp.setRetainSizeWhenHidden(True)
-        self._bar.setSizePolicy(bar_sp)
-        self._bar.hide()
+        self._bar.setFixedHeight(6)
+        self._bar.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         root.addWidget(self._bar)
 
-        self._bottom_row = QWidget(self)
-        bottom_sp = self._bottom_row.sizePolicy()
-        bottom_sp.setRetainSizeWhenHidden(True)
-        self._bottom_row.setSizePolicy(bottom_sp)
-        bottom = QHBoxLayout(self._bottom_row)
+        bottom = QHBoxLayout()
         bottom.setContentsMargins(0, 0, 0, 0)
-        bottom.setSpacing(6)
-        self._detail_label = QLabel()
-        self._detail_label.setTextFormat(Qt.TextFormat.PlainText)
-        self._detail_label.setSizePolicy(
-            QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred,
-        )
-        self._time_label = QLabel()
-        self._time_label.setTextFormat(Qt.TextFormat.PlainText)
-        self._time_label.setAlignment(
+        bottom.setSpacing(8)
+        self._detail_label = self._text_label()
+        self._time_label = self._text_label(
             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+        )
+        self._time_label.setSizePolicy(
+            QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed,
         )
         bottom.addWidget(self._detail_label, 1)
         bottom.addWidget(self._time_label, 0)
-        self._bottom_row.hide()
-        root.addWidget(self._bottom_row)
+        root.addLayout(bottom)
 
         self._apply_theme()
+        self._lock_height()
         get_theme_manager().theme_changed.connect(self._on_theme_changed)
-        self.hide()
+        self.clear()
 
     def _on_theme_changed(self, _theme: str) -> None:
         self._apply_theme()
@@ -236,25 +182,71 @@ class TaskProgressWidget(QFrame):
             f"}}"
         )
         self._title_label.setStyleSheet(f"color: {t.text}; font-weight: 600;")
-        self._metric_label.setStyleSheet(f"color: {t.text};")
-        self._detail_label.setStyleSheet(f"color: {t.text_muted}; font-size: 12px;")
+        metric_color = t.warning if self._last_overtime else t.text
+        self._metric_label.setStyleSheet(f"color: {metric_color};")
+        self._detail_label.setStyleSheet(f"color: {t.text_muted};")
         time_color = t.warning if self._last_overtime else t.text_muted
-        self._time_label.setStyleSheet(f"color: {time_color}; font-size: 12px;")
+        self._time_label.setStyleSheet(f"color: {time_color};")
 
-    def clear(self) -> None:
-        """清空进度并隐藏组件。"""
+    def _text_label(self, alignment: Qt.AlignmentFlag | None = None) -> QLabel:
+        label = QLabel()
+        label.setTextFormat(Qt.TextFormat.PlainText)
+        label.setWordWrap(False)
+        label.setMinimumWidth(0)
+        label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        if alignment is not None:
+            label.setAlignment(alignment)
+        return label
+
+    def _lock_height(self) -> None:
+        """按实际行高钉死外框。样式边框算在内，父布局不能再把它压扁。"""
+        self.ensurePolished()
+        labels = (
+            self._title_label, self._metric_label,
+            self._detail_label, self._time_label,
+        )
+        for label in labels:
+            label.ensurePolished()
+            label.setFixedHeight(max(label.sizeHint().height(), label.fontMetrics().height()))
+        lay = self.layout()
+        assert lay is not None
+        lay.activate()
+        height = lay.sizeHint().height() + 2
+        self.setFixedHeight(height)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt API
+        super().resizeEvent(event)
+        self._elide_title()
+
+    def _set_title(self, text: str) -> None:
+        self._title_full = text
+        self._elide_title()
+
+    def _elide_title(self) -> None:
+        width = self._title_label.width()
+        if width <= 0:
+            self._title_label.setText(self._title_full)
+            return
+        self._title_label.setText(self._title_label.fontMetrics().elidedText(
+            self._title_full, Qt.TextElideMode.ElideRight, width,
+        ))
+
+    def clear(self, *, others: int = 0) -> None:
+        """回到空闲文案。高度不变，轨道留在原处。"""
         self._last_mode = "none"
         self._last_overtime = False
         self._last_paused = False
-        self._title_label.setText("")
+        self._apply_theme()
+        title = tr("就绪")
+        if others > 0:
+            title = f"{title} · " + tr("另有 {count} 个任务运行").format(count=others)
+        self._set_title(title)
         self._metric_label.setText("")
         self._detail_label.setText("")
         self._time_label.setText("")
         self._bar.setValue(0)
-        self._bar.hide()
-        self._bottom_row.hide()
         self.setToolTip("")
-        self.hide()
 
     def update_progress(
         self,
@@ -262,10 +254,11 @@ class TaskProgressWidget(QFrame):
         *,
         task_name: str = "",
         paused: bool = False,
+        others: int = 0,
     ) -> None:
-        """根据 ProgressView 刷新卡片内容与配色。"""
+        """根据 ProgressView 刷新顶栏。``others`` 是当前目标以外仍在运行的数量。"""
         if view is None:
-            self.clear()
+            self.clear(others=others)
             return
 
         overtime = view.overtime_ms > 0
@@ -283,62 +276,40 @@ class TaskProgressWidget(QFrame):
         title = task_name or tr("运行中")
         if view.stage:
             title = f"{title} · {view.stage}" if task_name else view.stage
-        self._title_label.setText(title)
-
-        elapsed_str = format_duration_ms(view.elapsed_ms)
-
+        if others > 0:
+            title = f"{title} · " + tr("另有 {count} 个任务运行").format(count=others)
+        self._set_title(title)
+        self._metric_label.setText(_metric_text(view))
+        self._detail_label.setText(view.detail)
+        self._time_label.setText(_time_tail(view, paused=paused) or format_duration_ms(view.elapsed_ms))
         if view.mode == "explicit":
             ratio = max(0.0, min(1.0, float(view.ratio or 0.0)))
-            pct = int(ratio * 100)
-            self._bar.setValue(int(round(ratio * 1000)))
-            self._bar.show()
-            if view.total is not None and view.total > 0:
-                self._metric_label.setText(f"{view.current}/{view.total}")
-            else:
-                self._metric_label.setText(f"{pct}%")
-            self._detail_label.setText(view.detail or elapsed_str)
-            if paused:
-                self._time_label.setText(tr("已暂停"))
-            elif view.eta_ms is not None:
-                self._time_label.setText(
-                    tr("剩 {time}").format(time=format_duration_ms(view.eta_ms))
-                )
-            else:
-                self._time_label.setText("")
-            self._bottom_row.show()
-
         elif view.mode == "historical":
             ratio = max(0.0, min(0.95, float(view.ratio or 0.0)))
-            pct = int(ratio * 100)
-            self._bar.setValue(int(round(ratio * 1000)))
-            self._bar.show()
-            self._metric_label.setText(f"~{pct}%")
-            self._detail_label.setText(view.detail or elapsed_str)
-            if paused:
-                self._time_label.setText(tr("已暂停"))
-            elif view.overtime_ms > 0:
-                self._time_label.setText(
-                    tr("超时 +{time}").format(time=format_duration_ms(view.overtime_ms))
-                )
-            elif view.eta_ms is not None:
-                self._time_label.setText(
-                    tr("剩 ~{time}").format(time=format_duration_ms(view.eta_ms))
-                )
-            else:
-                self._time_label.setText("")
-            self._bottom_row.show()
-
         else:
-            self._bar.hide()
-            self._metric_label.setText(tr("已暂停") if paused else elapsed_str)
-            if view.detail:
-                self._detail_label.setText(view.detail)
-                self._time_label.setText(elapsed_str if paused else "")
-                self._bottom_row.show()
-            else:
-                self._detail_label.setText("")
-                self._time_label.setText("")
-                self._bottom_row.hide()
-
+            ratio = 0.0
+        self._bar.setValue(int(round(ratio * 1000)))
         self.setToolTip(format_progress_tooltip(task_name, view, paused=paused))
-        self.show()
+
+
+def _metric_text(view: ProgressView) -> str:
+    """右上角只放步数或比例。剩余、超时和暂停在固定的底行。"""
+    if view.mode == "explicit":
+        if view.total is not None and view.total > 0:
+            return f"{view.current}/{view.total}"
+        if view.ratio is not None:
+            return f"{int(float(view.ratio) * 100)}%"
+    elif view.mode == "historical":
+        return f"~{int(float(view.ratio or 0.0) * 100)}%"
+    return ""
+
+
+def _time_tail(view: ProgressView, *, paused: bool) -> str:
+    if paused:
+        return tr("已暂停")
+    if view.overtime_ms > 0:
+        return tr("超时 +{time}").format(time=format_duration_ms(view.overtime_ms))
+    if view.eta_ms is None:
+        return ""
+    key = "剩 ~{time}" if view.mode == "historical" else "剩 {time}"
+    return tr(key).format(time=format_duration_ms(view.eta_ms))

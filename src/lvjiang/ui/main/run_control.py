@@ -106,7 +106,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
     _auxiliary_activity_probes: dict[int, tuple[object, Any]] | None = None
     _resume_blocked_dialog: Any = None
     _progress_tick_timer: Any = None
-    _daily_progress_widget: Any = None
+    _task_progress_strip: Any = None
     run_progress_updated: Any = None
 
     if TYPE_CHECKING:
@@ -716,11 +716,6 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
                 timer.stop()
             logger.info(f"后台运行实例结束: {name}")
             return
-        progress_widget = (
-            self._daily_progress_widget if hasattr(self, "_daily_progress_widget") else None
-        )
-        if progress_widget is not None:
-            progress_widget.clear()
         timer = self._progress_tick_timer if hasattr(self, "_progress_tick_timer") else None
         manager = self._run_manager
         if timer is not None and (manager is None or not manager.is_any_running()):
@@ -735,6 +730,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         self._current_worker = None
         if context is not None:
             self._current_run_context = None
+        self._refresh_current_progress_ui()
         self._running_target_id = None
         self._running_target_snapshot = None
         self._refresh_run_button()
@@ -2026,6 +2022,22 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         if run_context is not None and view is not None:
             _emit_run_progress(self, run_context, view)
         self._update_target_progress_cells()
+        if run_context is not None and run_context is getattr(self, "_current_run_context", None):
+            self._refresh_current_progress_ui()
+
+    def _progress_strip(self):
+        return getattr(self, "_task_progress_strip", None)
+
+    def _other_run_count(self) -> int:
+        """当前查看目标以外仍在运行的实例数。没有当前任务时，全部计入。"""
+        manager = getattr(self, "_run_manager", None)
+        count_of = getattr(manager, "active_count", None)
+        if not callable(count_of):
+            return 0
+        total = int(count_of())
+        if getattr(self, "_current_run_context", None) is not None:
+            return max(0, total - 1)
+        return total
 
     def _on_progress_tick(self) -> None:
         """1 秒定时刷新：更新已运行时间、平滑倒计时、历史推算进度与多目标列表。"""
@@ -2034,56 +2046,54 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             timer = self._progress_tick_timer
             if timer is not None:
                 timer.stop()
-            widget = self._daily_progress_widget
+            widget = self._progress_strip()
             if widget is not None:
                 widget.clear()
-            batch_tab = self._batch_tab
-            batch_widget = getattr(batch_tab, "_task_progress_widget", None) if batch_tab is not None else None
-            if batch_widget is not None:
-                batch_widget.clear()
-            self._clear_progress_status_bar_message()
             return
         self._refresh_current_progress_ui()
         self._update_target_progress_cells()
         self._apply_tray_state()
 
-    def _refresh_current_progress_ui(self) -> None:
-        """把当前查看目标的进度投影到日常页进度卡片与底部状态栏。"""
-        widget = self._daily_progress_widget
-        ctx = self._current_run_context
-        batch_tab = self._batch_tab
-        if ctx is None or ctx.metadata.get("batch"):
-            if widget is not None:
-                widget.clear()
-            if ctx is not None and ctx.metadata.get("batch"):
-                batch_worker = ctx.metadata.get("batch_worker")
-                progress_getter = getattr(batch_worker, "current_task_progress", None)
-                if (
-                    callable(progress_getter)
-                    and batch_tab is not None
-                    and callable(getattr(batch_tab, "update_run_task_progress", None))
-                ):
-                    clock = getattr(ctx, "active_clock", None)
-                    paused = (
-                        ctx.state.value in (STATE_PAUSING, "paused")
-                        or bool(getattr(clock, "is_paused", False))
-                    )
-                    r_no, r_idx, s_id, s_name, b_view = progress_getter(
-                        now_monotonic=None, paused=paused,
-                    )
-                    batch_tab.update_run_task_progress(
-                        ctx.task_run_id, r_no, r_idx, s_id, s_name, b_view,
-                    )
-            else:
-                batch_widget = getattr(batch_tab, "_task_progress_widget", None) if batch_tab is not None else None
-                if batch_widget is not None:
-                    batch_widget.clear()
-            self._clear_progress_status_bar_message()
+    def _sync_batch_progress_cell(self, ctx: Any) -> None:
+        """把批量当前子任务写进进度表单元格。顶栏另由本方法的调用方投影。"""
+        metadata = getattr(ctx, "metadata", None) or {}
+        if not metadata.get("batch"):
             return
-        batch_widget = getattr(batch_tab, "_task_progress_widget", None) if batch_tab is not None else None
-        if batch_widget is not None:
-            batch_widget.clear()
-        view = ctx.progress_view()
+        batch_tab = self._batch_tab
+        progress_getter = getattr(metadata.get("batch_worker"), "current_task_progress", None)
+        if (
+            not callable(progress_getter)
+            or batch_tab is None
+            or not callable(getattr(batch_tab, "update_run_task_progress", None))
+        ):
+            return
+        clock = getattr(ctx, "active_clock", None)
+        paused = (
+            ctx.state.value in (STATE_PAUSING, "paused")
+            or bool(getattr(clock, "is_paused", False))
+        )
+        r_no, r_idx, s_id, s_name, b_view = progress_getter(
+            now_monotonic=None, paused=paused,
+        )
+        batch_tab.update_run_task_progress(
+            ctx.task_run_id, r_no, r_idx, s_id, s_name, b_view,
+        )
+
+    def _refresh_current_progress_ui(self) -> None:
+        """把当前查看目标的进度投影到左侧页签上方的固定顶栏。"""
+        ctx = self._current_run_context
+        if ctx is not None:
+            self._sync_batch_progress_cell(ctx)
+        widget = self._progress_strip()
+        if widget is None:
+            return
+        others = self._other_run_count()
+        view = ctx.progress_view() if ctx is not None and callable(
+            getattr(ctx, "progress_view", None)
+        ) else None
+        if view is None:
+            widget.clear(others=others)
+            return
         clock = getattr(ctx, "active_clock", None)
         paused = (
             ctx.state.value in (STATE_PAUSING, "paused")
@@ -2094,27 +2104,9 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             str(getattr(ctx, "name", "") or ""),
             str(getattr(ctx, "username", "") or ""),
         )
-        if widget is not None:
-            widget.update_progress(view, task_name=display_name, paused=paused)
-        if view is not None and ctx.state.value == "running":
-            from ..execution.progress_widget import format_status_bar_progress
-            status_bar = self.statusBar()
-            if status_bar is not None:
-                msg = format_status_bar_progress(display_name, view, paused=paused)
-                self._status_bar_progress_text = msg
-                status_bar.showMessage(msg)
-        else:
-            self._clear_progress_status_bar_message()
-
-    def _clear_progress_status_bar_message(self) -> None:
-        """仅当状态栏仍显示本模块写入的单任务进度时才清空，不冲掉其他提示。"""
-        last = self._status_bar_progress_text if hasattr(self, "_status_bar_progress_text") else ""
-        if not last:
-            return
-        self._status_bar_progress_text = ""
-        status_bar = self.statusBar() if hasattr(self, "statusBar") else None
-        if status_bar is not None and status_bar.currentMessage() == last:
-            status_bar.clearMessage()
+        widget.update_progress(
+            view, task_name=display_name, paused=paused, others=others,
+        )
 
     # ─── 运行事件广播（插件订阅） ──────────────────────────
 

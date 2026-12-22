@@ -299,7 +299,13 @@ class TestTaskProgressWidget:
 
         widget = TaskProgressWidget()
         qtbot.addWidget(widget)
-        assert not widget.isVisible()
+        widget.show()
+        idle_height = widget.height()
+        assert widget.isVisible()
+        assert widget._title_full == "就绪"
+        assert widget._bar.isVisible()
+        assert widget._bar.value() == 0
+        assert widget.height() >= widget.fontMetrics().height() * 2
 
         v_exp = build_progress_view(
             provides_progress=True,
@@ -317,10 +323,11 @@ class TestTaskProgressWidget:
         )
         widget.update_progress(v_exp, task_name="太极炸鱼")
         assert widget.isVisible()
-        assert widget._bar.isVisible()
         assert widget._bar.value() == 250
+        assert widget._title_full == "太极炸鱼 · 炸鱼"
         assert "50/200" in widget._metric_label.text()
-        explicit_height = widget.sizeHint().height()
+        assert "第 50 轮" in widget.toolTip()
+        assert widget.height() == idle_height
 
         est = DurationEstimate(estimated_ms=60_000, sample_count=100, bucket="android")
         v_hist = build_progress_view(
@@ -330,12 +337,10 @@ class TestTaskProgressWidget:
             estimate=est,
         )
         widget.update_progress(v_hist, task_name="历史任务")
-        assert widget._bar.isVisible()
         assert widget._bar.value() == 950
         assert widget._metric_label.text() == "~95%"
-        assert "100" not in widget._detail_label.text()
         assert "超时" in widget._time_label.text()
-        assert widget.sizeHint().height() == explicit_height
+        assert widget.height() == idle_height
 
         v_none = build_progress_view(
             provides_progress=False,
@@ -343,11 +348,9 @@ class TestTaskProgressWidget:
             now_monotonic=22.0,
         )
         widget.update_progress(v_none, task_name="新任务")
-        assert not widget._bar.isVisible()
-        assert not widget._bottom_row.isVisible()
-        assert widget._bar.sizePolicy().retainSizeWhenHidden()
-        assert widget._bottom_row.sizePolicy().retainSizeWhenHidden()
-        assert widget.sizeHint().height() == explicit_height
+        assert widget._bar.value() == 0
+        assert widget._time_label.text()
+        assert widget.height() == idle_height
 
         v_none_detail = build_progress_view(
             provides_progress=False,
@@ -356,17 +359,19 @@ class TestTaskProgressWidget:
             progress=TaskProgress(detail="准备中", updated_monotonic=22.0),
         )
         widget.update_progress(v_none_detail, task_name="用户准备 · 角色甲")
-        assert not widget._bar.isVisible()
-        assert widget._bottom_row.isVisible()
-        assert widget.sizeHint().height() == explicit_height
+        assert "准备中" in widget.toolTip()
+        assert widget.height() == idle_height
 
         widget.clear()
-        assert not widget.isVisible()
+        assert widget.isVisible()
+        assert widget._title_full == "就绪"
+        assert widget.height() == idle_height
 
-        # 暂停态：进度条切换为置灰文案
-        widget.update_progress(v_exp, task_name="太极炸鱼", paused=True)
+        widget.update_progress(v_exp, task_name="太极炸鱼", paused=True, others=1)
         assert widget._last_paused is True
-        assert widget._time_label.text() == "已暂停"
+        assert "已暂停" in widget._time_label.text()
+        assert "另有 1 个任务运行" in widget._title_full
+        assert widget.height() == idle_height
 
 
 def test_engine_reuse_resets_progress_state(tmp_path: Path) -> None:
@@ -483,15 +488,15 @@ def test_batch_execution_context_delegation_and_pause_freeze() -> None:
     assert calls == [(None, True)]
 
 
-def test_batch_tab_clears_task_progress_on_round_switch_and_idle(qtbot) -> None:
-    """批量页切到历史轮或切到空闲目标时必须清空任务内进度卡片。"""
+def test_batch_tab_updates_cell_without_its_own_progress_card(qtbot) -> None:
+    """当前任务摘要在主窗口顶栏；批量页只改正在运行的单元格，不自备进度卡片。"""
     import inspect
     from types import SimpleNamespace
 
     from PyQt6.QtWidgets import QLabel, QPushButton, QTableWidget
 
+    from lvjiang.runtime.batch.models import ST_RUNNING
     from lvjiang.ui.batch.batch_tab import BatchTab
-    from lvjiang.ui.execution.progress_widget import TaskProgressWidget
 
     table = QTableWidget(0, 3)
     qtbot.addWidget(table)
@@ -500,8 +505,6 @@ def test_batch_tab_clears_task_progress_on_round_switch_and_idle(qtbot) -> None:
     buttons = [QPushButton() for _ in range(4)]
     for b in buttons:
         qtbot.addWidget(b)
-    widget = TaskProgressWidget(compact=True)
-    qtbot.addWidget(widget)
 
     tab = SimpleNamespace(
         _host=SimpleNamespace(_run_state="idle"),
@@ -517,13 +520,11 @@ def test_batch_tab_clears_task_progress_on_round_switch_and_idle(qtbot) -> None:
         _round_next_btn=buttons[1],
         _round_latest_btn=buttons[2],
         _round_label=label,
-        _task_progress_widget=widget,
         _refresh_run_button=lambda _s: None,
         _set_progress_column_widths=lambda: None,
     )
     for name in (
         "_build_progress_table",
-        "_clear_task_progress_widget",
         "_row_round",
         "_row_label",
         "_display_round",
@@ -537,14 +538,17 @@ def test_batch_tab_clears_task_progress_on_round_switch_and_idle(qtbot) -> None:
         "bind_run",
         "show_run",
         "_show_run_contents",
+        "update_run_progress",
         "update_run_task_progress",
     ):
         attr = inspect.getattr_static(BatchTab, name)
         fn = getattr(BatchTab, name)
         setattr(tab, name, fn if isinstance(attr, staticmethod) else fn.__get__(tab))
 
-    tab._build_progress_table(["角色甲"], None, [], rounds=2)
+    script = SimpleNamespace(id="s1", name="脚本一")
+    tab._build_progress_table(["角色甲"], None, [script], rounds=2)
     tab.bind_run("run1")
+    tab.update_run_progress("run1", 2, 0, "角色甲", "s1", ST_RUNNING)
     v = build_progress_view(
         provides_progress=True,
         started_monotonic=10.0,
@@ -552,18 +556,14 @@ def test_batch_tab_clears_task_progress_on_round_switch_and_idle(qtbot) -> None:
         progress=TaskProgress(current=2, total=5, stage="阶段", updated_monotonic=20.0, anchor_monotonic=10.0),
     )
     tab.update_run_task_progress("run1", 2, 0, "s1", "脚本一", v)
-    assert tab._task_progress_widget.isVisible()
+    assert "2/5" in table.item(0, 2).text()
 
-    # 切到历史第 1 轮应清空
     tab._show_round(1)
-    assert not tab._task_progress_widget.isVisible()
-
-    # 切回最新并再次展示后，切到空闲 run 应清空
-    tab._show_round(0)
     tab.update_run_task_progress("run1", 2, 0, "s1", "脚本一", v)
-    assert tab._task_progress_widget.isVisible()
+    assert "2/5" not in table.item(0, 2).text()
+
     tab.show_run("nonexistent")
-    assert not tab._task_progress_widget.isVisible()
+    assert table.rowCount() == 0
 
 
 def test_try_estimate_task_duration_skips_missing_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -609,16 +609,20 @@ def test_resolve_hook_display_name() -> None:
     ) == "custom/hook.wf"
 
 
-def test_refresh_current_progress_ui_clears_stale_status_bar_only_when_owned() -> None:
-    """切到空闲/暂停/批量目标时应清掉本模块写入的单任务进度，但不冲掉其他状态栏提示。"""
+def test_refresh_current_progress_ui_leaves_status_bar_alone(qtbot) -> None:
+    """进度只写左侧顶栏。空闲时顶栏回到「就绪」，状态栏里的其他提示保持不动。"""
     from types import SimpleNamespace
 
+    from lvjiang.ui.execution.progress_widget import TaskProgressWidget
     from lvjiang.ui.main.run_control import RunControlMixin
     from lvjiang.workflows.progress import ProgressView
 
+    widget = TaskProgressWidget()
+    qtbot.addWidget(widget)
+
     class _FakeStatusBar:
         def __init__(self) -> None:
-            self.msg = ""
+            self.msg = "配置已保存"
 
         def showMessage(self, text: str) -> None:
             self.msg = text
@@ -631,45 +635,35 @@ def test_refresh_current_progress_ui_clears_stale_status_bar_only_when_owned() -
 
     class _FakeHost:
         def __init__(self) -> None:
-            self._daily_progress_widget = None
+            self._task_progress_strip = widget
             self._batch_tab = None
             self._current_run_context = None
             self._status_bar = _FakeStatusBar()
-            self._status_bar_progress_text = ""
 
         def statusBar(self) -> _FakeStatusBar:
             return self._status_bar
 
-        _clear_progress_status_bar_message = RunControlMixin._clear_progress_status_bar_message
+        _progress_strip = RunControlMixin._progress_strip
+        _other_run_count = RunControlMixin._other_run_count
+        _sync_batch_progress_cell = RunControlMixin._sync_batch_progress_cell
         _refresh_current_progress_ui = RunControlMixin._refresh_current_progress_ui
 
     host = _FakeHost()
     view = ProgressView(mode="explicit", current=2, total=5, ratio=0.4, elapsed_ms=10_000)
     host._current_run_context = SimpleNamespace(
         name="任务A",
+        username="",
         metadata={},
         state=SimpleNamespace(value="running"),
         progress_view=lambda: view,
     )
     host._refresh_current_progress_ui()
-    assert "任务A" in host._status_bar.msg
+    assert widget._title_full == "任务A"
+    assert host._status_bar.msg == "配置已保存"
 
-    # 切换到空闲目标：自动清掉旧进度文案
     host._current_run_context = None
     host._refresh_current_progress_ui()
-    assert host._status_bar.msg == ""
-
-    # 切到其他目标前若状态栏已被别的提示覆盖，不得误清
-    host._current_run_context = SimpleNamespace(
-        name="任务A",
-        metadata={},
-        state=SimpleNamespace(value="running"),
-        progress_view=lambda: view,
-    )
-    host._refresh_current_progress_ui()
-    host._status_bar.showMessage("配置已保存")
-    host._current_run_context = None
-    host._refresh_current_progress_ui()
+    assert widget._title_full == "就绪"
     assert host._status_bar.msg == "配置已保存"
 
 
@@ -699,16 +693,17 @@ def test_refresh_current_progress_ui_formats_task_and_username(qtbot) -> None:
 
     class _FakeHost:
         def __init__(self) -> None:
-            self._daily_progress_widget = widget
+            self._task_progress_strip = widget
             self._batch_tab = None
             self._current_run_context = None
             self._status_bar = _FakeStatusBar()
-            self._status_bar_progress_text = ""
 
         def statusBar(self) -> _FakeStatusBar:
             return self._status_bar
 
-        _clear_progress_status_bar_message = RunControlMixin._clear_progress_status_bar_message
+        _progress_strip = RunControlMixin._progress_strip
+        _other_run_count = RunControlMixin._other_run_count
+        _sync_batch_progress_cell = RunControlMixin._sync_batch_progress_cell
         _refresh_current_progress_ui = RunControlMixin._refresh_current_progress_ui
 
     host = _FakeHost()
@@ -721,8 +716,8 @@ def test_refresh_current_progress_ui_formats_task_and_username(qtbot) -> None:
         progress_view=lambda: view_task,
     )
     host._refresh_current_progress_ui()
-    assert widget._title_label.text() == "太极炸鱼 · 角色甲"
-    assert host._status_bar.msg.startswith("太极炸鱼 · 角色甲 · ")
+    assert widget._title_full == "太极炸鱼 · 角色甲"
+    assert host._status_bar.msg == ""
 
     view_prep = ProgressView(mode="none", elapsed_ms=5_000)
     host._current_run_context = SimpleNamespace(
@@ -733,8 +728,8 @@ def test_refresh_current_progress_ui_formats_task_and_username(qtbot) -> None:
         progress_view=lambda: view_prep,
     )
     host._refresh_current_progress_ui()
-    assert widget._title_label.text() == "用户准备 · 角色甲"
-    assert host._status_bar.msg.startswith("用户准备 · 角色甲 · ")
+    assert widget._title_full == "用户准备 · 角色甲"
+    assert host._status_bar.msg == ""
 
 
 class TestActiveClockAndPauseExclusion:

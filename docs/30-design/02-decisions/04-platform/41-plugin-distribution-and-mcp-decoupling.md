@@ -9,7 +9,7 @@
 1. **去重依赖与主包瘦身**：`mcp` 仅服务 Lv1 激活用户的可选本地 MCP 接入，却向主程序带入 20 个发行包（约 28 MB）。将其拆出为可按需下载的会员插件后，主程序 `pyproject.toml` 与 `lvjiang.spec` 可彻底移除 `mcp` 依赖树。
 2. **插件分层分发**：将外置插件划分为 **公开插件（`public`）** 与 **会员插件（`member`）**：
    - `public`：明文 `.zip` 分发，任意用户可免激活下载、安装、启停。
-   - `member`：AES-GCM 密文 `.bin` 分发，复用现有 Cloudflare Worker `package_keys` 与 Ed25519 激活回执授权换取一次性解密密钥；当前 `plugins/` 下的 `flow_schedule`、`yysls_premium`、`yysls_quiz` 以及拆出的 `mcp_server` 均归属 `member`。
+   - `member`：AES-GCM 密文 `.bin` 分发，复用现有 Cloudflare Worker `package_keys` 与 Ed25519 激活回执授权换取一次性解密密钥。当前 `plugins/` 下 `flow_schedule`、`yysls_premium` 与 `mcp_server` 的清单 `tier` 为 `member`；`yysls_quiz` 为 `public`。
 3. **版本解耦（避免宿主发版牵连全量重打插件）**：插件由自身 `version`、`plugin_api`、`min_host_version`（及可选 `max_host_version_exclusive`）和 `abi` 声明兼容范围。只要宿主 `PLUGIN_API_VERSION` 与 Python 次版本不变，宿主发布新版本无需重新打包已有插件。
 4. **桌面打包策略兼容**：GitHub CI 公开构建不含私有 `plugins/` 仓库，正常产出无外置插件的精简主包，用户通过「插件管理」按需下载；本地维护者构建（`package.bat`）继续保留 `if exist plugins` 逻辑，按需内置。
 5. **Admin GUI 调用脚本模式**：编译打包与站点发布均沉淀为独立 CLI 脚本（`scripts/plugins/build_plugin.py`、`admin/scripts/publish_plugin.py`），Admin 控制台通过子进程调用脚本并流式展示日志，保证本地 GUI 与 CLI/CI 行为完全一致。
@@ -74,7 +74,7 @@ i18n_dir = "i18n"
 1. **阶段 1（契约、加密信封与构建/发布脚本）**：
    - 扩展 `PluginManifest` 与 `check_manifest_compatibility()`（支持 `max_host_version_exclusive`、`tier`、`required_features`、`abi`、`vendor_dir`）。
    - 新增 `src/lvjiang/runtime/plugins/bundle.py`（插件包安全校验、AES-GCM 加密/解密、索引解析与版本兼容选包）。
-   - 补齐 `plugins/{flow_schedule,yysls_premium,yysls_quiz}/plugin.toml` 元数据（归类为 `member`）。
+   - 补齐 `plugins/{flow_schedule,yysls_premium,yysls_quiz}/plugin.toml`。前两个与 `mcp_server` 为 `member`，`yysls_quiz` 为 `public`。
    - 新增 `scripts/plugins/build_plugin.py` 与 `admin/scripts/publish_plugin.py`（含 `admin/src/lvjiang/admin/publishing/plugins.py`）。
 2. **阶段 2（宿主下载器与插件管理 UI）**：
    - 新增 `src/lvjiang/runtime/plugins/store.py`，接入 `public`/`member` 索引拉取、下载校验、授权解密、不可变目录安装与 `pending_gc`。

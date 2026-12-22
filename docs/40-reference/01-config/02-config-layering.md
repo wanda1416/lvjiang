@@ -159,10 +159,9 @@ system 层扫出的空间即**系统空间**（`is_system_space()`）：用户�
 合并视图，用户除非删掉自己的 local 否则再也看不到更新。
 
 `resolver.py` 的 `REGISTRY_LIST_PATHS` 常量表**只声明 core 自己拥有的路径**
-——core.config 不认识任何插件领域词汇。插件私有配置文件的路径由插件自己
-经 `register_registry_list_paths()` 注册（「import 即注册」，同
-`builtin_modules`/`telemetry_modules` 的 `AppHooks.config_policy_modules`
-约定）：
+——core.config 不认识任何插件领域词汇。插件私有配置文件的路径由插件自己的
+配置策略入口登记：有 `plugin.toml` 时宿主调用 `entrypoints.config_policy`，
+没有清单时导入 `AppHooks.config_policy_modules`。登记函数在 `core.config.merge`：
 
 | 文件 | 路径 | 声明方 |
 |------|------|--------|
@@ -355,38 +354,32 @@ warning），在开发模式下则会直接从系统配置里消失——后者�
 里，core 和插件各自维护一套对同一份配置的理解，随时可能对不上。
 
 现在这两张表在 `resolver.py` 里只声明 core 自己拥有的路径（目前只有
-`app.yaml`），插件经 `register_registry_list_paths()` /
-`register_protected_list_paths()`（`resolver.py` 里的两个函数）自己注册。
-接入方式沿用 `builtin_modules`/`telemetry_modules` 已有的「import 即注册」
-约定（见 `runtime/plugins/hooks.py` 的 `AppHooks.config_policy_modules`）：
+`app.yaml`）。插件通过 `ConfigPolicyRegistrar` 登记，实际写入
+`core.config.merge` 的 `register_registry_list_paths()` /
+`register_protected_list_paths()`。有清单时宿主调用
+`entrypoints.config_policy`；没有清单时才导入 `AppHooks.config_policy_modules`。
 
 ```python
-# apps/yysls/config/merge_policy.py —— import 即触发注册，不做其他事
-from ....core.config.resolver import (
-    register_protected_list_paths, register_registry_list_paths,
-)
-
-register_registry_list_paths("yysls/tune_config.yaml", ("base_rules",))
-register_protected_list_paths("yysls/game_config/equipment.yaml", {
-    "weapon_types": "name",
-})
-register_protected_list_paths("yysls/game_config/seasons.yaml", {
-    "level_configs": "level", "season_configs": "season_number",
-})
+# apps/yysls/config/merge_policy.py
+def register(cfg: ConfigPolicyRegistrar) -> None:
+    cfg.protect_list("yysls/game_config/equipment.yaml", {
+        "weapon_types": "name",
+    })
+    cfg.protect_list("yysls/game_config/seasons.yaml", {
+        "level_configs": "level",
+        "season_configs": "season_number",
+    })
 ```
 
-```python
-# apps/yysls/__init__.py —— hooks 声明该模块，插件加载时 register_hooks
-# 会 import 一遍，注册动作在 import 时自动发生
-hooks = AppHooks(
-    ...,
-    config_policy_modules=["lvjiang.apps.yysls.config.merge_policy"],
-)
+```toml
+# apps/yysls/plugin.toml
+[entrypoints]
+config_policy = "lvjiang.apps.yysls.config.merge_policy:register"
 ```
 
-新增插件若也需要声明自己的注册表列表/受保护列表，照此模式新建一个
-`config/merge_policy.py`（或等价模块）并挂到自己的 `config_policy_modules`，
-不要往 `resolver.py` 的常量表里加路径。
+新增插件若也需要声明自己的注册表列表或受保护列表，照此写 `register(cfg)`
+并挂到 `entrypoints.config_policy`。没有清单的旧插件把同一模块列进
+`config_policy_modules`。不要往 `resolver.py` 的常量表里加路径。
 
 ---
 

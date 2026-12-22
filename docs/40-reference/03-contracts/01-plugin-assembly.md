@@ -14,22 +14,23 @@
    之后、`plan_plugins()` 之前加载）。`plan_plugins()` 会优先拦截命中停用列表的插件（对
    `--all-plugins` 与显式 `-reg` 均生效，直接跳过且不执行其代码），并对其强依赖的下游插件
    执行级联停用（记为 `PluginSkipped`，不记为错误）。
-4. `plan_plugins()` 解析其余插件静态清单 `plugin.toml`（无清单时回退到旧版 `AppHooks`），
-   执行 `plugin_api` / `min_host_version` 兼容性校验、`environments` 过滤以及按
-   `requires` / `after` 的拓扑排序（`--all-plugins` 自动发现模式下单插件不兼容或缺失依赖会
-   记录 `PluginFailure` 并隔离跳过，不阻断启动）。
-4. `preload_plugin_i18n()` 在导入任何插件业务代码前先加载全部插件词表；随后
-   `load_config_policies()` 调用轻量的 `entrypoints.config_policy`（或回退旧版）装配配置策略。
-5. `prepare_startup_configuration()` 回滚未完成事务、安装在线配置（须发生在核心能力装配与
+4. `plan_plugins()` 在导入业务代码前读取 `plugin.toml`（没有清单时才回退到 `AppHooks`），
+   执行 `plugin_api` / `min_host_version` / `max_host_version_exclusive` 兼容性校验、
+   `environments` 过滤以及按 `requires` / `after` 的拓扑排序。显式 `-reg` 的插件在这一步失败会
+   中止启动；`--all-plugins` 自动发现到的单个插件不兼容或缺失依赖时记录 `PluginFailure` 并跳过。
+5. `preload_plugin_i18n()` 在导入任何插件业务代码前先加载全部插件词表（清单里的 `i18n_dir`
+   优先，没有清单时用 `AppHooks.i18n_directory`）；随后 `load_config_policies()` 调用
+   `entrypoints.config_policy`（没有清单时回退到导入 `config_policy_modules`）装配配置策略。
+6. `prepare_startup_configuration()` 回滚未完成事务、安装在线配置（须发生在核心能力装配与
    场景注册表之前）。
-6. `load_core_plugins()` 按拓扑序调用 `entrypoints.core(PluginContext)`（无 Qt 依赖）并
-   原子提交至强类型宿主 `PluginHost`。
-7. 桌面端创建 `QApplication` 并重装 i18n 后，`load_ui_plugins()` 调用
+7. `load_core_plugins()` 按拓扑序调用 `entrypoints.core(PluginContext)`（无 Qt 依赖）并
+   原子提交至强类型宿主 `PluginHost`。没有清单的插件走 `register_legacy_hooks`。
+8. 桌面端创建 `QApplication` 并重装 i18n 后，`load_ui_plugins()` 调用
    `entrypoints.ui(PluginUIContext)` 注入窗口品牌（`WindowBranding`）、页签、菜单与主题；
    随后构造 `MainWindow`（`src/lvjiang/ui/main/window.py`），由 `compose_window_title`
    合成标题并触发 `window_ready` 生命周期回调。
 
-即：**发现（第 2 步内）→ 配置声明（第 3 步）→ 注册（第 5 步）→ UI/任务消费（第 6 步及运行期）**。
+即：**发现（第 2 步）→ 清单与依赖（第 4 步）→ 词表与配置声明（第 5 步）→ 核心注册（第 7 步）→ UI（第 8 步）**。
 
 ## 二、插件发现（框架）
 
@@ -39,8 +40,10 @@
 
 - **内置插件**：`src/lvjiang/apps/<name>/` 子包，由 `pkgutil.iter_modules` 列举得到
   （frozen 环境靠 PyInstaller 的 pkgutil 运行时钩子列举 PYZ 归档），名册与安装目录无关。
-- **外置默认目录**：`<PROJECT_ROOT>/plugins/<name>/`，以「子目录 + `__init__.py`」识别，
-  不读取任何清单文件；`lvjiang/apps/__init__.py` 会把该目录追加进命名空间包 `__path__`。
+- **外置默认目录**：`<PROJECT_ROOT>/plugins/<name>/`，以及同名 zip、插件中心 `installed/`
+  里的活动版本。`plan_plugins()` 先读其中的 `plugin.toml`；没有清单时才要求包导出 `hooks`。
+  `lvjiang/apps/__init__.py` 把该目录追加进命名空间包 `__path__`，供随后按
+  `lvjiang.apps.<name>` 导入。
 - **外置任意目录**：`-reg <name>@<path>` 显式声明，目录名不必等于插件名，由
   `_mount_app` 构造包规格注入 `sys.modules`，失败时撤销挂载避免留下半个包。
 
@@ -52,9 +55,10 @@
 
 ### 声明方式
 
-插件的 `AppHooks.config_policy_modules` 列出「import 即注册」的配置策略模块
-（`src/lvjiang/runtime/plugins/hooks.py`）。这些模块在导入时调用 `core.config` 的注册函数
-声明本插件的合并策略与版本化路径，import 之外不做任何事。
+有 `plugin.toml` 时，`entrypoints.config_policy` 指向 `register(cfg: ConfigPolicyRegistrar)`。
+宿主把注册器传进去，插件调用 `protect_list` / `registry_list` / `versioned_file` /
+`versioned_dir` 声明合并策略与可在线下发的版本化路径。没有清单时，沿用
+`AppHooks.config_policy_modules`：列出的模块在导入时自己完成同样的登记。
 
 `core.config.resolver` 是 system/local 两层配置的唯一读写入口（`src/lvjiang/core/config/resolver.py`）。
 core 本身不认识任何插件领域词汇；哪些路径是登记表（`register_registry_list_paths`，
@@ -70,13 +74,15 @@ local 只存 `__added__` / `__removed__` / `__order__` 增量）、哪些列表�
 - 配置策略有一个独立于完整装配的轻量入口 `load_config_policies(app_specs)`
   （`src/lvjiang/runtime/plugins/__init__.py`）：只加载各插件的配置声明，不注册 Tab、
   工作流、识别器与内置函数，供离线工具（如内容版本检查脚本）与配置层单测使用。
-- 离线快照同步（`src/lvjiang/runtime/ondevice/offline.py`、`src/lvjiang/runtime/offline_bundle.py`）
-  通过 `get_registered_hooks()` 读取各插件声明的 `offline_configuration_patterns` 等字段，
-  不各自重新加载插件。
+- 离线包（`src/lvjiang/runtime/offline_bundle.py`）按层收集 `system` / `local`：除顶层
+  `layouts/`、`references/` 按方案范围过滤外，配置文件不靠插件通配符挑选。插件额外声明的是
+  会话文件（`offline_session_files`）和 session 内数据库（`offline_database_files`）；
+  历史库走 `history_channels`，不进配置下发。这些声明在装配后从宿主读取，离线工具不再各自
+  `load_app`。装完外部配置快照后，`runtime/ondevice/offline.py` 调用已注册的配置重载回调。
 
 ### 时机
 
-配置声明在 `register_hooks` 之前由 `load_config_policies` 装配（见第一节第 3 步），
+配置声明在核心注册之前由 `load_config_policies` 装配（见第一节第 5 步），
 确保后续的在线配置安装、场景注册表初始化与插件注册都面对完整的合并策略。
 
 ## 四、注册与宿主容器（框架）：`PluginHost` 与 `register_hooks`
@@ -101,16 +107,17 @@ local 只存 `__added__` / `__removed__` / `__order__` 增量）、哪些列表�
 | hook / 阶段 | 失败时的行为 | 依据 |
 |---|---|---|
 | 目录扫描遇到非法名 | warning 跳过该目录 | `runtime/plugins/__init__.py` `_scan_root` |
-| `load_app` 导入失败 / 缺 `hooks` | 抛错终止**该插件**的装配；主程序以异常结束本次插件加载，其余已注册插件保持已注册状态（加载循环在 `__main__.py` 内未捕获单个插件的导入异常） | `runtime/plugins/__init__.py` `load_app` |
-| `requires_app_ids` 缺失 | 该插件拒绝注册，抛 RuntimeError | `register_hooks` 依赖检查 |
+| 清单不兼容、入口导入失败、缺 `hooks` | 显式 `-reg` 的插件抛错并中止启动；`--all-plugins` 扫到的插件记 `PluginFailure` 后跳过，已装配的插件保持原状 | `runtime/plugins/loader.py` `_record_or_raise` |
+| `requires` / `requires_app_ids` 缺失 | 该插件不进入装配计划。显式 `-reg` 时抛 `RuntimeError`；自动发现时记失败并跳过。依赖的是已停用插件时记 `PluginSkipped`，不记故障 | `plan_plugins` |
 | `config_policy_modules` 单个模块导入失败 | 记日志跳过，其余声明继续 | `register_config_policies` |
 | `startup_callbacks` 单个回调失败 | 记日志继续其余回调 | `register_hooks` |
 | 识别器 / 工作流注册失败 | 记日志，不中断注册表登记 | `register_hooks` 对应 try 块 |
 | 内置函数 / Profile 周期 / 统计 schema / 同步文档模块导入失败 | 记日志跳过（Profile 周期模块例外：导入失败会 `raise`，因其扩展全局共享的 Profile 周期语义，半注册不可接受） | `register_hooks` 对应循环 |
 | UI 阶段单个 Tab / 菜单构建器失败 | 记日志跳过该 Tab / 菜单，其余条目与窗口启动不受影响 | `ui/main/window.py` `_add_plugin_tabs`、`ui/main/menu_ops.py` |
 
-设计意图：**发现、声明、注入阶段的单点失败一律在本层隔离并留可行动日志**；只有
-「插件依赖未满足」与「Profile 周期半注册」这两类无法安全降级的情况选择快速失败。
+设计意图：**自动发现到的单个插件，在发现、声明、注入阶段失败时隔离并留可行动日志**。
+显式 `-reg` 的插件失败会中止启动。Profile 周期模块导入失败会从提交处抛出，再按上面的
+显式 / 自动发现规则决定是中止还是跳过该插件。
 
 ## 五、UI 与任务消费（框架）
 
@@ -134,12 +141,15 @@ local 只存 `__added__` / `__removed__` / `__order__` 增量）、哪些列表�
 
 以下内容属于插件层，不约束其他插件。
 
-- **声明**：`src/lvjiang/apps/yysls/__init__.py` 顶层导出 `hooks = AppHooks(id="yysls", ...)`：
-  注入左侧「调律」Tab、右侧「备战方案」「调律管理」Tab、菜单与装备品阶主题样式；
-  注册工作流实现 `auto_tuning`、六个内置函数模块、Profile 周期模块、统计 schema 模块与
-  一条调律过程数据用途披露；声明配置重载回调（外部快照应用后失效各业务缓存）、
-  离线快照路径模式与调律历史回传通道。
-- **配置声明**：`src/lvjiang/apps/yysls/config/merge_policy.py` 注册
+- **声明**：`src/lvjiang/apps/yysls/plugin.toml`（`plugin_api = 2`）把核心入口指到
+  `plugin.py` 的 `register_core`、界面入口指到 `register_ui`。核心入口注册工作流实现
+  `auto_tuning`、六个内置函数模块、Profile 周期模块、统计 schema 模块与一条调律过程数据
+  用途披露，并登记配置重载回调、离线会话文件与调律历史回传通道（`history_channels`，
+  数据库是 `tuning_history.db`）。界面入口注入左侧「调律」Tab、右侧「备战方案」「调律管理」
+  Tab、菜单与装备品阶主题样式。同目录 `__init__.py` 里仍有一份 `AppHooks`，有清单时宿主
+  不走它。
+- **配置声明**：`entrypoints.config_policy` 指向 `src/lvjiang/apps/yysls/config/merge_policy.py`
+  的 `register`。该函数登记
   `yysls/game_config/equipment.yaml` 的 `weapon_types`、seasons 的等级/赛季列表为受保护列表；
   把 `yysls/game_config/*.yaml`、`yysls/tune_config.yaml`、`yysls/gear_sets/`、
   `yysls/tuning_rules/`、`yysls/base_groups/`、`yysls/graduation/` 登记为可在线下发的

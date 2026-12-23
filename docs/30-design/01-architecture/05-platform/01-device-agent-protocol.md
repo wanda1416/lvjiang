@@ -237,7 +237,7 @@ Android 关闭 CPU arena，与 PC 默认一致；rec/cls 单条批次，输入 d
 | `history_chunk` | `token`、`offset` | 同位置可重读的 Base64 分块，最多 192 KiB |
 | `history_end` | `token` | 只删除冻结传输包，不删除手机历史或附件 |
 
-核心声明任务历史与独立日志选项，插件通过 `AppHooks.history_channels` 声明自己的历史表、
+核心声明任务历史与独立日志选项，插件通过 `plugin.toml` 的 `[core.history].channels` 声明自己的历史表、
 稳定业务键和附件列。传输层不解释游戏数据，不导入 Profile 或参数。
 导出仅取终态手机记录；按库读取一致快照，整包摘要及逐附件摘要通过后才导入。
 导出与任务执行可并发：只读快照与 WAL 写库互不阻塞，运行中的任务与未结束批次由查询跳过；

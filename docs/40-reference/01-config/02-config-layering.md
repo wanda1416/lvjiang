@@ -160,8 +160,8 @@ system 层扫出的空间即**系统空间**（`is_system_space()`）：用户�
 
 `resolver.py` 的 `REGISTRY_LIST_PATHS` 常量表**只声明 core 自己拥有的路径**
 ——core.config 不认识任何插件领域词汇。插件私有配置文件的路径由插件自己的
-配置策略入口登记：有 `plugin.toml` 时宿主调用 `entrypoints.config_policy`，
-没有清单时导入 `AppHooks.config_policy_modules`。登记函数在 `core.config.merge`：
+配置策略入口登记。清单 `[config_policy]` 直接声明路径；需要 Python 常量时挂
+`entrypoints.config_policy`。登记函数在 `core.config.merge`：
 
 | 文件 | 路径 | 声明方 |
 |------|------|--------|
@@ -356,8 +356,8 @@ warning），在开发模式下则会直接从系统配置里消失——后者�
 现在这两张表在 `resolver.py` 里只声明 core 自己拥有的路径（目前只有
 `app.yaml`）。插件通过 `ConfigPolicyRegistrar` 登记，实际写入
 `core.config.merge` 的 `register_registry_list_paths()` /
-`register_protected_list_paths()`。有清单时宿主调用
-`entrypoints.config_policy`；没有清单时才导入 `AppHooks.config_policy_modules`。
+`register_protected_list_paths()`。宿主从清单 `[config_policy]` 写入这些登记；
+需要 Python 常量时再调用 `entrypoints.config_policy`。
 
 ```python
 # apps/yysls/config/merge_policy.py
@@ -374,12 +374,12 @@ def register(cfg: ConfigPolicyRegistrar) -> None:
 ```toml
 # apps/yysls/plugin.toml
 [entrypoints]
-config_policy = "lvjiang.apps.yysls.config.merge_policy:register"
+config_policy = ".config.merge_policy:register"
 ```
 
-新增插件若也需要声明自己的注册表列表或受保护列表，照此写 `register(cfg)`
-并挂到 `entrypoints.config_policy`。没有清单的旧插件把同一模块列进
-`config_policy_modules`。不要往 `resolver.py` 的常量表里加路径。
+路径能写进清单时用 `[config_policy]`。要引用 Python 常量时，照此写 `register(cfg)`
+并挂到 `entrypoints.config_policy`。不要往 `resolver.py` 的常量表里加路径，
+也不要在模块导入时自行调用 `register`。
 
 ---
 

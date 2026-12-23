@@ -30,8 +30,8 @@ DSL 可直接调用引擎内置函数，支持基础运算、数据清洗、装�
 >
 > ```python
 > from lvjiang.workflows import builtins as b
-> from lvjiang.apps import load_app, register_hooks
-> register_hooks(load_app("yysls"))    # 插件函数靠 hooks 注册，直接 import 空包不生效
+> # 插件函数在加载 plugin.toml 的 [core].builtin_modules 之后才进入注册表，
+> # 直接 import 空包不生效。已加载时：
 > print(sorted(b.list_functions()))    # 与本文清单逐项对齐
 > ```
 
@@ -243,8 +243,8 @@ end
 
 ### 自动剧情（燕云插件专属）
 
-由燕云剧情插件（`lvjiang.apps.yysls_story`）通过 `AppHooks.builtin_modules` 注册；
-该插件声明 `requires_app_ids=("yysls",)`，不加载燕云主插件就没有这三个函数，
+由燕云剧情插件（`lvjiang.apps.yysls_story`）在 `plugin.toml` 的
+`[core].builtin_modules` 注册；该插件声明 `requires = ["yysls"]`，不加载燕云主插件就没有这三个函数，
 宿主通用层不认识任何剧情概念。
 
 | 函数 | 签名 | 说明 |

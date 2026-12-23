@@ -31,7 +31,7 @@
 | 设置与凭据 | `AIStore` 保存连接参数，API Key 使用系统凭据库；设置页可取消后台请求 | 异常恢复独立可选开启、截图发送告知、运行预算 |
 | 设备操作 | `CaptureBackend`、`InputBackend` 支持不同执行后端；已有画布/窗口坐标映射 | 绑定当前执行目标的受限导航动作 |
 | 任务控制 | `ExecutionRunContext` 有停止事件，运行管理器维持目标/用户占用 | 同一次运行内的恢复阶段与安全交接 |
-| 插件扩展 | `AppHooks` 可声明工作流、内置函数、识别器等 | 窄的恢复声明 hook：目标、动作、验证器与检查点 |
+| 插件扩展 | `plugin.toml` 可声明工作流、内置函数、识别器等 | 窄的恢复声明 hook：目标、动作、验证器与检查点 |
 | 外部 MCP | 已有显式启用、认证与领域工具 | 当前不是截图/任意点击接管接口；本方案 MVP 不依赖新开 MCP |
 
 `AIService.complete()` 运行时会原样序列化 `messages`，合成验证可转发图像消息；
@@ -48,7 +48,7 @@
 - [AI 设置页与请求取消](../../src/lvjiang/ui/settings/ai.py)。
 - [截图后端](../../src/lvjiang/core/input/capture_base.py)、[输入后端](../../src/lvjiang/core/input/base.py)。
 - [运行上下文与目标占用](../../src/lvjiang/ui/main/execution_runs.py)。
-- [AppHooks](../../src/lvjiang/runtime/plugins/hooks.py)。
+- [插件装配](../40-reference/03-contracts/01-plugin-assembly.md)。
 
 ## 3. 恢复语义：不是一句“处理完毕”就续跑
 

@@ -20,34 +20,23 @@ python -m lvjiang --all-plugins        # 内置插件 + plugins/ 默认目录全
 
 ## 声明方式
 
-有 `plugin.toml` 的插件按清单装配。宿主在导入业务代码之前读取清单，校验 `plugin_api`
+每个插件根目录必须有 `plugin.toml`。宿主在导入业务代码之前读取它，校验 `plugin_api`
 （当前接受 1 到 `PLUGIN_API_VERSION`，现为 2）、`min_host_version`、
 `max_host_version_exclusive` 与 `environments`，再按 `requires` / `after` 拓扑排序。
-三个入口：
-
-- `entrypoints.config_policy`：`register(cfg: ConfigPolicyRegistrar)`，只登记合并策略与版本化路径
-- `entrypoints.core`：`register_core(ctx: PluginContext)`，登记工作流、内置函数、识别器、周期、统计、同步、离线文件、历史通道与生命周期；不导入 PyQt
-- `entrypoints.ui`：`register_ui(ui: PluginUIContext)`，只在桌面端登记窗口品牌、页签、菜单与主题
-
-没有 `plugin.toml` 时，宿主才导入插件并读取顶层 `hooks: AppHooks`。下面的字段表是这条兼容路径；v2 的 `PluginContext` / `PluginUIContext` 写入同一套贡献。内置燕云、燕云剧情以及外置插件都已经带 `plugin_api = 2` 的清单。
-
-## 兼容声明：AppHooks
-
-没有清单的插件通过 `AppHooks` 数据类向引擎声明扩展点：
-
-```python
-# src/lvjiang/runtime/plugins/hooks.py（节选；完整字段见下面的扩展点全表；旧路径 lvjiang.apps.base 保留再导出）
-@dataclass
-class AppHooks:
-    id: str = ""                              # 稳定机器标识：小写 ASCII、不可翻译（如 "yysls"）
-    name: str = ""                            # 显示名，可翻译；不参与任何匹配
-    requires_app_ids: tuple[str, ...] = ()    # 必须先注册的插件 ID，缺失则整个插件被拒绝
-    ...
-```
+没有清单的目录直接拒绝，不再读取 Python 里的钩子对象。
 
 `id` 与 `name` 是两件东西：`id` 用于菜单登记、依赖声明、`AppEvent.app_id`、插件页归属
 与日志定位；`name` 只用于展示。把翻译后的显示名当 ID 用，会在切换语言或改名后让引用
 全部失效。
+
+贡献写在清单里，符号用 `.module:attr`，相对 `lvjiang.apps.<id>`：
+
+- `[config_policy]`：`protected_lists`、`registry_lists`、`versioned_files`、`versioned_dirs`
+- `[core]`：工作流、内置函数模块、识别器、Profile 周期、统计、同步文档、离线文件、历史通道、控制面动作、`on_startup` / `on_config_reload` / `on_shutdown`
+- `[ui]`：窗口品牌、左右页签（稳定 `id` 与 `order`）、菜单、主题、窗口 ready / 关闭守卫 / cleanup
+
+界面符号在建页签或窗口就绪时才导入，无界面启动不会因此带上 PyQt。需要引用 Python 常量时，
+另挂 `[entrypoints]` 的 `config_policy`、`core` 或 `ui`；宿主先写入清单声明，再调用这个函数。
 
 主应用创建唯一的通用 MainWindow；插件**不能替换主窗口类**，只能通过
 builder 注入左/右 Tab 与菜单。显式 `-reg` 决定初始顺序，`requires` / `after`
@@ -55,13 +44,11 @@ builder 注入左/右 Tab 与菜单。显式 `-reg` 决定初始顺序，`requir
 
 builder 约定：
 
-- Tab builder 签名 `builder(host: MainWindow) -> QWidget`，菜单 builder 签名
-  `fn(host: MainWindow, menubar: QMenuBar) -> None`（插入位置在「帮助」菜单之前）
-- builder 必须是顶层轻函数，函数体内延迟 import 实际类（保持「插件 import
-  不触发 PyQt6」约定）
+- 页签 `builder` 指向 `类或函数`，调用签名是 `(host) -> QWidget`。菜单 builder 签名
+  `fn(host, menubar) -> None`（插入位置在「帮助」菜单之前）
+- 清单里的界面符号由宿主延迟导入，插件包的导入本身不触发 PyQt6
 - 单个 builder 抛异常只记日志不中断其他插件
-- 增强插件用 `requires_app_ids=("目标插件 ID",)` 声明加载顺序。宿主在任何
-  启动回调或扩展注册前检查依赖，缺失时拒绝加载。
+- 增强插件用清单 `requires = ["目标插件 ID"]` 声明加载顺序。缺失时拒绝加载
 - 插件主菜单用 `ui.plugin_menus.add_plugin_menu(menubar, app_id, label)`
   按稳定 ID 登记；增强插件用 `require_plugin_menu(menubar, app_id)` 向已存在的
   菜单追加动作，不依据翻译后的菜单文字查找。
@@ -86,73 +73,38 @@ builder 约定：
   `user_changed(str)`
 - F9 分发：当前左侧 Tab 若实现 `f9_run()` 则交由其处理，否则走通用工作流
 
-### 扩展点全表
+### 清单里写什么
 
-字段按用途分四组。**每行都是真实契约**：写错通常不会报错，而是静默不生效，新插件按表
-逐项核对即可。控制台（`module: 行号`）为当前实现位置。
+写错通常不会报错，而是静默不生效。页签和标题的中文原文在显示时经 `tr()` 翻译。
 
-**身份与加载顺序**
-
-| 字段 | 默认 | 用途 | 消费方 / 写错的后果 |
-|---|---|---|---|
-| `id` | `""` | 稳定机器标识，小写 ASCII、不可翻译 | `runtime/plugins/__init__.py:register_hooks` 记入 `registry["app_ids"]`（完整声明存 `registry["hooks"]`，消费方经 `get_registered_hooks()` 读取）；被 `requires_app_ids`、`AppEvent.app_id`、菜单登记引用。留空则插件不进名册，依赖它的插件加载失败 |
-| `name` | `""` | 显示名（可翻译） | 日志、插件页标签、窗口标题回退。**不要用它做任何匹配** |
-| `requires_app_ids` | `()` | 必须先注册的插件 ID | `register_hooks` 首步校验；缺失时抛 `RuntimeError`，整个插件拒绝注册（不是降级加载） |
-| `startup_callbacks` | `[]` | 注册后、其余扩展装配前的无 UI 初始化（一次性数据迁移等） | `register_hooks` 逐个执行；**单个回调异常只记日志**，不阻断本插件其余扩展，也不影响其他插件 |
-
-**UI 注入**（只能注入，不能替换主窗口类）
-
-| 字段 | 默认 | 用途 | 消费方 / 约定 |
-|---|---|---|---|
-| `window_title` | `None` | 覆盖主窗口标题（v2 推荐 `WindowBranding`） | `ui/main/title.py`；v2 按 `priority` 裁决并由宿主统一拼版本号，v1 默认 `priority=0` |
-| `left_tab_builders` | `[]` | `[(label, builder)]`，左栏 Tab | `builder(host) -> QWidget`，函数体内延迟 import PyQt6 |
-| `right_tab_builders` | `[]` | `[(label, builder)]`，右栏 Tab | 同上 |
-| `menu_builders` | `[]` | `[fn(host, menubar)]`，插入到「帮助」之前 | 弹窗以 `host` 作 parent；按 `ui.plugin_menus` 的 ID 登记定位 |
-| `theme_stylesheet_builders` | `[]` | 追加 QSS 片段 | `ui/widgets/theme.py`；只加样式，不改主题判定逻辑 |
-
-**能力注册**（import 即注册的模块，或直接给类/路径）
-
-| 字段 | 默认 | 用途 | 消费方 / 写错的后果 |
-|---|---|---|---|
-| `recognizer_classes` | `[]` | 识别器协议实现类 | `core.recognizers.register_recognizer`；单个失败只记日志 |
-| `workflow_implementations` | `{}` | `{名称: "dotted.path.ClassName"}` | `workflows.implementations.register_workflow`；专属 Tab 通过 `host.run_workflow_implementation` 启动 |
-| `builtin_modules` | `[]` | `@builtin_func` 模块路径列表 | 导入触发注册；**与内置函数或别的插件重名会在加载期报错**，见 [02-dsl/07-subworkflows.md](../../../40-reference/02-dsl/07-subworkflows.md) |
-| `profile_period_modules` | `[]` | 注册 Profile 自定义周期（赛季/半赛季等） | `core.profile.register_profile_period`；**这里的导入失败会向上抛**（周期语义错会让账本算错，不能静默） |
-| `telemetry_modules` | `[]` | 统计事件 schema 模块 | `core.telemetry`；导入失败只记日志 |
-| `telemetry_disclosures` | `[]` | 数据用途声明（`TelemetryDisclosure`） | 通用同意框统一呈现；新增采集项必须在此声明 |
-
-**配置、同步与离线包**（详见下节）
-
-| 字段 | 默认 | 用途 | 消费方 |
-|---|---|---|---|
-| `config_policy_modules` | `[]` | 无清单时列出配置策略模块。有清单时改走 `entrypoints.config_policy` | `ConfigPolicyRegistrar`（`protect_list` / `registry_list` / `versioned_file` / `versioned_dir`） |
-| `sync_document_modules` | `[]` | 声明插件用户文档的 kind 与文件后缀 | `core.sync.registry.register_user_document_kind` |
-| `i18n_directory` | `None` | 无清单时的词表目录。有清单时用 `i18n_dir`，在导入业务代码前加载 | `preload_plugin_i18n` → `i18n.load_app_i18n`；都未声明时回退 `config/i18n/apps/<app>` |
-| `configuration_reload_callbacks` | `[]` | 外部完整配置快照应用后清理插件自己的只读缓存 | `runtime/ondevice/offline.py`（装包后调用） |
-| `offline_session_files` | `None` | 额外会话文件，相对 `session` | `runtime/offline_bundle.py` |
-| `offline_database_files` | `()` | `session` 内的 SQLite，公共同步器做 backup 与完整性检查 | 同上 |
-| `history_channels` | `None` | 手机历史独立回传通道 | `core/history/transfer.py`（聚合各插件的声明） |
+| 清单位置 | 用途 | 消费方 |
+|---|---|---|
+| `id` / `name` / `requires` / `after` | 稳定标识、显示名、硬依赖与排序 | `plan_plugins`；缺依赖则拒绝加载 |
+| `i18n_dir` | 词表目录，相对插件根 | `preload_plugin_i18n`；未声明则回退 `config/i18n/apps/<app>` |
+| `[ui.branding]` | 窗口标题，按 `priority` 裁决 | `ui/main/title.py` |
+| `[[ui.left_tabs]]` / `[[ui.right_tabs]]` | `id`、`label`、`order`、`builder` | `builder(host) -> QWidget` |
+| `[ui].menu_builders` / `theme_stylesheets` | 菜单与追加 QSS | `ui/main/menu_ops.py`、`ui/widgets/theme.py` |
+| `[core.workflows]` | `{名称 = ".module.ClassName"}` | `workflows.implementations.register_workflow` |
+| `[core].builtin_modules` | `@builtin_func` 模块 | 导入触发注册；与已有函数重名会在加载期报错 |
+| `[core].profile_period_modules` | Profile 周期（赛季等） | 导入失败会向上抛，不能静默 |
+| `[core].telemetry_modules` / `[[core.telemetry_disclosures]]` | 统计 schema 与数据用途 | 同意框统一呈现 |
+| `[core].sync_document_modules` | 用户文档 kind 与后缀 | `core.sync.registry` |
+| `[core.offline]` / `[core.history]` | 会话文件、session 内数据库、历史回传 | `runtime/offline_bundle.py`、`core/history/transfer.py` |
+| `[core.lifecycle]` | `on_startup` / `on_config_reload` / `on_shutdown` | 单个启动回调失败只记日志 |
+| `[config_policy]` | 受保护列表、登记表、版本化路径 | `ConfigPolicyRegistrar` |
 
 ### 注册顺序与失败边界
 
-有清单时的顺序见 [契约 A](../../../40-reference/03-contracts/01-plugin-assembly.md)：
-先校验清单与依赖，再加载词表和配置策略，然后 `register_core`，桌面端最后 `register_ui`。
-
-没有清单时 `register_hooks` 的顺序是：
-
-1. **依赖校验** —— 缺 `requires_app_ids` 的显式插件抛错，不注册（也不注册它的配置策略）。
-2. **配置策略** —— `import config_policy_modules`。
-3. **启动回调** —— 执行 `startup_callbacks`，异常只记日志。
-4. **UI 与能力** —— 登记 `id`、`window_title`、Tab/菜单/主题 builders，注册识别器、工作流、
-   内置函数模块、Profile 周期、统计 schema、同步文档声明。
+顺序见 [契约 A](../../../40-reference/03-contracts/01-plugin-assembly.md)：
+先校验清单与依赖，再加载词表和配置策略，然后提交 `[core]`，桌面端最后提交 `[ui]`。
 
 失败边界：识别器 / 工作流 / 内置函数 / 统计 / 同步声明这几处的 import 或注册失败都只写
-`exception` 日志并继续。Profile 周期模块导入失败会从提交处抛出。清单不兼容、入口导入失败、
-缺 `hooks`、依赖缺失：显式 `-reg` 的插件中止启动，`--all-plugins` 扫到的插件记失败后跳过。
+`exception` 日志并继续。Profile 周期模块导入失败会从提交处抛出。缺少清单、清单不兼容、
+符号导入失败、依赖缺失：显式 `-reg` 的插件中止启动，`--all-plugins` 扫到的插件记失败后跳过。
 
-`load_config_policies(app_ids)` 只装配配置策略，不注入 UI 与工作流：离线工具
+`load_config_policies(app_specs)` 只装配配置策略，不注入 UI 与工作流：离线工具
 （`scripts/ci/add_content_version.py`、配置层单测）需要完整登记表但不需要副作用。
-有清单时它调用 `entrypoints.config_policy`，没有清单时才导入 `config_policy_modules`。
+它读取 `[config_policy]`，并在声明了 `entrypoints.config_policy` 时再调用该函数。
 
 ## 插件目录结构
 
@@ -161,9 +113,8 @@ builder 约定：
 ```
 src/lvjiang/apps/<name>/          # 内置插件（随包分发）
 plugins/<name>/                   # 外置插件（独立检出，公开仓库不含）
-├── plugin.toml        # 身份、兼容范围、三阶段入口；宿主导入前读取
-├── plugin.py          # register_core / register_ui
-├── __init__.py        # 包入口；没有清单时才在这里导出 hooks
+├── plugin.toml        # 身份、兼容范围与贡献声明；宿主导入前读取，没有它就拒绝加载
+├── __init__.py        # 包入口，不承担装配
 ├── i18n/              # 插件自带词表（清单字段 i18n_dir）
 ├── core/              # 插件专属能力（识别器、数据库等）
 ├── workflows/
@@ -226,8 +177,7 @@ touch src/lvjiang/apps/mygame/__init__.py
 | 外置默认 | `plugins/<name>/`、`plugins/<name>.zip` | 目录扫描；压缩包展开后挂载 | 打包时目录存在才携带 |
 | 外置任意 | 任意目录 | `-reg <name>@<path>` 显式声明 | 不携带 |
 
-宿主先读目录或压缩包里的 `plugin.toml`，没有清单时才把「子目录 + 导出 `hooks` 的
-`__init__.py`」或「`<name>.zip`」当成旧式插件。名称必须是合法 Python 标识符
+宿主只认目录或压缩包里的 `plugin.toml`，没有清单就拒绝加载。名称必须是合法 Python 标识符
 （因此用 `yysls_premium` 而非 `yysls-premium`），非法名称只记 warning 跳过，不影响
 其它插件与主程序启动。压缩包的插件名取文件名主干，与目录插件同名时目录优先，因此
 分发时一个插件一个包即可，多个插件互不影响。
@@ -239,7 +189,7 @@ touch src/lvjiang/apps/mygame/__init__.py
 
 ```toml
 # src/lvjiang/apps/mygame/plugin.toml
-schema_version = 1
+schema_version = 2
 id = "mygame"
 name = "我的游戏"
 version = "1.0.0"
@@ -247,36 +197,25 @@ plugin_api = 2
 min_host_version = "0.16.0"
 environments = ["desktop", "headless", "ondevice"]
 
-[entrypoints]
-core = "lvjiang.apps.mygame.plugin:register_core"
-ui = "lvjiang.apps.mygame.plugin:register_ui"
+[core]
+builtin_modules = [".workflows.builtins.items"]
+recognizers = [".core.recognizer:MyGameRecognizer"]
+
+[core.workflows]
+auto_farm = ".workflows.implementations.auto_farm.AutoFarmWorkflow"
+
+[ui.branding]
+title = "律匠 - 我的游戏自动化工具"
+priority = 0
+
+[[ui.left_tabs]]
+id = "mygame.auto"
+label = "自动化"
+order = 10
+builder = ".ui.auto_tab:AutoTab"
 ```
 
-```python
-# src/lvjiang/apps/mygame/plugin.py
-from lvjiang.runtime.plugins import PluginContext, PluginUIContext, TabContribution, WindowBranding
-
-
-def _build_auto_tab(host):
-    from .ui.auto_tab import AutoTab   # 函数体内延迟 import，避免插件 import 触发 PyQt6
-    return AutoTab(host)
-
-
-def register_core(ctx: PluginContext) -> None:
-    ctx.recognizers.register(MyGameRecognizer)
-    ctx.workflows.register(
-        "auto_farm",
-        "lvjiang.apps.mygame.workflows.implementations.auto_farm.AutoFarmWorkflow",
-    )
-    ctx.builtins.register_module("lvjiang.apps.mygame.workflows.builtins.items")
-
-
-def register_ui(ui: PluginUIContext) -> None:
-    ui.set_branding(WindowBranding(title="律匠 - 我的游戏自动化工具", priority=0))
-    ui.add_left_tab(TabContribution(id="mygame.auto", label="自动化", builder=_build_auto_tab))
-```
-
-没有 `plugin.toml` 的旧插件仍在 `__init__.py` 导出 `hooks = AppHooks(...)`。宿主只在发现不到清单时走这条路径，字段见上面的兼容声明表。
+`builder` 指向的类或函数签名是 `(host) -> QWidget`。宿主建页签时才导入它。
 
 ### 4. 添加识别器（可选）
 
@@ -348,21 +287,19 @@ class AutoFarmWorkflow(BaseWorkflow):
 
 配置策略由组合根显式装配：桌面在恢复在线配置前调用
 `load_config_policies(app_specs)`，手机在声明 app 组合和应用配置时调用同一入口。
-这个轻量入口不执行启动回调、不注入 UI。有清单时调用 `entrypoints.config_policy`；
-没有清单时导入 `config_policy_modules`。底层 resolver、修订索引和运行快照只消费
+这个轻量入口不执行启动回调、不注入 UI。它读取 `[config_policy]`，并在声明了
+`entrypoints.config_policy` 时再调用该函数。底层 resolver、修订索引和运行快照只消费
 登记结果，不自行发现或加载插件。
 
 ### 完整插件注册
 
-`register_core` 提交后，宿主把缓冲里的贡献写入公共注册表：
+`[core]` 提交后，宿主把缓冲里的贡献写入公共注册表：
 
 1. **识别器**：调用 `lvjiang.core.recognizers.register_recognizer()` 注册
 2. **工作流**：调用 `lvjiang.workflows.implementations.register_workflow()` 注册
 3. **内置函数**：导入声明的模块，触发 `@builtin_func` 装饰器注册
-4. **UI 扩展**：`register_ui` 收集的页签与菜单由通用 MainWindow 构建时消费
+4. **UI 扩展**：`[ui]` 收集的页签与菜单由通用 MainWindow 构建时消费
    （多插件叠加；显式 `-reg` 是初始顺序，`requires` / `after` 再做拓扑，页签另按 `order`）
-
-没有清单的插件由 `register_hooks` 写入同一套注册表。
 
 ## 插件参与离线包与同步的声明面
 
@@ -393,8 +330,7 @@ class AutoFarmWorkflow(BaseWorkflow):
 2. **显式加载**：`-reg` 逐个显式注册，只有 `--all-plugins` 才按目录扫描加载全部，
    避免自动发现带来的意外加载
 3. **全局 config/data**：所有插件共用一份配置，插件资源按 app 名命名空间
-4. **清单入口**：`plugin.toml` 声明身份、兼容范围和三阶段入口；没有清单时才用
-   `AppHooks`。两种路径都是声明扩展点，不覆盖通用代码
+4. **清单声明**：`plugin.toml` 是唯一装配入口。没有清单就拒绝加载，不另留一套钩子对象
 5. **注入式 UI**：插件只能注入 Tab/菜单，不能替换主窗口类，保证多插件共存
 6. **插件即数据目录**：外置插件不打进可执行文件，放在 exe 旁 `plugins/` 即被发现，
    新增插件无需重新打包；`plugins/<name>.zip` 是同一条约定的分发形态，一个插件一个
@@ -405,7 +341,7 @@ class AutoFarmWorkflow(BaseWorkflow):
 ### 燕云十六声（yysls）
 
 - **路径**：`src/lvjiang/apps/yysls/`（内置，`plugin.toml` 的 `plugin_api = 2`）
-- **入口**：`plugin.py` 的 `register_core` / `register_ui`
+- **声明**：`plugin.toml` 的 `[core]` / `[ui]`
 - **功能**：装备词条解析、评分规则、自动调律、材料识别
 - **工作流**：`auto_tuning`（自动调律）
 - **内置函数**：`to_equipment`、`check_scroll`、`scroll_advance` 等
@@ -417,8 +353,8 @@ class AutoFarmWorkflow(BaseWorkflow):
   计划阶段报错；菜单入口「自动剧情」由本插件注入 `yysls` 创建的「燕云」菜单
 - **功能**：剧情选项文案库（`story_options`/`story_pick`/`story_learn` 内置
   函数 + 匹配算法 + 文案编辑对话框）；配置目录 `yysls/auto_plot/`，
-  content_version 由 `entrypoints.config_policy` 登记
-- **数据迁移**：`register_core` 里的 `ctx.lifecycle.on_startup` 把旧的
+  content_version 由 `[config_policy].versioned_dirs` 登记
+- **数据迁移**：`[core.lifecycle].on_startup` 把旧的
   `tools/auto_plot/` 文案库搬进 `yysls/auto_plot/`（同名保留新文件，搬完源消失，天然幂等）
 
 外置插件（如会员功能）检出到 `plugins/<name>/`，形态与内置插件相同；公开发布
@@ -431,7 +367,7 @@ class AutoFarmWorkflow(BaseWorkflow):
 - [插件领域数据归属](../../02-decisions/04-platform/21-plugin-data.md)：插件数据与公共
   Profile / 同步的边界（需求侧）
 - [配置策略装配](../../02-decisions/04-platform/24-config-policy-bootstrap.md)：
-  `config_policy_modules` 的 bootstrap 顺序与门禁
+  配置策略的 bootstrap 顺序与门禁
 - [配置分层：system / local](../../../40-reference/01-config/02-config-layering.md)：插件声明自己的合并策略与受保护列表
 - [DSL 模块化与内置函数](../../../40-reference/02-dsl/07-subworkflows.md)：`@builtin_func` 注册、
   重名拒绝与 `_engine` 注入

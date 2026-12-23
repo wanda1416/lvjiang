@@ -74,7 +74,7 @@ quota / regen / stock / note 四类定义、SQLite 持久化、周期派生值�
 | 数据模型、YAML schema、SQLite repository、计算引擎、同步和 DSL 函数 | `core/profile/` 与 `workflows/builtins/profile.py` |
 | 用户总览、用户信息、定义编辑器 | `ui/profile/` |
 | 每日、每周、每月边界 | core 内建 |
-| 赛季、半赛季等业务边界 | app 通过 `AppHooks.profile_period_modules` 注册 |
+| 赛季、半赛季等业务边界 | 插件在 `plugin.toml` 的 `[core].profile_period_modules` 注册 |
 | 备战方案、调律管理等游戏界面 | yysls app |
 
 主窗口右侧 Tab 的固定顺序是：「运行日志」→「用户总览」→

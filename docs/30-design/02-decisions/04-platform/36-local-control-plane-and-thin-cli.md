@@ -31,7 +31,7 @@ status: active
    - `src/lvjiang/cli_client.py` 仅使用 Python 标准库（由单元测试 AST 守卫强制校验）。
    - `packaging/lvjiang.spec` 为 `packaging/cli_launcher.py` 建立独立最小 `cli_a = Analysis(...)`，排除 `lvjiang`、PyQt6、OCR、OpenCV、numpy 等全部重依赖，与主程序共享 `_internal/` 运行时。
 7. **插件动作接入**：
-   - 控制面新增 `POST /control/actions/<action>`，由插件通过 `AppHooks.control_action_handlers` 注册；
+   - 控制面新增 `POST /control/actions/<action>`，由插件在 `plugin.toml` 的 `[[core.control_actions]]` 注册；
      `lvjiang-cli` 提供 `control <action> --payload JSON` 通用透传（严守 `cli_client.py` 纯标准库约束）。
    - Flow 调度动作（`flow_list` / `flow_validate` / `flow_run`）由外置 `flow_schedule` 插件注册；
      同步动作执行期间保持 `ControlServer.is_busy() == True`，避免默认 30 秒空闲退出定时器提前终止

@@ -4,14 +4,12 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 from lvjiang.core.config import protected_remote, remote, resolver
 from lvjiang.core.config.member_download import MemberDownload
 from lvjiang.core.config.update_store import UpdateStore
 from lvjiang.core.layout.maps import MapManager
 from lvjiang.core.updates.bundle import make_manifest, tree_digest
-from lvjiang.runtime import plugins as apps
 from lvjiang.workflows.grammar.parser.api import parse_text
 
 
@@ -44,8 +42,18 @@ def test_member_installs_without_business_selfcheck_or_global_refresh_failure(tm
         raise ValueError("单个配置加载失败")
     config.add_batch_change_listener(broken)
     config.add_batch_change_listener(lambda changes: refreshed.append("listener"))
-    monkeypatch.setattr(apps, "get_registered_hooks", lambda: (SimpleNamespace(
-        configuration_reload_callbacks=[broken, lambda: refreshed.append("plugin")]),))
+    from lvjiang.runtime.plugins import PluginHost
+    from tests.fake_plugin import register_fake_plugin, use_plugin_host
+
+    host = use_plugin_host(monkeypatch, PluginHost())
+    register_fake_plugin(
+        host,
+        plugin_id="reload_demo",
+        configure_core=lambda ctx: (
+            ctx.lifecycle.on_config_reload(broken),
+            ctx.lifecycle.on_config_reload(lambda: refreshed.append("plugin")),
+        ),
+    )
     job = remote.SyncJob(tmp_path, "0.15.0", tree_digest(baseline), protected=access)
     result = remote.run_sync(job)
     assert not (system / "workflows/new.wf").exists()

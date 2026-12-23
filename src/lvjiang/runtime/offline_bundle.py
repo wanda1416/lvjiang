@@ -32,7 +32,7 @@ from ..core.paths import (
     session_directory,
 )
 from ..core.users.document import is_valid_username
-from .plugins import get_registered_hooks
+from .plugins import get_plugin_host
 
 FORMAT_VERSION = 3
 MAX_BUNDLE_BYTES = 256 << 20
@@ -60,9 +60,7 @@ MIRRORED_LAYERS: tuple[str, ...] = ("system", "local")
 
 
 def _database_files() -> tuple[str, ...]:
-    return tuple(dict.fromkeys((*_DATABASE_FILES, *(
-        name for app in get_registered_hooks()
-        for name in app.offline_database_files))))
+    return tuple(dict.fromkeys((*_DATABASE_FILES, *get_plugin_host().offline_database_files())))
 
 
 def _include_layer_file(
@@ -109,7 +107,7 @@ def _configuration_files(
     layout_scope: set[str],
     reference_scope: set[str] | None = None,
 ) -> Iterator[tuple[Path, Path]]:
-    hooks = get_registered_hooks()
+    session_factories = get_plugin_host().offline_session_file_factories()
     from ..core.license_files import is_private_license_file
     for layer, root in (("system", get_config_system_dir(config)), ("local", get_config_local_dir(config))):
         if not root.is_dir():
@@ -127,9 +125,8 @@ def _configuration_files(
     session = session_directory(config)
     yield from ((Path("session") / name, session / name) for name in _SESSION_FILES)
     yield from ((Path("session/users") / path.name, path) for path in sorted((session / "users").glob("*.json")))
-    for app in hooks:
-        if app.offline_session_files is not None:
-            yield from ((Path("session") / name, session / name) for name in app.offline_session_files())
+    for factory in session_factories:
+        yield from ((Path("session") / name, session / name) for name in factory())
 
 
 def build_offline_bundle(

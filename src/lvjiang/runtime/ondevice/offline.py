@@ -51,7 +51,7 @@ def reset_configuration() -> None:
     from ...core.profile.schema import reload_profile_config
     from ...core.recognizers.template_locator import get_template_store
     from ...core.scene.registry import reload_scene_registry
-    from ..plugins import get_plugin_host, get_registered_hooks, load_config_policies
+    from ..plugins import get_plugin_host, load_config_policies
     from . import plugins, task_runner
 
     load_config_policies(plugins.configured_apps())
@@ -71,14 +71,8 @@ def reset_configuration() -> None:
     reload_scene_registry()
     OCRCleaner.reset_instance()
     get_template_store().invalidate()
-    callbacks = get_plugin_host().config_reload_callbacks()
-    if callbacks:
-        for callback in callbacks:
-            callback()
-    else:
-        for app in get_registered_hooks():
-            for callback in app.configuration_reload_callbacks:
-                callback()
+    for callback in get_plugin_host().config_reload_callbacks():
+        callback()
 
 
 def apply_sync(path: str, preserve_task_params: bool = True, preserve_batch_config: bool = True) -> str:

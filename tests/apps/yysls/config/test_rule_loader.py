@@ -103,7 +103,7 @@ def test_builtin_groups_load_after_english_i18n_cold_start():
 from pathlib import Path
 import yaml
 
-from lvjiang.i18n import init_i18n, load_app_i18n
+from lvjiang.i18n import init_i18n, load_app_i18n, tr
 
 init_i18n("en_US")
 load_app_i18n("yysls")
@@ -113,7 +113,7 @@ from lvjiang.apps.yysls.config import (
     EQUIP_PART_NAMES,
     get_game_config,
 )
-from lvjiang.apps.yysls import hooks
+from lvjiang.runtime.plugins.manifest import discover_manifest
 from lvjiang.apps.yysls.core.equip_parser.constants import infer_part
 from lvjiang.apps.yysls.core.evaluator.base import Rating
 from lvjiang.apps.yysls.core.tuning_rules import QUALITY_PARTS, parse_tuning_group
@@ -121,7 +121,9 @@ from lvjiang.apps.yysls.core.tuning_rules import QUALITY_PARTS, parse_tuning_gro
 assert EQUIP_PART_NAMES == ("武器", "环", "佩", "冠胄", "胸甲", "胫甲", "腕甲")
 assert QUALITY_PARTS == EQUIP_PART_NAMES
 assert AFFIX_CATEGORY_NAMES[0] == "外功类"
-assert hooks.id == "yysls" and hooks.name != "燕云十六声"
+manifest = discover_manifest("yysls")
+assert manifest is not None
+assert manifest.id == "yysls" and tr(manifest.name) != "燕云十六声"
 assert infer_part("环") == "环"
 assert Rating.TOP.value == "顶级"
 assert get_game_config().get_type_to_group()["环"] == "ring"

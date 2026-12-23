@@ -1,26 +1,18 @@
-"""插件宿主：注册表与加载器（属于 core，不属于任何插件）。
+"""插件宿主：清单驱动的三阶段装配器与强类型容器（属于 runtime，不属于任何插件）。
 
 插件代码位于命名空间包 ``lvjiang.apps``（内置子包 + 外置目录挂载），宿主只按
-``lvjiang.apps.<name>`` 这一通用约定导入，不认识任何具体插件。
+``plugin.toml`` 静态清单发现并校验插件，按三阶段（配置策略 → 核心能力 → 桌面 UI）
+将扩展点提交到唯一的强类型宿主 ``PluginHost``，不认识任何具体插件。
 
 插件通过命令行参数 ``-reg <spec>`` 注册，``<spec>`` 是 ``<name>`` 或
-``<name>@<path>``。引擎在启动时按顺序调用 ``load_app(spec)`` 加载插件模块，
-并从模块顶层 ``hooks`` 属性获取 ``AppHooks`` 实例，再通过 ``register_hooks``
-把识别器 / 工作流 / 内置函数注入到各注册表中。
-
-插件分三级，宿主主动发现前两级：
+``<name>@<path>``。插件分三级，宿主主动发现前两级：
 
 1. 内置插件：``src/lvjiang/apps/<name>/``，随本包分发，public 打包自动携带；
    名册由 ``pkgutil.iter_modules`` 列举本包子包得到，宿主不写死任何插件名
    （frozen 下 PyInstaller 的 pkgutil 运行时钩子可列举 PYZ 内的子包）。
-2. 外置默认目录：``<PROJECT_ROOT>/plugins/<name>/`` 或 ``<name>.zip``，打包按
-   目录是否存在决定是否携带（public 仓库没有该目录，因此发布包不含外置插件）；
+2. 外置默认目录：``<PROJECT_ROOT>/plugins/<name>/``、受管目录 ``installed/`` 或
+   ``<name>.zip``，打包按目录是否存在决定是否携带；
 3. 外置任意目录：``-reg <name>@<path>`` 显式声明，目录名不必等于插件名。
-
-外置插件（第 2、3 级）以「子目录 + ``__init__.py``」或「``<name>.zip``」识别，
-不读取任何清单文件；名称必须是合法 Python 标识符，否则记 warning 跳过，不影响
-其它插件与主程序启动。压缩包与同名目录效果一致：加载前展开成压缩包旁的同名目录，
-之后走同一条挂载路径（见 ``.archive``）。
 """
 from __future__ import annotations
 
@@ -31,33 +23,47 @@ import pkgutil
 import sys
 from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import TypeVar
 
 from loguru import logger
 
 from ...constants import PROJECT_ROOT
-from ...core.history.transfer import register_hooks_provider as _register_hooks_provider
+from ...core.history.transfer import (
+    register_channel_factories_provider as _register_channel_factories_provider,
+)
 from ...core.telemetry.heartbeat import (
     register_app_ids_provider as _register_app_ids_provider,
 )
 from .archive import materialize
 from .contracts import (
     PLUGIN_API_VERSION,
+    ConfigPolicyDecl,
+    ControlActionDecl,
     ControlActionSpec,
+    CoreHooksDecl,
     InstalledPluginInfo,
     LoadedPlugin,
     PluginEntrypoints,
     PluginFailure,
     PluginManifest,
     PluginSkipped,
+    ProfilePeriodDecl,
+    ProtectedListDecl,
+    RegistryListDecl,
+    SyncSessionDocumentDecl,
+    SyncUserDocumentDecl,
     TabContribution,
+    TabDecl,
+    TelemetryDisclosure,
+    UIHooksDecl,
+    VersionedDirDecl,
     WindowBranding,
 )
-from .hooks import AppHooks, TelemetryDisclosure
 from .host import PluginHost
 from .loader import (
     PluginPlan,
     PluginPlanItem,
+    apply_manifest_config_policy,
     inspect_installed_plugins,
     load_core_plugins,
     load_ui_plugins,
@@ -75,9 +81,11 @@ from .registrar import ConfigPolicyRegistrar, PluginContext, PluginUIContext
 __all__ = [
     "MANIFEST_FILENAME",
     "PLUGIN_API_VERSION",
-    "AppHooks",
+    "ConfigPolicyDecl",
     "ConfigPolicyRegistrar",
+    "ControlActionDecl",
     "ControlActionSpec",
+    "CoreHooksDecl",
     "InstalledPluginInfo",
     "LoadedPlugin",
     "PluginContext",
@@ -89,8 +97,16 @@ __all__ = [
     "PluginPlanItem",
     "PluginSkipped",
     "PluginUIContext",
+    "ProfilePeriodDecl",
+    "ProtectedListDecl",
+    "RegistryListDecl",
+    "SyncSessionDocumentDecl",
+    "SyncUserDocumentDecl",
     "TabContribution",
+    "TabDecl",
     "TelemetryDisclosure",
+    "UIHooksDecl",
+    "VersionedDirDecl",
     "WindowBranding",
     "app_name",
     "builtin_app_ids",
@@ -99,10 +115,7 @@ __all__ = [
     "discover_manifest",
     "get_plugin_host",
     "get_registered_app_ids",
-    "get_registered_hooks",
-    "get_registry",
     "inspect_installed_plugins",
-    "load_app",
     "load_config_policies",
     "load_core_plugins",
     "load_ui_plugins",
@@ -111,8 +124,6 @@ __all__ = [
     "parse_manifest_toml",
     "plan_plugins",
     "preload_plugin_i18n",
-    "register_config_policies",
-    "register_hooks",
     "reset_plugin_host",
     "resolve_app_specs",
     "set_plugin_host",
@@ -124,6 +135,7 @@ APPS_PACKAGE = "lvjiang.apps"
 _BUILTIN_ROOT = Path(__file__).parents[2] / "apps"
 # 外置默认插件根：仓库根 / 安装目录旁的 plugins/。
 _DEFAULT_PLUGINS_ROOT = PROJECT_ROOT / "plugins"
+
 
 def _is_valid_app_name(name: str) -> bool:
     """插件名必须是稳定、可作包名尾段的 ASCII 标识符。"""
@@ -151,13 +163,7 @@ def _root_entries(root: Path) -> list[Path]:
 
 
 def _scan_root(root: Path) -> tuple[str, ...]:
-    """扫描一个插件根目录，返回按名排序的插件名。
-
-    只认「子目录 + ``__init__.py``」与「``<name>.zip``」：``base.py`` 之类的模块
-    文件和 ``__pycache__`` 都不会被当成插件。同名时目录排在压缩包之前（目录名
-    短于带扩展名的压缩包），因此只保留目录；非法名称只记 warning 跳过，不让一个
-    坏条目拖垮整次扫描或阻止程序启动。
-    """
+    """扫描一个插件根目录，返回按名排序的插件名。"""
     names: dict[str, None] = {}
     for entry in _root_entries(root):
         name = _entry_name(entry)
@@ -179,14 +185,7 @@ def _default_plugin_archive(name: str) -> Path | None:
 
 
 def builtin_app_ids() -> tuple[str, ...]:
-    """随本包分发的内置插件名册（只列本包子包，不扫外置目录）。
-
-    离线工具（``scripts/add_content_version.py``、配置层单测）靠它选择插件
-    声明，因此必须保持「与安装目录内容无关」的语义：只列举 ``_BUILTIN_ROOT``
-    下的子包。用 ``pkgutil.iter_modules`` 而不是直接扫磁盘：frozen 环境下内置
-    插件代码在 PYZ 归档里，磁盘上没有 apps/ 目录，PyInstaller 的 pkgutil
-    运行时钩子会按归档内容列举。
-    """
+    """随本包分发的内置插件名册（只列本包子包，不扫外置目录）。"""
     names = {
         info.name for info in pkgutil.iter_modules([str(_BUILTIN_ROOT)])
         if info.ispkg and _is_valid_app_name(info.name)
@@ -209,11 +208,7 @@ def discover_app_ids() -> tuple[str, ...]:
 
 
 def parse_app_spec(spec: str) -> tuple[str, Path | None]:
-    """解析 ``-reg`` 参数值：``<name>`` 或 ``<name>@<path>``。
-
-    返回 ``(插件名, 插件目录或 None)``。显式路径可相对当前工作目录或绝对，
-    目录名不必等于插件名。
-    """
+    """解析 ``-reg`` 参数值：``<name>`` 或 ``<name>@<path>``。"""
     name, sep, raw_path = spec.partition("@")
     name = name.strip()
     if not _is_valid_app_name(name):
@@ -242,12 +237,7 @@ def order_plugins_by_dependencies(
     get_after: Callable[[_T], Iterable[str]] | None = None,
     already_loaded: Iterable[str] = (),
 ) -> list[_T]:
-    """按依赖关系对插件列表做拓扑排序（Kahn 算法，同层保持原输入顺序）。
-
-    - ``requires`` 中的插件必须已加载或在本次待加载集合中，否则抛出 ``RuntimeError``；
-    - ``after`` 中的插件仅当存在于待加载集合时添加顺序边，不存在时忽略；
-    - 检测到循环依赖时抛出 ``RuntimeError``。
-    """
+    """按依赖关系对插件列表做拓扑排序（Kahn 算法，同层保持原输入顺序）。"""
     item_list = list(items)
     if not item_list:
         return []
@@ -315,11 +305,7 @@ def order_plugins_by_dependencies(
 def resolve_app_specs(
     specs: Iterable[str], *, all_plugins: bool = False,
 ) -> tuple[str, ...]:
-    """把 ``-reg`` 与 ``--all-plugins`` 展开成最终按序加载的参数名册。
-
-    显式 ``-reg`` 保持出现顺序，同名参数只保留首次出现；``--all-plugins``
-    再追加内置与外置默认目录扫描到、但尚未列出的插件（内置在前）。
-    """
+    """把 ``-reg`` 与 ``--all-plugins`` 展开成最终按序加载的参数名册。"""
     ordered: dict[str, str] = {}
     for spec in specs:
         name, _ = parse_app_spec(spec)
@@ -330,60 +316,8 @@ def resolve_app_specs(
     return tuple(ordered.values())
 
 
-def load_app(spec: str) -> AppHooks:
-    """加载指定插件并返回其 ``AppHooks``。
-
-    插件模块必须在顶层导出 ``hooks: AppHooks`` 属性。``<name>.zip`` 先展开到
-    缓存目录再挂载，插件自身的 ``__file__`` 与资源读取与目录插件一致。
-    """
-    name, path = parse_app_spec(spec)
-    module_path = f"{APPS_PACKAGE}.{name}"
-    if path is not None:
-        _mount_app(name, path)
-    elif name not in builtin_app_ids():
-        # 优先级：内置 > 源码目录 > 已下载受管目录 > 同级压缩包
-        source_dir = _DEFAULT_PLUGINS_ROOT / name
-        if source_dir.is_dir() and (source_dir / "__init__.py").is_file():
-            _mount_app(name, source_dir)
-        else:
-            from .store import active_managed_plugin_dir
-
-            managed_dir = active_managed_plugin_dir(name, root=_DEFAULT_PLUGINS_ROOT)
-            if managed_dir is not None:
-                _mount_app(name, managed_dir)
-            else:
-                archive = _default_plugin_archive(name)
-                if archive is not None:
-                    try:
-                        _mount_app(name, materialize(name, archive, root=_DEFAULT_PLUGINS_ROOT))
-                    except ValueError as error:
-                        raise RuntimeError(f"加载插件 {name!r} 失败: {error}") from error
-    try:
-        module = importlib.import_module(module_path)
-    except ModuleNotFoundError as exc:
-        if exc.name == module_path:
-            raise KeyError(f"插件 {name!r} 未安装") from exc
-        logger.exception("加载插件 {} 失败", module_path)
-        raise RuntimeError(f"加载插件 {name!r} 失败: {exc}") from exc
-    except Exception as exc:  # noqa: BLE001
-        logger.exception("加载插件 {} 失败", module_path)
-        raise RuntimeError(f"加载插件 {name!r} 失败: {exc}") from exc
-
-    hooks = getattr(module, "hooks", None)
-    if not isinstance(hooks, AppHooks):
-        raise RuntimeError(
-            f"插件 {name!r} 模块 {module_path} 未导出有效的 hooks: AppHooks"
-        )
-    return hooks
-
-
 def _mount_app(name: str, directory: Path) -> None:
-    """把任意目录挂载成 ``lvjiang.apps.<name>`` 包。
-
-    ``-reg name@path`` 允许目录名与插件名不一致，因此不能靠追加父目录到
-    ``__path__``，只能显式构造包规格并注入 ``sys.modules``；加载失败时撤销
-    挂载，避免在 ``sys.modules`` 里留下半个包。
-    """
+    """把任意目录挂载成 ``lvjiang.apps.<name>`` 包。"""
     module_path = f"{APPS_PACKAGE}.{name}"
     if module_path in sys.modules:
         return
@@ -413,55 +347,11 @@ def _mount_app(name: str, directory: Path) -> None:
         raise
 
 
-def register_hooks(hooks: AppHooks, registry: dict[str, Any] | None = None) -> None:
-    """把插件声明的扩展点注入到宿主与各注册表。"""
-    if registry is None or registry is _GLOBAL_REGISTRY:
-        get_plugin_host().register_legacy_hooks(hooks)
-        return
-
-    loaded_ids = set(registry.get("app_ids", ()))
-    owners = registry.get("control_action_owners", {})
-    owner = hooks.id or hooks.name or "<unnamed>"
-    for action_name in hooks.control_action_handlers:
-        existing_owner = owners.get(action_name)
-        if existing_owner is not None and existing_owner != owner:
-            raise RuntimeError(
-                f"控制面动作 {action_name!r} 冲突：已由插件 {existing_owner!r} 注册，"
-                f"不能被 {owner!r} 覆盖"
-            )
-
-    temp_host = PluginHost()
-    temp_host.register_legacy_hooks(hooks, already_loaded=loaded_ids)
-    exported = temp_host.export_legacy_registry({})
-    for key, value in exported.items():
-        if isinstance(value, list):
-            target_list = registry.setdefault(key, [])
-            if key == "app_ids":
-                for item in value:
-                    if item not in target_list:
-                        target_list.append(item)
-            else:
-                target_list.extend(value)
-        elif isinstance(value, dict):
-            registry.setdefault(key, {}).update(value)
-        else:
-            registry[key] = value
-
-
-def register_config_policies(hooks: AppHooks) -> None:
-    """装配已知插件的配置声明；不运行启动回调或 UI 构建器。"""
-    for module in hooks.config_policy_modules:
-        try:
-            importlib.import_module(module)
-        except Exception:  # noqa: BLE001
-            logger.exception("[plugin] 配置策略模块加载失败: {}", module)
-
-
 def load_config_policies(app_specs: Iterable[str]) -> None:
     """只加载各已登记插件的配置策略声明，不注入 Tab / 工作流 / 识别器。
 
-    优先使用 ``plugin.toml`` 的 ``entrypoints.config_policy`` 轻量入口，
-    无清单时回退到旧版 ``load_app(spec)`` + ``register_config_policies(hooks)``。
+    读取 ``plugin.toml`` 中的 ``[config_policy]`` 声明，并在声明了
+    ``entrypoints.config_policy`` 逃生舱时再调用其注册函数。
     """
     seen: set[str] = set()
     for spec in app_specs:
@@ -475,33 +365,47 @@ def load_config_policies(app_specs: Iterable[str]) -> None:
         seen.add(name)
         try:
             manifest = discover_manifest(spec)
-            if manifest is not None and manifest.entrypoints.config_policy:
+        except Exception:  # noqa: BLE001
+            logger.exception("[plugin] 读取插件清单失败: {}", name)
+            continue
+        if manifest is None:
+            logger.warning("[plugin] 跳过无 plugin.toml 的插件配置策略: {}", name)
+            continue
+        has_decl = not manifest.config_policy.is_empty
+        has_ep = bool(manifest.entrypoints.config_policy)
+        if not has_decl and not has_ep:
+            continue
+        registrar = ConfigPolicyRegistrar(manifest.id)
+        try:
+            if has_decl:
+                apply_manifest_config_policy(manifest, registrar)
+            if has_ep:
                 if path is not None:
                     _mount_app(name, path)
                 elif name not in builtin_app_ids():
-                    archive = _default_plugin_archive(name)
-                    if archive is not None:
-                        _mount_app(name, materialize(name, archive, root=_DEFAULT_PLUGINS_ROOT))
+                    from .store import active_managed_plugin_dir
+
+                    managed_dir = active_managed_plugin_dir(name, root=_DEFAULT_PLUGINS_ROOT)
+                    if managed_dir is not None:
+                        _mount_app(name, managed_dir)
+                    else:
+                        archive = _default_plugin_archive(name)
+                        if archive is not None:
+                            _mount_app(
+                                name,
+                                materialize(name, archive, root=_DEFAULT_PLUGINS_ROOT),
+                            )
                 ep = manifest.entrypoints.config_policy
                 mod_path, _, attr = ep.partition(":")
                 module = importlib.import_module(mod_path)
                 fn = getattr(module, attr or "register")
-                fn(ConfigPolicyRegistrar(manifest.id))
-                continue
+                fn(registrar)
         except Exception:  # noqa: BLE001
             logger.exception("[plugin] 加载配置策略入口失败: {}", name)
-            continue
-        try:
-            hooks = load_app(spec)
-        except Exception:  # noqa: BLE001
-            logger.exception("[plugin] 加载配置声明失败: {}", name)
-            continue
-        register_config_policies(hooks)
 
 
-# ── 全局宿主与兼容注册表（内存中的插件扩展点汇总） ───────────────────
-_GLOBAL_REGISTRY: dict[str, Any] = {}
-_DEFAULT_HOST = PluginHost(mirror_registry=_GLOBAL_REGISTRY)
+# ── 全局强类型插件宿主（进程级唯一真相） ───────────────────────────────
+_DEFAULT_HOST = PluginHost()
 
 
 def get_plugin_host() -> PluginHost:
@@ -514,38 +418,20 @@ def set_plugin_host(host: PluginHost) -> PluginHost:
     global _DEFAULT_HOST
     previous = _DEFAULT_HOST
     _DEFAULT_HOST = host
-    host.export_legacy_registry(_GLOBAL_REGISTRY)
     return previous
 
 
 def reset_plugin_host() -> None:
-    """重置进程级插件宿主与兼容注册表（测试用）。"""
+    """重置进程级插件宿主（测试用）。"""
     _DEFAULT_HOST.reset()
-    _GLOBAL_REGISTRY.clear()
-
-
-def _get_global_registry() -> dict[str, Any]:
-    return _GLOBAL_REGISTRY
-
-
-def get_registry() -> dict[str, Any]:
-    """返回当前全局注册表（供兼容消费者读取）。"""
-    return _GLOBAL_REGISTRY
-
-
-def get_registered_hooks() -> tuple[AppHooks, ...]:
-    """返回已装配 app 的 ``AppHooks``，保持注册顺序。"""
-    if _DEFAULT_HOST.app_ids():
-        return _DEFAULT_HOST.hooks()
-    return tuple(_GLOBAL_REGISTRY.get("hooks", {}).values())
 
 
 def get_registered_app_ids() -> tuple[str, ...]:
-    """返回已装配 app 的稳定 ID，保持注册顺序。"""
-    if _DEFAULT_HOST.app_ids():
-        return _DEFAULT_HOST.app_ids()
-    return tuple(str(item) for item in _GLOBAL_REGISTRY.get("app_ids", ()))
+    """返回已装配插件的稳定 ID，保持注册顺序。"""
+    return _DEFAULT_HOST.app_ids()
 
 
-_register_hooks_provider(lambda: get_registered_hooks())
+_register_channel_factories_provider(
+    lambda: get_plugin_host().history_channel_factories()
+)
 _register_app_ids_provider(lambda: get_registered_app_ids())

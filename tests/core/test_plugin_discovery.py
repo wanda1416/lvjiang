@@ -5,10 +5,10 @@
 - 内置根与外置默认根都按「子目录 + ``__init__.py``」扫描，非法目录名只跳过；
 - 外置默认根里的 ``<name>.zip`` 与同名目录效果一致：发现名册含它，加载时展开成
   压缩包旁的同名目录（插件名取文件名主干，手工目录优先）；
-- ``-reg NAME@PATH`` 能把任意目录挂载成 ``lvjiang.apps.NAME`` 并加载其 hooks；
-- ``--all-plugins`` 在显式 ``-reg`` 之后追加扫描结果，且同名只出现一次。
-
-这些契约目前没有其它回归网：``-reg`` 参数解析此前完全没有测试覆盖。
+- ``-reg NAME@PATH`` 能把任意目录挂载成 ``lvjiang.apps.NAME`` 并按 ``plugin.toml`` 加载；
+- ``--all-plugins`` 在显式 ``-reg`` 之后追加扫描结果，且同名只出现一次；
+- 旧的 ``AppHooks`` / ``load_app`` / ``register_hooks`` / ``get_registered_hooks`` / ``get_registry``
+  兼容导出已彻底移除。
 """
 from __future__ import annotations
 
@@ -22,23 +22,32 @@ import pytest
 import lvjiang.runtime.plugins as apps
 import lvjiang.runtime.plugins.archive as plugin_archive
 from lvjiang.runtime.plugins import (
-    AppHooks,
+    PluginHost,
     app_name,
     discover_app_ids,
-    load_app,
+    discover_manifest,
+    load_core_plugins,
     parse_app_spec,
+    plan_plugins,
     resolve_app_specs,
 )
+
+
+def _manifest_text(plugin_id: str) -> str:
+    return (
+        "schema_version = 2\n"
+        f"id = {plugin_id!r}\n"
+        f"name = {plugin_id!r}\n"
+        'version = "1.0.0"\n'
+        "plugin_api = 2\n"
+    )
 
 
 def _write_plugin(root: Path, directory_name: str, plugin_id: str) -> Path:
     directory = root / directory_name
     directory.mkdir(parents=True)
-    (directory / "__init__.py").write_text(
-        "from lvjiang.apps.base import AppHooks\n\n"
-        f"hooks = AppHooks(id={plugin_id!r})\n",
-        encoding="utf-8",
-    )
+    (directory / "plugin.toml").write_text(_manifest_text(plugin_id), encoding="utf-8")
+    (directory / "__init__.py").write_text('"""Test plugin."""\n', encoding="utf-8")
     return directory
 
 
@@ -50,11 +59,8 @@ def _write_plugin_zip(
     archive = root / f"{archive_name}.zip"
     prefix = "" if contents_at_root else f"{archive_name}/"
     with zipfile.ZipFile(archive, "w") as bundle:
-        bundle.writestr(
-            f"{prefix}__init__.py",
-            "from lvjiang.apps.base import AppHooks\n\n"
-            f"hooks = AppHooks(id={plugin_id!r})\n",
-        )
+        bundle.writestr(f"{prefix}plugin.toml", _manifest_text(plugin_id))
+        bundle.writestr(f"{prefix}__init__.py", '"""Test plugin."""\n')
         if with_module:
             bundle.writestr(f"{prefix}core/__init__.py", "")
             bundle.writestr(f"{prefix}core/marker.py", "VALUE = 'from-zip'\n")
@@ -108,14 +114,16 @@ def test_scan_lists_zip_plugins_like_directories(tmp_path, monkeypatch):
 
 
 def test_zip_plugin_loads_like_directory(tmp_path, monkeypatch):
-    """压缩包展开成同名目录，之后与目录插件一样可导入 hooks 与子模块。"""
+    """压缩包展开成同名目录，之后与目录插件一样可导入子模块并装配。"""
     _write_plugin_zip(tmp_path, "zip_loaded", "zip_loaded", with_module=True)
     monkeypatch.setattr(apps, "_DEFAULT_PLUGINS_ROOT", tmp_path)
     monkeypatch.delitem(sys.modules, "lvjiang.apps.zip_loaded", raising=False)
 
-    hooks = load_app("zip_loaded")
+    host = PluginHost()
+    plan = plan_plugins(["zip_loaded"], explicit_specs=["zip_loaded"], host=host)
+    load_core_plugins(plan, host=host)
 
-    assert hooks.id == "zip_loaded"
+    assert host.app_ids() == ("zip_loaded",)
     assert (tmp_path / "zip_loaded" / plugin_archive.SOURCE_MARKER).is_file()
     module = importlib.import_module("lvjiang.apps.zip_loaded.core.marker")
     assert module.VALUE == "from-zip"
@@ -127,9 +135,13 @@ def test_zip_plugin_accepts_contents_packed_at_root(tmp_path, monkeypatch):
     _write_plugin_zip(tmp_path, "zip_root_layout", "zip_root_layout",
                       contents_at_root=True)
     monkeypatch.setattr(apps, "_DEFAULT_PLUGINS_ROOT", tmp_path)
-    monkeypatch.delitem(sys.modules, "lvjiang.apps.zip_root_layout", raising=False)
-
-    assert load_app("zip_root_layout").id == "zip_root_layout"
+    manifest = discover_manifest("zip_root_layout")
+    assert manifest is not None
+    assert manifest.id == "zip_root_layout"
+    host = PluginHost()
+    plan = plan_plugins(["zip_root_layout"], explicit_specs=["zip_root_layout"], host=host)
+    load_core_plugins(plan, host=host)
+    assert host.app_ids() == ("zip_root_layout",)
 
 
 def test_extracted_directory_follows_archive_content(tmp_path):
@@ -143,7 +155,7 @@ def test_extracted_directory_follows_archive_content(tmp_path):
     second = plugin_archive.materialize("zip_changing", archive_path, root=tmp_path)
 
     assert second == first
-    assert "second" in (second / "__init__.py").read_text(encoding="utf-8")
+    assert "second" in (second / "plugin.toml").read_text(encoding="utf-8")
 
 
 def test_hand_written_directory_shadows_zip(tmp_path, monkeypatch):
@@ -153,7 +165,9 @@ def test_hand_written_directory_shadows_zip(tmp_path, monkeypatch):
     monkeypatch.setattr(apps, "_DEFAULT_PLUGINS_ROOT", tmp_path)
     monkeypatch.delitem(sys.modules, "lvjiang.apps.zip_shadow", raising=False)
 
-    assert load_app("zip_shadow").id == "from_dir"
+    manifest = discover_manifest("zip_shadow")
+    assert manifest is not None
+    assert manifest.id == "from_dir"
     assert not (tmp_path / "zip_shadow" / plugin_archive.SOURCE_MARKER).exists()
 
 
@@ -162,25 +176,27 @@ def test_zip_plugin_without_package_reports_clear_error(tmp_path, monkeypatch):
     with zipfile.ZipFile(tmp_path / "zip_broken.zip", "w") as bundle:
         bundle.writestr("README.md", "没有插件代码")
     monkeypatch.setattr(apps, "_DEFAULT_PLUGINS_ROOT", tmp_path)
-
-    with pytest.raises(RuntimeError, match="找不到插件包"):
-        load_app("zip_broken")
+    with pytest.raises(ValueError, match="找不到插件包"):
+        plugin_archive.materialize("zip_broken", tmp_path / "zip_broken.zip", root=tmp_path)
     assert not (tmp_path / "zip_broken").exists()
 
 
 def test_explicit_path_mounts_arbitrary_directory(tmp_path, monkeypatch):
     directory = _write_plugin(tmp_path, "any-dir-name", "any_dir")
     monkeypatch.delitem(sys.modules, "lvjiang.apps.any_dir", raising=False)
-
-    hooks = load_app(f"any_dir@{directory}")
-
-    assert hooks.id == "any_dir"
-    assert app_name(f"any_dir@{directory}") == "any_dir"
-
+    spec = f"any_dir@{directory}"
+    manifest = discover_manifest(spec)
+    assert manifest is not None
+    assert manifest.id == "any_dir"
+    assert app_name(spec) == "any_dir"
+    host = PluginHost()
+    plan = plan_plugins([spec], explicit_specs=["any_dir"], host=host)
+    load_core_plugins(plan, host=host)
+    assert host.app_ids() == ("any_dir",)
 
 def test_missing_explicit_path_reports_clear_error(tmp_path):
-    with pytest.raises(KeyError, match="__init__"):
-        load_app(f"nowhere@{tmp_path / 'absent'}")
+    with pytest.raises(RuntimeError, match="plugin.toml"):
+        plan_plugins([f"nowhere@{tmp_path / 'absent'}"], explicit_specs=["nowhere"], host=PluginHost())
 
 
 def test_resolve_app_specs_keeps_order_and_appends_scanned(tmp_path, monkeypatch):
@@ -199,23 +215,17 @@ def test_parse_app_spec_rejects_bad_name():
         parse_app_spec("bad-name")
 
 
-def test_registered_hooks_are_kept_in_registry_in_order():
-    """声明式字段的消费方只读注册表：register_hooks 保存完整 AppHooks。"""
-    registry: dict = {}
-    first = AppHooks(id="first_app", offline_database_files=("a.db",))
-    second = AppHooks(id="second_app", offline_database_files=("b.db",))
-    apps.register_hooks(first, registry)
-    apps.register_hooks(second, registry)
-    apps.register_hooks(AppHooks(name="no-id"), registry)
-    assert list(registry["hooks"].values()) == [first, second]
+def test_legacy_app_hooks_exports_are_removed():
+    """旧的 AppHooks / load_app / register_hooks / get_registry 兼容层已彻底移除。"""
+    import lvjiang.apps as apps_ns
 
-
-def test_legacy_plugin_entry_points_reexport_host_contract():
-    """宿主迁到 core.plugins 后，既有插件 / 脚本的旧导入路径仍指向同一对象。"""
-    import lvjiang.apps as legacy
-    import lvjiang.apps.base as legacy_base
-
-    assert legacy_base.AppHooks is AppHooks
-    assert legacy.load_app is apps.load_app
-    assert legacy.register_hooks is apps.register_hooks
-    assert legacy.get_registry is apps.get_registry
+    for legacy_name in (
+        "AppHooks",
+        "load_app",
+        "register_hooks",
+        "register_config_policies",
+        "get_registered_hooks",
+        "get_registry",
+    ):
+        assert not hasattr(apps, legacy_name), legacy_name
+        assert not hasattr(apps_ns, legacy_name), legacy_name

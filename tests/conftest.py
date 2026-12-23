@@ -280,19 +280,24 @@ _PLUGIN_RELOAD_CALLBACKS: list | None = None
 
 
 def _reload_plugin_configuration() -> None:
-    """按内置插件声明的 configuration_reload_callbacks 清理插件缓存。
+    """按内置插件在 plugin.toml 声明的 on_config_reload 回调清理插件缓存。
 
     测试组合根不认识任何具体插件：插件自己的会话存储、游戏配置等单例由插件
-    通过 hook 声明的回调复位（与生产环境配置快照重载走同一入口）。
+    通过声明的回调复位（与生产环境配置快照重载走同一入口）。
     """
     global _PLUGIN_RELOAD_CALLBACKS
     if _PLUGIN_RELOAD_CALLBACKS is None:
-        from lvjiang.runtime.plugins import builtin_app_ids, load_app
+        from lvjiang.runtime.plugins import builtin_app_ids, discover_manifest
+        from lvjiang.runtime.plugins.loader import _resolve_symbol
 
         callbacks = []
         for app_id in builtin_app_ids():
             try:
-                callbacks.extend(load_app(app_id).configuration_reload_callbacks)
+                manifest = discover_manifest(app_id)
+                if manifest is None:
+                    continue
+                for ref in manifest.core.on_config_reload:
+                    callbacks.append(_resolve_symbol(ref))
             except Exception:  # noqa: BLE001 - 缺失或损坏的插件不拖垮整套测试
                 continue
         _PLUGIN_RELOAD_CALLBACKS = callbacks

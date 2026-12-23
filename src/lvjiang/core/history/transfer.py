@@ -42,17 +42,21 @@ class HistoryChannel:
     attachment_prefixes: tuple[str, ...] = ()
 
 
-def _empty_hooks() -> tuple[Any, ...]:
+def _empty_channel_factories() -> tuple[Callable[[], tuple[HistoryChannel, ...]], ...]:
     return ()
 
 
-_HOOKS_PROVIDER: Callable[[], tuple[Any, ...]] = _empty_hooks
+_CHANNEL_FACTORIES_PROVIDER: Callable[
+    [], tuple[Callable[[], tuple[HistoryChannel, ...]], ...]
+] = _empty_channel_factories
 
 
-def register_hooks_provider(provider: Callable[[], tuple[Any, ...]]) -> None:
-    """登记已装配插件钩子的查询函数（由 runtime.plugins 注入）。"""
-    global _HOOKS_PROVIDER
-    _HOOKS_PROVIDER = provider
+def register_channel_factories_provider(
+    provider: Callable[[], tuple[Callable[[], tuple[HistoryChannel, ...]], ...]],
+) -> None:
+    """登记已装配插件历史通道工厂的查询函数（由 runtime.plugins 注入）。"""
+    global _CHANNEL_FACTORIES_PROVIDER
+    _CHANNEL_FACTORIES_PROVIDER = provider
 
 
 def history_channels() -> dict[str, HistoryChannel]:
@@ -65,13 +69,11 @@ def history_channels() -> dict[str, HistoryChannel]:
         HistoryTable("batch_runs", ("batch_run_id",), batches, ("report_path",)),
         HistoryTable("task_runs", ("task_run_id",), tasks, ("result_path",)),
     ))}
-    for app in _HOOKS_PROVIDER():
-        factory = app.history_channels
-        if factory is not None:
-            for channel in factory():
-                if channel.key in channels:
-                    raise ValueError(f"重复的历史类别：{channel.key}")
-                channels[channel.key] = channel
+    for factory in _CHANNEL_FACTORIES_PROVIDER():
+        for channel in factory():
+            if channel.key in channels:
+                raise ValueError(f"重复的历史类别：{channel.key}")
+            channels[channel.key] = channel
     return channels
 
 

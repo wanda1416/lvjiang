@@ -6,30 +6,43 @@ import yaml
 from lvjiang.core.config import versioning
 from lvjiang.core.config.resolver import ConfigResolver
 from lvjiang.runtime import plugins as apps
-from lvjiang.runtime.plugins import AppHooks
+from tests.fake_plugin import write_fake_app_package
 
 
 def test_policy_only_bootstrap_does_not_start_plugin_and_readers_do_not_reload_it(tmp_path, monkeypatch):
     monkeypatch.setattr(versioning, "VERSIONED_DIRS", dict(versioning.VERSIONED_DIRS))
-    (tmp_path / "sample_policy.py").write_text(
-        "from lvjiang.core.config.versioning import register_versioned_dir\n"
-        "register_versioned_dir('sample/records', '*.yaml')\n", encoding="utf-8")
-    monkeypatch.syspath_prepend(str(tmp_path))
-    started = []
-    hooks = AppHooks(id="sample", config_policy_modules=["sample_policy"],
-                     startup_callbacks=[lambda: started.append(True)])
-    monkeypatch.setattr(apps, "load_app", lambda _: hooks)
+    pkg = write_fake_app_package(
+        tmp_path,
+        "sample_cfg",
+        toml_body="""
+            [[config_policy.versioned_dirs]]
+            path = "sample_cfg/records"
+            pattern = "*.yaml"
+
+            [core.lifecycle]
+            on_startup = [".startup:run"]
+        """,
+        extra_files={
+            "startup.py": "STARTED = []\ndef run(): STARTED.append(True)\n",
+        },
+    )
+    spec = f"sample_cfg@{pkg}"
     try:
-        apps.load_config_policies(("sample",))
-        apps.load_config_policies(("sample",))
-        assert not started
-        monkeypatch.setattr(apps, "load_app", lambda _: (_ for _ in ()).throw(
-            AssertionError("配置读写不能装配插件")))
+        apps.load_config_policies((spec,))
+        apps.load_config_policies((spec,))
+        assert "lvjiang.apps.sample_cfg.startup" not in sys.modules
+        monkeypatch.setattr(
+            apps,
+            "discover_manifest",
+            lambda _spec: (_ for _ in ()).throw(AssertionError("配置读写不能装配插件")),
+        )
         resolver = ConfigResolver(config_dir=tmp_path / "config", dev_mode=True)
-        resolver.write_entity("sample/records/item.yaml", "content_version: 1\nvalue: old\n")
-        resolver.write_entity("sample/records/item.yaml", "content_version: 1\nvalue: new\n")
-        path = resolver.resolve_read("sample/records/item.yaml")
+        resolver.write_entity("sample_cfg/records/item.yaml", "content_version: 1\nvalue: old\n")
+        resolver.write_entity("sample_cfg/records/item.yaml", "content_version: 1\nvalue: new\n")
+        path = resolver.resolve_read("sample_cfg/records/item.yaml")
         assert yaml.safe_load(path.read_text(encoding="utf-8")) == {
             "content_version": 2, "value": "new"}
     finally:
-        sys.modules.pop("sample_policy", None)
+        for mod in list(sys.modules):
+            if mod == "lvjiang.apps.sample_cfg" or mod.startswith("lvjiang.apps.sample_cfg."):
+                sys.modules.pop(mod, None)

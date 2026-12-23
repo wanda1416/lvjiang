@@ -44,7 +44,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from lvjiang.runtime.plugins import WindowBranding, get_plugin_host, get_registry
+from lvjiang.runtime.plugins import get_plugin_host
 from lvjiang.ui.widgets.combo_box import AutoWidthComboBox
 
 from ...core.config import load_available_envs, load_env, load_user_config
@@ -303,19 +303,10 @@ class MainWindow(
         # 构造期间禁止重绘，防止 adjustSize / resize 等操作
         # 在 show() 之前触发 DWM 短暂渲染出一帧小窗口
         self.setUpdatesEnabled(False)
-        registry = get_registry()
         plugin_host = get_plugin_host()
 
         # 标题
-        brandings = plugin_host.brandings()
-        if not brandings and registry.get("window_title"):
-            brandings = (
-                WindowBranding(
-                    title=str(registry["window_title"]),
-                    include_version=False,
-                ),
-            )
-        title = compose_window_title(brandings)
+        title = compose_window_title(plugin_host.brandings())
         self.setWindowTitle(title)
         self.setMinimumSize(1000, 700)
 
@@ -1295,34 +1286,19 @@ class MainWindow(
             if registry_key == "left_tab_builders"
             else host.right_tabs()
         )
-        if typed_tabs:
-            for tab in typed_tabs:
-                if tab.builder in added:
-                    continue
-                try:
-                    widget = tab.builder(self)
-                except Exception:  # noqa: BLE001
-                    logger.exception(f"插件 Tab「{tab.label}」构建失败")
-                    continue
-                if widget is not None:
-                    if tab.id and not getattr(widget, "ui_page_key", ""):
-                        widget.ui_page_key = tab.id
-                    tab_widget.addTab(widget, tr(tab.label))
-                    added.add(tab.builder)
-            tab_widget._plugin_tab_builders = added  # type: ignore[attr-defined]
-            return
-
-        for label, builder in get_registry().get(registry_key, []):
-            if builder in added:
+        for tab in typed_tabs:
+            if tab.builder in added:
                 continue
             try:
-                widget = builder(self)
+                widget = tab.builder(self)
             except Exception:  # noqa: BLE001
-                logger.exception(f"插件 Tab「{label}」构建失败")
+                logger.exception(f"插件 Tab「{tab.label}」构建失败")
                 continue
             if widget is not None:
-                tab_widget.addTab(widget, tr(label))
-                added.add(builder)
+                if tab.id and not getattr(widget, "ui_page_key", ""):
+                    widget.ui_page_key = tab.id
+                tab_widget.addTab(widget, tr(tab.label))
+                added.add(tab.builder)
         tab_widget._plugin_tab_builders = added  # type: ignore[attr-defined]
 
     # ─── 宿主 API（供插件页面使用）──────────────────────

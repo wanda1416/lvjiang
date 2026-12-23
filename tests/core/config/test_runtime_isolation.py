@@ -3,8 +3,8 @@ from pathlib import Path
 
 from lvjiang.core.config.resolver import get_root_resolver
 from lvjiang.core.scene.registry import get_registry, reload_scene_registry
-from lvjiang.runtime.plugins import register_hooks
-from tests.fake_plugin import fake_hooks
+from lvjiang.runtime.plugins import PluginHost
+from tests.fake_plugin import register_fake_plugin
 
 
 def test_reload_and_plugin_startup_use_isolated_configuration():
@@ -16,8 +16,12 @@ def test_reload_and_plugin_startup_use_isolated_configuration():
     assert before
     probe = resolver.local_dir / ".startup-probe"
     try:
-        register_hooks(fake_hooks(startup_callbacks=[
-            lambda: probe.write_text("temporary", encoding="utf-8")]), registry={})
+        register_fake_plugin(
+            PluginHost(),
+            configure_core=lambda ctx: ctx.lifecycle.on_startup(
+                lambda: probe.write_text("temporary", encoding="utf-8")
+            ),
+        )
         assert probe.read_text(encoding="utf-8") == "temporary"
         reload_scene_registry()
         assert get_registry().all_scene_keys() == before

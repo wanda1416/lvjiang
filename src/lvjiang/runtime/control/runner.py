@@ -134,42 +134,24 @@ def list_catalog(
             batches.append(batch)
 
     if kind_filter in {"", "all", "action", "actions"}:
-        from ..plugins import get_plugin_host, get_registry
+        from ..plugins import get_plugin_host
 
         typed_actions = get_plugin_host().control_actions()
-        if typed_actions:
-            for action_name in sorted(typed_actions):
-                if script_id and action_name != script_id:
-                    continue
-                if name and action_name != name:
-                    continue
-                spec = typed_actions[action_name]
-                summary = spec.summary
-                if not summary:
-                    doc = inspect.getdoc(spec.handler) or ""
-                    summary = doc.splitlines()[0].strip() if doc else ""
-                actions.append({
-                    "name": action_name,
-                    "summary": summary,
-                    "plugin_id": spec.plugin_id,
-                })
-        else:
-            registry = get_registry()
-            handlers = registry.get("control_action_handlers", {})
-            owners = registry.get("control_action_owners", {})
-            for action_name in sorted(handlers):
-                if script_id and action_name != script_id:
-                    continue
-                if name and action_name != name:
-                    continue
-                handler = handlers[action_name]
-                doc = inspect.getdoc(handler) or ""
+        for action_name in sorted(typed_actions):
+            if script_id and action_name != script_id:
+                continue
+            if name and action_name != name:
+                continue
+            spec = typed_actions[action_name]
+            summary = spec.summary
+            if not summary:
+                doc = inspect.getdoc(spec.handler) or ""
                 summary = doc.splitlines()[0].strip() if doc else ""
-                actions.append({
-                    "name": action_name,
-                    "summary": summary,
-                    "plugin_id": owners.get(action_name, ""),
-                })
+            actions.append({
+                "name": action_name,
+                "summary": summary,
+                "plugin_id": spec.plugin_id,
+            })
 
     return {
         "ok": True,

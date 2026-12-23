@@ -145,3 +145,8 @@ class TuningManagementWidget(QWidget):
         index = self._tabs.indexOf(page)
         if index >= 0:
             self._close_run_page(index)
+
+
+def build_tuning_management_tab(_host=None) -> TuningManagementWidget:
+    """插件右侧「调律管理」页签构造入口。"""
+    return TuningManagementWidget()

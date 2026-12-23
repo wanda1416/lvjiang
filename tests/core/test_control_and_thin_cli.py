@@ -469,7 +469,8 @@ def test_main_routes_subcommands_to_cli_client_and_headless_never_takes_instance
 
 def test_control_action_keeps_server_busy_and_stop_cancels(tmp_path: Path, monkeypatch):
     """同步动作执行期间阻止空闲退出，且 /control/stop 能传递停止信号。"""
-    from lvjiang.runtime import plugins
+    from lvjiang.runtime.plugins import PluginHost
+    from tests.fake_plugin import register_fake_plugin, use_plugin_host
 
     ctrl_path = tmp_path / "config" / "session" / "control.json"
     started = threading.Event()
@@ -480,8 +481,12 @@ def test_control_action_keeps_server_busy_and_stop_cancels(tmp_path: Path, monke
         observed["stopped"] = bool(stop_event.wait(timeout=5.0))
         return {"ok": True, "stopped": observed["stopped"]}
 
-    monkeypatch.setattr(
-        plugins, "get_registry", lambda: {"control_action_handlers": {"slow": handler}})
+    host = use_plugin_host(monkeypatch, PluginHost())
+    register_fake_plugin(
+        host,
+        plugin_id="slow_demo",
+        configure_core=lambda ctx: ctx.control.register_action("slow", handler),
+    )
     srv = ControlServer(
         mode="headless", control_path=ctrl_path, instance_id="action-inst", idle_exit=0.2)
     ep = srv.start()

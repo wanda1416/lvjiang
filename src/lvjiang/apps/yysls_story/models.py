@@ -5,8 +5,8 @@
 每个文件自带 ``entries`` 与 ``match_threshold``，**一个文件就是一个可搬运的
 完整文案库**（连同它自己的匹配阈值）；``_`` 前缀的文件不会被当成配置文件。
 
-目录放在插件命名空间（``yysls/`` 前缀）：content_version 由本插件经
-``config_policy_modules`` 登记，core 的登记表里没有这条路径。
+目录放在插件命名空间（``yysls/`` 前缀）：content_version 由本插件
+``plugin.toml`` 的 ``[config_policy].versioned_dirs`` 登记，core 的登记表里没有这条路径。
 """
 
 from __future__ import annotations

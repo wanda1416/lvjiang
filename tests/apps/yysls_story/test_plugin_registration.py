@@ -5,10 +5,13 @@ from __future__ import annotations
 import pytest
 
 from lvjiang.runtime.plugins import (
+    PluginHost,
     builtin_app_ids,
     discover_app_ids,
-    load_app,
-    register_hooks,
+    discover_manifest,
+    load_core_plugins,
+    load_ui_plugins,
+    plan_plugins,
     resolve_app_specs,
 )
 
@@ -19,23 +22,22 @@ def test_yysls_story_is_a_discovered_builtin_app():
 
 
 def test_story_requires_yysls_and_rejects_standalone_registration():
-    """单独加载 yysls_story 必须在注册期报错，而不是进入半工作状态。"""
-    hooks = load_app("yysls_story")
-    assert hooks.requires_app_ids == ("yysls",)
+    """单独加载 yysls_story 必须在规划期报错，而不是进入半工作状态。"""
+    manifest = discover_manifest("yysls_story")
+    assert manifest is not None
+    assert manifest.requires == ("yysls",)
     with pytest.raises(RuntimeError, match="yysls"):
-        register_hooks(hooks, registry={})
+        plan_plugins(["yysls_story"], explicit_specs=["yysls_story"], host=PluginHost())
 
 
 def test_story_registers_after_yysls():
-    """依赖满足时正常注册；菜单/builtin 声明齐备。"""
-    registry: dict = {}
-    register_hooks(load_app("yysls"), registry)
-    hooks = load_app("yysls_story")
-    register_hooks(hooks, registry)
-    assert registry["app_ids"] == ["yysls", "yysls_story"]
-    assert "lvjiang.apps.yysls_story.builtins" in hooks.builtin_modules
-    assert "lvjiang.apps.yysls_story.config_policy" in hooks.config_policy_modules
-    assert hooks.startup_callbacks
+    """依赖满足时正常注册；菜单/builtin/config_policy/startup 声明齐备。"""
+    manifest = discover_manifest("yysls_story")
+    assert manifest is not None
+    assert "lvjiang.apps.yysls_story.builtins" in manifest.core.builtin_modules
+    assert any(d.path == "yysls/auto_plot" for d in manifest.config_policy.versioned_dirs)
+    assert manifest.core.on_startup
+    assert manifest.ui.menu_builders
 
 
 def test_discovery_order_puts_yysls_before_story():
@@ -44,14 +46,7 @@ def test_discovery_order_puts_yysls_before_story():
     assert ordered.index("yysls") < ordered.index("yysls_story")
 
 
-def test_builtin_yysls_and_story_v2_assembly_in_isolated_host():
-    from lvjiang.runtime.plugins import (
-        PluginHost,
-        load_core_plugins,
-        load_ui_plugins,
-        plan_plugins,
-    )
-
+def test_builtin_yysls_and_story_declarative_assembly_in_isolated_host():
     host = PluginHost()
     plan = plan_plugins(
         ["yysls_story", "yysls"],

@@ -69,3 +69,8 @@ def mutate_many(
     for key in keys:
         mark_dirty("__global__", key)
     return result
+
+
+def offline_session_files() -> tuple[str, ...]:
+    """返回燕云需要随离线包打包的会话文档相对路径。"""
+    return tuple(f"yysls/{name}" for name in DOCUMENT_FILES.values())

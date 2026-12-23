@@ -1,53 +1,71 @@
 """Optional plugins must stay opt-in and need no public registry entry."""
-
-import sys
-from types import ModuleType
+from __future__ import annotations
 
 import pytest
 
-from lvjiang.runtime.plugins import AppHooks, load_app, register_hooks
+from lvjiang.runtime.plugins import (
+    PluginHost,
+    TelemetryDisclosure,
+    load_core_plugins,
+    order_plugins_by_dependencies,
+    plan_plugins,
+)
+from tests.fake_plugin import (
+    register_fake_plugin,
+    use_plugin_host,
+    write_fake_app_package,
+)
 
 
 def test_uninstalled_optional_app_has_clear_error():
-    with pytest.raises(KeyError, match="未安装"):
-        load_app("missing_optional_app")
+    with pytest.raises(RuntimeError, match="missing_optional_app"):
+        plan_plugins(["missing_optional_app"], explicit_specs=["missing_optional_app"], host=PluginHost())
 
 
-def test_installed_optional_app_registers_by_module_name(monkeypatch):
-    module = ModuleType("lvjiang.apps.optional_demo")
-    module.hooks = AppHooks(id="optional_demo")
-    monkeypatch.setitem(sys.modules, module.__name__, module)
-
-    registry = {}
-    register_hooks(load_app("optional_demo"), registry)
-
-    assert registry["app_ids"] == ["optional_demo"]
-
-
-def test_required_app_is_checked_before_any_registration():
-    callbacks = []
-    hooks = AppHooks(
-        id="extension",
-        requires_app_ids=("base",),
-        startup_callbacks=[lambda: callbacks.append("started")],
+def test_installed_optional_app_registers_by_spec(tmp_path):
+    pkg = write_fake_app_package(tmp_path, "optional_demo")
+    host = PluginHost()
+    plan = plan_plugins(
+        [f"optional_demo@{pkg}"],
+        explicit_specs=["optional_demo"],
+        host=host,
     )
-    registry = {}
+    load_core_plugins(plan, host=host)
+    assert host.app_ids() == ("optional_demo",)
 
+
+def test_required_app_is_checked_before_any_registration(tmp_path):
+    started: list[str] = []
+    ext_pkg = write_fake_app_package(
+        tmp_path,
+        "extension",
+        toml_body='requires = ["base"]\n\n[core.lifecycle]\non_startup = [".startup:run"]\n',
+        extra_files={"startup.py": "CALLED = []\ndef run(): CALLED.append('started')\n"},
+    )
+    base_pkg = write_fake_app_package(tmp_path, "base")
+
+    host = PluginHost()
     with pytest.raises(RuntimeError, match="base"):
-        register_hooks(hooks, registry)
+        plan_plugins(
+            [f"extension@{ext_pkg}"],
+            explicit_specs=["extension"],
+            host=host,
+        )
+    assert host.app_ids() == ()
+    assert started == []
 
-    assert registry == {}
-    assert callbacks == []
-
-    register_hooks(AppHooks(id="base"), registry)
-    register_hooks(hooks, registry)
-    assert registry["app_ids"] == ["base", "extension"]
-    assert callbacks == ["started"]
+    plan = plan_plugins(
+        [f"extension@{ext_pkg}", f"base@{base_pkg}"],
+        explicit_specs=["extension", "base"],
+        host=host,
+    )
+    load_core_plugins(plan, host=host)
+    assert host.app_ids() == ("base", "extension")
+    import importlib
+    assert importlib.import_module("lvjiang.apps.extension.startup").CALLED == ["started"]
 
 
 def test_order_plugins_by_dependencies_resolves_reverse_and_after_and_cycles():
-    from lvjiang.runtime.plugins import order_plugins_by_dependencies
-
     items = [
         {"id": "ext", "requires": ("base",), "after": ()},
         {"id": "addon", "requires": (), "after": ("ext", "missing_opt")},
@@ -74,55 +92,61 @@ def test_order_plugins_by_dependencies_resolves_reverse_and_after_and_cycles():
 
 
 def test_control_action_conflict_is_rejected_and_catalog_lists_actions(monkeypatch):
-    from lvjiang.runtime import plugins as plugin_mod
     from lvjiang.runtime.control.runner import list_catalog
 
     def _ping(payload, *, stop_event, emit):
-        """检查服务存活"""
         return {"ok": True}
 
-    registry: dict = {}
-    register_hooks(AppHooks(id="alpha", control_action_handlers={"ping": _ping}), registry)
+    host = use_plugin_host(monkeypatch, PluginHost())
+    register_fake_plugin(
+        host,
+        plugin_id="alpha",
+        configure_core=lambda ctx: ctx.control.register_action("ping", _ping, summary="检查服务存活"),
+    )
     # 同插件幂等覆盖允许
-    register_hooks(AppHooks(id="alpha", control_action_handlers={"ping": _ping}), registry)
+    register_fake_plugin(
+        host,
+        plugin_id="alpha",
+        configure_core=lambda ctx: ctx.control.register_action("ping", _ping, summary="检查服务存活"),
+    )
     # 跨插件冲突必须报错
     with pytest.raises(RuntimeError, match="alpha"):
-        register_hooks(AppHooks(id="beta", control_action_handlers={"ping": _ping}), registry)
+        register_fake_plugin(
+            host,
+            plugin_id="beta",
+            configure_core=lambda ctx: ctx.control.register_action("ping", _ping, summary="冲突"),
+        )
 
-    monkeypatch.setattr(plugin_mod, "_GLOBAL_REGISTRY", registry)
     catalog = list_catalog(kind="actions")
     assert catalog["ok"] is True
     assert catalog["actions"] == [{"name": "ping", "summary": "检查服务存活", "plugin_id": "alpha"}]
 
 
 def test_telemetry_disclosure_translates_at_render_time(monkeypatch):
+    from lvjiang import i18n
     from lvjiang.i18n import _translations
-    from lvjiang.runtime.plugins import AppHooks, PluginHost, TelemetryDisclosure
     from lvjiang.ui.notices.telemetry_consent_dialog import TelemetryConsentDialog
-    from tests.fake_plugin import use_plugin_host
 
     monkeypatch.setitem(_translations, "调律数据", "Tuning Data")
     monkeypatch.setitem(_translations, "改进规则", "Improve rules")
     monkeypatch.setitem(_translations, "词条", "Affixes")
     monkeypatch.setitem(_translations, "账号", "Account")
 
-    # 对话框优先读插件宿主，必须隔离宿主本身；只替换兼容注册表会被同一进程里
-    # 其它用例真实加载的插件（如 yysls 的披露声明）覆盖。
     host = use_plugin_host(monkeypatch, PluginHost())
-    host.register_legacy_hooks(AppHooks(
-        id="demo_app",
+    register_fake_plugin(
+        host,
+        plugin_id="demo_app",
         name="示例插件",
-        telemetry_disclosures=[
+        configure_core=lambda ctx: ctx.telemetry.add_disclosure(
             TelemetryDisclosure(
                 title="调律数据",
                 purpose="改进规则",
                 collected=("词条",),
                 excluded=("账号",),
             )
-        ],
-    ))
+        ),
+    )
 
-    from lvjiang import i18n
     monkeypatch.setattr(i18n, "_current_language", "en_US")
     markdown = TelemetryConsentDialog._disclosure_markdown()
     assert "Tuning Data" in markdown

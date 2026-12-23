@@ -16,7 +16,7 @@ import pytest
 
 from lvjiang.core.layout.manager import load_layout_by_key
 from lvjiang.core.paths import get_config_system_dir
-from lvjiang.runtime.plugins import builtin_app_ids, load_app
+from lvjiang.runtime.plugins import builtin_app_ids, discover_manifest
 from tests.case_matrix import case_matrix
 
 # 方法名 → (场景参数位, region/key 参数位, kind)
@@ -96,8 +96,10 @@ def _class_workflows() -> list[tuple[str, type]]:
     """
     workflows: list[tuple[str, type]] = []
     for app_name in builtin_app_ids():
-        hooks = load_app(app_name)
-        for workflow_id, class_path in hooks.workflow_implementations.items():
+        manifest = discover_manifest(app_name)
+        if manifest is None:
+            continue
+        for workflow_id, class_path in manifest.core.workflows:
             module_path, class_name = class_path.rsplit(".", 1)
             cls = getattr(importlib.import_module(module_path), class_name)
             workflows.append((workflow_id, cls))

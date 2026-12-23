@@ -2,7 +2,7 @@
 """给参与 remote 下发的实体配置文件补 ``content_version`` 顶层字段。
 
 哪些目录和单文件参与由 `lvjiang.core.config.versioning` 的注册表决定（core
-声明 scenes/layouts/ocr.yaml，插件经 config_policy_modules 声明自己的），本脚本不
+声明 scenes/layouts/ocr.yaml，插件经 plugin.toml 的配置策略声明自己的），本脚本不
 自己维护一份清单——两处清单迟早会不一致。
 
 **幂等**：已有 ``content_version`` 的文件原样跳过，所以新增了配置文件之后

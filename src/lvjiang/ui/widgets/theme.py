@@ -499,12 +499,10 @@ QToolButton#themeToggleButton:hover {{ background-color: {t.surface_hover}; }}
 def _extension_stylesheet(tokens: ThemeTokens) -> str:
     """渲染已注册 app 的 QSS；单个扩展失败不影响基础主题。"""
 
-    from ...runtime.plugins import get_plugin_host, get_registry
+    from ...runtime.plugins import get_plugin_host
 
     chunks: list[str] = []
-    builders = get_plugin_host().theme_stylesheet_builders() or get_registry().get(
-        "theme_stylesheet_builders", ()
-    )
+    builders = get_plugin_host().theme_stylesheet_builders()
     for builder in builders:
         try:
             chunk = builder(tokens)

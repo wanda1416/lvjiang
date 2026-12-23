@@ -19,7 +19,8 @@ from lvjiang.core.history.transfer import (
     export_history,
     import_history,
 )
-from tests.fake_plugin import fake_hooks, use_registered_hooks
+from lvjiang.runtime.plugins import PluginHost
+from tests.fake_plugin import register_fake_plugin, use_plugin_host
 
 #: 假插件声明的历史类别：两张表、一个报告附件列、自己的附件目录。
 DEMO = "demo_app.records"
@@ -43,7 +44,11 @@ DEMO_CHANNEL = HistoryChannel(DEMO, "示例记录", "demo_history.db", _initiali
 
 
 def _use_demo_plugin(monkeypatch):
-    use_registered_hooks(monkeypatch, fake_hooks(history_channels=lambda: (DEMO_CHANNEL,)))
+    host = use_plugin_host(monkeypatch, PluginHost())
+    register_fake_plugin(
+        host,
+        configure_core=lambda ctx: ctx.history.add_channels(lambda: (DEMO_CHANNEL,)),
+    )
 
 
 @pytest.fixture
@@ -286,15 +291,24 @@ def test_plugin_attachment_prefixes_are_declared_by_channels(tmp_path):
     assert attachment_prefixes({"x": fake})[-1] == "logs/x/"
 
 
-def test_plugin_channels_come_from_registered_hooks(monkeypatch):
+def test_plugin_channels_come_from_registered_plugins(monkeypatch):
     """历史类别 = 宿主 tasks + 已装配插件声明的类别；重复 key 直接拒绝。"""
     from lvjiang.core.history.transfer import history_channels
 
-    use_registered_hooks(monkeypatch)
+    use_plugin_host(monkeypatch, PluginHost())
     assert list(history_channels()) == ["tasks"]
     _use_demo_plugin(monkeypatch)
     assert list(history_channels()) == ["tasks", DEMO]
-    use_registered_hooks(monkeypatch, fake_hooks(history_channels=lambda: (DEMO_CHANNEL,)),
-                         fake_hooks(id="other_app", history_channels=lambda: (DEMO_CHANNEL,)))
+    host = use_plugin_host(monkeypatch, PluginHost())
+    register_fake_plugin(
+        host,
+        plugin_id="demo_app",
+        configure_core=lambda ctx: ctx.history.add_channels(lambda: (DEMO_CHANNEL,)),
+    )
+    register_fake_plugin(
+        host,
+        plugin_id="other_app",
+        configure_core=lambda ctx: ctx.history.add_channels(lambda: (DEMO_CHANNEL,)),
+    )
     with pytest.raises(ValueError, match="重复"):
         history_channels()

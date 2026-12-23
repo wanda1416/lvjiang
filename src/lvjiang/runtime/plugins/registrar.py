@@ -9,13 +9,12 @@ from .contracts import (
     DEFAULT_HOST_CAPABILITIES,
     ControlActionSpec,
     TabContribution,
+    TelemetryDisclosure,
     WindowBranding,
 )
 
 if TYPE_CHECKING:
     from ...core.history.transfer import HistoryChannel
-    from .hooks import TelemetryDisclosure
-
 
 class ConfigPolicyRegistrar:
     """配置合并策略与版本化路径的显式注册器（可重放、幂等）。"""

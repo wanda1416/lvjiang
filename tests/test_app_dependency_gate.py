@@ -124,13 +124,15 @@ def test_generic_layers_do_not_import_plugin_namespace():
 @lru_cache(maxsize=1)
 def _plugin_terms() -> frozenset[str]:
     """内置插件自己声明出来的概念：插件 ID、显示名、注册的代码工作流 ID。"""
-    from lvjiang.runtime.plugins import builtin_app_ids, load_app
+    from lvjiang.runtime.plugins import builtin_app_ids, discover_manifest
 
     terms: set[str] = set(EXTRA_PLUGIN_TERMS)
     for app_id in builtin_app_ids():
-        hooks = load_app(app_id)
-        terms.update(term for term in (app_id, hooks.id, hooks.name) if term)
-        terms.update(hooks.workflow_implementations)
+        manifest = discover_manifest(app_id)
+        if manifest is None:
+            continue
+        terms.update(term for term in (app_id, manifest.id, manifest.name) if term)
+        terms.update(wf_id for wf_id, _ in manifest.core.workflows)
     return frozenset(terms)
 
 
@@ -181,10 +183,10 @@ def test_literal_gate_catches_known_shapes(tmp_path):
     package_file = PACKAGE_ROOT / "core" / "fake_module.py"
     for source, expected in (
         ("from lvjiang import apps\n", {"lvjiang.apps"}),
-        ("from ..apps import load_app\n", {"lvjiang.apps", "lvjiang.apps.load_app"}),
+        ("from ..apps import demo\n", {"lvjiang.apps", "lvjiang.apps.demo"}),
         ("import importlib\nimportlib.import_module('lvjiang.apps.demo')\n", {"lvjiang.apps.demo"}),
         ("__import__('lvjiang.apps')\n", {"lvjiang.apps"}),
-        ("from lvjiang.runtime.plugins import load_app\n", set()),
+        ("from lvjiang.runtime.plugins import discover_manifest\n", set()),
     ):
         assert _app_imports(package_file, source) == expected, source
 
@@ -272,7 +274,7 @@ def test_test_layer_gate_catches_known_shapes():
         "from lvjiang.apps import demo\n",
         "import lvjiang.apps.demo.ui\n",
         "from tests.demo.test_x import helper\n",
-        "load_app('demo')\n",
+        "discover_manifest('demo')\n",
         "monkeypatch.setattr('lvjiang.apps.demo.mod.func', None)\n",
         "importlib.import_module('lvjiang.apps.demo')\n",
         "ROOT / 'apps' / 'demo'\n",
@@ -282,6 +284,6 @@ def test_test_layer_gate_catches_known_shapes():
         '"""文档里提到 lvjiang.apps.demo 不算。"""\n',
         "register('demo_app/state.json')\n",
         "scan('demo_logo')\n",
-        "from lvjiang.runtime.plugins import load_app\n",
+        "from lvjiang.runtime.plugins import discover_manifest\n",
     ):
         assert not _plugin_references_in_test(source, app_ids), source

@@ -1936,11 +1936,9 @@ class SettingsDialog(QDialog):
         （ui/notices/telemetry_consent_dialog.py）读的是同一份声明，两处
         描述天然一致，不会各说各的。
         """
-        from ...runtime.plugins import get_plugin_host, get_registry
+        from ...runtime.plugins import get_plugin_host
 
-        disclosures = get_plugin_host().telemetry_disclosures() or get_registry().get(
-            "telemetry_disclosures", ()
-        )
+        disclosures = get_plugin_host().telemetry_disclosures()
         parts = [
             f"{tr(item.purpose)}；{tr('不收集')}：{'、'.join(tr(text) for text in item.excluded)}"
             if item.excluded else tr(item.purpose)

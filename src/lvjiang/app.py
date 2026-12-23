@@ -177,7 +177,7 @@ def run_app(
     from .core.config import get_session_store, save_settings
     from .workflows.profile_triggers import install_profile_trigger_executor
     install_profile_trigger_executor()
-    from .i18n import configure_language_storage, init_i18n, load_app_i18n
+    from .i18n import configure_language_storage, init_i18n
     configure_language_storage(
         loader=lambda: str(
             get_session_store().get_node("settings", {}).get("language", "zh_CN")
@@ -186,24 +186,14 @@ def run_app(
     )
     init_i18n()
 
-    # 主体翻译加载完成后，加载已注册插件的专属翻译
+    # 主体翻译加载完成后，加载已注册插件的专属翻译与桌面 UI
     from .runtime.plugins import (
-        get_registered_hooks,
         load_ui_plugins,
         preload_plugin_i18n,
     )
     if plan is not None:
         preload_plugin_i18n(plan)
         load_ui_plugins(plan, strict_explicit=True)
-    seen_i18n_keys: set[str] = set()
-    for h in (*get_registered_hooks(), *hooks_list):
-        key = h.id or h.name
-        if key and key not in seen_i18n_keys:
-            seen_i18n_keys.add(key)
-            try:
-                load_app_i18n(key, directory=h.i18n_directory)
-            except Exception:  # noqa: BLE001
-                pass
 
     # 全局屏蔽下拉框/数字输入框的滚轮改值（防滑动页面时误改）
     install_wheel_guard(_app)

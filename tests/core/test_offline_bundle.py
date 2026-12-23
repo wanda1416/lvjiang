@@ -8,17 +8,24 @@ import pytest
 
 from lvjiang.runtime import offline_bundle
 from lvjiang.runtime.offline_bundle import build_offline_bundle, install_offline_bundle
-from tests.fake_plugin import fake_hooks, use_registered_hooks
+from lvjiang.runtime.plugins import PluginHost
+from tests.fake_plugin import register_fake_plugin, use_plugin_host
 
-#: 假插件声明的离线同步范围：会话层一份文档。
-DEMO_HOOKS = fake_hooks(
-    offline_session_files=lambda: ("demo_app/state.json",),
-)
+
+def _use_demo_plugin(monkeypatch) -> None:
+    """注册假插件声明的离线同步范围：会话层一份文档。"""
+    host = use_plugin_host(monkeypatch, PluginHost())
+    register_fake_plugin(
+        host,
+        configure_core=lambda ctx: ctx.offline.add_session_files(
+            lambda: ("demo_app/state.json",)
+        ),
+    )
 
 
 @pytest.fixture
 def bundle(tmp_path, monkeypatch):
-    use_registered_hooks(monkeypatch, DEMO_HOOKS)
+    _use_demo_plugin(monkeypatch)
     source = tmp_path / "pc"
     (source / "config/system/layouts").mkdir(parents=True)
     (source / "config/system/layouts/android.yaml").write_text(
@@ -594,13 +601,13 @@ def test_plugin_layers_packed_directly_while_session_remains_explicit(monkeypatc
         path = source / "config" / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("synthetic")
-    use_registered_hooks(monkeypatch)
+    use_plugin_host(monkeypatch, PluginHost())
     build_offline_bundle(source, tmp_path / "bare.zip", username="tester", layout="android")
     with zipfile.ZipFile(tmp_path / "bare.zip") as package:
         names = set(package.namelist())
         assert "config/local/demo_app/rules/custom.yaml" in names
         assert "config/session/demo_app/state.json" not in names
-    use_registered_hooks(monkeypatch, DEMO_HOOKS)
+    _use_demo_plugin(monkeypatch)
     build_offline_bundle(source, tmp_path / "declared.zip", username="tester", layout="android")
     with zipfile.ZipFile(tmp_path / "declared.zip") as package:
         assert {"config/local/demo_app/rules/custom.yaml",

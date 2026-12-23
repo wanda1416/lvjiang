@@ -9,35 +9,90 @@ from typing import Any
 
 from packaging.version import InvalidVersion, Version
 
-from .contracts import PLUGIN_API_VERSION, PluginEntrypoints, PluginManifest
+from .contracts import (
+    PLUGIN_API_VERSION,
+    ConfigPolicyDecl,
+    ControlActionDecl,
+    CoreHooksDecl,
+    PluginEntrypoints,
+    PluginManifest,
+    ProfilePeriodDecl,
+    ProtectedListDecl,
+    RegistryListDecl,
+    SyncSessionDocumentDecl,
+    SyncUserDocumentDecl,
+    TabDecl,
+    TelemetryDisclosure,
+    UIHooksDecl,
+    VersionedDirDecl,
+    WindowBranding,
+)
 
 MANIFEST_FILENAME = "plugin.toml"
 
 
 def _strip_toml_comment(line: str) -> str:
-    """剥离 TOML 行尾 `#` 注释，保留引号字符串内的 `#`。"""
     in_quote: str | None = None
     escaped = False
     for idx, ch in enumerate(line):
         if escaped:
             escaped = False
             continue
-        if ch == "\\" and in_quote == '"':
+        if in_quote == '"' and ch == "\\":
             escaped = True
             continue
-        if ch in ('"', "'"):
-            if in_quote is None:
-                in_quote = ch
-            elif in_quote == ch:
+        if in_quote is not None:
+            if ch == in_quote:
                 in_quote = None
             continue
-        if ch == "#" and in_quote is None:
+        if ch in ('"', "'"):
+            in_quote = ch
+        elif ch == "#":
             return line[:idx]
     return line
 
 
+def _split_top_level(text: str, sep: str = ",") -> list[str]:
+    parts: list[str] = []
+    buf: list[str] = []
+    in_quote: str | None = None
+    escaped = False
+    depth = 0
+    for ch in text:
+        if escaped:
+            buf.append(ch)
+            escaped = False
+            continue
+        if in_quote == '"' and ch == "\\":
+            buf.append(ch)
+            escaped = True
+            continue
+        if in_quote is not None:
+            buf.append(ch)
+            if ch == in_quote:
+                in_quote = None
+            continue
+        if ch in ('"', "'"):
+            in_quote = ch
+            buf.append(ch)
+        elif ch in "[{":
+            depth += 1
+            buf.append(ch)
+        elif ch in "]}":
+            depth -= 1
+            buf.append(ch)
+        elif ch == sep and depth == 0:
+            parts.append("".join(buf).strip())
+            buf = []
+        else:
+            buf.append(ch)
+    tail = "".join(buf).strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
 def _parse_toml_value(raw: str) -> Any:
-    """解析 plugin.toml 常用的标量与数组值（Python 3.10 无 tomllib 时的回退）。"""
     val = raw.strip()
     if val == "true":
         return True
@@ -45,115 +100,409 @@ def _parse_toml_value(raw: str) -> Any:
         return False
     if val.startswith("[") and val.endswith("]"):
         inner = val[1:-1].strip()
-        if not inner:
-            return []
-        items: list[Any] = []
-        buf: list[str] = []
-        in_quote: str | None = None
-        escaped = False
-        for ch in inner:
-            if escaped:
-                buf.append(ch)
-                escaped = False
-                continue
-            if ch == "\\" and in_quote == '"':
-                buf.append(ch)
-                escaped = True
-                continue
-            if ch in ('"', "'"):
-                if in_quote is None:
-                    in_quote = ch
-                elif in_quote == ch:
-                    in_quote = None
-                buf.append(ch)
-                continue
-            if ch == "," and in_quote is None:
-                part = "".join(buf).strip()
-                if part:
-                    items.append(_parse_toml_value(part))
-                buf.clear()
-                continue
-            buf.append(ch)
-        tail = "".join(buf).strip()
-        if tail:
-            items.append(_parse_toml_value(tail))
-        return items
-    try:
-        return ast.literal_eval(val)
-    except (SyntaxError, ValueError) as exc:
-        raise ValueError(f"无法解析 TOML 值: {val!r}") from exc
+        return [_parse_toml_value(item) for item in _split_top_level(inner)] if inner else []
+    if val.startswith("{") and val.endswith("}"):
+        inner = val[1:-1].strip()
+        result: dict[str, Any] = {}
+        if inner:
+            for pair in _split_top_level(inner):
+                k, sep, v = pair.partition("=")
+                if not sep:
+                    raise ValueError(f"无效的 TOML 内联表项: {pair!r}")
+                result[k.strip().strip('"').strip("'")] = _parse_toml_value(v)
+        return result
+    return ast.literal_eval(val)
 
 
-def _parse_simple_toml(text: str) -> dict[str, Any]:
-    """轻量 TOML 解析回退：供 Python 3.10（Android Chaquopy）解析 plugin.toml。"""
+def _bracket_balance(text: str) -> int:
+    depth = 0
+    in_quote: str | None = None
+    escaped = False
+    for ch in text:
+        if escaped:
+            escaped = False
+            continue
+        if in_quote == '"' and ch == "\\":
+            escaped = True
+            continue
+        if in_quote is not None:
+            if ch == in_quote:
+                in_quote = None
+            continue
+        if ch in ('"', "'"):
+            in_quote = ch
+        elif ch in "[{":
+            depth += 1
+        elif ch in "]}":
+            depth -= 1
+    return depth
+
+
+def _parse_fallback_toml(text: str) -> dict[str, Any]:
+    """轻量 TOML 兜底解析器（仅在 tomllib 与 tomli 均不可用时使用）。"""
     root: dict[str, Any] = {}
     current: dict[str, Any] = root
-    pending_key: str | None = None
-    pending_buf: list[str] = []
-    bracket_depth = 0
-
-    def _commit_assignment(key: str, raw_val: str) -> None:
-        clean_key = key.strip()
-        if (clean_key.startswith('"') and clean_key.endswith('"')) or (
-            clean_key.startswith("'") and clean_key.endswith("'")
-        ):
-            clean_key = str(ast.literal_eval(clean_key))
-        current[clean_key] = _parse_toml_value(raw_val)
-
-    for raw_line in text.splitlines():
-        line = _strip_toml_comment(raw_line).strip()
+    lines = text.splitlines()
+    idx = 0
+    while idx < len(lines):
+        line = _strip_toml_comment(lines[idx]).strip()
+        idx += 1
         if not line:
             continue
-        if pending_key is not None:
-            pending_buf.append(line)
-            bracket_depth += line.count("[") - line.count("]")
-            if bracket_depth <= 0:
-                _commit_assignment(pending_key, " ".join(pending_buf))
-                pending_key = None
-                pending_buf.clear()
-                bracket_depth = 0
+        if line.startswith("[[") and line.endswith("]]"):
+            path = [p.strip().strip('"').strip("'") for p in line[2:-2].split(".")]
+            target: dict[str, Any] = root
+            for part in path[:-1]:
+                nxt = target.setdefault(part, {})
+                if isinstance(nxt, list):
+                    nxt = nxt[-1]
+                target = nxt
+            arr = target.setdefault(path[-1], [])
+            if not isinstance(arr, list):
+                raise ValueError(f"TOML 数组表冲突: {line}")
+            entry: dict[str, Any] = {}
+            arr.append(entry)
+            current = entry
             continue
         if line.startswith("[") and line.endswith("]"):
-            sec_path = [p.strip() for p in line[1:-1].split(".") if p.strip()]
-            if not sec_path:
-                raise ValueError(f"无效 TOML 表头: {line!r}")
+            path = [p.strip().strip('"').strip("'") for p in line[1:-1].split(".")]
             target = root
-            for part in sec_path:
-                node = target.setdefault(part, {})
-                if not isinstance(node, dict):
-                    raise ValueError(f"TOML 键冲突: {part!r}")
-                target = node
+            for part in path:
+                nxt = target.setdefault(part, {})
+                if isinstance(nxt, list):
+                    nxt = nxt[-1]
+                target = nxt
             current = target
             continue
-        if "=" not in line:
-            raise ValueError(f"无效 TOML 语句: {line!r}")
-        key, rhs = line.split("=", 1)
-        rhs = rhs.strip()
-        depth = rhs.count("[") - rhs.count("]")
-        if depth > 0:
-            pending_key = key
-            pending_buf = [rhs]
-            bracket_depth = depth
-        else:
-            _commit_assignment(key, rhs)
-
-    if pending_key is not None:
-        raise ValueError(f"TOML 数组未闭合: {pending_key.strip()!r}")
+        key, sep, raw_val = line.partition("=")
+        if not sep:
+            raise ValueError(f"无法解析的 TOML 行: {line!r}")
+        key = key.strip().strip('"').strip("'")
+        val_buf = raw_val.strip()
+        while _bracket_balance(val_buf) > 0 and idx < len(lines):
+            val_buf += " " + _strip_toml_comment(lines[idx]).strip()
+            idx += 1
+        current[key] = _parse_toml_value(val_buf)
     return root
 
 
 def _loads_toml(text: str) -> dict[str, Any]:
-    """优先使用 Python 3.11+ 标准库 ``tomllib``，Python 3.10（Android）回退到轻量解析器。"""
+    """优先使用 Python 3.11+ 标准库 ``tomllib``，其次 ``tomli``，最后纯 Python 兜底。"""
     try:
         import tomllib
-
-        return tomllib.loads(text)
     except ModuleNotFoundError:
-        return _parse_simple_toml(text)
+        try:
+            import tomli as tomllib  # type: ignore[no-redef]
+        except ModuleNotFoundError:
+            return _parse_fallback_toml(text)
+    return tomllib.loads(text)
 
 
 def _is_valid_app_name(name: str) -> bool:
     return bool(name) and name.isascii() and name.isidentifier() and not name.startswith("_")
+
+
+def _resolve_module_ref(raw: str, plugin_id: str) -> str:
+    """将 ``.sub.mod[:attr]`` 相对引用补全为 ``lvjiang.apps.<plugin_id>.sub.mod[:attr]``。"""
+    val = str(raw or "").strip()
+    if not val:
+        return ""
+    if val.startswith("."):
+        return f"lvjiang.apps.{plugin_id}{val}"
+    return val
+
+
+def _str_tuple(raw: Any, *, field_name: str) -> tuple[str, ...]:
+    if raw is None:
+        return ()
+    if not isinstance(raw, list):
+        raise ValueError(f"plugin.toml {field_name} 必须是数组")
+    return tuple(str(x).strip() for x in raw if str(x).strip())
+
+
+def _ref_tuple(raw: Any, plugin_id: str, *, field_name: str) -> tuple[str, ...]:
+    return tuple(_resolve_module_ref(x, plugin_id) for x in _str_tuple(raw, field_name=field_name))
+
+
+def _parse_config_policy(raw: Any) -> ConfigPolicyDecl:
+    if raw is None:
+        return ConfigPolicyDecl()
+    if not isinstance(raw, dict):
+        raise ValueError("plugin.toml config_policy 必须是表")
+
+    versioned_files = _str_tuple(raw.get("versioned_files"), field_name="config_policy.versioned_files")
+
+    versioned_dirs: list[VersionedDirDecl] = []
+    for item in raw.get("versioned_dirs") or ():
+        if not isinstance(item, dict):
+            raise ValueError("plugin.toml config_policy.versioned_dirs 每项必须是表")
+        rel_dir = str(item.get("path") or "").strip()
+        pattern = str(item.get("pattern") or "").strip()
+        if not rel_dir or not pattern:
+            raise ValueError("plugin.toml config_policy.versioned_dirs 缺少 path 或 pattern")
+        versioned_dirs.append(
+            VersionedDirDecl(
+                path=rel_dir,
+                pattern=pattern,
+                depth=int(item.get("depth", 1)),
+                has_content_version=bool(item.get("has_content_version", True)),
+            )
+        )
+
+    protected_lists: list[ProtectedListDecl] = []
+    for item in raw.get("protected_lists") or ():
+        if not isinstance(item, dict):
+            raise ValueError("plugin.toml config_policy.protected_lists 每项必须是表")
+        rel_path = str(item.get("path") or "").strip()
+        raw_fields = item.get("fields")
+        if not rel_path or not isinstance(raw_fields, dict):
+            raise ValueError("plugin.toml config_policy.protected_lists 缺少 path 或 fields 表")
+        fields: list[tuple[str, str | None]] = []
+        for k, v in raw_fields.items():
+            key = str(k).strip()
+            if not key:
+                continue
+            val_str = str(v).strip() if v is not None else ""
+            fields.append((key, val_str or None))
+        protected_lists.append(ProtectedListDecl(path=rel_path, fields=tuple(fields)))
+
+    registry_lists: list[RegistryListDecl] = []
+    for item in raw.get("registry_lists") or ():
+        if not isinstance(item, dict):
+            raise ValueError("plugin.toml config_policy.registry_lists 每项必须是表")
+        rel_path = str(item.get("path") or "").strip()
+        paths = _str_tuple(item.get("paths"), field_name="config_policy.registry_lists.paths")
+        if not rel_path or not paths:
+            raise ValueError("plugin.toml config_policy.registry_lists 缺少 path 或 paths")
+        raw_identity = item.get("identity") or {}
+        if not isinstance(raw_identity, dict):
+            raise ValueError("plugin.toml config_policy.registry_lists.identity 必须是表")
+        identity = tuple(
+            (str(k).strip(), str(v).strip())
+            for k, v in raw_identity.items()
+            if str(k).strip() and str(v).strip()
+        )
+        registry_lists.append(RegistryListDecl(path=rel_path, paths=paths, identity=identity))
+
+    return ConfigPolicyDecl(
+        versioned_files=versioned_files,
+        versioned_dirs=tuple(versioned_dirs),
+        protected_lists=tuple(protected_lists),
+        registry_lists=tuple(registry_lists),
+    )
+
+
+def _parse_core_hooks(raw: Any, plugin_id: str) -> CoreHooksDecl:
+    if raw is None:
+        return CoreHooksDecl()
+    if not isinstance(raw, dict):
+        raise ValueError("plugin.toml core 必须是表")
+
+    raw_workflows = raw.get("workflows") or {}
+    if not isinstance(raw_workflows, dict):
+        raise ValueError("plugin.toml core.workflows 必须是表")
+    workflows = tuple(
+        (str(k).strip(), _resolve_module_ref(str(v), plugin_id))
+        for k, v in raw_workflows.items()
+        if str(k).strip() and str(v).strip()
+    )
+
+    profile_periods: list[ProfilePeriodDecl] = []
+    for item in raw.get("profile_periods") or ():
+        if not isinstance(item, dict):
+            raise ValueError("plugin.toml core.profile_periods 每项必须是表")
+        name = str(item.get("name") or "").strip()
+        resolver = _resolve_module_ref(str(item.get("resolver") or ""), plugin_id)
+        if not name or not resolver:
+            raise ValueError("plugin.toml core.profile_periods 缺少 name 或 resolver")
+        raw_label = item.get("label")
+        label = str(raw_label).strip() if raw_label is not None and str(raw_label).strip() else None
+        profile_periods.append(ProfilePeriodDecl(name=name, resolver=resolver, label=label))
+
+    disclosures: list[TelemetryDisclosure] = []
+    for item in raw.get("telemetry_disclosures") or ():
+        if not isinstance(item, dict):
+            raise ValueError("plugin.toml core.telemetry_disclosures 每项必须是表")
+        title = str(item.get("title") or "").strip()
+        purpose = str(item.get("purpose") or "").strip()
+        if not title or not purpose:
+            raise ValueError("plugin.toml core.telemetry_disclosures 缺少 title 或 purpose")
+        raw_days = item.get("historical_upload_days")
+        days = int(raw_days) if raw_days is not None else None
+        disclosures.append(
+            TelemetryDisclosure(
+                title=title,
+                purpose=purpose,
+                collected=_str_tuple(item.get("collected"), field_name="telemetry_disclosures.collected"),
+                excluded=_str_tuple(item.get("excluded"), field_name="telemetry_disclosures.excluded"),
+                schema_names=_str_tuple(item.get("schema_names"), field_name="telemetry_disclosures.schema_names"),
+                historical_upload_days=days,
+            )
+        )
+
+    sync_user_docs: list[SyncUserDocumentDecl] = []
+    for item in raw.get("sync_user_documents") or ():
+        if not isinstance(item, dict):
+            raise ValueError("plugin.toml core.sync_user_documents 每项必须是表")
+        kind = str(item.get("kind") or "").strip()
+        suffix = str(item.get("suffix") or "").strip()
+        if not kind or not suffix:
+            raise ValueError("plugin.toml core.sync_user_documents 缺少 kind 或 suffix")
+        sync_user_docs.append(SyncUserDocumentDecl(kind=kind, suffix=suffix))
+
+    sync_session_docs: list[SyncSessionDocumentDecl] = []
+    for item in raw.get("sync_session_documents") or ():
+        if not isinstance(item, dict):
+            raise ValueError("plugin.toml core.sync_session_documents 每项必须是表")
+        kind = str(item.get("kind") or "").strip()
+        rel_path = str(item.get("rel_path") or "").strip()
+        if not kind or not rel_path:
+            raise ValueError("plugin.toml core.sync_session_documents 缺少 kind 或 rel_path")
+        sync_session_docs.append(
+            SyncSessionDocumentDecl(
+                kind=kind,
+                rel_path=rel_path,
+                conflict_copy=bool(item.get("conflict_copy", True)),
+            )
+        )
+
+    raw_offline = raw.get("offline") or {}
+    if not isinstance(raw_offline, dict):
+        raise ValueError("plugin.toml core.offline 必须是表")
+    offline_db_files = _str_tuple(raw_offline.get("database_files"), field_name="core.offline.database_files")
+    offline_session_files = _ref_tuple(
+        raw_offline.get("session_files"), plugin_id, field_name="core.offline.session_files"
+    )
+    offline_static_session_files = _str_tuple(
+        raw_offline.get("static_session_files"), field_name="core.offline.static_session_files"
+    )
+
+    raw_history = raw.get("history") or {}
+    if not isinstance(raw_history, dict):
+        raise ValueError("plugin.toml core.history 必须是表")
+    history_channels = _ref_tuple(
+        raw_history.get("channels"), plugin_id, field_name="core.history.channels"
+    )
+
+    control_actions: list[ControlActionDecl] = []
+    for item in raw.get("control_actions") or ():
+        if not isinstance(item, dict):
+            raise ValueError("plugin.toml core.control_actions 每项必须是表")
+        name = str(item.get("name") or "").strip()
+        handler = _resolve_module_ref(str(item.get("handler") or ""), plugin_id)
+        if not name or not handler:
+            raise ValueError("plugin.toml core.control_actions 缺少 name 或 handler")
+        control_actions.append(
+            ControlActionDecl(
+                name=name,
+                handler=handler,
+                summary=str(item.get("summary") or "").strip(),
+                headless_supported=bool(item.get("headless_supported", True)),
+            )
+        )
+
+    raw_lifecycle = raw.get("lifecycle") or {}
+    if not isinstance(raw_lifecycle, dict):
+        raise ValueError("plugin.toml core.lifecycle 必须是表")
+
+    return CoreHooksDecl(
+        workflows=workflows,
+        builtin_modules=_ref_tuple(raw.get("builtin_modules"), plugin_id, field_name="core.builtin_modules"),
+        recognizers=_ref_tuple(raw.get("recognizers"), plugin_id, field_name="core.recognizers"),
+        profile_period_modules=_ref_tuple(
+            raw.get("profile_period_modules"), plugin_id, field_name="core.profile_period_modules"
+        ),
+        profile_periods=tuple(profile_periods),
+        telemetry_modules=_ref_tuple(
+            raw.get("telemetry_modules"), plugin_id, field_name="core.telemetry_modules"
+        ),
+        telemetry_schemas=_ref_tuple(
+            raw.get("telemetry_schemas"), plugin_id, field_name="core.telemetry_schemas"
+        ),
+        telemetry_disclosures=tuple(disclosures),
+        sync_document_modules=_ref_tuple(
+            raw.get("sync_document_modules"), plugin_id, field_name="core.sync_document_modules"
+        ),
+        sync_user_documents=tuple(sync_user_docs),
+        sync_session_documents=tuple(sync_session_docs),
+        offline_database_files=offline_db_files,
+        offline_session_files=offline_session_files,
+        offline_static_session_files=offline_static_session_files,
+        history_channels=history_channels,
+        control_actions=tuple(control_actions),
+        on_startup=_ref_tuple(raw_lifecycle.get("on_startup"), plugin_id, field_name="core.lifecycle.on_startup"),
+        on_config_reload=_ref_tuple(
+            raw_lifecycle.get("on_config_reload"), plugin_id, field_name="core.lifecycle.on_config_reload"
+        ),
+        on_shutdown=_ref_tuple(raw_lifecycle.get("on_shutdown"), plugin_id, field_name="core.lifecycle.on_shutdown"),
+    )
+
+
+def _parse_tabs(raw: Any, plugin_id: str, *, field_name: str) -> tuple[TabDecl, ...]:
+    tabs: list[TabDecl] = []
+    for item in raw or ():
+        if not isinstance(item, dict):
+            raise ValueError(f"plugin.toml {field_name} 每项必须是表")
+        tab_id = str(item.get("id") or "").strip()
+        label = str(item.get("label") or "").strip()
+        builder = _resolve_module_ref(str(item.get("builder") or ""), plugin_id)
+        if not tab_id or not label or not builder:
+            raise ValueError(f"plugin.toml {field_name} 缺少 id、label 或 builder")
+        tabs.append(
+            TabDecl(
+                id=tab_id,
+                label=label,
+                builder=builder,
+                order=int(item.get("order", 100)),
+            )
+        )
+    return tuple(tabs)
+
+
+def _parse_ui_hooks(raw: Any, plugin_id: str) -> UIHooksDecl:
+    if raw is None:
+        return UIHooksDecl()
+    if not isinstance(raw, dict):
+        raise ValueError("plugin.toml ui 必须是表")
+
+    branding: WindowBranding | None = None
+    raw_branding = raw.get("branding")
+    if raw_branding is not None:
+        if not isinstance(raw_branding, dict):
+            raise ValueError("plugin.toml ui.branding 必须是表")
+        title = str(raw_branding.get("title") or "").strip()
+        if not title:
+            raise ValueError("plugin.toml ui.branding 缺少 title")
+        branding = WindowBranding(
+            title=title,
+            priority=int(raw_branding.get("priority", 0)),
+            short_name=str(raw_branding.get("short_name") or "").strip(),
+            include_version=bool(raw_branding.get("include_version", True)),
+            plugin_id=plugin_id,
+        )
+
+    raw_lifecycle = raw.get("lifecycle") or {}
+    if not isinstance(raw_lifecycle, dict):
+        raise ValueError("plugin.toml ui.lifecycle 必须是表")
+
+    return UIHooksDecl(
+        branding=branding,
+        left_tabs=_parse_tabs(raw.get("left_tabs"), plugin_id, field_name="ui.left_tabs"),
+        right_tabs=_parse_tabs(raw.get("right_tabs"), plugin_id, field_name="ui.right_tabs"),
+        menu_builders=_ref_tuple(raw.get("menu_builders"), plugin_id, field_name="ui.menu_builders"),
+        theme_stylesheets=_ref_tuple(
+            raw.get("theme_stylesheets"), plugin_id, field_name="ui.theme_stylesheets"
+        ),
+        on_window_ready=_ref_tuple(
+            raw_lifecycle.get("on_window_ready"), plugin_id, field_name="ui.lifecycle.on_window_ready"
+        ),
+        on_window_closing=_ref_tuple(
+            raw_lifecycle.get("on_window_closing"), plugin_id, field_name="ui.lifecycle.on_window_closing"
+        ),
+        on_window_cleanup=_ref_tuple(
+            raw_lifecycle.get("on_window_cleanup"), plugin_id, field_name="ui.lifecycle.on_window_cleanup"
+        ),
+    )
 
 
 def parse_manifest_toml(
@@ -172,7 +521,7 @@ def parse_manifest_toml(
         raise ValueError(f"plugin.toml 缺少合法插件 id: {raw_id!r}")
 
     schema_version = int(data.get("schema_version", 1))
-    if schema_version != 1:
+    if schema_version not in (1, 2):
         raise ValueError(f"不支持的 plugin.toml schema_version: {schema_version}")
 
     raw_ep = data.get("entrypoints") or {}
@@ -180,18 +529,18 @@ def parse_manifest_toml(
         raise ValueError("plugin.toml entrypoints 必须是表")
 
     entrypoints = PluginEntrypoints(
-        config_policy=str(raw_ep.get("config_policy") or "").strip(),
-        core=str(raw_ep.get("core") or "").strip(),
-        ui=str(raw_ep.get("ui") or "").strip(),
+        config_policy=_resolve_module_ref(str(raw_ep.get("config_policy") or ""), raw_id),
+        core=_resolve_module_ref(str(raw_ep.get("core") or ""), raw_id),
+        ui=_resolve_module_ref(str(raw_ep.get("ui") or ""), raw_id),
     )
 
-    requires = tuple(str(x).strip() for x in (data.get("requires") or ()) if str(x).strip())
-    after = tuple(str(x).strip() for x in (data.get("after") or ()) if str(x).strip())
+    requires = _str_tuple(data.get("requires"), field_name="requires")
+    after = _str_tuple(data.get("after"), field_name="after")
     raw_envs = data.get("environments")
     if raw_envs is None:
         environments: tuple[str, ...] = ("desktop", "headless", "ondevice")
     else:
-        environments = tuple(str(x).strip() for x in raw_envs if str(x).strip())
+        environments = _str_tuple(raw_envs, field_name="environments")
 
     raw_i18n = data.get("i18n_dir")
     i18n_dir = str(raw_i18n).strip() if raw_i18n is not None and str(raw_i18n).strip() else None
@@ -203,10 +552,12 @@ def parse_manifest_toml(
     if tier not in {"public", "member"}:
         raise ValueError(f"plugin.toml 的 tier 必须是 'public' 或 'member': {tier!r}")
 
-    required_features = tuple(
-        str(x).strip() for x in (data.get("required_features") or ()) if str(x).strip()
-    )
+    required_features = _str_tuple(data.get("required_features"), field_name="required_features")
     abi = str(data.get("abi") or "py3-none-any").strip() or "py3-none-any"
+
+    config_policy = _parse_config_policy(data.get("config_policy"))
+    core_hooks = _parse_core_hooks(data.get("core"), raw_id)
+    ui_hooks = _parse_ui_hooks(data.get("ui"), raw_id)
 
     return PluginManifest(
         id=raw_id,
@@ -225,6 +576,9 @@ def parse_manifest_toml(
         environments=environments,
         i18n_dir=i18n_dir,
         entrypoints=entrypoints,
+        config_policy=config_policy,
+        core=core_hooks,
+        ui=ui_hooks,
         root_path=root_path,
         source=source,
     )

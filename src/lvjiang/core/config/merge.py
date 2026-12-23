@@ -14,7 +14,7 @@ system 为已安装的官方内容，local 为用户覆盖。一物一文件的�
 
 **本模块不认识任何插件领域词汇**：插件私有的登记表路径、受保护列表由插件经
 :func:`register_registry_list_paths` / :func:`register_protected_list_paths`
-自己声明（``AppHooks.config_policy_modules`` import 即注册）。
+自己声明（``plugin.toml`` 的 ``[config_policy]`` 或 ``entrypoints.config_policy``）。
 
 这里的函数都不碰文件与数据库：入参是已解析的 dict/list，出参是新对象。
 """
@@ -48,8 +48,8 @@ _REGISTRY_KEYS = (ADDED_KEY, REMOVED_KEY, ORDER_KEY)
 #: `scenes.yaml`（跨插件通用的场景注册表）。插件私有配置文件（如燕云的
 #: `yysls/tune_config.yaml`）的登记表路径由插件自己经
 #: :func:`register_registry_list_paths` 声明——见
-#: `apps/yysls/config/merge_policy.py`，经 `AppHooks.config_policy_modules`
-#: 「import 即注册」接入（同 `builtin_modules`/`telemetry_modules` 的约定）。
+#: `apps/yysls/config/merge_policy.py`，由清单的
+#: ``entrypoints.config_policy`` 在加载配置策略时调用。
 REGISTRY_LIST_PATHS: dict[str, tuple[str, ...]] = {
     # 场景/布局注册表已是目录化结构（scenes/、layouts/ 一物一文件），
     # namespace 优先级链（system > local）取代了聚合文件 diff，见
@@ -101,8 +101,7 @@ def _identity_for(path: str, identity: dict[str, str] | None) -> str | None:
 def register_registry_list_paths(rel_path: str, paths: tuple[str, ...]) -> None:
     """供插件声明自己私有配置文件里的「注册表列表」路径（见上）。
 
-    插件在自己的配置模块顶层调用本函数（经 `AppHooks.config_policy_modules`
-    在插件加载时 import 触发），而不是把路径写进本文件的常量表——
+    插件在配置策略入口里调用本函数，而不是把路径写进本文件的常量表。
     core.config 不应该认识任何插件领域词汇。
     """
     REGISTRY_LIST_PATHS[rel_path] = tuple(paths)

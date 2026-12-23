@@ -9,8 +9,13 @@ from typing import Any
 
 from loguru import logger
 
-from .contracts import InstalledPluginInfo, LoadedPlugin, PluginManifest
-from .hooks import AppHooks
+from .contracts import (
+    ControlActionSpec,
+    InstalledPluginInfo,
+    LoadedPlugin,
+    PluginManifest,
+    TabContribution,
+)
 from .host import PluginHost
 from .manifest import check_manifest_compatibility, discover_manifest
 from .registrar import (
@@ -26,14 +31,24 @@ class PluginPlanItem:
     spec: str
     id: str
     is_explicit: bool
-    manifest: PluginManifest | None = None
-    legacy_hooks: AppHooks | None = None
+    manifest: PluginManifest
 
 
 @dataclass(frozen=True)
 class PluginPlan:
     environment: str
     items: tuple[PluginPlanItem, ...]
+
+
+def _resolve_symbol(ref: str) -> Any:
+    if ":" not in ref:
+        raise RuntimeError(f"插件符号引用必须为 'module.path:attr' 形式: {ref!r}")
+    mod_path, attr = ref.split(":", 1)
+    module = importlib.import_module(mod_path)
+    obj = getattr(module, attr, None)
+    if obj is None:
+        raise RuntimeError(f"插件符号 {ref!r} 不存在")
+    return obj
 
 
 def _resolve_callable(entrypoint: str) -> Callable[..., Any]:
@@ -46,6 +61,166 @@ def _resolve_callable(entrypoint: str) -> Callable[..., Any]:
     if not callable(fn):
         raise RuntimeError(f"插件入口 {entrypoint!r} 不可调用")
     return fn
+
+
+class _LazyCallable:
+    def __init__(self, target: str) -> None:
+        self._target = target
+        self._resolved: Callable[..., Any] | None = None
+
+    @property
+    def target(self) -> str:
+        return self._target
+
+    def resolve(self) -> Callable[..., Any]:
+        if self._resolved is None:
+            self._resolved = _resolve_callable(self._target)
+        return self._resolved
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        return self.resolve()(*args, **kwargs)
+
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, _LazyCallable):
+            return self._target == other._target
+        return NotImplemented
+
+    def __hash__(self) -> int:
+        return hash(self._target)
+
+    def __repr__(self) -> str:
+        return f"_LazyCallable({self._target!r})"
+
+
+def apply_manifest_config_policy(
+    manifest: PluginManifest,
+    registrar: ConfigPolicyRegistrar,
+) -> None:
+    """将 ``plugin.toml`` 中的 ``[config_policy]`` 声明写入配置策略注册器。"""
+    decl = manifest.config_policy
+    for prot in decl.protected_lists:
+        registrar.protect_list(prot.path, dict(prot.fields))
+    for reg in decl.registry_lists:
+        registrar.registry_list(
+            reg.path,
+            reg.paths,
+            identity=dict(reg.identity) if reg.identity else None,
+        )
+    for rel_path in decl.versioned_files:
+        registrar.versioned_file(rel_path)
+    for vdir in decl.versioned_dirs:
+        registrar.versioned_dir(
+            vdir.path,
+            vdir.pattern,
+            depth=vdir.depth,
+            has_content_version=vdir.has_content_version,
+        )
+
+
+def apply_manifest_core(
+    manifest: PluginManifest,
+    buffer: PluginContributionBuffer,
+) -> None:
+    """将 ``plugin.toml`` 中的 ``[core]`` 声明填充到核心贡献缓冲（零 Qt 依赖）。"""
+    decl = manifest.core
+    for wf_name, cls_path in decl.workflows:
+        buffer.workflows[wf_name] = cls_path.replace(":", ".")
+    for mod in decl.builtin_modules:
+        if mod not in buffer.builtin_modules:
+            buffer.builtin_modules.append(mod)
+    for rec_ref in decl.recognizers:
+        cls = _resolve_symbol(rec_ref)
+        buffer.recognizer_classes.append(cls)
+    for mod in decl.profile_period_modules:
+        if mod not in buffer.profile_period_modules:
+            buffer.profile_period_modules.append(mod)
+    for period in decl.profile_periods:
+        buffer.profile_periods.append(
+            (period.name, _resolve_callable(period.resolver), period.label)
+        )
+    for mod in decl.telemetry_modules:
+        if mod not in buffer.telemetry_modules:
+            buffer.telemetry_modules.append(mod)
+    for schema_ref in decl.telemetry_schemas:
+        buffer.telemetry_schemas.append(_resolve_symbol(schema_ref))
+    buffer.telemetry_disclosures.extend(decl.telemetry_disclosures)
+    for mod in decl.sync_document_modules:
+        if mod not in buffer.sync_document_modules:
+            buffer.sync_document_modules.append(mod)
+    for user_doc in decl.sync_user_documents:
+        buffer.sync_user_documents.append((user_doc.kind, user_doc.suffix))
+    for sess_doc in decl.sync_session_documents:
+        buffer.sync_session_documents.append(
+            (sess_doc.kind, sess_doc.rel_path, sess_doc.conflict_copy)
+        )
+    for db_name in decl.offline_database_files:
+        if db_name and db_name not in buffer.offline_database_files:
+            buffer.offline_database_files.append(db_name)
+    for factory_ref in decl.offline_session_files:
+        buffer.offline_session_files.append(_LazyCallable(factory_ref))
+    if decl.offline_static_session_files:
+        static_files = decl.offline_static_session_files
+
+        def _static_session_files(files: tuple[str, ...] = static_files) -> tuple[str, ...]:
+            return files
+
+        buffer.offline_session_files.append(_static_session_files)
+    for ch_ref in decl.history_channels:
+        buffer.history_channels.append(_LazyCallable(ch_ref))
+    for action in decl.control_actions:
+        buffer.control_actions[action.name] = ControlActionSpec(
+            name=action.name,
+            handler=_LazyCallable(action.handler),
+            summary=action.summary,
+            plugin_id=manifest.id,
+            headless_supported=action.headless_supported,
+        )
+    for cb_ref in decl.on_startup:
+        buffer.startup_callbacks.append(_LazyCallable(cb_ref))
+    for cb_ref in decl.on_config_reload:
+        buffer.config_reload_callbacks.append(_LazyCallable(cb_ref))
+    for cb_ref in decl.on_shutdown:
+        buffer.shutdown_callbacks.append(_LazyCallable(cb_ref))
+
+
+def apply_manifest_ui(
+    manifest: PluginManifest,
+    buffer: PluginContributionBuffer,
+) -> None:
+    """将 ``plugin.toml`` 中的 ``[ui]`` 声明填充到桌面 UI 贡献缓冲（回调懒解析）。"""
+    decl = manifest.ui
+    if decl.branding is not None:
+        buffer.branding = decl.branding
+    for tab in decl.left_tabs:
+        buffer.left_tabs.append(
+            TabContribution(
+                id=tab.id,
+                label=tab.label,
+                builder=_LazyCallable(tab.builder),
+                order=tab.order,
+                plugin_id=manifest.id,
+            )
+        )
+    for tab in decl.right_tabs:
+        buffer.right_tabs.append(
+            TabContribution(
+                id=tab.id,
+                label=tab.label,
+                builder=_LazyCallable(tab.builder),
+                order=tab.order,
+                plugin_id=manifest.id,
+            )
+        )
+    for ref in decl.menu_builders:
+        buffer.menu_builders.append(_LazyCallable(ref))
+    for ref in decl.theme_stylesheets:
+        buffer.theme_stylesheet_builders.append(_LazyCallable(ref))
+    for ref in decl.on_window_ready:
+        buffer.window_ready_callbacks.append(_LazyCallable(ref))
+    for ref in decl.on_window_closing:
+        buffer.window_close_guards.append(_LazyCallable(ref))
+    for ref in decl.on_window_cleanup:
+        buffer.window_cleanup_callbacks.append(_LazyCallable(ref))
 
 
 def _ensure_mounted(item: PluginPlanItem) -> None:
@@ -62,7 +237,7 @@ def _ensure_mounted(item: PluginPlanItem) -> None:
     from .bundle import abi_compatible
     from .store import active_managed_plugin_dir
 
-    if item.manifest is not None and not abi_compatible(item.manifest.abi):
+    if not abi_compatible(item.manifest.abi):
         raise RuntimeError(
             f"插件 {item.manifest.id!r} 的 ABI ({item.manifest.abi}) 与当前平台不兼容"
         )
@@ -87,13 +262,14 @@ def _ensure_mounted(item: PluginPlanItem) -> None:
                     mounted_dir = materialize(name, archive, root=_DEFAULT_PLUGINS_ROOT)
                     _mount_app(name, mounted_dir)
 
-    if mounted_dir is not None and item.manifest is not None and item.manifest.vendor_dir:
+    if mounted_dir is not None and item.manifest.vendor_dir:
         vendor_path = mounted_dir / item.manifest.vendor_dir
         if vendor_path.is_dir():
             vendor_str = str(vendor_path)
             if vendor_str not in sys.path:
                 # 追加到 sys.path 末尾，保证宿主内置依赖优先级始终高于插件 _vendor
                 sys.path.append(vendor_str)
+
 
 def _record_or_raise(
     host: PluginHost,
@@ -124,16 +300,15 @@ def plan_plugins(
     disabled_ids: Iterable[str] = (),
     check_entitlement: Callable[[str], bool] | None = None,
 ) -> PluginPlan:
-    """发现插件清单、校验兼容性与环境、按依赖关系拓扑排序。
+    """发现插件 ``plugin.toml`` 清单、校验兼容性与环境、按依赖关系拓扑排序。
 
     ``disabled_ids`` 优先生效：命中停用列表的插件（含 ``--all-plugins`` 与
     显式 ``-reg``）直接跳过，不导入其 Python 代码；强依赖已停用插件的下游插件
-    同样按级联停用正常跳过（不记为故障）。
+    同样按级联停用正常跳过（不记为故障）。缺少 ``plugin.toml`` 的插件视为失败。
     """
     from . import (
         _DEFAULT_PLUGINS_ROOT,
         get_plugin_host,
-        load_app,
         order_plugins_by_dependencies,
         parse_app_spec,
     )
@@ -167,86 +342,65 @@ def plan_plugins(
             )
             continue
 
-        if manifest is not None:
-            if manifest.id in disabled_set:
-                logger.info("[plugin] 跳过已停用插件: {}", manifest.id)
-                target_host.record_skipped(
-                    manifest.id, spec, "已由用户配置停用", cause="disabled"
-                )
-                continue
-            incompat = check_manifest_compatibility(manifest)
-            if incompat is not None:
-                _record_or_raise(
-                    target_host,
-                    plugin_id=manifest.id,
-                    spec=spec,
-                    stage="compatibility",
-                    error=incompat,
-                    is_explicit=is_explicit,
-                    strict_explicit=strict_explicit,
-                )
-                continue
-            if environment not in manifest.environments:
-                logger.info(
-                    "[plugin] 插件 {} 不适用于当前环境 {}，跳过",
-                    manifest.id,
-                    environment,
-                )
-                continue
-            if manifest.required_features and (
-                manifest.source == "managed" or check_entitlement is not None
-            ):
-                if check_entitlement is not None:
-                    ent_check = check_entitlement
-                else:
-                    from ...core.license import has_feature as ent_check
-
-                missing_feats = [f for f in manifest.required_features if not ent_check(f)]
-                if missing_feats:
-                    reason = f"需要激活功能: {', '.join(missing_feats)}"
-                    logger.info("[plugin] 跳过未授权受管插件 {}（{}）", manifest.id, reason)
-                    target_host.record_skipped(
-                        manifest.id, spec, reason, cause="entitlement"
-                    )
-                    continue
-            candidates.append(
-                PluginPlanItem(
-                    spec=spec,
-                    id=manifest.id,
-                    is_explicit=is_explicit,
-                    manifest=manifest,
-                )
-            )
-            continue
-
-        try:
-            hooks = load_app(spec)
-        except Exception as exc:  # noqa: BLE001
+        if manifest is None:
             _record_or_raise(
                 target_host,
                 plugin_id=name,
                 spec=spec,
-                stage="load",
-                error=exc,
+                stage="manifest",
+                error=RuntimeError(f"插件 {name!r} 缺少 plugin.toml 清单"),
                 is_explicit=is_explicit,
                 strict_explicit=strict_explicit,
             )
             continue
 
-        hooks_id = hooks.id or name
-        if hooks_id in disabled_set:
-            logger.info("[plugin] 跳过已停用插件: {}", hooks_id)
+        if manifest.id in disabled_set:
+            logger.info("[plugin] 跳过已停用插件: {}", manifest.id)
             target_host.record_skipped(
-                hooks_id, spec, "已由用户配置停用", cause="disabled"
+                manifest.id, spec, "已由用户配置停用", cause="disabled"
             )
             continue
+        incompat = check_manifest_compatibility(manifest)
+        if incompat is not None:
+            _record_or_raise(
+                target_host,
+                plugin_id=manifest.id,
+                spec=spec,
+                stage="compatibility",
+                error=incompat,
+                is_explicit=is_explicit,
+                strict_explicit=strict_explicit,
+            )
+            continue
+        if environment not in manifest.environments:
+            logger.info(
+                "[plugin] 插件 {} 不适用于当前环境 {}，跳过",
+                manifest.id,
+                environment,
+            )
+            continue
+        if manifest.required_features and (
+            manifest.source == "managed" or check_entitlement is not None
+        ):
+            if check_entitlement is not None:
+                ent_check = check_entitlement
+            else:
+                from ...core.license import has_feature as ent_check
 
+            missing_feats = [f for f in manifest.required_features if not ent_check(f)]
+            if missing_feats:
+                reason = f"需要激活功能: {', '.join(missing_feats)}"
+                logger.info("[plugin] 跳过未授权受管插件 {}（{}）", manifest.id, reason)
+                target_host.record_skipped(
+                    manifest.id, spec, reason, cause="entitlement"
+                )
+                continue
         candidates.append(
             PluginPlanItem(
                 spec=spec,
-                id=hooks_id,
+                id=manifest.id,
                 is_explicit=is_explicit,
-                legacy_hooks=hooks,
+                manifest=manifest,
             )
         )
 
@@ -260,13 +414,7 @@ def plan_plugins(
         dropped = False
         kept: list[PluginPlanItem] = []
         for item in valid:
-            reqs = (
-                item.manifest.requires
-                if item.manifest is not None
-                else item.legacy_hooks.requires_app_ids
-                if item.legacy_hooks is not None
-                else ()
-            )
+            reqs = item.manifest.requires
             disabled_reqs = [req for req in reqs if req in disabled_effective]
             if disabled_reqs:
                 reason = f"依赖插件已停用: {', '.join(disabled_reqs)}"
@@ -305,14 +453,8 @@ def plan_plugins(
     ordered = order_plugins_by_dependencies(
         valid,
         get_id=lambda item: item.id,
-        get_requires=lambda item: (
-            item.manifest.requires
-            if item.manifest is not None
-            else item.legacy_hooks.requires_app_ids
-            if item.legacy_hooks is not None
-            else ()
-        ),
-        get_after=lambda item: item.manifest.after if item.manifest is not None else (),
+        get_requires=lambda item: item.manifest.requires,
+        get_after=lambda item: item.manifest.after,
         already_loaded=already_loaded,
     )
     return PluginPlan(environment=environment, items=tuple(ordered))
@@ -324,7 +466,7 @@ def preload_plugin_i18n(plan: PluginPlan) -> None:
 
     for item in plan.items:
         directory: Path | None = None
-        if item.manifest is not None and item.manifest.i18n_dir:
+        if item.manifest.i18n_dir:
             if item.manifest.source == "external_zip":
                 _ensure_mounted(item)
                 from . import _DEFAULT_PLUGINS_ROOT
@@ -332,8 +474,6 @@ def preload_plugin_i18n(plan: PluginPlan) -> None:
                 directory = _DEFAULT_PLUGINS_ROOT / item.id / item.manifest.i18n_dir
             elif item.manifest.root_path is not None:
                 directory = item.manifest.root_path / item.manifest.i18n_dir
-        elif item.legacy_hooks is not None:
-            directory = item.legacy_hooks.i18n_directory
         try:
             load_app_i18n(item.id, directory=directory)
         except Exception:  # noqa: BLE001
@@ -345,60 +485,49 @@ def load_core_plugins(
     *,
     host: PluginHost | None = None,
     strict_explicit: bool = True,
-) -> list[AppHooks]:
+) -> list[LoadedPlugin]:
     """阶段 B：按拓扑序装配全部插件的核心能力（零 Qt 依赖）。"""
     from . import get_plugin_host
 
     target_host = host or get_plugin_host()
     for item in plan.items:
         logger.info("加载插件: {}", item.spec)
-        if item.manifest is not None and item.manifest.entrypoints.core:
-            try:
-                _ensure_mounted(item)
-                if item.manifest.entrypoints.config_policy:
-                    cfg_fn = _resolve_callable(item.manifest.entrypoints.config_policy)
-                    cfg_fn(ConfigPolicyRegistrar(item.manifest.id))
+        try:
+            _ensure_mounted(item)
+            cfg_registrar = ConfigPolicyRegistrar(item.manifest.id)
+            if not item.manifest.config_policy.is_empty:
+                apply_manifest_config_policy(item.manifest, cfg_registrar)
+            if item.manifest.entrypoints.config_policy:
+                cfg_fn = _resolve_callable(item.manifest.entrypoints.config_policy)
+                cfg_fn(cfg_registrar)
+
+            buf = PluginContributionBuffer(plugin_id=item.manifest.id)
+            apply_manifest_core(item.manifest, buf)
+            if item.manifest.entrypoints.core:
                 fn = _resolve_callable(item.manifest.entrypoints.core)
-                buf = PluginContributionBuffer(plugin_id=item.manifest.id)
                 ctx = PluginContext(item.manifest.id, buf, target_host.capabilities)
                 fn(ctx)
-                loaded = LoadedPlugin(
-                    id=item.manifest.id,
-                    name=item.manifest.name,
-                    version=item.manifest.version,
-                    source=item.manifest.source,
-                    api_version=item.manifest.plugin_api,
-                    manifest=item.manifest,
-                )
-                target_host.commit_buffer(buf, loaded)
-            except Exception as exc:  # noqa: BLE001
-                _record_or_raise(
-                    target_host,
-                    plugin_id=item.id,
-                    spec=item.spec,
-                    stage="core",
-                    error=exc,
-                    is_explicit=item.is_explicit,
-                    strict_explicit=strict_explicit,
-                )
-        elif item.manifest is None and item.legacy_hooks is not None:
-            try:
-                target_host.register_legacy_hooks(
-                    item.legacy_hooks,
-                    manifest=item.manifest,
-                    source="legacy",
-                )
-            except Exception as exc:  # noqa: BLE001
-                _record_or_raise(
-                    target_host,
-                    plugin_id=item.id,
-                    spec=item.spec,
-                    stage="core",
-                    error=exc,
-                    is_explicit=item.is_explicit,
-                    strict_explicit=strict_explicit,
-                )
-    return list(target_host.hooks())
+
+            loaded = LoadedPlugin(
+                id=item.manifest.id,
+                name=item.manifest.name,
+                version=item.manifest.version,
+                source=item.manifest.source,
+                api_version=item.manifest.plugin_api,
+                manifest=item.manifest,
+            )
+            target_host.commit_buffer(buf, loaded)
+        except Exception as exc:  # noqa: BLE001
+            _record_or_raise(
+                target_host,
+                plugin_id=item.id,
+                spec=item.spec,
+                stage="core",
+                error=exc,
+                is_explicit=item.is_explicit,
+                strict_explicit=strict_explicit,
+            )
+    return list(target_host.loaded_plugins())
 
 
 def inspect_installed_plugins(
@@ -418,7 +547,6 @@ def inspect_installed_plugins(
 
     target_host = host or get_plugin_host()
     loaded_by_id = {item.id: item for item in target_host.loaded_plugins() if item.id}
-    hooks_by_id = {item.id: item for item in target_host.hooks() if item.id}
     builtins = set(builtin_app_ids())
 
     specs_by_id: dict[str, str] = {}
@@ -477,15 +605,15 @@ def inspect_installed_plugins(
             continue
 
         loaded = loaded_by_id.get(pid)
-        legacy_hooks = hooks_by_id.get(pid)
         if loaded is not None:
             _record(
                 InstalledPluginInfo(
                     id=pid,
                     name=loaded.name or pid,
                     version=loaded.version or "0.0.0",
-                    source=loaded.source or ("builtin" if pid in builtins else "legacy"),
-                    requires=legacy_hooks.requires_app_ids if legacy_hooks else (),
+                    source=loaded.source or ("builtin" if pid in builtins else "external_dir"),
+                    requires=loaded.manifest.requires if loaded.manifest else (),
+                    after=loaded.manifest.after if loaded.manifest else (),
                     spec=spec,
                     manifest=loaded.manifest,
                 )
@@ -525,16 +653,21 @@ def load_ui_plugins(
     target_host = host or get_plugin_host()
     loaded_ids = set(target_host.app_ids())
     for item in plan.items:
-        if item.manifest is None or not item.manifest.entrypoints.ui:
+        has_ui_decl = not item.manifest.ui.is_empty
+        has_ui_ep = bool(item.manifest.entrypoints.ui)
+        if not has_ui_decl and not has_ui_ep:
             continue
         if item.manifest.id not in loaded_ids:
             continue
         try:
             _ensure_mounted(item)
-            fn = _resolve_callable(item.manifest.entrypoints.ui)
             buf = PluginContributionBuffer(plugin_id=item.manifest.id)
-            ui_ctx = PluginUIContext(item.manifest.id, buf, target_host.capabilities)
-            fn(ui_ctx)
+            if has_ui_decl:
+                apply_manifest_ui(item.manifest, buf)
+            if has_ui_ep:
+                fn = _resolve_callable(item.manifest.entrypoints.ui)
+                ui_ctx = PluginUIContext(item.manifest.id, buf, target_host.capabilities)
+                fn(ui_ctx)
             target_host.commit_ui_buffer(item.manifest.id, buf)
         except Exception as exc:  # noqa: BLE001
             _record_or_raise(

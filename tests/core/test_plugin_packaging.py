@@ -11,7 +11,7 @@ import zipfile
 from pathlib import Path
 
 import lvjiang.runtime.plugins as apps
-from lvjiang.runtime.plugins import load_app
+from lvjiang.runtime.plugins import PluginHost, load_core_plugins, plan_plugins
 
 _BUILDER = Path(__file__).parents[2] / "packaging" / "build_plugins.py"
 
@@ -29,14 +29,10 @@ def _write_plugin(root: Path, name: str) -> Path:
     (directory / "i18n").mkdir(parents=True)
     (directory / "__pycache__").mkdir()
     (directory / "plugin.toml").write_text(
-        f'schema_version = 1\nid = "{name}"\nname = "{name}"\nplugin_api = 2\n',
+        f'schema_version = 2\nid = "{name}"\nname = "{name}"\nplugin_api = 2\n',
         encoding="utf-8",
     )
-    (directory / "__init__.py").write_text(
-        "from lvjiang.apps.base import AppHooks\n\n"
-        f"hooks = AppHooks(id={name!r})\n",
-        encoding="utf-8",
-    )
+    (directory / "__init__.py").write_text('"""Packaged plugin."""\n', encoding="utf-8")
     (directory / "i18n" / "zh_CN.yaml").write_text("meta:\n  locale: zh_CN\n",
                                                   encoding="utf-8")
     (directory / "__pycache__" / "stale.cpython-312.pyc").write_bytes(b"stale")
@@ -76,6 +72,9 @@ def test_archive_built_for_release_loads_in_host(tmp_path, monkeypatch):
     monkeypatch.setattr(apps, "_DEFAULT_PLUGINS_ROOT", tmp_path / "plugins")
     monkeypatch.delitem(sys.modules, "lvjiang.apps.shipped_plugin", raising=False)
 
-    assert load_app("shipped_plugin").id == "shipped_plugin"
     manifest = apps.discover_manifest("shipped_plugin")
     assert manifest is not None and manifest.id == "shipped_plugin"
+    host = PluginHost()
+    plan = plan_plugins(["shipped_plugin"], explicit_specs=["shipped_plugin"], host=host)
+    load_core_plugins(plan, host=host)
+    assert host.app_ids() == ("shipped_plugin",)

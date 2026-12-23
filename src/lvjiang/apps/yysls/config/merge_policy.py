@@ -4,9 +4,8 @@ core.config 是通用引擎模块，不认识游戏领域词汇。`weapon_types`
 `yysls/tuning_rules/` 的加载与校验类型，都是纯燕云业务知识，不该写进
 `core/config/` 的常量表。
 
-本模块经 `AppHooks.config_policy_modules`「import 即注册」触发（同
-`builtin_modules`/`telemetry_modules` 的约定，见 `apps/yysls/__init__.py`），
-在插件加载时把这些声明登记到 resolver 里；import 之外不做任何事。
+由 `plugin.toml` 的 `entrypoints.config_policy` 在加载配置策略时调用
+`register`。导入本模块不会登记。
 """
 from __future__ import annotations
 
@@ -38,6 +37,3 @@ def register(cfg: ConfigPolicyRegistrar) -> None:
     cfg.versioned_file(LINGER_FILE)
     cfg.versioned_dir("yysls/graduation", "*.json", depth=2)
     cfg.versioned_dir("yysls/base_attributes", "*.yaml", depth=1)
-
-
-register(ConfigPolicyRegistrar("yysls"))

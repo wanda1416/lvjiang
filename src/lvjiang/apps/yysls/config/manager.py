@@ -426,3 +426,17 @@ def reset_game_config() -> None:
     """重置全局 GameConfigManager 单例（测试隔离用）"""
     global _instance
     _instance = None
+
+
+def reload_configuration() -> None:
+    """重载燕云配置与派生模型缓存（由插件生命周期 on_config_reload 触发）。"""
+    from ..core.attr_model.manager import invalidate_attr_model_cache
+    from ..core.damage.manager import invalidate_damage_model_cache
+    from ..core.graduation.model_registry import invalidate_model_registry
+    from .session_node import reset_session_storage
+
+    reset_game_config()
+    reset_session_storage()
+    invalidate_model_registry()
+    invalidate_attr_model_cache()
+    invalidate_damage_model_cache()

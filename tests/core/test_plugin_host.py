@@ -1,11 +1,10 @@
-"""PluginHost 强类型契约、归属追踪、事务回滚与 v1 兼容适配回归。"""
+"""PluginHost 强类型契约、归属追踪与事务回滚回归。"""
 from __future__ import annotations
 
 import pytest
 
 from lvjiang.runtime.plugins import (
     PLUGIN_API_VERSION,
-    AppHooks,
     LoadedPlugin,
     PluginContext,
     PluginHost,
@@ -73,18 +72,21 @@ def test_plugin_host_rolls_back_atomically_on_failure():
 
 def test_plugin_host_rejects_cross_plugin_tab_and_action_conflicts():
     host = PluginHost()
-    host.register_legacy_hooks(
-        AppHooks(
-            id="first",
-            control_action_handlers={"shared_act": lambda _p, **_k: {"ok": True}},
-        )
+    first_buf = PluginContributionBuffer(plugin_id="first")
+    PluginContext("first", first_buf).control.register_action(
+        "shared_act", lambda _p, **_k: {"ok": True}
+    )
+    host.commit_buffer(
+        first_buf, LoadedPlugin(id="first", name="First", version="1.0.0", source="test", api_version=2)
+    )
+
+    second_buf = PluginContributionBuffer(plugin_id="second")
+    PluginContext("second", second_buf).control.register_action(
+        "shared_act", lambda _p, **_k: {"ok": True}
     )
     with pytest.raises(RuntimeError, match="first"):
-        host.register_legacy_hooks(
-            AppHooks(
-                id="second",
-                control_action_handlers={"shared_act": lambda _p, **_k: {"ok": True}},
-            )
+        host.commit_buffer(
+            second_buf, LoadedPlugin(id="second", name="Second", version="1.0.0", source="test", api_version=2)
         )
 
     buf1 = PluginContributionBuffer(plugin_id="p1")

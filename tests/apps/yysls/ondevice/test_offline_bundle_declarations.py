@@ -5,13 +5,15 @@
 """
 import zipfile
 
-from lvjiang.apps import yysls
 from lvjiang.runtime.offline_bundle import build_offline_bundle
-from tests.fake_plugin import use_registered_hooks
+from lvjiang.runtime.plugins import PluginHost, load_core_plugins, plan_plugins
+from tests.fake_plugin import use_plugin_host
 
 
 def test_yysls_offline_declarations_select_its_own_files(monkeypatch, tmp_path):
-    use_registered_hooks(monkeypatch, yysls.hooks)
+    host = use_plugin_host(monkeypatch, PluginHost())
+    plan = plan_plugins(["yysls"], explicit_specs=["yysls"], host=host)
+    load_core_plugins(plan, host=host)
     source = tmp_path / "pc"
     (source / "config/system/layouts").mkdir(parents=True)
     (source / "config/system/layouts/android.yaml").write_text(

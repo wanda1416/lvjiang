@@ -4,12 +4,17 @@ import zipfile
 from contextlib import closing
 
 from lvjiang.runtime import offline_bundle
-from lvjiang.runtime.plugins import AppHooks
+from lvjiang.runtime.plugins import PluginHost
+from tests.fake_plugin import register_fake_plugin, use_plugin_host
 
 
 def test_database_selection_uses_plugin_declarations(tmp_path, monkeypatch):
-    hooks = (AppHooks(id="sample", offline_database_files=("sample.db",)),)
-    monkeypatch.setattr(offline_bundle, "get_registered_hooks", lambda: hooks)
+    host = use_plugin_host(monkeypatch, PluginHost())
+    register_fake_plugin(
+        host,
+        plugin_id="sample",
+        configure_core=lambda ctx: ctx.offline.add_database_files("sample.db"),
+    )
     config = tmp_path / "config"
     (config / "system/layouts").mkdir(parents=True)
     (config / "system/layouts/android.yaml").write_text(
@@ -28,7 +33,7 @@ def test_database_selection_uses_plugin_declarations(tmp_path, monkeypatch):
         # profile.db 属于账号云端的总览数据，永远不进离线包。
         assert "config/session/profile.db" not in package.namelist()
     # 未装配插件时不携带其声明的数据库。
-    monkeypatch.setattr(offline_bundle, "get_registered_hooks", tuple)
+    use_plugin_host(monkeypatch, PluginHost())
     offline_bundle.build_offline_bundle(tmp_path, archive, username="tester", layout="android")
     with zipfile.ZipFile(archive) as package:
         assert "config/session/sample.db" not in package.namelist()

@@ -22,6 +22,18 @@ DEFAULT_HOST_CAPABILITIES: frozenset[str] = frozenset({
 
 
 @dataclass(frozen=True)
+class TelemetryDisclosure:
+    """插件声明的数据用途；通用同意框负责统一呈现和授权。"""
+
+    title: str
+    purpose: str
+    collected: tuple[str, ...] = ()
+    excluded: tuple[str, ...] = ()
+    schema_names: tuple[str, ...] = ()
+    historical_upload_days: int | None = None
+
+
+@dataclass(frozen=True)
 class WindowBranding:
     """插件声明的窗口品牌信息（存中文原文，不在导入期翻译，不含版本号与状态后缀）。"""
 
@@ -56,7 +68,7 @@ class ControlActionSpec:
 
 @dataclass(frozen=True)
 class PluginEntrypoints:
-    """三阶段入口声明（``module.path:callable`` 或仅 ``module.path``）。"""
+    """三阶段可选逃生舱入口声明（``module.path:callable`` 或仅 ``module.path``）。"""
 
     config_policy: str = ""
     core: str = ""
@@ -64,8 +76,152 @@ class PluginEntrypoints:
 
 
 @dataclass(frozen=True)
+class VersionedDirDecl:
+    """``[config_policy]`` 中的版本化目录声明。"""
+
+    path: str
+    pattern: str
+    depth: int = 1
+    has_content_version: bool = True
+
+
+@dataclass(frozen=True)
+class ProtectedListDecl:
+    """``[config_policy]`` 中的受保护列表声明。"""
+
+    path: str
+    fields: tuple[tuple[str, str | None], ...] = ()
+
+
+@dataclass(frozen=True)
+class RegistryListDecl:
+    """``[config_policy]`` 中的登记表列表声明。"""
+
+    path: str
+    paths: tuple[str, ...] = ()
+    identity: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class ConfigPolicyDecl:
+    """``plugin.toml`` 阶段 A 声明式配置策略。"""
+
+    versioned_files: tuple[str, ...] = ()
+    versioned_dirs: tuple[VersionedDirDecl, ...] = ()
+    protected_lists: tuple[ProtectedListDecl, ...] = ()
+    registry_lists: tuple[RegistryListDecl, ...] = ()
+
+    @property
+    def is_empty(self) -> bool:
+        return not (
+            self.versioned_files
+            or self.versioned_dirs
+            or self.protected_lists
+            or self.registry_lists
+        )
+
+
+@dataclass(frozen=True)
+class ProfilePeriodDecl:
+    """``[core]`` 中的显式 Profile 周期声明。"""
+
+    name: str
+    resolver: str
+    label: str | None = None
+
+
+@dataclass(frozen=True)
+class SyncUserDocumentDecl:
+    """``[core]`` 中的账号用户级同步文档声明。"""
+
+    kind: str
+    suffix: str
+
+
+@dataclass(frozen=True)
+class SyncSessionDocumentDecl:
+    """``[core]`` 中的账号会话级同步文档声明。"""
+
+    kind: str
+    rel_path: str
+    conflict_copy: bool = True
+
+
+@dataclass(frozen=True)
+class ControlActionDecl:
+    """``[core]`` 中的本地控制面动作声明。"""
+
+    name: str
+    handler: str
+    summary: str = ""
+    headless_supported: bool = True
+
+
+@dataclass(frozen=True)
+class CoreHooksDecl:
+    """``plugin.toml`` 阶段 B 声明式核心扩展点（零 Qt 依赖）。"""
+
+    workflows: tuple[tuple[str, str], ...] = ()
+    builtin_modules: tuple[str, ...] = ()
+    recognizers: tuple[str, ...] = ()
+    profile_period_modules: tuple[str, ...] = ()
+    profile_periods: tuple[ProfilePeriodDecl, ...] = ()
+    telemetry_modules: tuple[str, ...] = ()
+    telemetry_schemas: tuple[str, ...] = ()
+    telemetry_disclosures: tuple[TelemetryDisclosure, ...] = ()
+    sync_document_modules: tuple[str, ...] = ()
+    sync_user_documents: tuple[SyncUserDocumentDecl, ...] = ()
+    sync_session_documents: tuple[SyncSessionDocumentDecl, ...] = ()
+    offline_database_files: tuple[str, ...] = ()
+    offline_session_files: tuple[str, ...] = ()
+    offline_static_session_files: tuple[str, ...] = ()
+    history_channels: tuple[str, ...] = ()
+    control_actions: tuple[ControlActionDecl, ...] = ()
+    on_startup: tuple[str, ...] = ()
+    on_config_reload: tuple[str, ...] = ()
+    on_shutdown: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class TabDecl:
+    """``[ui]`` 中的主窗口左右栏页签声明。"""
+
+    id: str
+    label: str
+    builder: str
+    order: int = 100
+
+
+@dataclass(frozen=True)
+class UIHooksDecl:
+    """``plugin.toml`` 阶段 C 声明式桌面 UI 扩展点（仅桌面端解析）。"""
+
+    branding: WindowBranding | None = None
+    left_tabs: tuple[TabDecl, ...] = ()
+    right_tabs: tuple[TabDecl, ...] = ()
+    menu_builders: tuple[str, ...] = ()
+    theme_stylesheets: tuple[str, ...] = ()
+    on_window_ready: tuple[str, ...] = ()
+    on_window_closing: tuple[str, ...] = ()
+    on_window_cleanup: tuple[str, ...] = ()
+
+    @property
+    def is_empty(self) -> bool:
+        return not (
+            self.branding is not None
+            or self.left_tabs
+            or self.right_tabs
+            or self.menu_builders
+            or self.theme_stylesheets
+            or self.on_window_ready
+            or self.on_window_closing
+            or self.on_window_cleanup
+        )
+
+
+@dataclass(frozen=True)
 class PluginManifest:
-    """插件静态清单（来自 ``plugin.toml``，或由旧版 ``AppHooks`` 派生）。"""
+    """插件静态清单（唯一声明真相，来自 ``plugin.toml``）。"""
 
     id: str
     name: str = ""
@@ -83,8 +239,12 @@ class PluginManifest:
     environments: tuple[str, ...] = ("desktop", "headless", "ondevice")
     i18n_dir: str | None = None
     entrypoints: PluginEntrypoints = field(default_factory=PluginEntrypoints)
+    config_policy: ConfigPolicyDecl = field(default_factory=ConfigPolicyDecl)
+    core: CoreHooksDecl = field(default_factory=CoreHooksDecl)
+    ui: UIHooksDecl = field(default_factory=UIHooksDecl)
     root_path: Path | None = None
-    source: str = "legacy"
+    source: str = "external_dir"
+
 
 @dataclass(frozen=True)
 class LoadedPlugin:

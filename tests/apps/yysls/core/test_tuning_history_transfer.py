@@ -12,7 +12,6 @@ from datetime import datetime
 
 import pytest
 
-from lvjiang.apps import yysls
 from lvjiang.apps.yysls.core.tuning_history.models import (
     TuningEquipmentResult,
     TuningRunSummary,
@@ -24,12 +23,15 @@ from lvjiang.core.history.daily import (
     TaskRunSession,
 )
 from lvjiang.core.history.transfer import export_history, import_history
-from tests.fake_plugin import use_registered_hooks
+from lvjiang.runtime.plugins import PluginHost, load_core_plugins, plan_plugins
+from tests.fake_plugin import use_plugin_host
 
 
 @pytest.fixture
 def histories(tmp_path, monkeypatch):
-    use_registered_hooks(monkeypatch, yysls.hooks)
+    host = use_plugin_host(monkeypatch, PluginHost())
+    plan = plan_plugins(["yysls"], explicit_specs=["yysls"], host=host)
+    load_core_plugins(plan, host=host)
     phone = tmp_path / "phone"
     pc = tmp_path / "pc"
     monkeypatch.setattr("lvjiang.constants.PROJECT_ROOT", phone)
@@ -130,7 +132,10 @@ def test_tuning_channel_declares_its_attachment_prefix(tmp_path):
     assert _attachment(tmp_path, "logs/tuning/report.md", prefixes)[0] == "logs/tuning/report.md"
 
 
-def test_plugin_hooks_expose_tuning_history_channel():
-    """插件通过 AppHooks.history_channels 声明调律历史类别。"""
-    assert yysls.hooks.history_channels is not None
-    assert [channel.key for channel in yysls.hooks.history_channels()] == ["yysls.tuning"]
+def test_plugin_manifest_exposes_tuning_history_channel():
+    """插件通过 plugin.toml [core.history] 声明调律历史类别。"""
+    host = PluginHost()
+    plan = plan_plugins(["yysls"], explicit_specs=["yysls"], host=host)
+    load_core_plugins(plan, host=host)
+    channels = [ch for factory in host.history_channel_factories() for ch in factory()]
+    assert [channel.key for channel in channels] == ["yysls.tuning"]

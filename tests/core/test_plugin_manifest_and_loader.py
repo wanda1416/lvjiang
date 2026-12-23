@@ -174,6 +174,29 @@ def test_zip_manifest_discovery_and_i18n_preloaded_before_core(tmp_path, monkeyp
         _cleanup_modules("zip_v2")
 
 
+def test_manifest_without_config_policy_does_not_import_plugin_code(tmp_path):
+    """有清单但没有 config_policy 的插件在策略阶段不导入插件代码。"""
+    pkg = tmp_path / "nocfg"
+    pkg.mkdir()
+    (pkg / "plugin.toml").write_text(
+        'schema_version = 2\n'
+        'id = "nocfg"\n'
+        'version = "1.0.0"\n'
+        'plugin_api = 2\n'
+        "\n"
+        "[entrypoints]\n"
+        'core = ".plugin:register_core"\n',
+        encoding="utf-8",
+    )
+    (pkg / "__init__.py").write_text("", encoding="utf-8")
+    try:
+        load_config_policies([f"nocfg@{pkg}"])
+        assert "lvjiang.apps.nocfg" not in sys.modules
+        assert "lvjiang.apps.nocfg.plugin" not in sys.modules
+    finally:
+        _cleanup_modules("nocfg")
+
+
 def test_config_policy_stage_does_not_import_core_or_ui(tmp_path):
     pkg = _write_v2_plugin(tmp_path, "cfg_only", with_ui_pyqt=True)
     try:
@@ -249,3 +272,108 @@ def test_requires_and_after_topological_order_in_v2_plan(tmp_path):
     finally:
         for name in ("demo_base", "demo_ext", "demo_addon"):
             _cleanup_modules(name)
+
+
+def test_declarative_toml_full_pipeline_and_escape_hatch_composition(tmp_path):
+    """声明式 plugin.toml 完整驱动 config_policy/core/ui，并可与 [entrypoints] 逃生舱叠加。"""
+    pkg = tmp_path / "decl_demo"
+    pkg.mkdir()
+    (pkg / "__init__.py").write_text("", encoding="utf-8")
+    (pkg / "actions.py").write_text(
+        "def ping(payload=None, **_kwargs):\n"
+        "    return {'ok': True, 'pong': True}\n",
+        encoding="utf-8",
+    )
+    (pkg / "ui_mod.py").write_text(
+        "IMPORTED = True\n"
+        "def build_tab(host):\n"
+        "    return ('tab', host)\n",
+        encoding="utf-8",
+    )
+    (pkg / "extra.py").write_text(
+        "def register_core(ctx):\n"
+        "    ctx.control.register_action('decl_extra', lambda _p=None, **_k: {'ok': True}, summary='逃生舱')\n",
+        encoding="utf-8",
+    )
+    (pkg / "plugin.toml").write_text(
+        'schema_version = 2\n'
+        'id = "decl_demo"\n'
+        'name = "声明式示例"\n'
+        'version = "1.0.0"\n'
+        'plugin_api = 2\n'
+        "\n"
+        "[entrypoints]\n"
+        'core = ".extra:register_core"\n'
+        "\n"
+        "[[config_policy.versioned_dirs]]\n"
+        'path = "decl_demo/items"\n'
+        'pattern = "*.json"\n'
+        "\n"
+        "[[core.control_actions]]\n"
+        'name = "decl_ping"\n'
+        'handler = ".actions:ping"\n'
+        'summary = "探测"\n'
+        "\n"
+        "[ui.branding]\n"
+        'title = "声明式标题"\n'
+        "priority = 20\n"
+        "\n"
+        "[[ui.right_tabs]]\n"
+        'id = "decl_demo.tab"\n'
+        'label = "示例页签"\n'
+        "order = 15\n"
+        'builder = ".ui_mod:build_tab"\n',
+        encoding="utf-8",
+    )
+
+    host = PluginHost()
+    try:
+        load_config_policies([f"decl_demo@{pkg}"])
+        plan = plan_plugins([f"decl_demo@{pkg}"], explicit_specs=["decl_demo"], host=host)
+        load_core_plugins(plan, host=host)
+        load_ui_plugins(plan, host=host)
+
+        assert host.app_ids() == ("decl_demo",)
+        assert host.control_action("decl_ping") is not None
+        assert host.control_action("decl_extra") is not None
+        assert host.control_action("decl_ping").handler({}) == {"ok": True, "pong": True}
+        assert host.brandings()[0].title == "声明式标题"
+        tabs = host.right_tabs()
+        assert [t.id for t in tabs] == ["decl_demo.tab"]
+        # 延迟解析：load_ui_plugins 期间不导入 UI 模块，调用 builder 时才导入
+        assert "lvjiang.apps.decl_demo.ui_mod" not in sys.modules
+        assert tabs[0].builder("fake-host") == ("tab", "fake-host")
+        assert "lvjiang.apps.decl_demo.ui_mod" in sys.modules
+    finally:
+        _cleanup_modules("decl_demo")
+
+
+def test_plugin_without_manifest_is_rejected(tmp_path):
+    """缺少 plugin.toml 的插件不再回退到 AppHooks，直接拒绝加载。"""
+    pkg = tmp_path / "no_manifest"
+    pkg.mkdir()
+    (pkg / "__init__.py").write_text("", encoding="utf-8")
+
+    host = PluginHost()
+    plan = plan_plugins([f"no_manifest@{pkg}"], explicit_specs=(), host=host)
+    assert plan.items == ()
+    failed = host.failed_plugins()
+    assert len(failed) == 1
+    assert failed[0].plugin_id == "no_manifest"
+    assert failed[0].stage == "manifest"
+
+
+def test_all_discovered_plugins_have_valid_declarative_manifests():
+    """仓库内所有被发现的插件都必须提供合法的 plugin.toml，且不再保留旧 plugin.py。"""
+    from lvjiang.runtime.plugins import discover_app_ids
+
+    for app_id in discover_app_ids():
+        manifest = discover_manifest(app_id)
+        assert manifest is not None, f"插件 {app_id!r} 缺少 plugin.toml"
+        assert manifest.id == app_id
+        assert not manifest.entrypoints.core, f"插件 {app_id!r} 不应再依赖 core 逃生舱"
+        assert not manifest.entrypoints.ui, f"插件 {app_id!r} 不应再依赖 ui 逃生舱"
+        if manifest.root_path is not None and manifest.root_path.is_dir():
+            assert not (manifest.root_path / "plugin.py").exists(), (
+                f"插件 {app_id!r} 仍残留旧的 plugin.py"
+            )

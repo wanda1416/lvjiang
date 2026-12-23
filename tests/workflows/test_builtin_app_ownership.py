@@ -2,12 +2,13 @@
 import sys
 import textwrap
 
-from lvjiang.runtime.plugins import AppHooks, register_hooks
+from lvjiang.runtime.plugins import PluginHost
 from lvjiang.workflows.builtins import _registry
 from lvjiang.workflows.builtins._registry import FunctionMeta, describe_function
+from tests.fake_plugin import register_fake_plugin
 
 
-def test_register_hooks_records_app_id_for_declared_builtin_modules(tmp_path, monkeypatch):
+def test_plugin_host_records_app_id_for_declared_builtin_modules(tmp_path, monkeypatch):
     package = tmp_path / "fake_plugin_pkg"
     package.mkdir()
     (package / "__init__.py").write_text("", encoding="utf-8")
@@ -21,9 +22,11 @@ def test_register_hooks_records_app_id_for_declared_builtin_modules(tmp_path, mo
     monkeypatch.syspath_prepend(str(tmp_path))
     monkeypatch.setattr(_registry, "_FUNCTION_REGISTRY", dict(_registry._FUNCTION_REGISTRY))
     try:
-        register_hooks(
-            AppHooks(id="fakeapp", name="假插件", builtin_modules=["fake_plugin_pkg.funcs"]),
-            registry={},
+        register_fake_plugin(
+            PluginHost(),
+            plugin_id="fakeapp",
+            name="假插件",
+            configure_core=lambda ctx: ctx.builtins.register_module("fake_plugin_pkg.funcs"),
         )
         meta = describe_function("fake_plugin_probe")
         assert meta is not None and meta.app_id == "fakeapp"
@@ -45,4 +48,3 @@ def test_assign_app_covers_modules_imported_before_loader():
         assert _registry.assign_app("other", ["pkg"]) == 0
     finally:
         _registry._FUNCTION_REGISTRY = original
-

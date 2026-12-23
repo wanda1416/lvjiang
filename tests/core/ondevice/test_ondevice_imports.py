@@ -14,13 +14,13 @@ from tests.fake_plugin import write_fake_app_package
 
 def test_ondevice_entrypoints_import_without_pyqt6(tmp_path) -> None:
     shutil.copytree(Path(__file__).parents[3] / "config/system", tmp_path / "config/system")
-    plugin = write_fake_app_package(tmp_path / "plugins", body="""
-        HOOKS_MODULE = __name__
-        hooks = AppHooks(
-            id="demo_app", name="demo_app",
-            workflow_implementations={"demo_task": f"{HOOKS_MODULE}.workflow.DemoWorkflow"},
-        )
-    """)
+    plugin = write_fake_app_package(
+        tmp_path / "plugins",
+        toml_body="""
+            [core.workflows]
+            demo_task = ".workflow.DemoWorkflow"
+        """,
+    )
     (plugin / "workflow.py").write_text(
         "class DemoWorkflow:\n"
         "    DEVICE_VISIBLE = True\n"

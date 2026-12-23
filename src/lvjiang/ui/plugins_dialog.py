@@ -612,9 +612,12 @@ class PluginManagerDialog(QDialog):
         if event is not None and not self._confirm_discard_on_close():
             event.ignore()
             return
+        # QDialog.closeEvent 会再调用 reject()。确认过一次后放行，避免同一份修改问两遍。
+        self._bypass_close_guard = True
         super().closeEvent(event)
 
     def reject(self) -> None:
         if not self._confirm_discard_on_close():
             return
+        self._bypass_close_guard = True
         super().reject()

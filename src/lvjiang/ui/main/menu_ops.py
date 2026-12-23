@@ -44,6 +44,8 @@ _DialogT = TypeVar("_DialogT", bound=QDialog)
 class MenuOpsMixin(_MainWindowMixinBase):
     """菜单栏与对话框入口混入类"""
 
+    _account_status_button: QPushButton | None = None
+
     def _show_modeless_tool(
         self,
         key: str,
@@ -369,7 +371,7 @@ class MenuOpsMixin(_MainWindowMixinBase):
 
     def _refresh_account_status_button(self, *_args: object) -> None:
         """刷新右上角常驻账号状态胶囊（在线 / 离线保留 / 登录失效 / 只读 / 未登录）。"""
-        btn = getattr(self, "_account_status_button", None)
+        btn = self._account_status_button
         if btn is None or sip.isdeleted(btn):
             return
         tokens = get_theme_spec(get_theme_manager().current).tokens

@@ -137,6 +137,18 @@ menu_ops:
   待确认反馈 ({count}): Phản hồi chờ xác nhận ({count})
   "控制台有 {count} 条待你确认的反馈，点击打开网页管理控制台": "Có {count} phản hồi đang chờ bạn xác nhận; nhấp để mở bảng điều khiển quản trị web"
   "控制台有 {count} 条待你确认的反馈，其中 {urgent} 条无法定位（加急）。点击打开网页管理控制台": "Có {count} phản hồi đang chờ bạn xác nhận, trong đó {urgent} phản hồi không định vị được (khẩn). Nhấp để mở bảng điều khiển quản trị web"
+  "登录失效": "Phiên hết hạn"
+  "{reason}\n点击重新登录": "{reason}\nNhấn để đăng nhập lại"
+  "已登录": "Đã đăng nhập"
+  "已登录：{name}\n点击打开账户管理": "Đã đăng nhập: {name}\nNhấn để mở quản lý tài khoản"
+  "离线": "Ngoại tuyến"
+  "{reason}\n本地登录态已保留，正在自动重试；点击打开账户管理": "{reason}\nPhiên cục bộ vẫn được giữ và đang tự động thử lại; nhấn để mở quản lý tài khoản"
+  "连接中": "Đang kết nối"
+  "正在恢复账号登录态…\n点击打开账户管理": "Đang khôi phục phiên tài khoản…\nNhấn để mở quản lý tài khoản"
+  "只读": "Chỉ đọc"
+  "只读实例不会自动登录或同步；点击打开账户管理": "Phiên bản chỉ đọc không tự động đăng nhập hoặc đồng bộ; nhấn để mở quản lý tài khoản"
+  "未登录": "Chưa đăng nhập"
+  "当前未登录账号；点击登录或同步配置": "Hiện chưa đăng nhập; nhấn để đăng nhập hoặc đồng bộ cấu hình"
 mobile:
   设备端代理: Tác nhân trên thiết bị
 platforms:

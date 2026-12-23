@@ -137,6 +137,18 @@ menu_ops:
   待确认反馈 ({count}): Retours à confirmer ({count})
   "控制台有 {count} 条待你确认的反馈，点击打开网页管理控制台": "{count} retours attendent votre confirmation ; cliquez pour ouvrir la console d'administration web"
   "控制台有 {count} 条待你确认的反馈，其中 {urgent} 条无法定位（加急）。点击打开网页管理控制台": "{count} retours attendent votre confirmation, dont {urgent} impossibles à localiser (urgent). Cliquez pour ouvrir la console d'administration web"
+  "登录失效": "Session expirée"
+  "{reason}\n点击重新登录": "{reason}\nCliquer pour se reconnecter"
+  "已登录": "Connecté"
+  "已登录：{name}\n点击打开账户管理": "Connecté : {name}\nCliquer pour ouvrir la gestion du compte"
+  "离线": "Hors ligne"
+  "{reason}\n本地登录态已保留，正在自动重试；点击打开账户管理": "{reason}\nSession locale conservée, nouvelle tentative automatique en cours ; cliquer pour ouvrir la gestion du compte"
+  "连接中": "Connexion"
+  "正在恢复账号登录态…\n点击打开账户管理": "Restauration de la session du compte…\nCliquer pour ouvrir la gestion du compte"
+  "只读": "Lecture seule"
+  "只读实例不会自动登录或同步；点击打开账户管理": "Les instances en lecture seule ne se connectent pas et ne synchronisent pas automatiquement ; cliquer pour ouvrir la gestion du compte"
+  "未登录": "Non connecté"
+  "当前未登录账号；点击登录或同步配置": "Non connecté ; cliquer pour se connecter ou synchroniser la configuration"
 mobile:
   设备端代理: Agent sur l'appareil
 platforms:

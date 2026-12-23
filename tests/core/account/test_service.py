@@ -599,3 +599,104 @@ def test_concurrent_restore_reuses_rotated_token_without_stale_refresh(monkeypat
     assert results == [{"ok": True}, {"ok": True}]
     assert session.access_token == "acc-2"
     assert session.last_auth_rejection_code == ""
+
+
+def test_restore_uses_refresh_timeout_and_does_not_clear_on_lock_timeout(monkeypatch) -> None:
+    """/api/refresh 使用较长的 _REFRESH_TIMEOUT_S；跨进程等锁超时按网络错误处理，绝不清令牌。"""
+    from contextlib import contextmanager
+
+    seen_timeouts: list[float | None] = []
+    cleared: list[bool] = []
+
+    def fake_request(method, route, data=None, token="", timeout=None):
+        seen_timeouts.append(timeout)
+        return {
+            "refresh_token": "r2",
+            "access_token": "acc-2",
+            "access_expires_at": "2099-01-01T00:00:00Z",
+        }
+
+    monkeypatch.setattr(account_service, "_request", fake_request)
+    monkeypatch.setattr(account_service, "_stored_refresh_token", lambda: "r1")
+    monkeypatch.setattr(account_service, "_store_refresh_token", lambda token: None)
+    monkeypatch.setattr(account_service, "_clear_stored_session",
+                        lambda session=None: cleared.append(True))
+
+    session = AccountSession()
+    assert session.restore(fetch_summary=False) == {"ok": True}
+    assert seen_timeouts == [account_service._REFRESH_TIMEOUT_S]
+    assert account_service._REFRESH_TIMEOUT_S > account_service._AUTH_TIMEOUT_S
+
+    @contextmanager
+    def fail_lock(*_args, **_kwargs):
+        raise account_service.InterprocessLockTimeout("busy")
+        yield  # pragma: no cover
+
+    monkeypatch.setattr(account_service, "interprocess_lock", fail_lock)
+    session2 = AccountSession()
+    with pytest.raises(AccountError) as info:
+        session2.restore(fetch_summary=False)
+    assert info.value.code == "network"
+    assert cleared == []
+    assert session2.last_auth_rejection_code == ""
+
+
+def test_restore_retries_with_newer_keyring_token_instead_of_wiping(monkeypatch) -> None:
+    """并发进程已把凭据库轮换为新令牌时，旧令牌吃 invalid_credentials 不能清库，而是用新令牌重试。"""
+    stored = ["r1"]
+    cleared: list[bool] = []
+    sent_tokens: list[str] = []
+
+    def fake_request(method, route, data=None, token="", timeout=None):
+        sent = (data or {}).get("refresh_token", "")
+        sent_tokens.append(sent)
+        if sent == "r1":
+            # 模拟请求发出期间另一进程完成了 r1 -> r2 轮换并写回凭据库
+            stored[0] = "r2"
+            raise AccountError("invalid", code="invalid_credentials")
+        assert sent == "r2"
+        return {
+            "refresh_token": "r3",
+            "access_token": "acc-3",
+            "access_expires_at": "2099-01-01T00:00:00Z",
+        }
+
+    monkeypatch.setattr(account_service, "_request", fake_request)
+    monkeypatch.setattr(account_service, "_stored_refresh_token", lambda: stored[0])
+    monkeypatch.setattr(account_service, "_store_refresh_token",
+                        lambda token: stored.__setitem__(0, token))
+    monkeypatch.setattr(account_service, "_clear_stored_session",
+                        lambda session=None: cleared.append(True))
+
+    session = AccountSession()
+    assert session.restore(fetch_summary=False) == {"ok": True}
+    assert sent_tokens == ["r1", "r2"]
+    assert stored[0] == "r3"
+    assert session.access_token == "acc-3"
+    assert cleared == []
+    assert session.last_auth_rejection_code == ""
+
+
+def test_restore_does_not_overwrite_token_cleared_or_replaced_mid_refresh(monkeypatch) -> None:
+    """刷新请求在途期间若本地令牌已被登出清空或换成新登录态，旧刷新结果不得回写复活。"""
+    stored = ["r1"]
+    written: list[str] = []
+
+    def fake_request(method, route, data=None, token="", timeout=None):
+        # 模拟在途期间外部登出清空了凭据库
+        stored[0] = ""
+        return {
+            "refresh_token": "r2",
+            "access_token": "acc-2",
+            "access_expires_at": "2099-01-01T00:00:00Z",
+        }
+
+    monkeypatch.setattr(account_service, "_request", fake_request)
+    monkeypatch.setattr(account_service, "_stored_refresh_token", lambda: stored[0])
+    monkeypatch.setattr(account_service, "_store_refresh_token",
+                        lambda token: written.append(token))
+
+    session = AccountSession()
+    assert session.restore(fetch_summary=False) is None
+    assert written == []
+    assert session.access_token == ""

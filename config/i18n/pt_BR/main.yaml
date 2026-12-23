@@ -137,6 +137,18 @@ menu_ops:
   待确认反馈 ({count}): Feedback para confirmar ({count})
   "控制台有 {count} 条待你确认的反馈，点击打开网页管理控制台": "Há {count} feedbacks aguardando sua confirmação; clique para abrir o console de administração web"
   "控制台有 {count} 条待你确认的反馈，其中 {urgent} 条无法定位（加急）。点击打开网页管理控制台": "Há {count} feedbacks aguardando sua confirmação, dos quais {urgent} não puderam ser localizados (urgente). Clique para abrir o console de administração web"
+  "登录失效": "Sessão expirada"
+  "{reason}\n点击重新登录": "{reason}\nClique para entrar novamente"
+  "已登录": "Conectado"
+  "已登录：{name}\n点击打开账户管理": "Conectado: {name}\nClique para abrir o gerenciamento da conta"
+  "离线": "Offline"
+  "{reason}\n本地登录态已保留，正在自动重试；点击打开账户管理": "{reason}\nA sessão local foi mantida e está tentando reconectar automaticamente; clique para abrir o gerenciamento da conta"
+  "连接中": "Conectando"
+  "正在恢复账号登录态…\n点击打开账户管理": "Restaurando sessão da conta…\nClique para abrir o gerenciamento da conta"
+  "只读": "Somente leitura"
+  "只读实例不会自动登录或同步；点击打开账户管理": "Instâncias somente leitura não entram nem sincronizam automaticamente; clique para abrir o gerenciamento da conta"
+  "未登录": "Não conectado"
+  "当前未登录账号；点击登录或同步配置": "Não conectado; clique para entrar ou sincronizar configurações"
 mobile:
   设备端代理: Agente no dispositivo
 platforms:

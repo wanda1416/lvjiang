@@ -137,6 +137,18 @@ menu_ops:
   待确认反馈 ({count}): Zu bestätigendes Feedback ({count})
   "控制台有 {count} 条待你确认的反馈，点击打开网页管理控制台": "{count} Feedback-Einträge warten auf deine Bestätigung; klicken, um die Web-Verwaltungskonsole zu öffnen"
   "控制台有 {count} 条待你确认的反馈，其中 {urgent} 条无法定位（加急）。点击打开网页管理控制台": "{count} Feedback-Einträge warten auf deine Bestätigung, davon {urgent} nicht lokalisierbar (dringend). Klicken, um die Web-Verwaltungskonsole zu öffnen"
+  "登录失效": "Sitzung abgelaufen"
+  "{reason}\n点击重新登录": "{reason}\nKlicken zum erneuten Anmelden"
+  "已登录": "Angemeldet"
+  "已登录：{name}\n点击打开账户管理": "Angemeldet: {name}\nKlicken, um die Kontoverwaltung zu öffnen"
+  "离线": "Offline"
+  "{reason}\n本地登录态已保留，正在自动重试；点击打开账户管理": "{reason}\nLokale Sitzung bleibt erhalten, automatischer Neuversuch läuft; klicken für Kontoverwaltung"
+  "连接中": "Verbinden"
+  "正在恢复账号登录态…\n点击打开账户管理": "Kontositzung wird wiederhergestellt…\nKlicken, um die Kontoverwaltung zu öffnen"
+  "只读": "Schreibgeschützt"
+  "只读实例不会自动登录或同步；点击打开账户管理": "Schreibgeschützte Instanzen melden sich nicht automatisch an und synchronisieren nicht; klicken für Kontoverwaltung"
+  "未登录": "Nicht angemeldet"
+  "当前未登录账号；点击登录或同步配置": "Derzeit nicht angemeldet; klicken zum Anmelden oder Synchronisieren"
 mobile:
   设备端代理: Geräte-Agent
 platforms:

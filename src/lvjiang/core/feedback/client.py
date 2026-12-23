@@ -113,16 +113,40 @@ class SubmitResult:
         return not self.failures
 
 
-def access_token() -> str:
-    """当前登录态的 access 令牌；未登录返回空串（匿名提交用）。
+def cached_access_token() -> str:
+    """只读内存中已有的 access 令牌，绝不触发 ``/api/refresh``。
 
-    走 ``AccountSession.refresh_token_for``：它复用进程内那把刷新锁——反馈提交在
-    工作线程里跑，若和同步通道各自 refresh，会把对方的令牌顶掉（2026-11-11 事故）。
-    这里**不**抛错也不清本地登录态：拿不到令牌只说明「这次以匿名身份提交」。
+    启动期「检查未读反馈」与只读实例必须走本入口：
+    1. 启动期主实例正在后台 ``restore()``，若网络读超时后反馈检查紧接着拿旧
+       refresh 令牌再打一次 ``/api/refresh``，会直接撞出 ``invalid_credentials``
+       把本地登录态清空；
+    2. 只读实例严禁触发令牌轮换，否则会把同目录正在运行的主实例会话顶成 401。
     """
     try:
         from ..account import service
-        return service.get_session().refresh_token_for("") or ""
+        return service.get_session().access_token or ""
+    except Exception as error:  # noqa: BLE001 — 登录态只是附加信息
+        logger.debug("反馈通道：读取缓存登录态失败，按匿名处理（{}）", error)
+        return ""
+
+
+def access_token() -> str:
+    """当前登录态的 access 令牌；未登录或只读实例未恢复时返回空串（匿名提交用）。
+
+    优先直接复用内存里已有的 ``access_token``；仅主实例在内存无令牌时才走
+    ``AccountSession.refresh_token_for``（复用进程内刷新锁），只读实例绝不主动
+    触发 ``/api/refresh`` 避免顶掉同目录主实例的会话。
+    这里**不**抛错也不清本地登录态：拿不到令牌只说明「这次以匿名身份提交」。
+    """
+    try:
+        from .. import access
+        from ..account import service
+        session = service.get_session()
+        if session.access_token:
+            return session.access_token
+        if access.is_readonly():
+            return ""
+        return session.refresh_token_for("") or ""
     except Exception as error:  # noqa: BLE001 — 登录态只是附加信息
         logger.debug("反馈提交：取登录态失败，按匿名提交（{}）", error)
         return ""
@@ -474,7 +498,7 @@ def unread_my_feedback(*, receipts: list[dict] | None = None, token: str | None 
     payload: dict = {}
     if receipts:
         payload["receipts"] = receipts
-    auth = token if token is not None else access_token()
+    auth = token if token is not None else cached_access_token()
     data = _post("/api/feedback/mine/unread", payload, token=auth,
                  timeout=SUBMIT_TIMEOUT_S, retry=True)
     from . import receipts as feedback_receipts

@@ -12,6 +12,7 @@ import sys
 import threading
 import time  # noqa: F401 — 测试按 account_service.time 替换 sleep
 from collections.abc import Callable
+from contextlib import contextmanager
 from pathlib import Path
 from urllib import error as urlerror
 from urllib import request as urlrequest
@@ -60,9 +61,14 @@ _KEYRING_SERVICE = "lvjiang.account"
 # 单次请求超时。手机在弱网/移动网络下握手明显比桌面慢，普通请求放宽到 20s
 # （失败后会再重试一次，最坏 40s 给出结论）。
 _REQUEST_TIMEOUT_S = 20
-# 登录/刷新这类"用户正盯着界面等"的请求用更短的超时：与其让用户干等 40s，
-# 不如 8s 内失败给出可行动的原因（重试一次，最坏 ~17s）。
+# 登录这类"用户正盯着界面等"且幂等的请求用较短超时：8s 内失败给出可行动的原因。
 _AUTH_TIMEOUT_S = 8
+# /api/refresh 是非幂等的令牌轮换：一旦请求到服务端就已改写 refresh_hash，
+# 过短的读超时会在「响应头已 200、响应体尚未读完」时中断，把本地留在旧令牌上，
+# 后续任何一次刷新都会撞出 invalid_credentials 假掉线；因此沿用常规 20s 超时。
+_REFRESH_TIMEOUT_S = _REQUEST_TIMEOUT_S
+#: 跨进程刷新锁等待上限（秒），略高于单次 refresh 超时，避免多实例并发轮换互顶。
+_REFRESH_LOCK_TIMEOUT_S = _REFRESH_TIMEOUT_S + 5.0
 
 ERROR_MESSAGES = {
     "invalid_credentials": "账户名或密码不正确",
@@ -228,6 +234,21 @@ def _instance_uuid() -> str:
 def _keyring_user() -> str:
     """凭据库键带实例维度：同机多实例各存各的令牌，互不顶替。"""
     return identity.keyring_user(_instance_uuid())
+
+
+@contextmanager
+def _refresh_process_lock():
+    """跨进程串行化 /api/refresh，避免同目录多实例并发轮换互顶令牌。"""
+    try:
+        with interprocess_lock(
+            account_config_path(),
+            suffix="refresh",
+            timeout=_REFRESH_LOCK_TIMEOUT_S,
+        ):
+            yield
+    except InterprocessLockTimeout as error:
+        logger.warning("刷新登录态等锁超时，保留本地令牌：{}", error)
+        raise AccountError("另一个实例正在刷新登录态，请稍后重试", code="network") from None
 
 
 def _stored_refresh_token() -> str:
@@ -421,34 +442,35 @@ class AccountSession:
             "instance_id": instance, "device_name": device_name,
             "platform": _platform_tag(),
         }, timeout=_AUTH_TIMEOUT_S)
-        _store_refresh_token(result["refresh_token"])
-        # E2E 密钥在「握有明文口令的瞬间」派生并常驻内存；hex 缓存进
-        # account.json 供 restore 免重派生（本地盘本就是明文，不降安全性）
-        import lvjiang.core.account.e2e as e2e
-        # 局部别名给闭包用：闭包里读 ``self.e2e_key`` 的类型是 ``bytes | None``
-        # （赋值处的收窄不跨闭包），派生结果本身一定是 bytes。
-        key = e2e.derive_key(password, result["account_id"])
-        self.e2e_key = key
-        e2e.set_key(key)
-        # 同账号重新登录（掉线/登出后再登）必须**保留**同步水位等运行态——
-        # 整写 account.json 会抹掉 profile_sync/users_sync，下一轮同步退回
-        # bootstrap，把云端旧快照静默盖到本地新数据上（2026-11-04 事故根源）。
-        # 只有切换到不同账号时才换一份干净的运行态。
-        def _merge_login(profile: dict) -> None:
-            if profile.get("account_id") != result["account_id"]:
-                profile.clear()
-            profile.update({
-                "login": result["login"], "account_id": result["account_id"],
-                "display_name": result["display_name"],
-                "instance_id": result["instance_id"],
-                "device_name": device_name, "instance_uuid": instance_uuid,
-            })
-            e2e.persist_key_into(key, profile)
+        with self._refresh_lock:
+            _store_refresh_token(result["refresh_token"])
+            # E2E 密钥在「握有明文口令的瞬间」派生并常驻内存；hex 缓存进
+            # account.json 供 restore 免重派生（本地盘本就是明文，不降安全性）
+            import lvjiang.core.account.e2e as e2e
+            # 局部别名给闭包用：闭包里读 ``self.e2e_key`` 的类型是 ``bytes | None``
+            # （赋值处的收窄不跨闭包），派生结果本身一定是 bytes。
+            key = e2e.derive_key(password, result["account_id"])
+            self.e2e_key = key
+            e2e.set_key(key)
+            # 同账号重新登录（掉线/登出后再登）必须**保留**同步水位等运行态——
+            # 整写 account.json 会抹掉 profile_sync/users_sync，下一轮同步退回
+            # bootstrap，把云端旧快照静默盖到本地新数据上（2026-11-04 事故根源）。
+            # 只有切换到不同账号时才换一份干净的运行态。
+            def _merge_login(profile: dict) -> None:
+                if profile.get("account_id") != result["account_id"]:
+                    profile.clear()
+                profile.update({
+                    "login": result["login"], "account_id": result["account_id"],
+                    "display_name": result["display_name"],
+                    "instance_id": result["instance_id"],
+                    "device_name": device_name, "instance_uuid": instance_uuid,
+                })
+                e2e.persist_key_into(key, profile)
 
-        mutate_profile(_merge_login)
-        self.clear_auth_rejection()
-        self.access_token = result["access_token"]
-        self.access_expires_at = result["access_expires_at"]
+            mutate_profile(_merge_login)
+            self.clear_auth_rejection()
+            self.access_token = result["access_token"]
+            self.access_expires_at = result["access_expires_at"]
         if not fetch_summary:
             return {"account": {"login": result["login"],
                                "display_name": result["display_name"] or ""},
@@ -481,22 +503,48 @@ class AccountSession:
                 # 等待锁期间另一条线程已完成刷新，直接复用新令牌避免二次轮换
                 pass
             else:
-                token = _stored_refresh_token()
-                if not token:
-                    return None
-                try:
-                    result = _request("POST", "/api/refresh", {"refresh_token": token},
-                                      timeout=_AUTH_TIMEOUT_S)
-                except AccountError as error:
-                    if error.code in AUTH_REJECTED_CODES:
-                        logger.warning("登录态已被服务端拒绝（{}），清除本地令牌", error.code)
-                        self.mark_auth_rejected(error.code, str(error))
+                with _refresh_process_lock():
+                    token = _stored_refresh_token()
+                    if not token:
                         return None
-                    raise
-                self.clear_auth_rejection()
-                _store_refresh_token(result["refresh_token"])
-                self.access_token = result["access_token"]
-                self.access_expires_at = result["access_expires_at"]
+                    active_token = token
+                    try:
+                        result = _request("POST", "/api/refresh", {"refresh_token": token},
+                                          timeout=_REFRESH_TIMEOUT_S)
+                    except AccountError as error:
+                        if error.code not in AUTH_REJECTED_CODES:
+                            raise
+                        # 若凭据库里的令牌已被另一进程更新成新值，说明本次失败的只是
+                        # 旧令牌：绝不能把新令牌清掉，改为持锁用最新令牌重试一次。
+                        latest = _stored_refresh_token()
+                        if latest and latest != token:
+                            logger.info("凭据库令牌已由其他进程更新，使用最新令牌重试刷新")
+                            active_token = latest
+                            try:
+                                result = _request(
+                                    "POST", "/api/refresh", {"refresh_token": latest},
+                                    timeout=_REFRESH_TIMEOUT_S,
+                                )
+                            except AccountError as retry_error:
+                                if retry_error.code not in AUTH_REJECTED_CODES:
+                                    raise
+                                if _stored_refresh_token() == latest:
+                                    logger.warning("登录态已被服务端拒绝（{}），清除本地令牌", retry_error.code)
+                                    self.mark_auth_rejected(retry_error.code, str(retry_error))
+                                else:
+                                    logger.info("凭据库令牌在刷新期间已再次变更，跳过清理本地令牌")
+                                return None
+                        else:
+                            logger.warning("登录态已被服务端拒绝（{}），清除本地令牌", error.code)
+                            self.mark_auth_rejected(error.code, str(error))
+                            return None
+                    if _stored_refresh_token() != active_token:
+                        logger.info("凭据库令牌在刷新期间已变更或被清除，跳过写回旧刷新结果")
+                        return None
+                    self.clear_auth_rejection()
+                    _store_refresh_token(result["refresh_token"])
+                    self.access_token = result["access_token"]
+                    self.access_expires_at = result["access_expires_at"]
         # restore 不经口令：E2E 密钥从 account.json 缓存加载
         import lvjiang.core.account.e2e as e2e
         if self.e2e_key is None:
@@ -530,22 +578,25 @@ class AccountSession:
             return self.access_token
 
     def logout(self) -> None:
-        if _stored_refresh_token():
+        token = _stored_refresh_token()
+        if token:
             try:
-                _request("POST", "/api/logout", {"refresh_token": _stored_refresh_token()})
+                _request("POST", "/api/logout", {"refresh_token": token})
             except AccountError as error:
                 logger.info("登出请求未完成（{}）；本地登录态照常清除", error)
-        self.clear_auth_rejection()
-        _clear_stored_session(self)
-        self.access_token = ""
-        self.access_expires_at = ""
+        with self._refresh_lock:
+            self.clear_auth_rejection()
+            _clear_stored_session(self)
+            self.access_token = ""
+            self.access_expires_at = ""
 
     def logout_all(self) -> dict:
         result = self._authorized("POST", "/api/logout_all", {})
-        self.clear_auth_rejection()
-        _clear_stored_session(self)
-        self.access_token = ""
-        self.access_expires_at = ""
+        with self._refresh_lock:
+            self.clear_auth_rejection()
+            _clear_stored_session(self)
+            self.access_token = ""
+            self.access_expires_at = ""
         return result
 
     # ─── 已登录后的操作 ─────────────────────────────────

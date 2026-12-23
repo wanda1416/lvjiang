@@ -300,7 +300,7 @@ class MenuOpsMixin(_MainWindowMixinBase):
         about.triggered.connect(self._show_about)
         help_menu.addAction(about)
 
-        # ── 右上角：管理员待确认反馈气泡 + 主题切换（固定在菜单栏最右侧）──
+        # ── 右上角：管理员待确认反馈气泡 + 账号状态胶囊 + 主题切换（固定在菜单栏最右侧）──
         corner = QWidget(menubar)
         corner_layout = QHBoxLayout(corner)
         corner_layout.setContentsMargins(0, 0, 4, 0)
@@ -321,6 +321,12 @@ class MenuOpsMixin(_MainWindowMixinBase):
         self._admin_feedback_button.hide()
         corner_layout.addWidget(self._admin_feedback_button)
 
+        self._account_status_button = QPushButton(corner)
+        self._account_status_button.setObjectName("accountStatusPillButton")
+        self._account_status_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._account_status_button.setFixedHeight(22)
+        self._account_status_button.clicked.connect(self._open_account_manager)
+        corner_layout.addWidget(self._account_status_button)
         self._theme_button = QToolButton(corner)
         self._theme_button.setObjectName("themeToggleButton")
         self._theme_button.setAutoRaise(True)
@@ -345,7 +351,7 @@ class MenuOpsMixin(_MainWindowMixinBase):
 
         manager = get_theme_manager()
         manager.theme_changed.connect(self._update_theme_button)
-        self._update_theme_button(manager.current)
+        self._update_theme_button(manager.current, refresh_account=False)
         corner_layout.addWidget(self._theme_button)
 
         menubar.setCornerWidget(corner, Qt.Corner.TopRightCorner)
@@ -354,9 +360,107 @@ class MenuOpsMixin(_MainWindowMixinBase):
             from ..users.account_dialog import account_holder
             holder = account_holder()
             holder.admin_feedback_changed.connect(self._update_admin_feedback_button)
+            holder.changed.connect(self._refresh_account_status_button)
+            holder.session_invalidated.connect(self._refresh_account_status_button)
             self._update_admin_feedback_button(holder.admin_new_feedback)
         except Exception:  # noqa: BLE001 — 独立单测仅建菜单时允许跳过登录态绑定
             pass
+        self._refresh_account_status_button()
+
+    def _refresh_account_status_button(self, *_args: object) -> None:
+        """刷新右上角常驻账号状态胶囊（在线 / 离线保留 / 登录失效 / 只读 / 未登录）。"""
+        btn = getattr(self, "_account_status_button", None)
+        if btn is None or sip.isdeleted(btn):
+            return
+        tokens = get_theme_spec(get_theme_manager().current).tokens
+        try:
+            from ..users.account_dialog import account_holder, readonly_instance
+            holder = account_holder()
+            readonly = readonly_instance()
+        except Exception:  # noqa: BLE001 — 独立单测未初始化账户服务时按未登录渲染
+            holder = None
+            readonly = False
+
+        def _short_name(account: dict | None) -> str:
+            if not isinstance(account, dict):
+                return ""
+            name = str(account.get("display_name") or account.get("login") or "").strip()
+            return f"{name[:11]}…" if len(name) > 12 else name
+
+        if holder is not None and holder.session_invalid_notice:
+            text = f"● {tr('登录失效')}"
+            tip = tr("{reason}\n点击重新登录").format(reason=holder.session_invalid_notice)
+            bg, fg, border, hover = "#be123c", "#ffffff", "none", "#9f1239"
+            weight = "600"
+        elif holder is not None and holder.summary is not None:
+            account = holder.summary.get("account") if isinstance(holder.summary, dict) else None
+            name = _short_name(account) or _short_name(holder.local_account) or tr("已登录")
+            text = f"● {name}"
+            full_name = ""
+            if isinstance(account, dict):
+                full_name = str(account.get("display_name") or account.get("login") or "")
+            tip = tr("已登录：{name}\n点击打开账户管理").format(name=full_name or name)
+            bg, fg, border, hover = (
+                tokens.success_surface,
+                tokens.success,
+                f"1px solid {tokens.success}",
+                tokens.surface_hover,
+            )
+            weight = "500"
+        elif holder is not None and holder.local_account is not None:
+            name = _short_name(holder.local_account) or tr("连接中")
+            if holder.offline_error:
+                text = f"● {tr('离线')}·{name}"
+                tip = tr("{reason}\n本地登录态已保留，正在自动重试；点击打开账户管理").format(
+                    reason=holder.offline_error
+                )
+            else:
+                text = f"● {tr('连接中')}·{name}"
+                tip = tr("正在恢复账号登录态…\n点击打开账户管理")
+            bg, fg, border, hover = (
+                tokens.warning_surface,
+                tokens.warning,
+                f"1px solid {tokens.warning}",
+                tokens.surface_hover,
+            )
+            weight = "500"
+        elif readonly:
+            text = f"● {tr('只读')}"
+            tip = tr("只读实例不会自动登录或同步；点击打开账户管理")
+            bg, fg, border, hover = (
+                tokens.surface_alt,
+                tokens.text_muted,
+                f"1px solid {tokens.border}",
+                tokens.surface_hover,
+            )
+            weight = "500"
+        else:
+            text = f"● {tr('未登录')}"
+            tip = tr("当前未登录账号；点击登录或同步配置")
+            bg, fg, border, hover = (
+                tokens.surface_alt,
+                tokens.text_muted,
+                f"1px solid {tokens.border}",
+                tokens.surface_hover,
+            )
+            weight = "500"
+
+        btn.setText(text)
+        btn.setToolTip(tip)
+        btn.setAccessibleName(tip)
+        btn.setStyleSheet(
+            "QPushButton#accountStatusPillButton {"
+            f"  background-color: {bg}; color: {fg}; border: {border};"
+            f"  border-radius: 11px; padding: 0 9px; font-size: 12px; font-weight: {weight};"
+            "}"
+            "QPushButton#accountStatusPillButton:hover {"
+            f"  background-color: {hover};"
+            "}"
+        )
+        btn.adjustSize()
+        menubar = self.menuBar()
+        if menubar is not None:
+            menubar.adjustSize()
 
     def _update_admin_feedback_button(self, count: int) -> None:
         btn = getattr(self, "_admin_feedback_button", None)
@@ -386,7 +490,7 @@ class MenuOpsMixin(_MainWindowMixinBase):
     def _open_admin_console(self) -> None:
         QDesktopServices.openUrl(QUrl("https://lvjiang.wyxj.net/#/console"))
 
-    def _update_theme_button(self, theme: str) -> None:
+    def _update_theme_button(self, theme: str, *, refresh_account: bool = True) -> None:
         """更新右上角主题按钮文本、下拉勾选态与辅助说明。"""
         btn = getattr(self, "_theme_button", None)
         if btn is None or sip.isdeleted(btn):
@@ -401,6 +505,8 @@ class MenuOpsMixin(_MainWindowMixinBase):
         if action is not None and not sip.isdeleted(action):
             action.setChecked(True)
         btn.adjustSize()
+        if refresh_account:
+            self._refresh_account_status_button()
         menubar = self.menuBar()
         if menubar is not None:
             menubar.adjustSize()

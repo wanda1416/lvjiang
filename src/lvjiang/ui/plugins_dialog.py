@@ -235,6 +235,7 @@ class PluginManagerDialog(QDialog):
         # ── Tab 3: 第三方插件 ──
         self._third_party_tab = ThirdPartyPluginsTab(
             installed_lookup=lambda: self._info_by_id,
+            managed_enabled_lookup=lambda pid: (pid, "managed") in self._saved_checked,
             parent=self._tabs,
         )
         self._third_party_tab.plugin_installed.connect(self._on_third_party_installed)
@@ -632,11 +633,19 @@ class PluginManagerDialog(QDialog):
         self._busy_plugins.discard(plugin_id)
         self._handle_downloaded_plugin(plugin_id, was_managed=was_managed)
         self._render_store_table()
-        self._store_status_label.setText(
-            tr("插件 {pid} v{ver} 已下载（默认未启用），请前往「已安装」页签勾选并保存后生效。").format(
+        if not was_managed:
+            msg = tr("插件 {pid} v{ver} 已下载（默认未启用），请前往「已安装」页签勾选并保存后生效。").format(
                 pid=plugin_id, ver=version
             )
-        )
+        elif (plugin_id, "managed") in self._saved_checked:
+            msg = tr("插件 {pid} 已更新至 v{ver}（已启用），重启律匠后生效。").format(
+                pid=plugin_id, ver=version
+            )
+        else:
+            msg = tr("插件 {pid} 已更新至 v{ver}（当前未启用），如需使用请前往「已安装」页签勾选并保存。").format(
+                pid=plugin_id, ver=version
+            )
+        self._store_status_label.setText(msg)
 
     def _on_install_failed(self, plugin_id: str, error: str) -> None:
         self._managed_before_download.pop(plugin_id, None)

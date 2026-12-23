@@ -19,6 +19,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from ..core.config import load_disabled_plugins
 from ..i18n import tr
 from ..runtime.plugins import builtin_app_ids
 from ..runtime.plugins.contracts import InstalledPluginInfo
@@ -32,7 +33,9 @@ from ..runtime.plugins.git_source import (
     is_git_plugin_update_available,
     is_running_as_admin,
     list_git_sources,
+    normalize_git_source,
     remove_git_source,
+    supports_https_fallback,
 )
 from ..runtime.plugins.store import get_managed_record, uninstall_managed_plugin
 from .widgets.button_styles import apply_button_style, exec_styled_message_box
@@ -86,10 +89,12 @@ class ThirdPartyPluginsTab(QWidget):
         self,
         *,
         installed_lookup: Callable[[], dict[str, InstalledPluginInfo]],
+        managed_enabled_lookup: Callable[[str], bool] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._installed_lookup = installed_lookup
+        self._managed_enabled_lookup = managed_enabled_lookup
         self._builtins = set(builtin_app_ids())
         self._git_available = is_git_available()
         self._is_admin = is_running_as_admin()
@@ -130,7 +135,10 @@ class ThirdPartyPluginsTab(QWidget):
 
         # ── Git 不可用提示 ──
         self._git_missing_label = QLabel(
-            tr("未检测到系统 Git，第三方插件功能不可用。请先安装 Git 并确保其在系统 PATH 中，然后点击「重新检测」。"),
+            tr(
+                "未检测到系统 Git：当前仅支持公开的 GitHub / GitLab / Gitee HTTPS 仓库；"
+                "SSH、私有仓库或自建 Git 需先安装 Git 并加入 PATH，然后点击「重新检测」。"
+            ),
             self,
         )
         self._git_missing_label.setWordWrap(True)
@@ -143,7 +151,7 @@ class ThirdPartyPluginsTab(QWidget):
 
         self._url_input = QLineEdit(self)
         self._url_input.setPlaceholderText(
-            tr("Git 仓库地址（如 git@github.com:user/repo.git 或 https://...）")
+            tr("仓库地址（如 https://github.com/user/repo 或 git@github.com:user/repo.git）")
         )
         input_row.addWidget(self._url_input, 3)
 
@@ -226,14 +234,18 @@ class ThirdPartyPluginsTab(QWidget):
         super().resizeEvent(event)
         self._redistribute_tables()
 
+    def _can_access_source(self, source: GitSourceRecord) -> bool:
+        return self._git_available or supports_https_fallback(source.url)
+
     def _apply_git_availability(self) -> None:
         ok = self._git_available
         self._git_missing_label.setVisible(not ok)
         self._recheck_git_btn.setVisible(not ok)
-        self._url_input.setEnabled(ok)
-        self._ref_input.setEnabled(ok)
-        self._add_btn.setEnabled(ok)
-        self._check_all_btn.setEnabled(ok and bool(self._sources) and not self._checking_all)
+        self._url_input.setEnabled(True)
+        self._ref_input.setEnabled(True)
+        self._add_btn.setEnabled(True)
+        has_accessible = any(self._can_access_source(s) for s in self._sources)
+        self._check_all_btn.setEnabled(has_accessible and not self._checking_all)
 
     def _on_recheck_git(self) -> None:
         self._git_available = is_git_available()
@@ -284,9 +296,12 @@ class ThirdPartyPluginsTab(QWidget):
             actions_layout.setSpacing(4)
 
             is_busy = src.id in self._busy_sources
+            can_access = self._can_access_source(src)
             refresh_btn = QPushButton(tr("刷新"), actions)
             apply_button_style(refresh_btn, variant="neutral")
-            refresh_btn.setEnabled(self._git_available and not is_busy)
+            refresh_btn.setEnabled(can_access and not is_busy)
+            if not can_access:
+                refresh_btn.setToolTip(tr("此仓库需要系统 Git 才能拉取或更新"))
             refresh_btn.clicked.connect(lambda _=False, s=src: self._start_sync_source(s.url, s.ref))
             actions_layout.addWidget(refresh_btn)
 
@@ -359,6 +374,7 @@ class ThirdPartyPluginsTab(QWidget):
             actions_layout.setSpacing(6)
 
             is_busy = plugin.id in self._busy_plugins or src.id in self._busy_sources
+            can_access = self._can_access_source(src)
             if is_busy:
                 btn = QPushButton(tr("处理中…"), actions)
                 apply_button_style(btn, variant="neutral")
@@ -379,7 +395,9 @@ class ThirdPartyPluginsTab(QWidget):
                 if can_update:
                     upd_btn = QPushButton(tr("更新"), actions)
                     apply_button_style(upd_btn, variant="action")
-                    upd_btn.setEnabled(self._git_available)
+                    upd_btn.setEnabled(can_access)
+                    if not can_access:
+                        upd_btn.setToolTip(tr("此仓库需要系统 Git 才能拉取或更新"))
                     upd_btn.clicked.connect(
                         lambda _=False, sid=src.id, pid=plugin.id, need_refresh=src.has_remote_update: (
                             self._start_install_plugin(sid, pid, refresh=need_refresh)
@@ -393,7 +411,9 @@ class ThirdPartyPluginsTab(QWidget):
             else:
                 inst_btn = QPushButton(tr("安装"), actions)
                 apply_button_style(inst_btn, variant="action")
-                inst_btn.setEnabled(self._git_available)
+                inst_btn.setEnabled(can_access)
+                if not can_access:
+                    inst_btn.setToolTip(tr("此仓库需要系统 Git 才能拉取或更新"))
                 inst_btn.clicked.connect(
                     lambda _=False, sid=src.id, pid=plugin.id, exists_store=(managed is not None): (
                         self._confirm_and_install(sid, pid, overwrite_store=exists_store)
@@ -405,8 +425,6 @@ class ThirdPartyPluginsTab(QWidget):
         distribute_table_columns(self._plugins_table, _PLUGINS_TABLE_COLUMNS)
 
     def _on_add_source(self) -> None:
-        if not self._git_available:
-            return
         url = self._url_input.text().strip()
         ref = self._ref_input.text().strip()
         if not url:
@@ -417,10 +435,14 @@ class ThirdPartyPluginsTab(QWidget):
     def _start_sync_source(self, url: str, ref: str) -> None:
         key = f"{url}@{ref}"
         self._add_btn.setEnabled(False)
+        try:
+            norm_url, norm_ref = normalize_git_source(url, ref)
+        except ValueError:
+            norm_url, norm_ref = url, ref
         for src in self._sources:
-            if src.url == url and src.ref == ref:
+            if src.url == norm_url and src.ref == norm_ref:
                 self._busy_sources.add(src.id)
-        self._status_label.setText(tr("正在拉取并扫描仓库 {url}…").format(url=url))
+        self._status_label.setText(tr("正在拉取并扫描仓库 {url}…").format(url=norm_url))
         self._render_sources_table()
         self._render_plugins_table()
 
@@ -464,12 +486,13 @@ class ThirdPartyPluginsTab(QWidget):
         QMessageBox.warning(self, tr("拉取 Git 仓库失败"), f"{source_key}\n\n{error}")
 
     def _on_check_all_updates(self) -> None:
-        if not self._git_available or self._checking_all or not self._sources:
+        accessible_ids = [s.id for s in self._sources if self._can_access_source(s)]
+        if self._checking_all or not accessible_ids:
             return
         self._checking_all = True
         self._check_all_btn.setEnabled(False)
         self._status_label.setText(tr("正在检查已添加仓库的远端更新…"))
-        source_ids = [s.id for s in self._sources]
+        source_ids = accessible_ids
 
         def _worker() -> None:
             updated_count = 0
@@ -582,15 +605,28 @@ class ThirdPartyPluginsTab(QWidget):
 
         threading.Thread(target=_worker, daemon=True, name=f"plugin-git-install-{plugin_id}").start()
 
+    def _is_managed_plugin_enabled(self, plugin_id: str) -> bool:
+        if self._managed_enabled_lookup is not None:
+            return bool(self._managed_enabled_lookup(plugin_id))
+        return plugin_id not in set(load_disabled_plugins())
+
     def _on_install_done(self, plugin_id: str, version: str, was_managed: bool) -> None:
         self._busy_plugins.discard(plugin_id)
+        self.plugin_installed.emit(plugin_id, version, was_managed)
         self.refresh_tables()
-        self._status_label.setText(
-            tr("第三方插件 {pid} v{ver} 已下载（默认未启用），请前往「已安装」页签勾选并保存后生效。").format(
+        if not was_managed:
+            msg = tr("第三方插件 {pid} v{ver} 已下载（默认未启用），请前往「已安装」页签勾选并保存后生效。").format(
                 pid=plugin_id, ver=version
             )
-        )
-        self.plugin_installed.emit(plugin_id, version, was_managed)
+        elif self._is_managed_plugin_enabled(plugin_id):
+            msg = tr("第三方插件 {pid} 已更新至 v{ver}（已启用），重启律匠后生效。").format(
+                pid=plugin_id, ver=version
+            )
+        else:
+            msg = tr("第三方插件 {pid} 已更新至 v{ver}（当前未启用），如需使用请前往「已安装」页签勾选并保存。").format(
+                pid=plugin_id, ver=version
+            )
+        self._status_label.setText(msg)
 
     def _on_install_failed(self, plugin_id: str, error: str) -> None:
         self._busy_plugins.discard(plugin_id)

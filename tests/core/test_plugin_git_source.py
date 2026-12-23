@@ -1,8 +1,10 @@
 """第三方 Git 插件源（拉取、扫描、更新、安全边界与 UI 首次风险拦截）单测。"""
 from __future__ import annotations
 
+import io
 import os
 import subprocess
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -11,6 +13,8 @@ import pytest
 from lvjiang.core.config import session as session_mod
 from lvjiang.runtime.plugins import git_source
 from lvjiang.runtime.plugins.git_source import (
+    GitSourceError,
+    GitSourceRecord,
     GitUnavailableError,
     add_or_refresh_git_source,
     check_git_source_update,
@@ -18,8 +22,11 @@ from lvjiang.runtime.plugins.git_source import (
     is_git_available,
     is_git_plugin_update_available,
     list_git_sources,
+    make_repo_id,
+    normalize_git_source,
     remove_git_source,
     scan_git_repo_plugins,
+    supports_https_fallback,
     validate_git_ref,
     validate_git_url,
 )
@@ -96,11 +103,196 @@ def test_validate_git_url_and_ref_blocks_option_injection():
     assert validate_git_ref("") == ""
 
 
+def _pkt_line(text: str) -> bytes:
+    raw = text.encode("utf-8")
+    return f"{len(raw) + 4:04x}".encode("ascii") + raw
+
+
+def _build_info_refs_payload(refs: list[tuple[str, str]]) -> bytes:
+    parts = [_pkt_line("# service=git-upload-pack\n"), b"0000"]
+    for idx, (sha, ref_name) in enumerate(refs):
+        suffix = "\x00multi_ack thin-pack side-band\n" if idx == 0 else "\n"
+        parts.append(_pkt_line(f"{sha} {ref_name}{suffix}"))
+    parts.append(b"0000")
+    return b"".join(parts)
+
+
+def _build_repo_zip(files: dict[str, str], *, wrapper_dir: str = "repo-main") -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for rel_path, content in files.items():
+            arc_name = f"{wrapper_dir}/{rel_path}" if wrapper_dir else rel_path
+            zf.writestr(arc_name, content.encode("utf-8"))
+    return buf.getvalue()
+
+
+def test_normalize_git_source_and_https_fallback_detection():
+    base_url = "https://github.com/wanda1416/yysls-chess"
+    variants = (
+        base_url,
+        f"{base_url}/",
+        f"{base_url}.git",
+        f"{base_url}?tab=readme-ov-file#top",
+    )
+    ids = {make_repo_id(url) for url in variants}
+    assert ids == {make_repo_id(base_url)}
+    for url in variants:
+        assert validate_git_url(url) == base_url
+        assert normalize_git_source(url) == (base_url, "")
+        assert supports_https_fallback(url) is True
+
+    # 网页 /tree/<ref> 地址自动提取分支并去重
+    assert normalize_git_source(f"{base_url}/tree/dev") == (base_url, "dev")
+    assert normalize_git_source(f"{base_url}/tree/dev", "main") == (base_url, "main")
+    assert make_repo_id(f"{base_url}/tree/dev") == make_repo_id(f"{base_url}.git", "dev")
+
+    # GitLab 多级子组与 Gitee
+    assert normalize_git_source("https://gitlab.com/org/sub/my-plugin/-/tree/feature/ui") == (
+        "https://gitlab.com/org/sub/my-plugin",
+        "feature/ui",
+    )
+    assert normalize_git_source("https://gitee.com/user/demo-plugin/tree/v1.0") == (
+        "https://gitee.com/user/demo-plugin",
+        "v1.0",
+    )
+
+    # 非公开托管 HTTPS / SSH / 带凭证地址不走匿名 HTTPS 回退
+    assert supports_https_fallback("git@github.com:wanda1416/yysls-chess.git") is False
+    assert supports_https_fallback("https://user:token@github.com/wanda1416/yysls-chess") is False
+    assert supports_https_fallback("https://example.com/repo.git") is False
+
+
 def test_git_unavailable_raises_clean_error(tmp_path: Path):
     with patch("lvjiang.runtime.plugins.git_source.shutil.which", return_value=None):
         assert is_git_available() is False
         with pytest.raises(GitUnavailableError):
             add_or_refresh_git_source("https://example.com/repo.git", "dev", root=tmp_path)
+        with pytest.raises(GitUnavailableError):
+            add_or_refresh_git_source("git@github.com:wanda1416/yysls-chess.git", "", root=tmp_path)
+
+
+def test_https_fallback_without_git_full_lifecycle(tmp_path: Path):
+    store_root = tmp_path / "store"
+    sha1 = "1111111111111111111111111111111111111111"
+    sha2 = "2222222222222222222222222222222222222222"
+
+    zip1 = _build_repo_zip(
+        {
+            "plugin.toml": (
+                'schema_version = 2\n'
+                'id = "yysls_chess"\n'
+                'name = "燕云自走棋"\n'
+                'version = "0.1.0"\n'
+                'plugin_api = 1\n'
+            ),
+            "__init__.py": 'PLUGIN_ID = "yysls_chess"\n',
+        },
+        wrapper_dir=f"yysls-chess-{sha1}",
+    )
+    zip2 = _build_repo_zip(
+        {
+            "plugin.toml": (
+                'schema_version = 2\n'
+                'id = "yysls_chess"\n'
+                'name = "燕云自走棋"\n'
+                'version = "0.1.0"\n'
+                'plugin_api = 1\n'
+            ),
+            "__init__.py": 'PLUGIN_ID = "yysls_chess"\n',
+            "extra.py": "UPDATED = True\n",
+        },
+        wrapper_dir=f"yysls-chess-{sha2}",
+    )
+
+    state = {"sha": sha1, "zip": zip1}
+    seen_urls: list[str] = []
+
+    def _fake_open_bytes(request, **_kwargs):
+        url = request.full_url
+        seen_urls.append(url)
+        if url == "https://github.com/wanda1416/yysls-chess.git/info/refs?service=git-upload-pack":
+            return _build_info_refs_payload([
+                (state["sha"], "HEAD"),
+                (state["sha"], "refs/heads/main"),
+            ])
+        if url == f"https://codeload.github.com/wanda1416/yysls-chess/zip/{state['sha']}":
+            return state["zip"]
+        raise AssertionError(f"未预期的请求 URL: {url}")
+
+    with (
+        patch("lvjiang.runtime.plugins.git_source.shutil.which", return_value=None),
+        patch("lvjiang.runtime.plugins.git_source.open_bytes", side_effect=_fake_open_bytes),
+    ):
+        src = add_or_refresh_git_source("https://github.com/wanda1416/yysls-chess", root=store_root)
+        assert src.url == "https://github.com/wanda1416/yysls-chess"
+        assert src.last_commit == sha1
+        assert [p.id for p in src.plugins] == ["yysls_chess"]
+
+        zip_downloads_before = sum(1 for u in seen_urls if "codeload.github.com" in u)
+        assert zip_downloads_before == 1
+
+        # refresh=False 时命中 .commit 缓存，不再重复下载 zip
+        rec1 = install_plugin_from_git_source(src.id, "yysls_chess", root=store_root, refresh=False)
+        assert rec1.origin == "git"
+        assert rec1.git_commit == sha1
+        assert active_managed_plugin_dir("yysls_chess", root=store_root) == rec1.directory
+        assert sum(1 for u in seen_urls if "codeload.github.com" in u) == 1
+
+        # 远端推进提交后，轻量检查应发现更新，refresh=True 安装新槽位
+        state["sha"] = sha2
+        state["zip"] = zip2
+        checked = check_git_source_update(src.id, root=store_root)
+        assert checked.has_remote_update is True
+        assert checked.remote_commit == sha2
+
+        rec2 = install_plugin_from_git_source(src.id, "yysls_chess", root=store_root, refresh=True)
+        assert rec2.git_commit == sha2
+        assert rec2.active != rec1.active
+        assert (rec2.directory / "extra.py").is_file()
+
+        # 移除源会同时删除缓存目录与 .commit 标记文件，但保留已安装插件
+        assert remove_git_source(src.id, root=store_root) is True
+        assert not (store_root / "git_repos" / src.id).exists()
+        assert not (store_root / "git_repos" / f"{src.id}.commit").exists()
+        assert active_managed_plugin_dir("yysls_chess", root=store_root) == rec2.directory
+
+    # 验证 GitLab 子组与 Gitee 归档地址构造
+    gl = git_source._parse_https_host_repo("https://gitlab.com/org/sub/demo")
+    ge = git_source._parse_https_host_repo("https://gitee.com/org/demo")
+    assert gl is not None and gl.archive_zip_url("dev") == (
+        "https://gitlab.com/api/v4/projects/org%2Fsub%2Fdemo/repository/archive.zip?sha=dev"
+    )
+    assert ge is not None and ge.archive_zip_url("dev") == (
+        "https://gitee.com/org/demo/repository/archive/dev.zip"
+    )
+
+
+def test_https_fallback_rejects_zip_slip_and_bad_archive(tmp_path: Path):
+    sha = "3333333333333333333333333333333333333333"
+    slip_buf = io.BytesIO()
+    with zipfile.ZipFile(slip_buf, "w") as zf:
+        zf.writestr("../escape.txt", b"boom")
+
+    def _make_fake(archive_bytes: bytes):
+        def _fake(request, **_kwargs):
+            if "info/refs" in request.full_url:
+                return _build_info_refs_payload([(sha, "HEAD")])
+            return archive_bytes
+
+        return _fake
+
+    with patch("lvjiang.runtime.plugins.git_source.shutil.which", return_value=None):
+        with (
+            patch("lvjiang.runtime.plugins.git_source.open_bytes", side_effect=_make_fake(slip_buf.getvalue())),
+            pytest.raises(GitSourceError, match="越界"),
+        ):
+            add_or_refresh_git_source("https://github.com/wanda1416/yysls-chess", root=tmp_path / "s1")
+
+        with (
+            patch("lvjiang.runtime.plugins.git_source.open_bytes", side_effect=_make_fake(b"not-a-zip")),
+            pytest.raises(GitSourceError, match="归档无效"),
+        ):
+            add_or_refresh_git_source("https://github.com/wanda1416/yysls-chess", root=tmp_path / "s2")
 
 
 @requires_git
@@ -244,7 +436,11 @@ def test_ui_third_party_tab_risk_gate_and_git_unavailable(tmp_path: Path, monkey
     monkeypatch.setattr(dlg_mod, "is_third_party_plugin_risk_accepted", lambda: accepted_state["value"])
     monkeypatch.setattr(dlg_mod, "set_third_party_plugin_risk_accepted", _set_accepted)
     monkeypatch.setattr(git_tab_mod, "is_git_available", lambda: False)
-    monkeypatch.setattr(git_tab_mod, "list_git_sources", lambda: ())
+    sample_sources = (
+        GitSourceRecord(id="gh1", url="https://github.com/wanda1416/yysls-chess", ref=""),
+        GitSourceRecord(id="ssh1", url="git@github.com:wanda1416/private.git", ref=""),
+    )
+    monkeypatch.setattr(git_tab_mod, "list_git_sources", lambda: sample_sources)
 
     dlg = dlg_mod.PluginManagerDialog()
     assert dlg._tabs.count() == 3
@@ -262,10 +458,22 @@ def test_ui_third_party_tab_risk_gate_and_git_unavailable(tmp_path: Path, monkey
         assert dlg._tabs.currentIndex() == 2
         assert accepted_state["value"] is True
 
-    # 未安装 git 时，第三方插件页签不可用
-    assert dlg._third_party_tab._add_btn.isEnabled() is False
-    assert dlg._third_party_tab._url_input.isEnabled() is False
-    assert dlg._third_party_tab._git_missing_label.isHidden() is False
+    # 未安装 git 时，仍允许填写公开 HTTPS 仓库并检查更新；仅 SSH/私有源被禁用
+    tab = dlg._third_party_tab
+    assert tab._git_missing_label.isHidden() is False
+    assert tab._recheck_git_btn.isHidden() is False
+    assert tab._add_btn.isEnabled() is True
+    assert tab._url_input.isEnabled() is True
+    assert tab._check_all_btn.isEnabled() is True
+
+    gh_actions = tab._sources_table.cellWidget(0, 4)
+    ssh_actions = tab._sources_table.cellWidget(1, 4)
+    assert gh_actions is not None and ssh_actions is not None
+    gh_refresh = gh_actions.layout().itemAt(0).widget()
+    ssh_refresh = ssh_actions.layout().itemAt(0).widget()
+    assert gh_refresh.isEnabled() is True
+    assert ssh_refresh.isEnabled() is False
+    assert "Git" in ssh_refresh.toolTip()
     dlg.close()
 
 
@@ -381,5 +589,112 @@ def test_ui_dual_source_display_duplicate_block_and_download_no_autostart(monkey
     assert "brand_new" in saved_disabled
     assert dlg._checkboxes[("brand_new", "managed")].isChecked() is False
     assert len(restart_calls) == 1  # 未再次触发重启弹窗
+
+    dlg.close()
+
+
+def test_ui_plugin_install_vs_update_status_message(monkeypatch):
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PyQt6.QtWidgets import QApplication
+
+    from lvjiang.runtime.plugins.contracts import (
+        InstalledPluginInfo,
+        LoadedPlugin,
+        PluginManifest,
+    )
+    from lvjiang.ui import plugins_dialog as dlg_mod
+    from lvjiang.ui import plugins_git_tab as git_tab_mod
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+
+    saved_disabled: set[str] = {"disabled_plug"}
+    saved_preferred: dict[str, str] = {}
+
+    m_en = PluginManifest(id="enabled_plug", name="已启用插件", version="0.1.0", source="managed")
+    m_dis = PluginManifest(id="disabled_plug", name="已停用插件", version="0.1.0", source="managed")
+    m_new = PluginManifest(id="new_plug", name="全新插件", version="0.1.0", source="managed")
+
+    candidates = [
+        InstalledPluginInfo(id="enabled_plug", name="已启用插件", version="0.1.0", source="managed", manifest=m_en),
+        InstalledPluginInfo(id="disabled_plug", name="已停用插件", version="0.1.0", source="managed", manifest=m_dis),
+    ]
+
+    class _FakeHost:
+        def loaded_plugins(self):
+            return (
+                LoadedPlugin(
+                    id="enabled_plug",
+                    name="已启用插件",
+                    version="0.1.0",
+                    source="managed",
+                    api_version=2,
+                    manifest=m_en,
+                ),
+            )
+
+        def app_ids(self):
+            return ("enabled_plug",)
+
+        def skipped_plugins(self):
+            return ()
+
+        def failed_plugins(self):
+            return ()
+
+    monkeypatch.setattr(dlg_mod, "get_plugin_host", lambda: _FakeHost())
+    monkeypatch.setattr(dlg_mod, "inspect_installed_plugin_candidates", lambda **kw: tuple(candidates))
+    monkeypatch.setattr(dlg_mod, "load_disabled_plugins", lambda: tuple(sorted(saved_disabled)))
+    monkeypatch.setattr(
+        dlg_mod,
+        "save_disabled_plugins",
+        lambda ids: (saved_disabled.clear() or saved_disabled.update(ids) or tuple(sorted(saved_disabled))),
+    )
+    monkeypatch.setattr(dlg_mod, "load_preferred_plugin_sources", lambda: dict(saved_preferred))
+    monkeypatch.setattr(
+        dlg_mod,
+        "save_preferred_plugin_sources",
+        lambda m: (saved_preferred.clear() or saved_preferred.update(m) or dict(saved_preferred)),
+    )
+    monkeypatch.setattr(dlg_mod, "get_managed_record", lambda pid: None)
+    monkeypatch.setattr(git_tab_mod, "is_git_available", lambda: True)
+    monkeypatch.setattr(git_tab_mod, "list_git_sources", lambda: ())
+
+    dlg = dlg_mod.PluginManagerDialog()
+    tab = dlg._third_party_tab
+
+    # 1. 新插件安装：提示默认未启用
+    candidates.append(
+        InstalledPluginInfo(id="new_plug", name="全新插件", version="0.1.0", source="managed", manifest=m_new)
+    )
+    tab._on_install_done("new_plug", "0.1.0", False)
+    msg_new = tab._status_label.text()
+    assert "默认未启用" in msg_new
+    assert "已安装" in msg_new
+
+    # 2. 已启用的老插件更新：提示已更新且已启用、重启生效，不提示去「已安装」勾选
+    tab._on_install_done("enabled_plug", "0.2.0", True)
+    msg_upd_enabled = tab._status_label.text()
+    assert "已更新至" in msg_upd_enabled
+    assert "已启用" in msg_upd_enabled
+    assert "重启律匠后生效" in msg_upd_enabled
+    assert "默认未启用" not in msg_upd_enabled
+    assert "已安装" not in msg_upd_enabled
+
+    # 3. 当前未启用的老插件更新：提示当前未启用，如需使用再去「已安装」勾选
+    tab._on_install_done("disabled_plug", "0.2.0", True)
+    msg_upd_disabled = tab._status_label.text()
+    assert "已更新至" in msg_upd_disabled
+    assert "当前未启用" in msg_upd_disabled
+    assert "已安装" in msg_upd_disabled
+    assert "默认未启用" not in msg_upd_disabled
+
+    # 4. 插件中心更新已启用插件：同样提示已更新、重启生效
+    dlg._managed_before_download["enabled_plug"] = True
+    dlg._on_install_finished("enabled_plug", "0.3.0")
+    msg_store_upd = dlg._store_status_label.text()
+    assert "已更新至" in msg_store_upd
+    assert "重启律匠后生效" in msg_store_upd
+    assert "默认未启用" not in msg_store_upd
 
     dlg.close()

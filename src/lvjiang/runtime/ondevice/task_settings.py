@@ -229,11 +229,24 @@ def validate_for_run(task: dict, username: str, extra_values: dict | None = None
             raise ValueError(f"任务参数「{definition.get('label', name)}」不适用于当前脚本，请在任务设置中修改：{exc}") from exc
 
 
-def _save_global(task_id: str, token: str, payload: str, reset: bool) -> str:
+def _save_global(task_id: str, token: str, payload: str, reset: bool,
+                 username: str = "") -> str:
     if reset:
         raise ValueError("全部用户参数没有用户覆盖可恢复")
     view = _global_view(task_id)
-    if not token or view["token"] != token:
+    valid_tokens = {view["token"]}
+    if username:
+        # 从「跟随全部用户」的单用户视图点「保存到全部用户」时，客户端持有的是
+        # _view(username, task_id) 的 token；只要磁盘与同步状态未变，两者都应视为有效基线。
+        try:
+            user_view = _view(username, task_id)
+        except Exception:  # noqa: BLE001 — 用户不可用时仍按全局 token 校验
+            user_view = None
+        if (user_view is not None
+                and not user_view.get("dedicated")
+                and user_view.get("source") == "global"):
+            valid_tokens.add(user_view["token"])
+    if not token or token not in valid_tokens:
         return _json({"ok": False, "conflict": True,
                       "message": "配置已变更或重新同步，请重新加载后编辑"})
     values = json.loads(payload)
@@ -273,7 +286,7 @@ def save_settings(username: str, task_id: str, token: str, payload: str, reset: 
             if task_runner.is_running():
                 raise ValueError("停止任务后可修改参数")
             if scope == "global":
-                return _save_global(task_id, token, payload, reset)
+                return _save_global(task_id, token, payload, reset, username=username)
             view = _view(username, task_id)
             if not token or view["token"] != token:
                 return _json({"ok": False, "conflict": True,

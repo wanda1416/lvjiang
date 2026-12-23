@@ -250,3 +250,25 @@ def test_global_scope_rejects_dedicated_task(editor, monkeypatch):
     assert not result["ok"] and "专属" in result["message"]
     tasks = json.loads(task_settings.list_settings("", "global"))["tasks"]
     assert tasks and all(task["dedicated"] for task in tasks)
+
+
+def test_save_to_global_accepts_token_from_user_following_global(editor):
+    user_view = _get()
+    assert user_view["source"] == "global"
+    result = json.loads(task_settings.save_settings(
+        "editor", "sample", user_view["token"],
+        json.dumps({**user_view["values"], "mode": "b"}),
+        False, "global",
+    ))
+    assert result["ok"], result
+    assert get_wf_config("sample")["mode"] == "b"
+    assert get_user_workflow_params("editor", "sample") is None
+
+    # 共享配置已变化时，旧的用户跟随全局 token 仍必须报冲突。
+    update_wf_config("sample", {"limit": 15})
+    conflict = json.loads(task_settings.save_settings(
+        "editor", "sample", user_view["token"],
+        json.dumps({**user_view["values"], "mode": "a"}),
+        False, "global",
+    ))
+    assert conflict["conflict"]

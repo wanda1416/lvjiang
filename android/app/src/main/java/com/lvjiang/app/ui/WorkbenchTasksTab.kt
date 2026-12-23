@@ -6,7 +6,6 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.ScrollView
 import androidx.appcompat.app.AlertDialog
 import com.google.android.material.checkbox.MaterialCheckBox
@@ -88,7 +87,7 @@ private fun WorkbenchUi.batchPage() {
         val execSummary = "${draft.optInt("rounds", 1)} 轮 · ${if (draft.optBoolean("unattended")) "无人值守" else "有人值守"}" +
             if (lifecycleCount > 0) " · 含阶段参数" else ""
         line("执行", execSummary) { batchOptions() }
-        line("参数用户", if (parameterGlobal) "全部用户" else SettingsUi.userLabel(parameterUser)) { chooseParameterUser() }
+        line("任务参数", if (parameterGlobal) "全部用户" else SettingsUi.userLabel(parameterUser).ifEmpty { "全部用户" }) { batchTaskParams() }
         line("配置组设置", "工作流、默认项与排序") {
             activity.startActivity(Intent(activity, BatchConfigActivity::class.java).putExtra("group_id", batchGroup))
         }
@@ -321,25 +320,6 @@ private fun WorkbenchUi.batchSelection(entries: Boolean) {
                 setOnCheckedChangeListener { _, selected -> if (selected) checked.add(item.optString("id")) else checked.remove(item.optString("id")) }
             }
             row.addView(check, LinearLayout.LayoutParams(0, -2, 1f))
-            if (!entries) {
-                val more = button(row, "⋮") {}.apply {
-                    minWidth = 0; minimumWidth = 0; setPadding(0, 0, 0, 0)
-                    contentDescription = "更多操作"
-                    layoutParams = LinearLayout.LayoutParams((36 * resources.displayMetrics.density).toInt(), -2)
-                }
-                more.setOnClickListener { anchor ->
-                    val menu = PopupMenu(activity, anchor)
-                    menu.menu.add("编辑任务参数")
-                    menu.setOnMenuItemClickListener {
-                        openTaskSettings(Intent(activity, TaskSettingsActivity::class.java)
-                            .putExtra("username", if (parameterGlobal) taskUser else parameterUser)
-                            .putExtra("task_id", item.optString("id"))
-                            .putExtra("scope", if (parameterGlobal) "global" else "user"))
-                        true
-                    }
-                    menu.show()
-                }
-            }
             fun move(delta: Int) { val next = index + delta; if (next in items.indices) { java.util.Collections.swap(items, index, next); render() } }
             button(row, "↑") { move(-1) }.apply { isEnabled = index > 0; contentDescription = "上移"; minWidth = 0; minimumWidth = 0; setPadding(0, 0, 0, 0); layoutParams = LinearLayout.LayoutParams((36 * resources.displayMetrics.density).toInt(), -2) }
             button(row, "↓") { move(1) }.apply { isEnabled = index < items.lastIndex; contentDescription = "下移"; minWidth = 0; minimumWidth = 0; setPadding(0, 0, 0, 0); layoutParams = LinearLayout.LayoutParams((36 * resources.displayMetrics.density).toInt(), -2) }
@@ -381,6 +361,65 @@ private fun WorkbenchUi.batchSelection(entries: Boolean) {
     val dialog = builder.create()
     dialog.setOnShowListener { if (entries && sort != null) { dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).isEnabled = sort.optBoolean("enabled"); if (!sort.optBoolean("enabled")) toast(sort.optString("label")) } }
     dialog.show()
+}
+
+private fun WorkbenchUi.batchTaskParams() {
+    val draft = batchData.getJSONObject("draft")
+    val unitKey = batchData.optString("unit_key", "user")
+    val checkedTaskIds = strings(draft.getJSONObject("tasks").optJSONArray("checked")).toSet()
+    val tasks = objects(batchData.optJSONArray("tasks")).filter { it.optString("id") in checkedTaskIds }
+    val checkedEntryIds = strings(
+        (if (unitKey == "user") draft.getJSONObject("users") else draft.getJSONObject("units").getJSONObject(unitKey))
+            .optJSONArray("checked")
+    ).toSet()
+    val scopedUsers = if (unitKey == "user") {
+        objects(batchData.optJSONArray("entries"))
+            .map { it.optString("id") }
+            .filter { it.isNotEmpty() && it in checkedEntryIds }
+    } else {
+        emptyList()
+    }
+    if (!parameterGlobal && parameterUser !in scopedUsers) {
+        parameterGlobal = true
+        parameterUser = ""
+    }
+    val content = column().apply { val pad = (16 * resources.displayMetrics.density).toInt(); setPadding(pad, 8, pad, 0) }
+    val scopeLabels = listOf("全部用户") + scopedUsers.map { SettingsUi.userLabel(it) }
+    val scopeBtn = button(content, "") {}
+    val list = column(); content.addView(list)
+    fun refreshScopeText() {
+        val label = if (parameterGlobal) "全部用户" else SettingsUi.userLabel(parameterUser).ifEmpty { "全部用户" }
+        scopeBtn.text = "编辑范围：$label  ▾"
+    }
+    refreshScopeText()
+    scopeBtn.setOnClickListener {
+        val checked = if (parameterGlobal) 0 else scopedUsers.indexOf(parameterUser) + 1
+        MaterialAlertDialogBuilder(activity).setTitle("选择编辑范围")
+            .setSingleChoiceItems(scopeLabels.toTypedArray(), checked) { picker, index ->
+                picker.dismiss()
+                parameterGlobal = index == 0
+                parameterUser = if (index == 0) "" else scopedUsers[index - 1]
+                refreshScopeText()
+                show("TASKS")
+            }.setNegativeButton("取消", null).show()
+    }
+    if (tasks.isEmpty()) {
+        text(list, "请先在「任务」中选择要执行的任务。", 12f)
+    } else {
+        tasks.forEach { item ->
+            list.addView(SettingsUi.row(activity, item.optString("name"), "编辑参数").apply {
+                setOnClickListener {
+                    openTaskSettings(Intent(activity, TaskSettingsActivity::class.java)
+                        .putExtra("username", if (parameterGlobal) taskUser else parameterUser)
+                        .putExtra("task_id", item.optString("id"))
+                        .putExtra("scope", if (parameterGlobal) "global" else "user"))
+                }
+            })
+        }
+    }
+    MaterialAlertDialogBuilder(activity).setTitle("任务参数")
+        .setView(ScrollView(activity).apply { addView(content) })
+        .setPositiveButton("关闭", null).show()
 }
 
 private fun WorkbenchUi.ensureParameterUser() {

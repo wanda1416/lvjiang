@@ -247,6 +247,23 @@ def _ensure_mounted(item: PluginPlanItem) -> None:
     if path is not None:
         mounted_dir = path if path.is_absolute() else Path.cwd() / path
         _mount_app(name, path)
+    elif item.manifest.source == "managed":
+        managed_dir = item.manifest.root_path or active_managed_plugin_dir(
+            name, root=_DEFAULT_PLUGINS_ROOT
+        )
+        if managed_dir is not None:
+            mounted_dir = managed_dir
+            _mount_app(name, managed_dir)
+    elif item.manifest.source == "external_zip":
+        archive = _default_plugin_archive(name)
+        if archive is not None:
+            mounted_dir = materialize(name, archive, root=_DEFAULT_PLUGINS_ROOT)
+            _mount_app(name, mounted_dir)
+    elif item.manifest.source == "external_dir":
+        source_dir = _DEFAULT_PLUGINS_ROOT / name
+        if source_dir.is_dir() and (source_dir / "__init__.py").is_file():
+            mounted_dir = source_dir
+            _mount_app(name, source_dir)
     elif name not in builtin_app_ids():
         source_dir = _DEFAULT_PLUGINS_ROOT / name
         if source_dir.is_dir() and (source_dir / "__init__.py").is_file():
@@ -639,6 +656,92 @@ def inspect_installed_plugins(
             )
         )
     return tuple(deduped.values())
+
+
+def inspect_installed_plugin_candidates(
+    extra_specs: Iterable[str] = (),
+    *,
+    host: PluginHost | None = None,
+) -> tuple[InstalledPluginInfo, ...]:
+    """列举全部已安装插件的全部来源候选（同名插件在不同来源同时存在时会全部返回）。"""
+    from . import (
+        discover_app_ids,
+        get_plugin_host,
+        parse_app_spec,
+    )
+    from .manifest import discover_all_manifests
+
+    target_host = host or get_plugin_host()
+    loaded_by_id = {item.id: item for item in target_host.loaded_plugins() if item.id}
+
+    specs_by_id: dict[str, str] = {}
+    for app_id in discover_app_ids():
+        specs_by_id.setdefault(app_id, app_id)
+    for app_id in loaded_by_id:
+        specs_by_id.setdefault(app_id, app_id)
+    for skipped in target_host.skipped_plugins():
+        if not skipped.plugin_id:
+            continue
+        existing_spec = specs_by_id.get(skipped.plugin_id)
+        if existing_spec is None or ("@" not in existing_spec and "@" in skipped.spec):
+            specs_by_id[skipped.plugin_id] = skipped.spec or skipped.plugin_id
+    for raw_spec in extra_specs:
+        try:
+            name, _ = parse_app_spec(raw_spec)
+        except KeyError:
+            continue
+        existing_spec = specs_by_id.get(name)
+        if existing_spec is None or ("@" not in existing_spec and "@" in raw_spec):
+            specs_by_id[name] = raw_spec
+
+    results: list[InstalledPluginInfo] = []
+    seen_keys: set[tuple[str, str]] = set()
+
+    for pid, spec in specs_by_id.items():
+        try:
+            manifests = discover_all_manifests(spec)
+        except Exception:  # noqa: BLE001
+            manifests = ()
+
+        if manifests:
+            for manifest in manifests:
+                key = (manifest.id, manifest.source)
+                if key in seen_keys:
+                    continue
+                seen_keys.add(key)
+                results.append(
+                    InstalledPluginInfo(
+                        id=manifest.id,
+                        name=manifest.name or manifest.id,
+                        version=manifest.version or "0.0.0",
+                        source=manifest.source,
+                        requires=manifest.requires,
+                        after=manifest.after,
+                        spec=spec,
+                        manifest=manifest,
+                    )
+                )
+            continue
+
+        loaded = loaded_by_id.get(pid)
+        if loaded is not None:
+            key = (pid, loaded.source or "external_dir")
+            if key not in seen_keys:
+                seen_keys.add(key)
+                results.append(
+                    InstalledPluginInfo(
+                        id=pid,
+                        name=loaded.name or pid,
+                        version=loaded.version or "0.0.0",
+                        source=loaded.source or "external_dir",
+                        requires=loaded.manifest.requires if loaded.manifest else (),
+                        after=loaded.manifest.after if loaded.manifest else (),
+                        spec=spec,
+                        manifest=loaded.manifest,
+                    )
+                )
+
+    return tuple(results)
 
 
 def load_ui_plugins(

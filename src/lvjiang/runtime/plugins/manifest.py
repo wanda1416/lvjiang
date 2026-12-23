@@ -599,8 +599,17 @@ def _read_zip_manifest(archive: Path, name: str) -> PluginManifest | None:
     return None
 
 
-def discover_manifest(spec: str) -> PluginManifest | None:
-    """在不执行插件 Python 代码的前提下读取 ``plugin.toml``。"""
+def _preferred_source_for(name: str) -> str | None:
+    try:
+        from ...core.config.session import load_preferred_plugin_sources
+
+        return load_preferred_plugin_sources().get(name)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def discover_all_manifests(spec: str) -> tuple[PluginManifest, ...]:
+    """列举同一插件 ID 在全部可用来源中的静态清单（按默认优先级排序，不去重来源）。"""
     from . import (
         _DEFAULT_PLUGINS_ROOT,
         APPS_PACKAGE,
@@ -614,12 +623,16 @@ def discover_manifest(spec: str) -> PluginManifest | None:
         target = path if path.is_absolute() else Path.cwd() / path
         manifest_file = target / MANIFEST_FILENAME
         if manifest_file.is_file():
-            return parse_manifest_toml(
-                manifest_file.read_text(encoding="utf-8"),
-                root_path=target,
-                source="explicit_path",
+            return (
+                parse_manifest_toml(
+                    manifest_file.read_text(encoding="utf-8"),
+                    root_path=target,
+                    source="explicit_path",
+                ),
             )
-        return None
+        return ()
+
+    found: list[PluginManifest] = []
 
     if name in builtin_app_ids():
         try:
@@ -627,22 +640,25 @@ def discover_manifest(spec: str) -> PluginManifest | None:
             manifest_res = pkg_root.joinpath(MANIFEST_FILENAME)
             if manifest_res.is_file():
                 root_path = Path(str(pkg_root)) if isinstance(pkg_root, Path) else None
-                return parse_manifest_toml(
-                    manifest_res.read_text(encoding="utf-8"),
-                    root_path=root_path,
-                    source="builtin",
+                found.append(
+                    parse_manifest_toml(
+                        manifest_res.read_text(encoding="utf-8"),
+                        root_path=root_path,
+                        source="builtin",
+                    )
                 )
         except (ModuleNotFoundError, FileNotFoundError, OSError):
-            return None
-        return None
+            pass
 
     default_dir = _DEFAULT_PLUGINS_ROOT / name
     manifest_file = default_dir / MANIFEST_FILENAME
     if manifest_file.is_file():
-        return parse_manifest_toml(
-            manifest_file.read_text(encoding="utf-8"),
-            root_path=default_dir,
-            source="external_dir",
+        found.append(
+            parse_manifest_toml(
+                manifest_file.read_text(encoding="utf-8"),
+                root_path=default_dir,
+                source="external_dir",
+            )
         )
 
     from .store import active_managed_plugin_dir
@@ -651,16 +667,51 @@ def discover_manifest(spec: str) -> PluginManifest | None:
     if managed_dir is not None:
         managed_manifest = managed_dir / MANIFEST_FILENAME
         if managed_manifest.is_file():
-            return parse_manifest_toml(
-                managed_manifest.read_text(encoding="utf-8"),
-                root_path=managed_dir,
-                source="managed",
+            found.append(
+                parse_manifest_toml(
+                    managed_manifest.read_text(encoding="utf-8"),
+                    root_path=managed_dir,
+                    source="managed",
+                )
             )
 
     archive = _default_plugin_archive(name)
     if archive is not None:
-        return _read_zip_manifest(archive, name)
-    return None
+        zip_manifest = _read_zip_manifest(archive, name)
+        if zip_manifest is not None:
+            found.append(zip_manifest)
+
+    return tuple(found)
+
+
+def discover_manifest(
+    spec: str,
+    *,
+    preferred_source: str | None = None,
+) -> PluginManifest | None:
+    """在不执行插件 Python 代码的前提下读取 ``plugin.toml``。
+
+    同名插件存在多个来源时，优先返回 ``preferred_source``（未显式传入时读取
+    ``session.json`` 的 ``plugins.preferred_sources``）；未命中时回退默认优先级。
+    """
+    candidates = discover_all_manifests(spec)
+    if not candidates:
+        return None
+    if len(candidates) == 1:
+        return candidates[0]
+
+    from . import parse_app_spec
+
+    name, path = parse_app_spec(spec)
+    if path is not None:
+        return candidates[0]
+
+    wanted = preferred_source if preferred_source is not None else _preferred_source_for(name)
+    if wanted:
+        for item in candidates:
+            if item.source == wanted:
+                return item
+    return candidates[0]
 
 
 def _current_host_version() -> str:

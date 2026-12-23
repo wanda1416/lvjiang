@@ -238,3 +238,61 @@ def save_disabled_plugins(plugin_ids: Iterable[str]) -> tuple[str, ...]:
 
     get_session_store().mutate_node("plugins", _merge)
     return cleaned
+
+
+def is_third_party_plugin_risk_accepted() -> bool:
+    """读取用户是否已确认第三方 Git 插件风险提示。"""
+    node = get_session_store().get_node("plugins")
+    if not isinstance(node, dict):
+        return False
+    return bool(node.get("third_party_risk_accepted", False))
+
+
+def set_third_party_plugin_risk_accepted(accepted: bool = True) -> bool:
+    """持久化用户对第三方 Git 插件风险提示的确认状态。"""
+    flag = bool(accepted)
+
+    def _merge(existing: Any) -> dict[str, Any]:
+        node = dict(existing) if isinstance(existing, dict) else {}
+        node["third_party_risk_accepted"] = flag
+        return node
+
+    get_session_store().mutate_node("plugins", _merge)
+    return flag
+
+
+def load_preferred_plugin_sources() -> dict[str, str]:
+    """读取 ``session.json`` 中 ``plugins.preferred_sources``（同名多来源插件的首选来源映射）。"""
+    node = get_session_store().get_node("plugins")
+    if not isinstance(node, dict):
+        return {}
+    raw = node.get("preferred_sources")
+    if not isinstance(raw, dict):
+        return {}
+    result: dict[str, str] = {}
+    for key, value in raw.items():
+        pid = str(key or "").strip()
+        src = str(value or "").strip()
+        if pid and src:
+            result[pid] = src
+    return result
+
+
+def save_preferred_plugin_sources(sources: dict[str, str]) -> dict[str, str]:
+    """保存同名多来源插件的首选来源映射到 ``session.json`` 的 ``plugins.preferred_sources``。"""
+    cleaned = {
+        str(k).strip(): str(v).strip()
+        for k, v in sources.items()
+        if str(k or "").strip() and str(v or "").strip()
+    }
+
+    def _merge(existing: Any) -> dict[str, Any]:
+        node = dict(existing) if isinstance(existing, dict) else {}
+        if cleaned:
+            node["preferred_sources"] = cleaned
+        else:
+            node.pop("preferred_sources", None)
+        return node
+
+    get_session_store().mutate_node("plugins", _merge)
+    return cleaned

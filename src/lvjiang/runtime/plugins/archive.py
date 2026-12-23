@@ -11,13 +11,25 @@
 from __future__ import annotations
 
 import hashlib
+import secrets
 import shutil
-import tempfile
 import zipfile
 from pathlib import Path
 
 #: 展开目录里的来源标记；没有它说明目录是手工放的。
 SOURCE_MARKER = ".from-archive"
+
+
+def _make_staging_dir(parent: Path, prefix: str) -> Path:
+    """创建继承父目录默认 ACL 的暂存目录，避免 Windows 上 mkdtemp 剥离继承权限。"""
+    for _ in range(32):
+        candidate = parent / f"{prefix}{secrets.token_hex(6)}"
+        try:
+            candidate.mkdir(mode=0o777, exist_ok=False)
+            return candidate
+        except FileExistsError:
+            continue
+    raise OSError(f"无法在 {parent} 创建暂存目录")
 
 
 def materialize(name: str, archive: Path, *, root: Path) -> Path:
@@ -30,7 +42,7 @@ def materialize(name: str, archive: Path, *, root: Path) -> Path:
             # 没有标记：手工放的目录优先，压缩包不覆盖；标记一致：已经展开过。
             return target
 
-    staging = Path(tempfile.mkdtemp(prefix=f".{name}-", dir=root))
+    staging = _make_staging_dir(root, f".{name}-")
     try:
         if target.is_dir():
             # 压缩包换过：丢掉旧内容重新展开。

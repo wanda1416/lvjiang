@@ -40,6 +40,7 @@ from .bundle import (
     MAX_PLUGIN_ARCHIVE_BYTES,
     PLUGIN_MEMBER_INDEX_URL,
     PLUGIN_PUBLIC_INDEX_URL,
+    abi_compatible,
     decrypt_plugin_archive,
     digest,
     parse_plugin_index,
@@ -47,7 +48,12 @@ from .bundle import (
     validate_plugin_archive,
 )
 from .contracts import PLUGIN_API_VERSION
-from .manifest import _current_host_version
+from .manifest import (
+    MANIFEST_FILENAME,
+    _current_host_version,
+    check_manifest_compatibility,
+    parse_manifest_toml,
+)
 
 STATE_FILENAME = "state.json"
 STATE_SCHEMA_VERSION = 1
@@ -65,7 +71,11 @@ class ManagedPluginRecord:
     sha256: str
     installed_at: str
     directory: Path
-
+    origin: str = "store"
+    git_url: str = ""
+    git_ref: str = ""
+    git_subpath: str = ""
+    git_commit: str = ""
 
 @dataclass(frozen=True)
 class RemotePluginOffer:
@@ -105,21 +115,35 @@ def load_store_state(root: Path | None = None) -> dict[str, Any]:
     target_root = default_store_root(root)
     path = _state_path(target_root)
     if not path.is_file():
-        return {"schema_version": STATE_SCHEMA_VERSION, "installed": {}, "pending_gc": []}
+        return {
+            "schema_version": STATE_SCHEMA_VERSION,
+            "installed": {},
+            "pending_gc": [],
+            "git_sources": [],
+        }
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
             raise ValueError("state.json 顶层不是对象")
         installed = data.get("installed")
         pending_gc = data.get("pending_gc")
+        git_sources = data.get("git_sources")
         return {
             "schema_version": STATE_SCHEMA_VERSION,
             "installed": dict(installed) if isinstance(installed, dict) else {},
             "pending_gc": [str(x) for x in pending_gc] if isinstance(pending_gc, list) else [],
+            "git_sources": [dict(x) for x in git_sources if isinstance(x, dict)]
+            if isinstance(git_sources, list)
+            else [],
         }
     except Exception as exc:  # noqa: BLE001
         logger.warning("[plugin-store] 读取 {} 失败，回退空状态: {}", path, exc)
-        return {"schema_version": STATE_SCHEMA_VERSION, "installed": {}, "pending_gc": []}
+        return {
+            "schema_version": STATE_SCHEMA_VERSION,
+            "installed": {},
+            "pending_gc": [],
+            "git_sources": [],
+        }
 
 
 def save_store_state(state: dict[str, Any], root: Path | None = None) -> None:
@@ -182,6 +206,11 @@ def get_managed_record(plugin_id: str, *, root: Path | None = None) -> ManagedPl
         sha256=str(rec.get("sha256") or ""),
         installed_at=str(rec.get("installed_at") or ""),
         directory=directory,
+        origin=str(rec.get("origin") or "store"),
+        git_url=str(rec.get("git_url") or ""),
+        git_ref=str(rec.get("git_ref") or ""),
+        git_subpath=str(rec.get("git_subpath") or ""),
+        git_commit=str(rec.get("git_commit") or ""),
     )
 
 
@@ -218,6 +247,23 @@ def cleanup_pending_gc(*, root: Path | None = None) -> int:
     return removed
 
 
+def _make_staging_dir(parent: Path, prefix: str) -> Path:
+    """在 ``parent`` 下创建继承父目录权限的暂存目录。
+
+    Python 3.12+ 在 Windows 上 ``tempfile.mkdtemp`` 会以 ``0o700`` 剥离父目录继承 ACL；
+    当程序以管理员身份运行时，重命名后的插件目录会变成仅管理员可访问。使用普通
+    ``mkdir`` 保留父目录继承 ACL 可彻底避免该问题。
+    """
+    for _ in range(32):
+        candidate = parent / f"{prefix}{secrets.token_hex(6)}"
+        try:
+            candidate.mkdir(mode=0o777, exist_ok=False)
+            return candidate
+        except FileExistsError:
+            continue
+    raise OSError(f"无法在 {parent} 创建暂存目录")
+
+
 def install_plugin_zip(
     raw_zip: bytes,
     *,
@@ -235,7 +281,7 @@ def install_plugin_zip(
     slot_dir = plugin_base / slot_name
 
     if not (slot_dir.is_dir() and (slot_dir / "__init__.py").is_file()):
-        staging = Path(tempfile.mkdtemp(prefix=f".{manifest.id}-", dir=str(plugin_base)))
+        staging = _make_staging_dir(plugin_base, f".{manifest.id}-")
         try:
             with zipfile.ZipFile(io.BytesIO(raw_zip)) as bundle:
                 bundle.extractall(staging)
@@ -278,6 +324,170 @@ def install_plugin_zip(
         sha256=sha,
         installed_at=installed_at,
         directory=slot_dir,
+    )
+
+_DIR_INSTALL_SKIP_DIRS = frozenset({
+    ".git",
+    "__pycache__",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".pytest_cache",
+    ".venv",
+    "venv",
+})
+_DIR_INSTALL_SKIP_SUFFIXES = frozenset({".pyc", ".pyo"})
+
+
+def _copy_plugin_dir_safe(source_dir: Path, dest_dir: Path) -> str:
+    """安全复制插件目录并计算确定性内容摘要；拒绝符号链接与越界路径。"""
+    source_root = source_dir.resolve()
+    hasher = hashlib.sha256()
+    total_bytes = 0
+    files: list[tuple[Path, Path]] = []
+
+    for dirpath, dirnames, filenames in os.walk(source_root, followlinks=False):
+        current = Path(dirpath)
+        kept_dirs: list[str] = []
+        for dirname in sorted(dirnames):
+            if dirname in _DIR_INSTALL_SKIP_DIRS:
+                continue
+            candidate = current / dirname
+            if candidate.is_symlink():
+                raise ValueError(f"插件目录包含不允许的符号链接: {candidate.relative_to(source_root)}")
+            kept_dirs.append(dirname)
+        dirnames[:] = kept_dirs
+
+        for filename in sorted(filenames):
+            candidate = current / filename
+            if candidate.suffix.lower() in _DIR_INSTALL_SKIP_SUFFIXES:
+                continue
+            if candidate.is_symlink():
+                raise ValueError(f"插件目录包含不允许的符号链接: {candidate.relative_to(source_root)}")
+            resolved = candidate.resolve()
+            if not resolved.is_relative_to(source_root):
+                raise ValueError(f"插件文件越界: {candidate}")
+            rel = candidate.relative_to(source_root)
+            size = candidate.stat().st_size
+            total_bytes += size
+            if total_bytes > MAX_PLUGIN_ARCHIVE_BYTES:
+                raise ValueError(
+                    f"插件体积超过上限 ({MAX_PLUGIN_ARCHIVE_BYTES // (1024 * 1024)} MiB)"
+                )
+            files.append((candidate, rel))
+
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    for src_file, rel in files:
+        target = dest_dir / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        data = src_file.read_bytes()
+        hasher.update(rel.as_posix().encode("utf-8"))
+        hasher.update(b"\0")
+        hasher.update(data)
+        target.write_bytes(data)
+
+    return hasher.hexdigest()
+
+
+def install_plugin_dir(
+    source_dir: Path,
+    *,
+    root: Path | None = None,
+    origin: str = "git",
+    git_url: str = "",
+    git_ref: str = "",
+    git_subpath: str = "",
+    git_commit: str = "",
+    host_version: str | None = None,
+) -> ManagedPluginRecord:
+    """校验并将本地目录（如 Git 检出目录）物化为不可变槽位，原子切换 ``state.json``。"""
+    from . import builtin_app_ids
+
+    src = Path(source_dir)
+    if not src.is_dir():
+        raise ValueError(f"插件目录不存在: {src}")
+    manifest_path = src / MANIFEST_FILENAME
+    if not manifest_path.is_file():
+        raise ValueError(f"插件目录缺少 {MANIFEST_FILENAME}: {src}")
+    if not (src / "__init__.py").is_file():
+        raise ValueError(f"插件目录缺少 __init__.py: {src}")
+
+    manifest = parse_manifest_toml(
+        manifest_path.read_text(encoding="utf-8"),
+        root_path=src,
+        source="managed",
+    )
+    if manifest.id in set(builtin_app_ids()):
+        raise ValueError(f"不能通过第三方来源覆盖内置插件 {manifest.id!r}")
+
+    compat_err = check_manifest_compatibility(manifest, host_version=host_version)
+    if compat_err:
+        raise ValueError(compat_err)
+    if not abi_compatible(manifest.abi):
+        raise ValueError(f"插件 {manifest.id!r} 的 ABI ({manifest.abi}) 与当前平台不兼容")
+
+    target_root = default_store_root(root)
+    plugin_base = target_root / "installed" / manifest.id
+    plugin_base.mkdir(parents=True, exist_ok=True)
+
+    staging = _make_staging_dir(plugin_base, f".{manifest.id}-")
+    try:
+        copied_root = staging / manifest.id
+        content_sha = _copy_plugin_dir_safe(src, copied_root)
+        short_tag = (git_commit.strip()[:8] or content_sha[:8]).lower()
+        slot_name = f"{manifest.version}-{short_tag}"
+        slot_dir = plugin_base / slot_name
+        if not (slot_dir.is_dir() and (slot_dir / "__init__.py").is_file()):
+            if slot_dir.exists():
+                shutil.rmtree(slot_dir, ignore_errors=True)
+            copied_root.rename(slot_dir)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+    state = load_store_state(target_root)
+    prev = state["installed"].get(manifest.id)
+    if isinstance(prev, dict):
+        prev_active = str(prev.get("active") or "").strip()
+        if prev_active and prev_active != slot_name:
+            gc_rel = f"{manifest.id}/{prev_active}"
+            if gc_rel not in state["pending_gc"]:
+                state["pending_gc"].append(gc_rel)
+
+    resolved_tier = (manifest.tier or "public").strip().lower()
+    installed_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    entry: dict[str, Any] = {
+        "active": slot_name,
+        "version": manifest.version,
+        "abi": manifest.abi,
+        "tier": resolved_tier,
+        "sha256": content_sha,
+        "installed_at": installed_at,
+        "origin": origin or "git",
+    }
+    if git_url:
+        entry["git_url"] = git_url
+    if git_ref:
+        entry["git_ref"] = git_ref
+    if git_subpath:
+        entry["git_subpath"] = git_subpath
+    if git_commit:
+        entry["git_commit"] = git_commit
+    state["installed"][manifest.id] = entry
+    save_store_state(state, target_root)
+
+    return ManagedPluginRecord(
+        id=manifest.id,
+        active=slot_name,
+        version=manifest.version,
+        abi=manifest.abi,
+        tier=resolved_tier,
+        sha256=content_sha,
+        installed_at=installed_at,
+        directory=slot_dir,
+        origin=origin or "git",
+        git_url=git_url,
+        git_ref=git_ref,
+        git_subpath=git_subpath,
+        git_commit=git_commit,
     )
 
 

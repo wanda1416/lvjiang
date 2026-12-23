@@ -1,0 +1,583 @@
+"""插件管理对话框的「第三方插件」页签（基于任意 Git 仓库）。"""
+from __future__ import annotations
+
+import threading
+from typing import Callable
+
+from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtWidgets import (
+    QAbstractItemView,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from ..i18n import tr
+from ..runtime.plugins import builtin_app_ids
+from ..runtime.plugins.contracts import InstalledPluginInfo
+from ..runtime.plugins.git_source import (
+    GitDiscoveredPlugin,
+    GitSourceRecord,
+    add_or_refresh_git_source,
+    check_git_source_update,
+    install_plugin_from_git_source,
+    is_git_available,
+    is_git_plugin_update_available,
+    is_running_as_admin,
+    list_git_sources,
+    remove_git_source,
+)
+from ..runtime.plugins.store import get_managed_record, uninstall_managed_plugin
+from .widgets.button_styles import apply_button_style, exec_styled_message_box
+
+
+def _short_repo_label(url: str, ref: str) -> str:
+    text = url.rstrip("/")
+    if text.endswith(".git"):
+        text = text[:-4]
+    tail = text.rsplit("/", 1)[-1]
+    if ":" in tail:
+        tail = tail.rsplit(":", 1)[-1]
+    return f"{tail}@{ref}" if ref else tail
+
+
+class ThirdPartyPluginsTab(QWidget):
+    """从任意 Git 仓库拉取、扫描、安装、更新与卸载第三方插件的页签。"""
+
+    plugin_installed = pyqtSignal(str, str, bool)
+    plugin_uninstalled = pyqtSignal(str)
+
+    _source_synced = pyqtSignal(object)
+    _source_failed = pyqtSignal(str, str)
+    _updates_checked = pyqtSignal(int, int, str)
+    _install_done = pyqtSignal(str, str, bool)
+    _install_failed = pyqtSignal(str, str)
+
+    def __init__(
+        self,
+        *,
+        installed_lookup: Callable[[], dict[str, InstalledPluginInfo]],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._installed_lookup = installed_lookup
+        self._builtins = set(builtin_app_ids())
+        self._git_available = is_git_available()
+        self._is_admin = is_running_as_admin()
+        self._sources: list[GitSourceRecord] = list(list_git_sources())
+        self._busy_sources: set[str] = set()
+        self._busy_plugins: set[str] = set()
+        self._checking_all = False
+
+        self._source_synced.connect(self._on_source_synced)
+        self._source_failed.connect(self._on_source_failed)
+        self._updates_checked.connect(self._on_updates_checked)
+        self._install_done.connect(self._on_install_done)
+        self._install_failed.connect(self._on_install_failed)
+
+        self._setup_ui()
+        self._apply_git_availability()
+        self.refresh_tables()
+
+    def _setup_ui(self) -> None:
+        layout = QVBoxLayout(self)
+        layout.setSpacing(8)
+
+        # ── 安全提示条 ──
+        if self._is_admin:
+            risk_text = tr(
+                "安全提醒：第三方 Git 插件会在进程内执行任意 Python 代码；"
+                "当前律匠正以管理员权限运行，插件也将继承管理员权限，请仅安装信任仓库。"
+            )
+        else:
+            risk_text = tr(
+                "安全提醒：第三方 Git 插件未经官方审核，会在律匠进程内执行任意 Python 代码"
+                "（若以管理员模式启动，插件也会获得管理员权限），请仅安装信任仓库。"
+            )
+        self._risk_banner = QLabel(risk_text, self)
+        self._risk_banner.setWordWrap(True)
+        self._risk_banner.setProperty("status", "warning")
+        layout.addWidget(self._risk_banner)
+
+        # ── Git 不可用提示 ──
+        self._git_missing_label = QLabel(
+            tr("未检测到系统 Git，第三方插件功能不可用。请先安装 Git 并确保其在系统 PATH 中，然后点击「重新检测」。"),
+            self,
+        )
+        self._git_missing_label.setWordWrap(True)
+        self._git_missing_label.setProperty("status", "warning")
+        layout.addWidget(self._git_missing_label)
+
+        # ── 添加仓库输入栏 ──
+        input_row = QHBoxLayout()
+        input_row.setSpacing(6)
+
+        self._url_input = QLineEdit(self)
+        self._url_input.setPlaceholderText(
+            tr("Git 仓库地址（如 git@github.com:user/repo.git 或 https://...）")
+        )
+        input_row.addWidget(self._url_input, 3)
+
+        self._ref_input = QLineEdit(self)
+        self._ref_input.setPlaceholderText(tr("分支/标签（可选，如 dev）"))
+        input_row.addWidget(self._ref_input, 1)
+
+        self._add_btn = QPushButton(tr("添加并扫描"), self)
+        self._add_btn.clicked.connect(self._on_add_source)
+        apply_button_style(self._add_btn, variant="action")
+        input_row.addWidget(self._add_btn)
+
+        self._check_all_btn = QPushButton(tr("检查更新"), self)
+        self._check_all_btn.clicked.connect(self._on_check_all_updates)
+        apply_button_style(self._check_all_btn, variant="neutral")
+        input_row.addWidget(self._check_all_btn)
+
+        self._recheck_git_btn = QPushButton(tr("重新检测"), self)
+        self._recheck_git_btn.clicked.connect(self._on_recheck_git)
+        apply_button_style(self._recheck_git_btn, variant="neutral")
+        input_row.addWidget(self._recheck_git_btn)
+
+        layout.addLayout(input_row)
+
+        self._status_label = QLabel("", self)
+        self._status_label.setWordWrap(True)
+        layout.addWidget(self._status_label)
+
+        # ── 上表：已添加 Git 源 ──
+        sources_title = QLabel(tr("已添加仓库"), self)
+        layout.addWidget(sources_title)
+
+        self._sources_table = QTableWidget(0, 5, self)
+        self._sources_table.setHorizontalHeaderLabels([
+            tr("仓库地址"),
+            tr("分支"),
+            tr("提交"),
+            tr("状态"),
+            tr("操作"),
+        ])
+        self._sources_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self._sources_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self._sources_table.setMaximumHeight(135)
+        svheader = self._sources_table.verticalHeader()
+        if svheader is not None:
+            svheader.setVisible(False)
+        shheader = self._sources_table.horizontalHeader()
+        if shheader is not None:
+            shheader.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+            shheader.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+            shheader.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+            shheader.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+            shheader.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
+        layout.addWidget(self._sources_table)
+
+        # ── 下表：扫描出的插件 ──
+        plugins_title = QLabel(tr("可安装与已管理插件"), self)
+        layout.addWidget(plugins_title)
+
+        self._plugins_table = QTableWidget(0, 6, self)
+        self._plugins_table.setHorizontalHeaderLabels([
+            tr("插件"),
+            tr("ID"),
+            tr("来源仓库"),
+            tr("版本"),
+            tr("本地状态"),
+            tr("操作"),
+        ])
+        self._plugins_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self._plugins_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        pvheader = self._plugins_table.verticalHeader()
+        if pvheader is not None:
+            pvheader.setVisible(False)
+        phheader = self._plugins_table.horizontalHeader()
+        if phheader is not None:
+            phheader.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+            phheader.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+            phheader.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+            phheader.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+            phheader.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
+            phheader.setSectionResizeMode(5, QHeaderView.ResizeMode.ResizeToContents)
+        layout.addWidget(self._plugins_table, 1)
+
+    def _apply_git_availability(self) -> None:
+        ok = self._git_available
+        self._git_missing_label.setVisible(not ok)
+        self._recheck_git_btn.setVisible(not ok)
+        self._url_input.setEnabled(ok)
+        self._ref_input.setEnabled(ok)
+        self._add_btn.setEnabled(ok)
+        self._check_all_btn.setEnabled(ok and bool(self._sources) and not self._checking_all)
+
+    def _on_recheck_git(self) -> None:
+        self._git_available = is_git_available()
+        self._apply_git_availability()
+        if self._git_available:
+            self._status_label.setText(tr("已检测到系统 Git，可以添加第三方仓库。"))
+            self.refresh_tables()
+        else:
+            self._status_label.setText(tr("仍未检测到系统 Git，请确认安装并已加入 PATH。"))
+
+    def refresh_tables(self) -> None:
+        self._sources = list(list_git_sources())
+        self._apply_git_availability()
+        self._render_sources_table()
+        self._render_plugins_table()
+
+    def _render_sources_table(self) -> None:
+        self._sources_table.setRowCount(len(self._sources))
+        for row, src in enumerate(self._sources):
+            url_item = QTableWidgetItem(src.url)
+            url_item.setToolTip(src.url)
+            self._sources_table.setItem(row, 0, url_item)
+            self._sources_table.setItem(row, 1, QTableWidgetItem(src.ref or tr("默认")))
+
+            commit_text = src.last_commit[:8] if src.last_commit else "-"
+            if src.has_remote_update:
+                commit_text = f"{commit_text} → {src.remote_commit[:8]}"
+            self._sources_table.setItem(row, 2, QTableWidgetItem(commit_text))
+
+            if src.id in self._busy_sources:
+                status_text = tr("同步中…")
+            elif src.has_remote_update:
+                status_text = tr("有新提交（{count} 个插件）").format(count=len(src.plugins))
+            elif src.scan_errors:
+                status_text = tr("发现 {count} 个插件（{errs} 条告警）").format(
+                    count=len(src.plugins), errs=len(src.scan_errors)
+                )
+            else:
+                status_text = tr("已扫描 {count} 个插件").format(count=len(src.plugins))
+            status_item = QTableWidgetItem(status_text)
+            if src.scan_errors:
+                status_item.setToolTip("\n".join(src.scan_errors))
+            self._sources_table.setItem(row, 3, status_item)
+
+            actions = QWidget(self._sources_table)
+            actions_layout = QHBoxLayout(actions)
+            actions_layout.setContentsMargins(4, 2, 4, 2)
+            actions_layout.setSpacing(4)
+
+            is_busy = src.id in self._busy_sources
+            refresh_btn = QPushButton(tr("刷新"), actions)
+            apply_button_style(refresh_btn, variant="neutral")
+            refresh_btn.setEnabled(self._git_available and not is_busy)
+            refresh_btn.clicked.connect(lambda _=False, s=src: self._start_sync_source(s.url, s.ref))
+            actions_layout.addWidget(refresh_btn)
+
+            remove_btn = QPushButton(tr("移除"), actions)
+            apply_button_style(remove_btn, variant="neutral")
+            remove_btn.setEnabled(not is_busy)
+            remove_btn.clicked.connect(lambda _=False, s=src: self._on_remove_source(s))
+            actions_layout.addWidget(remove_btn)
+
+            self._sources_table.setCellWidget(row, 4, actions)
+            self._sources_table.resizeRowToContents(row)
+
+    def _render_plugins_table(self) -> None:
+        rows: list[tuple[GitSourceRecord, GitDiscoveredPlugin]] = []
+        for src in self._sources:
+            for plugin in src.plugins:
+                rows.append((src, plugin))
+
+        installed_map = self._installed_lookup()
+        self._plugins_table.setRowCount(len(rows))
+        for row, (src, plugin) in enumerate(rows):
+            title = tr(plugin.name) if plugin.name else plugin.id
+            if plugin.summary:
+                title = f"{title}\n{plugin.summary}"
+            self._plugins_table.setItem(row, 0, QTableWidgetItem(title))
+            self._plugins_table.setItem(row, 1, QTableWidgetItem(plugin.id))
+
+            repo_item = QTableWidgetItem(_short_repo_label(src.url, src.ref))
+            repo_item.setToolTip(f"{src.url} ({src.ref or tr('默认分支')}) / {plugin.subpath}")
+            self._plugins_table.setItem(row, 2, repo_item)
+
+            target_commit = src.remote_commit or src.last_commit
+            ver_text = f"v{plugin.version}"
+            if target_commit:
+                ver_text = f"{ver_text} ({target_commit[:7]})"
+            self._plugins_table.setItem(row, 3, QTableWidgetItem(ver_text))
+
+            managed = get_managed_record(plugin.id)
+            installed_info = installed_map.get(plugin.id)
+            can_update = is_git_plugin_update_available(
+                managed,
+                source_commit=target_commit,
+                remote_version=plugin.version,
+            )
+
+            if plugin.id in self._builtins:
+                local_text = tr("与内置插件冲突")
+            elif not plugin.compatible:
+                local_text = tr("不兼容")
+            elif managed is not None and managed.origin == "git":
+                if can_update:
+                    local_text = tr("已安装 v{ver}（可更新）").format(ver=managed.version)
+                else:
+                    local_text = tr("已安装 v{ver}").format(ver=managed.version)
+            elif managed is not None:
+                local_text = tr("已由插件中心安装 v{ver}").format(ver=managed.version)
+            elif installed_info is not None:
+                local_text = tr("本地已有 v{ver}").format(ver=installed_info.version or "0.0.0")
+            else:
+                local_text = tr("未安装")
+
+            local_item = QTableWidgetItem(local_text)
+            if not plugin.compatible and plugin.incompatibility_reason:
+                local_item.setToolTip(plugin.incompatibility_reason)
+            self._plugins_table.setItem(row, 4, local_item)
+
+            actions = QWidget(self._plugins_table)
+            actions_layout = QHBoxLayout(actions)
+            actions_layout.setContentsMargins(4, 2, 4, 2)
+            actions_layout.setSpacing(6)
+
+            is_busy = plugin.id in self._busy_plugins or src.id in self._busy_sources
+            if is_busy:
+                btn = QPushButton(tr("处理中…"), actions)
+                btn.setEnabled(False)
+                actions_layout.addWidget(btn)
+            elif plugin.id in self._builtins:
+                btn = QPushButton(tr("内置插件"), actions)
+                btn.setEnabled(False)
+                actions_layout.addWidget(btn)
+            elif not plugin.compatible:
+                btn = QPushButton(tr("不兼容"), actions)
+                btn.setEnabled(False)
+                btn.setToolTip(plugin.incompatibility_reason)
+                actions_layout.addWidget(btn)
+            elif managed is not None and managed.origin == "git":
+                if can_update:
+                    upd_btn = QPushButton(tr("更新"), actions)
+                    apply_button_style(upd_btn, variant="action")
+                    upd_btn.setEnabled(self._git_available)
+                    upd_btn.clicked.connect(
+                        lambda _=False, sid=src.id, pid=plugin.id, need_refresh=src.has_remote_update: (
+                            self._start_install_plugin(sid, pid, refresh=need_refresh)
+                        )
+                    )
+                    actions_layout.addWidget(upd_btn)
+                uninst_btn = QPushButton(tr("卸载"), actions)
+                apply_button_style(uninst_btn, variant="neutral")
+                uninst_btn.clicked.connect(lambda _=False, pid=plugin.id: self._on_uninstall_plugin(pid))
+                actions_layout.addWidget(uninst_btn)
+            else:
+                inst_btn = QPushButton(tr("安装"), actions)
+                apply_button_style(inst_btn, variant="action")
+                inst_btn.setEnabled(self._git_available)
+                inst_btn.clicked.connect(
+                    lambda _=False, sid=src.id, pid=plugin.id, exists_store=(managed is not None): (
+                        self._confirm_and_install(sid, pid, overwrite_store=exists_store)
+                    )
+                )
+                actions_layout.addWidget(inst_btn)
+
+            self._plugins_table.setCellWidget(row, 5, actions)
+            self._plugins_table.resizeRowToContents(row)
+
+    def _on_add_source(self) -> None:
+        if not self._git_available:
+            return
+        url = self._url_input.text().strip()
+        ref = self._ref_input.text().strip()
+        if not url:
+            self._status_label.setText(tr("请输入 Git 仓库地址。"))
+            return
+        self._start_sync_source(url, ref)
+
+    def _start_sync_source(self, url: str, ref: str) -> None:
+        key = f"{url}@{ref}"
+        self._add_btn.setEnabled(False)
+        for src in self._sources:
+            if src.url == url and src.ref == ref:
+                self._busy_sources.add(src.id)
+        self._status_label.setText(tr("正在拉取并扫描仓库 {url}…").format(url=url))
+        self._render_sources_table()
+        self._render_plugins_table()
+
+        def _worker() -> None:
+            try:
+                rec = add_or_refresh_git_source(url, ref)
+            except Exception as exc:  # noqa: BLE001
+                self._source_failed.emit(key, str(exc))
+                return
+            self._source_synced.emit(rec)
+
+        threading.Thread(target=_worker, daemon=True, name="plugin-git-sync").start()
+
+    def _on_source_synced(self, record: GitSourceRecord) -> None:
+        self._busy_sources.discard(record.id)
+        self._url_input.clear()
+        self._ref_input.clear()
+        self.refresh_tables()
+        if record.plugins:
+            msg = tr("已同步 {repo}（{sha}），发现 {count} 个插件。").format(
+                repo=_short_repo_label(record.url, record.ref),
+                sha=record.last_commit[:8],
+                count=len(record.plugins),
+            )
+            if record.scan_errors:
+                msg += " " + tr("另有 {errs} 条扫描告警。").format(errs=len(record.scan_errors))
+            self._status_label.setText(msg)
+        else:
+            extra = f"（{record.scan_errors[0]}）" if record.scan_errors else ""
+            self._status_label.setText(
+                tr("已同步 {repo}，但未在根目录或子目录中找到有效 plugin.toml{extra}。").format(
+                    repo=_short_repo_label(record.url, record.ref),
+                    extra=extra,
+                )
+            )
+
+    def _on_source_failed(self, source_key: str, error: str) -> None:
+        self._busy_sources.clear()
+        self.refresh_tables()
+        self._status_label.setText(tr("同步仓库失败：{err}").format(err=error))
+        QMessageBox.warning(self, tr("拉取 Git 仓库失败"), f"{source_key}\n\n{error}")
+
+    def _on_check_all_updates(self) -> None:
+        if not self._git_available or self._checking_all or not self._sources:
+            return
+        self._checking_all = True
+        self._check_all_btn.setEnabled(False)
+        self._status_label.setText(tr("正在检查已添加仓库的远端更新…"))
+        source_ids = [s.id for s in self._sources]
+
+        def _worker() -> None:
+            updated_count = 0
+            failed_msgs: list[str] = []
+            for sid in source_ids:
+                try:
+                    rec = check_git_source_update(sid)
+                    if rec.has_remote_update:
+                        updated_count += 1
+                except Exception as exc:  # noqa: BLE001
+                    failed_msgs.append(str(exc))
+            self._updates_checked.emit(len(source_ids), updated_count, "；".join(failed_msgs[:2]))
+
+        threading.Thread(target=_worker, daemon=True, name="plugin-git-check-updates").start()
+
+    def _on_updates_checked(self, total: int, updated: int, err: str) -> None:
+        self._checking_all = False
+        self.refresh_tables()
+        if err:
+            self._status_label.setText(
+                tr("已检查 {total} 个仓库，发现 {updated} 个有新提交；部分失败：{err}").format(
+                    total=total, updated=updated, err=err
+                )
+            )
+        elif updated:
+            self._status_label.setText(
+                tr("已检查 {total} 个仓库，发现 {updated} 个仓库有新提交，可点击对应插件的「更新」。").format(
+                    total=total, updated=updated
+                )
+            )
+        else:
+            self._status_label.setText(
+                tr("已检查 {total} 个仓库，均已是最新提交。").format(total=total)
+            )
+
+    def _on_remove_source(self, source: GitSourceRecord) -> None:
+        box = QMessageBox(
+            QMessageBox.Icon.Question,
+            tr("移除 Git 仓库源"),
+            tr(
+                "确定要移除仓库「{url}」吗？\n\n"
+                "移除仓库源只会删除本地拉取缓存，已安装的插件仍会保留，可在「已安装」或对应位置单独卸载。"
+            ).format(url=source.url),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            self,
+        )
+        yes_btn = box.button(QMessageBox.StandardButton.Yes)
+        cancel_btn = box.button(QMessageBox.StandardButton.Cancel)
+        if yes_btn is not None:
+            yes_btn.setText(tr("移除"))
+        if cancel_btn is not None:
+            cancel_btn.setText(tr("取消"))
+        box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+        if exec_styled_message_box(box) != QMessageBox.StandardButton.Yes:
+            return
+        if remove_git_source(source.id):
+            self.refresh_tables()
+            self._status_label.setText(tr("已移除仓库源：{url}").format(url=source.url))
+
+    def _confirm_and_install(
+        self,
+        source_id: str,
+        plugin_id: str,
+        *,
+        overwrite_store: bool,
+    ) -> None:
+        if overwrite_store:
+            box = QMessageBox(
+                QMessageBox.Icon.Warning,
+                tr("覆盖已安装插件"),
+                tr(
+                    "插件「{pid}」当前已通过插件中心安装。\n\n"
+                    "是否使用此第三方 Git 仓库中的版本覆盖它？"
+                ).format(pid=plugin_id),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                self,
+            )
+            yes_btn = box.button(QMessageBox.StandardButton.Yes)
+            cancel_btn = box.button(QMessageBox.StandardButton.Cancel)
+            if yes_btn is not None:
+                yes_btn.setText(tr("确认覆盖"))
+            if cancel_btn is not None:
+                cancel_btn.setText(tr("取消"))
+            box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+            if exec_styled_message_box(box) != QMessageBox.StandardButton.Yes:
+                return
+        self._start_install_plugin(source_id, plugin_id, refresh=False)
+
+    def _start_install_plugin(
+        self,
+        source_id: str,
+        plugin_id: str,
+        *,
+        refresh: bool,
+    ) -> None:
+        if plugin_id in self._busy_plugins:
+            return
+        was_managed = get_managed_record(plugin_id) is not None
+        self._busy_plugins.add(plugin_id)
+        self._status_label.setText(tr("正在下载第三方插件 {pid}…").format(pid=plugin_id))
+        self._render_plugins_table()
+
+        def _worker() -> None:
+            try:
+                rec = install_plugin_from_git_source(source_id, plugin_id, refresh=refresh)
+            except Exception as exc:  # noqa: BLE001
+                self._install_failed.emit(plugin_id, str(exc))
+                return
+            self._install_done.emit(rec.id, rec.version, was_managed)
+
+        threading.Thread(target=_worker, daemon=True, name=f"plugin-git-install-{plugin_id}").start()
+
+    def _on_install_done(self, plugin_id: str, version: str, was_managed: bool) -> None:
+        self._busy_plugins.discard(plugin_id)
+        self.refresh_tables()
+        self._status_label.setText(
+            tr("第三方插件 {pid} v{ver} 已下载（默认未启用），请前往「已安装」页签勾选并保存后生效。").format(
+                pid=plugin_id, ver=version
+            )
+        )
+        self.plugin_installed.emit(plugin_id, version, was_managed)
+
+    def _on_install_failed(self, plugin_id: str, error: str) -> None:
+        self._busy_plugins.discard(plugin_id)
+        self.refresh_tables()
+        self._status_label.setText(tr("下载插件 {pid} 失败：{err}").format(pid=plugin_id, err=error))
+        QMessageBox.warning(self, tr("第三方插件下载失败"), f"{plugin_id}: {error}")
+
+    def _on_uninstall_plugin(self, plugin_id: str) -> None:
+        if uninstall_managed_plugin(plugin_id):
+            self.refresh_tables()
+            self._status_label.setText(
+                tr("第三方插件 {pid} 已卸载。").format(pid=plugin_id)
+            )
+            self.plugin_uninstalled.emit(plugin_id)

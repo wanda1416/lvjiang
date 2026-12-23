@@ -212,6 +212,9 @@ def _palette(tokens: ThemeTokens) -> QPalette:
 
 def _stylesheet(t: ThemeTokens) -> str:
     """Build the global QSS. Qt QSS has no variables, so tokens are rendered."""
+    seg_track = t.window if t.is_dark else t.surface_alt
+    seg_active_bg = t.surface_hover if t.is_dark else t.surface
+    seg_active_border = t.border_strong if t.is_dark else t.border
     return f"""
 QWidget {{
     color: {t.text};
@@ -493,6 +496,37 @@ QToolButton#themeToggleButton::menu-indicator {{
     width: 0px;
 }}
 QToolButton#themeToggleButton:hover {{ background-color: {t.surface_hover}; }}
+QFrame[segmentedTrack="true"] {{
+    background-color: {seg_track};
+    border: 1px solid {t.border};
+    border-radius: 6px;
+}}
+QPushButton[segmentedItem="true"] {{
+    background-color: transparent;
+    color: {t.text_muted};
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 4px 10px;
+    font-weight: 500;
+}}
+QPushButton[segmentedItem="true"]:hover:!checked:!disabled {{
+    color: {t.text};
+    background-color: {t.surface_hover};
+}}
+QPushButton[segmentedItem="true"]:checked {{
+    background-color: {seg_active_bg};
+    color: {t.accent};
+    border: 1px solid {seg_active_border};
+    font-weight: 700;
+}}
+QPushButton[segmentedItem="true"]:disabled {{
+    color: {t.text_disabled};
+}}
+QPushButton[segmentedItem="true"]:checked:disabled {{
+    background-color: {seg_active_bg};
+    color: {t.text_disabled};
+    border: 1px solid {t.border};
+}}
 """
 
 

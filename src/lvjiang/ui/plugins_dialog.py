@@ -8,14 +8,13 @@ from __future__ import annotations
 
 import threading
 
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QCloseEvent
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QCloseEvent, QResizeEvent, QShowEvent
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
     QDialog,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
     QMessageBox,
     QPushButton,
@@ -51,6 +50,29 @@ from ..runtime.plugins.store import (
 )
 from .plugins_git_tab import ThirdPartyPluginsTab
 from .widgets.button_styles import apply_button_style, exec_styled_message_box
+from .widgets.table_layout import (
+    ColumnSpec,
+    configure_balanced_table_header,
+    distribute_table_columns,
+)
+
+_INSTALLED_TABLE_COLUMNS: tuple[ColumnSpec, ...] = (
+    ColumnSpec(weight=0.0, min_width=48, padding=12),
+    ColumnSpec(weight=1.4, min_width=100, max_natural=220, padding=22),
+    ColumnSpec(weight=1.0, min_width=90, max_natural=180, padding=22),
+    ColumnSpec(weight=1.0, min_width=96, max_natural=160, padding=22),
+    ColumnSpec(weight=0.6, min_width=72, max_natural=120, padding=20),
+    ColumnSpec(weight=1.0, min_width=88, max_natural=180, padding=22),
+    ColumnSpec(weight=2.2, min_width=120, max_natural=280, padding=22),
+)
+
+_STORE_TABLE_COLUMNS: tuple[ColumnSpec, ...] = (
+    ColumnSpec(weight=2.6, min_width=180, max_natural=320, padding=24),
+    ColumnSpec(weight=0.8, min_width=84, max_natural=140, padding=22),
+    ColumnSpec(weight=0.8, min_width=84, max_natural=140, padding=22),
+    ColumnSpec(weight=1.6, min_width=120, max_natural=240, padding=22),
+    ColumnSpec(weight=0.0, min_width=100, padding=14),
+)
 
 
 def _source_label(source: str, tier: str = "", origin: str = "") -> str:
@@ -160,15 +182,7 @@ class PluginManagerDialog(QDialog):
         vheader = self._table.verticalHeader()
         if vheader is not None:
             vheader.setVisible(False)
-        hheader = self._table.horizontalHeader()
-        if hheader is not None:
-            hheader.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-            hheader.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-            hheader.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-            hheader.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
-            hheader.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
-            hheader.setSectionResizeMode(5, QHeaderView.ResizeMode.ResizeToContents)
-            hheader.setSectionResizeMode(6, QHeaderView.ResizeMode.Stretch)
+        configure_balanced_table_header(self._table)
 
         self._populate_installed_table()
         layout.addWidget(self._table, 1)
@@ -213,13 +227,7 @@ class PluginManagerDialog(QDialog):
         svheader = self._store_table.verticalHeader()
         if svheader is not None:
             svheader.setVisible(False)
-        shheader = self._store_table.horizontalHeader()
-        if shheader is not None:
-            shheader.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-            shheader.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-            shheader.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-            shheader.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
-            shheader.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
+        configure_balanced_table_header(self._store_table)
         store_layout.addWidget(self._store_table, 1)
 
         self._tabs.addTab(store_page, tr("插件中心"))
@@ -351,10 +359,39 @@ class PluginManagerDialog(QDialog):
             return
 
         self._last_tab_index = index
-        if index == 1 and not self._catalog_requested:
-            self._refresh_remote_catalog()
+        if index == 0:
+            QTimer.singleShot(0, self._redistribute_installed_table)
+        elif index == 1:
+            if not self._catalog_requested:
+                self._refresh_remote_catalog()
+            else:
+                QTimer.singleShot(0, self._redistribute_store_table)
         elif index == 2:
             self._third_party_tab.refresh_tables()
+            QTimer.singleShot(0, self._third_party_tab._redistribute_tables)
+
+    def _redistribute_installed_table(self) -> None:
+        distribute_table_columns(self._table, _INSTALLED_TABLE_COLUMNS)
+
+    def _redistribute_store_table(self) -> None:
+        distribute_table_columns(self._store_table, _STORE_TABLE_COLUMNS)
+
+    def _redistribute_visible_tables(self) -> None:
+        idx = self._tabs.currentIndex()
+        if idx == 0:
+            self._redistribute_installed_table()
+        elif idx == 1:
+            self._redistribute_store_table()
+        elif idx == 2:
+            self._third_party_tab._redistribute_tables()
+
+    def showEvent(self, event: QShowEvent | None) -> None:  # noqa: N802
+        super().showEvent(event)
+        QTimer.singleShot(0, self._redistribute_visible_tables)
+
+    def resizeEvent(self, event: QResizeEvent | None) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._redistribute_visible_tables()
 
     def _confirm_third_party_risk(self) -> bool:
         admin_note = (
@@ -474,10 +511,12 @@ class PluginManagerDialog(QDialog):
             is_busy = offer.id in self._busy_plugins
             if is_busy:
                 btn = QPushButton(tr("处理中…"), actions_widget)
+                apply_button_style(btn, variant="neutral")
                 btn.setEnabled(False)
                 actions_layout.addWidget(btn)
             elif offer.tier == "member" and not lv1_ok and managed is None:
                 btn = QPushButton(tr("需激活 Lv1"), actions_widget)
+                apply_button_style(btn, variant="neutral")
                 btn.setEnabled(False)
                 btn.setToolTip(tr("请先在「设置 → 功能激活」中激活 Lv1"))
                 actions_layout.addWidget(btn)
@@ -510,7 +549,7 @@ class PluginManagerDialog(QDialog):
                     actions_layout.addWidget(uninst_btn)
 
             self._store_table.setCellWidget(row, 4, actions_widget)
-            self._store_table.resizeRowToContents(row)
+        self._redistribute_store_table()
 
     def _confirm_overwrite_git_and_install(self, offer: RemotePluginOffer) -> None:
         box = QMessageBox(
@@ -802,6 +841,7 @@ class PluginManagerDialog(QDialog):
             status_item.setText(
                 f"{runtime_text} · {'；'.join(notes)}" if notes else runtime_text
             )
+        self._redistribute_installed_table()
 
     def _has_unsaved_changes(self) -> bool:
         return self._draft_checked != self._saved_checked

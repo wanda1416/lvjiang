@@ -4,11 +4,11 @@ from __future__ import annotations
 import threading
 from typing import Callable
 
-from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtCore import QTimer, pyqtSignal
+from PyQt6.QtGui import QResizeEvent, QShowEvent
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -36,6 +36,28 @@ from ..runtime.plugins.git_source import (
 )
 from ..runtime.plugins.store import get_managed_record, uninstall_managed_plugin
 from .widgets.button_styles import apply_button_style, exec_styled_message_box
+from .widgets.table_layout import (
+    ColumnSpec,
+    configure_balanced_table_header,
+    distribute_table_columns,
+)
+
+_SOURCES_TABLE_COLUMNS: tuple[ColumnSpec, ...] = (
+    ColumnSpec(weight=2.8, min_width=200, max_natural=360, padding=24),
+    ColumnSpec(weight=0.7, min_width=72, max_natural=140, padding=22),
+    ColumnSpec(weight=0.9, min_width=92, max_natural=180, padding=22),
+    ColumnSpec(weight=1.6, min_width=120, max_natural=240, padding=22),
+    ColumnSpec(weight=0.0, min_width=116, padding=14),
+)
+
+_PLUGINS_TABLE_COLUMNS: tuple[ColumnSpec, ...] = (
+    ColumnSpec(weight=2.2, min_width=150, max_natural=280, padding=24),
+    ColumnSpec(weight=1.0, min_width=96, max_natural=180, padding=22),
+    ColumnSpec(weight=1.3, min_width=110, max_natural=220, padding=22),
+    ColumnSpec(weight=0.9, min_width=100, max_natural=170, padding=22),
+    ColumnSpec(weight=1.4, min_width=110, max_natural=220, padding=22),
+    ColumnSpec(weight=0.0, min_width=100, padding=14),
+)
 
 
 def _short_repo_label(url: str, ref: str) -> str:
@@ -168,13 +190,7 @@ class ThirdPartyPluginsTab(QWidget):
         svheader = self._sources_table.verticalHeader()
         if svheader is not None:
             svheader.setVisible(False)
-        shheader = self._sources_table.horizontalHeader()
-        if shheader is not None:
-            shheader.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-            shheader.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-            shheader.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-            shheader.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
-            shheader.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
+        configure_balanced_table_header(self._sources_table)
         layout.addWidget(self._sources_table)
 
         # ── 下表：扫描出的插件 ──
@@ -195,15 +211,20 @@ class ThirdPartyPluginsTab(QWidget):
         pvheader = self._plugins_table.verticalHeader()
         if pvheader is not None:
             pvheader.setVisible(False)
-        phheader = self._plugins_table.horizontalHeader()
-        if phheader is not None:
-            phheader.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-            phheader.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-            phheader.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-            phheader.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
-            phheader.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
-            phheader.setSectionResizeMode(5, QHeaderView.ResizeMode.ResizeToContents)
+        configure_balanced_table_header(self._plugins_table)
         layout.addWidget(self._plugins_table, 1)
+
+    def _redistribute_tables(self) -> None:
+        distribute_table_columns(self._sources_table, _SOURCES_TABLE_COLUMNS)
+        distribute_table_columns(self._plugins_table, _PLUGINS_TABLE_COLUMNS)
+
+    def showEvent(self, event: QShowEvent | None) -> None:  # noqa: N802
+        super().showEvent(event)
+        QTimer.singleShot(0, self._redistribute_tables)
+
+    def resizeEvent(self, event: QResizeEvent | None) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._redistribute_tables()
 
     def _apply_git_availability(self) -> None:
         ok = self._git_available
@@ -276,7 +297,7 @@ class ThirdPartyPluginsTab(QWidget):
             actions_layout.addWidget(remove_btn)
 
             self._sources_table.setCellWidget(row, 4, actions)
-            self._sources_table.resizeRowToContents(row)
+        distribute_table_columns(self._sources_table, _SOURCES_TABLE_COLUMNS)
 
     def _render_plugins_table(self) -> None:
         rows: list[tuple[GitSourceRecord, GitDiscoveredPlugin]] = []
@@ -340,14 +361,17 @@ class ThirdPartyPluginsTab(QWidget):
             is_busy = plugin.id in self._busy_plugins or src.id in self._busy_sources
             if is_busy:
                 btn = QPushButton(tr("处理中…"), actions)
+                apply_button_style(btn, variant="neutral")
                 btn.setEnabled(False)
                 actions_layout.addWidget(btn)
             elif plugin.id in self._builtins:
                 btn = QPushButton(tr("内置插件"), actions)
+                apply_button_style(btn, variant="neutral")
                 btn.setEnabled(False)
                 actions_layout.addWidget(btn)
             elif not plugin.compatible:
                 btn = QPushButton(tr("不兼容"), actions)
+                apply_button_style(btn, variant="neutral")
                 btn.setEnabled(False)
                 btn.setToolTip(plugin.incompatibility_reason)
                 actions_layout.addWidget(btn)
@@ -378,7 +402,7 @@ class ThirdPartyPluginsTab(QWidget):
                 actions_layout.addWidget(inst_btn)
 
             self._plugins_table.setCellWidget(row, 5, actions)
-            self._plugins_table.resizeRowToContents(row)
+        distribute_table_columns(self._plugins_table, _PLUGINS_TABLE_COLUMNS)
 
     def _on_add_source(self) -> None:
         if not self._git_available:

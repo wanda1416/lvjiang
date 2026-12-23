@@ -101,7 +101,7 @@ def qimage_to_bgr(qimg: QImage) -> np.ndarray | None:
     if ptr is None:
         return None
     ptr.setsize(height * bytes_per_line)
-    arr = np.frombuffer(ptr, dtype=np.uint8).reshape((height, bytes_per_line))
+    arr = np.frombuffer(ptr, dtype=np.uint8).reshape((height, bytes_per_line))  # type: ignore[call-overload]
     rgb = arr[:, : width * 3].reshape((height, width, 3))
     return rgb[:, :, ::-1].copy()
 

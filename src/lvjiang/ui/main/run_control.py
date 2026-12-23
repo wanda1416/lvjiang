@@ -2093,7 +2093,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         view = ctx.progress_view() if ctx is not None and callable(
             getattr(ctx, "progress_view", None)
         ) else None
-        if view is None:
+        if view is None or ctx is None:
             widget.clear(others=others)
             return
         clock = getattr(ctx, "active_clock", None)

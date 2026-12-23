@@ -1045,7 +1045,7 @@ class SceneEditorDialog(
             last_display = display_image
             added_count += 1
 
-        if added_count == 0 or last_index is None:
+        if added_count == 0 or last_index is None or last_display is None:
             if skipped_mismatch > 0:
                 self._status_bar.showMessage(cancel_message)
             return 0

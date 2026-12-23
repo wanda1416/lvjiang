@@ -7,7 +7,7 @@ requires = ["yysls"]
 environments = ["desktop", "headless", "ondevice"]
 
 [[config_policy.versioned_dirs]]
-path = "yysls/auto_plot"
+path = "yysls_story/auto_plot"
 pattern = "*.json"
 depth = 1
 

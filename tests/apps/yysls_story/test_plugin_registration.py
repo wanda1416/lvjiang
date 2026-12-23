@@ -35,7 +35,7 @@ def test_story_registers_after_yysls():
     manifest = discover_manifest("yysls_story")
     assert manifest is not None
     assert "lvjiang.apps.yysls_story.builtins" in manifest.core.builtin_modules
-    assert any(d.path == "yysls/auto_plot" for d in manifest.config_policy.versioned_dirs)
+    assert any(d.path == "yysls_story/auto_plot" for d in manifest.config_policy.versioned_dirs)
     assert manifest.core.on_startup
     assert manifest.ui.menu_builders
 

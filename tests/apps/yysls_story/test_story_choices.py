@@ -42,7 +42,7 @@ def _fake_resolver(tmp_path, monkeypatch):
 
 
 def _write_group(root, name: str, entries: list[dict]) -> None:
-    target = root / "yysls" / "auto_plot" / f"{name}.json"
+    target = root / "yysls_story" / "auto_plot" / f"{name}.json"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(
         json.dumps({"version": 1, "entries": entries}, ensure_ascii=False),
@@ -134,7 +134,7 @@ def test_list_groups_skips_underscore_prefixed_files(tmp_path, monkeypatch):
     """``_`` 前缀是内部文件（临时/草稿），不算配置文件。"""
     system, _local = _fake_resolver(tmp_path, monkeypatch)
     _write_group(system, "主线", [{"id": "a", "options": ["x"], "answer": "x"}])
-    sidecar = system / "yysls" / "auto_plot" / "_draft.json"
+    sidecar = system / "yysls_story" / "auto_plot" / "_draft.json"
     sidecar.write_text('{"entries": []}', encoding="utf-8")
     assert list_groups() == ["主线"]
 
@@ -151,7 +151,7 @@ def test_threshold_lives_in_the_file_and_roundtrips(tmp_path, monkeypatch):
     assert load_group("主线").match_threshold == pytest.approx(0.55)
     assert load_group("活动").match_threshold == DEFAULT_THRESHOLD
     raw = json.loads(
-        (local / "yysls" / "auto_plot" / "主线.json").read_text(encoding="utf-8"))
+        (local / "yysls_story" / "auto_plot" / "主线.json").read_text(encoding="utf-8"))
     assert raw["match_threshold"] == pytest.approx(0.55)
     # 条目没被阈值写入碰掉
     assert [item["id"] for item in raw["entries"]] == ["a"]
@@ -194,9 +194,9 @@ def test_upsert_entry_only_writes_target_layer(tmp_path, monkeypatch):
         group="主线",
         layer="local",
     )
-    assert not (system / "yysls" / "auto_plot" / "主线.json").exists()
+    assert not (system / "yysls_story" / "auto_plot" / "主线.json").exists()
     data = json.loads(
-        (local / "yysls" / "auto_plot" / "主线.json").read_text(encoding="utf-8")
+        (local / "yysls_story" / "auto_plot" / "主线.json").read_text(encoding="utf-8")
     )
     assert [item["id"] for item in data["entries"]] == ["x"]
 
@@ -206,7 +206,26 @@ def test_upsert_entry_only_writes_target_layer(tmp_path, monkeypatch):
         layer="local",
     )
     data = json.loads(
-        (local / "yysls" / "auto_plot" / "主线.json").read_text(encoding="utf-8")
+        (local / "yysls_story" / "auto_plot" / "主线.json").read_text(encoding="utf-8")
     )
     assert [item["id"] for item in data["entries"]] == ["x"]
     assert data["entries"][0]["answer"] == "选项C"
+
+
+def test_migrate_story_library_moves_legacy_dirs_into_yysls_story(tmp_path, monkeypatch):
+    from lvjiang.apps.yysls_story.migration import migrate_story_library
+
+    _system, local = _fake_resolver(tmp_path, monkeypatch)
+    old_tools = local / "tools" / "auto_plot" / "早期.json"
+    old_yysls = local / "yysls" / "auto_plot" / "主线.json"
+    old_tools.parent.mkdir(parents=True, exist_ok=True)
+    old_yysls.parent.mkdir(parents=True, exist_ok=True)
+    old_tools.write_text('{"entries": []}', encoding="utf-8")
+    old_yysls.write_text('{"entries": []}', encoding="utf-8")
+
+    moved = migrate_story_library()
+    assert moved == 2
+    assert (local / "yysls_story" / "auto_plot" / "早期.json").is_file()
+    assert (local / "yysls_story" / "auto_plot" / "主线.json").is_file()
+    assert not old_tools.parent.exists()
+    assert not old_yysls.parent.exists()

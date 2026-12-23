@@ -131,7 +131,7 @@ def story_pick(
         "answer": "正确答案",
         "question": "问题文本",
         "scene": "场景名",
-        "group": "写入的文件名（即 yysls/auto_plot/<文件名>.json）",
+        "group": "写入的文件名（即 yysls_story/auto_plot/<文件名>.json）",
         "layer": "写入层 local/system",
     },
 )

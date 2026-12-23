@@ -90,11 +90,14 @@ PC 端写系统临时目录（写完立刻由 `import_history` 读掉）。按�
 | `baseline.json` | 官方预置基底身份 | `core/updates/system_preset.py`、`core/config/remote.py` | 只用于生成和确认预置，不参与远端比对 |
 | `preset.json` | 预置已初始化的标记 | `core/updates/system_preset.py`、`runtime/ondevice/offline.py` | 安卓端据此判断「用预置配置」而不是「已从 PC 同步」 |
 | `offline.json` | 手机离线同步的来源与时间 | `runtime/ondevice/offline.py` | 只读状态，无同步记录表示从未同步 |
-| `mcp.json` | 外部 Agent 接入：端口、启用开关、`token`、`agent_key`、导出路径 | `core/ai/agent_connection.py` | **含凭据**，见第十节 |
-| `agent/results.json`、`agent/tasks.json` | 外部 Agent 的生成结果与任务表 | `apps/yysls/core/agent/service.py` | 经 `DocumentDirectoryStore`（`_meta.json` + 可恢复事务） |
+| `feedback.json` | 本机反馈回执（`items`）与未提交草稿（`draft`） | `core/feedback/draft.py`、`core/feedback/receipts.py` | 不随云同步上传；首次读取时自动兼容迁移旧目录 `feedback/{receipts,draft}.json` |
+| `mcp_server/mcp.json` | 外部 Agent 接入：端口、启用开关、`token`、`agent_key`、导出路径 | `plugins/mcp_server/connection.py` | 归属 `mcp_server` 插件目录（`plugin_data_dir("mcp_server")`）；**含凭据**，见第十节 |
+| `mcp_server/agent/results.json`、`mcp_server/agent/tasks.json` | 外部 Agent 的生成结果与任务表 | `plugins/mcp_server/yysls_tools/service.py` | 经 `DocumentDirectoryStore`（`_meta.json` + 可恢复事务） |
+| `flow_schedule/`（`workspaces/`、`presets/`、`flow.db`、`schedule.json`） | 任务调度插件工作台、预设与运行态 | `plugins/flow_schedule/core/store.py` | 归属 `flow_schedule` 插件目录（`plugin_data_dir("flow_schedule")`）；`schedule.json` 与 `*.db` 不入库 |
 | `screenshots/{布局}/{场景}(__{视图}).(png|webp)` | 布局参考截图 | `core/layout/screenshots.py` | 目录体积第一大项，删掉重截即可 |
 | `_cache/feedback-qrcode.jpg` | 交流群二维码缓存 | `core/qrcode/group.py` | 可重建，缺失时从站点拉取；客户端目录不可写时退到系统临时目录 |
-| `yysls/{play_styles,graduations,attr_loadout,attr_derivations}.json` + `_meta.json` | 燕云插件的会话文档 | `apps/yysls/config/session_node.py` | `DocumentDirectoryStore`，storage v1；跨文档更新走可恢复事务 |
+| `yysls/{play_styles,graduations,attr_loadout,attr_derivations}.json` + `_meta.json` | 燕云插件的会话文档 | `apps/yysls/config/session_node.py` | 归属 `yysls` 插件目录（`plugin_data_dir("yysls")`）；`DocumentDirectoryStore` storage v1 |
+| `<plugin_id>/` | 任意内置/外置/第三方插件的私有运行态目录 | `core/paths.py` `plugin_session_dir` / `runtime/plugins` `plugin_data_dir` | 统一入口，与 `system/<id>`、`local/<id>` 三层同名对称；禁止命中 `RESERVED_PLUGIN_SESSION_IDS` |
 
 ## 六、缓存目录 `_cache`
 
@@ -153,13 +156,13 @@ PC 端写系统临时目录（写完立刻由 `import_history` 读掉）。按�
 | 加载基线 + 字段级合并（`SessionSnapshot`） | `users/*.session.json` |
 | 文档内 `revision` 乐观并发 | `users/*.loadouts.json` |
 | SQLite 事务（WAL + busy_timeout） | 三个 `.db`；连接、事务边界与「读版本 + 迁移」的写锁统一由 `core/db/` 提供，各库只声明自己的表与迁移 |
-| 事务日志 + 下次访问恢复（`_transaction.json`） | `yysls/`、`agent/` 多文档更新 |
+| 事务日志 + 下次访问恢复（`_transaction.json`） | `yysls/`、`mcp_server/agent/` 多文档更新 |
 
 ## 九、生命周期与存续判断
 
 - **可删可重建**：`_cache/`（整目录，含 `content.json`、`feedback-qrcode.jpg`、`definition-versions/`）、`screenshots/`、全部锁文件。
 - **可重置但会丢偏好**：`session.json`、`interface.json`、`batch.json`（重新配置即可，但批量组与脚本顺序会丢）。
-- **不可重建（用户资产）**：`users/*`、`profile.db`、`profile.yaml`、三个历史库、`logs/output/`、`agent/results.json`。
+- **不可重建（用户资产）**：`users/*`、`profile.db`、`profile.yaml`、三个历史库、`logs/output/`、`mcp_server/agent/results.json`。
 - **迁移前必须备份**：`profile.db` 由 `schema_version` 表驱动有序迁移（当前 v13，备份由 `core/db/schema.py` 在写锁前完成）；
   `profile.yaml` 与 `users/*.json` 靠文件内 schema 字段判定，升级失败时**不得**用默认值覆盖。
 - 磁盘上可能出现但不属于程序产物的文件（例如手工留存的 `profile.before-v13.db`）：代码既不读也不写，
@@ -172,7 +175,7 @@ PC 端写系统临时目录（写完立刻由 `import_history` 读掉）。按�
 - 用户被明确要求**不要**整目录打包上传（见 [09-faq-and-feedback.md](../../60-guide/04-desktop/09-faq-and-feedback.md)）；
   需要排查时由开发者点名具体文件。
 - 匿名安装标识因此不放这里，落在 `config/local/telemetry/`（见 04-config-layering 的例外条目）。
-- `mcp.json` 的 `token`/`agent_key` 是访问凭据，属于「本机私有」而不是「可分享的运行态」；
+- `mcp_server/mcp.json` 的 `token`/`agent_key` 是访问凭据，属于「本机私有」而不是「可分享的运行态」；
   新增同类凭据时按 `config/local` 处理，不要塞进 session。对照：AI 接入的连接参数写在
   `session.json` 的 `settings.ai` 节点，而 API Key 只进系统凭据库（`core/ai/store.py`），
   这才是凭据该有的落点。

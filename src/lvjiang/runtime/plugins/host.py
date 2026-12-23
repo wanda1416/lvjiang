@@ -4,10 +4,17 @@ from __future__ import annotations
 import importlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from loguru import logger
 
+from ...core.paths import (
+    plugin_cache_dir as _plugin_cache_dir,
+)
+from ...core.paths import (
+    plugin_session_dir as _plugin_session_dir,
+)
 from .contracts import (
     DEFAULT_HOST_CAPABILITIES,
     ControlActionSpec,
@@ -79,6 +86,36 @@ class PluginHost:
 
     def supports(self, capability: str) -> bool:
         return capability in self._capabilities
+
+    def plugin_data_dir(
+        self,
+        plugin_id: str,
+        *,
+        config: Path | None = None,
+        ensure: bool = False,
+    ) -> Path:
+        """返回插件私有运行时数据目录 ``config/session/<plugin_id>/``。"""
+        return _plugin_session_dir(plugin_id, config, ensure=ensure)
+
+    def plugin_cache_dir(
+        self,
+        plugin_id: str,
+        *parts: str,
+        config: Path | None = None,
+        ensure: bool = False,
+    ) -> Path:
+        """返回插件可重建缓存目录 ``config/session/_cache/plugins/<plugin_id>/``。"""
+        return _plugin_cache_dir(plugin_id, config, *parts, ensure=ensure)
+
+    def plugin_config_path(
+        self,
+        plugin_id: str,
+        filename: str = "config.json",
+        *,
+        config: Path | None = None,
+    ) -> Path:
+        """返回插件私有配置文件路径（默认 ``config/session/<plugin_id>/config.json``）。"""
+        return self.plugin_data_dir(plugin_id, config=config) / filename
 
     def reset(self) -> None:
         """清空所有已登记插件与失败记录（测试隔离用）。"""

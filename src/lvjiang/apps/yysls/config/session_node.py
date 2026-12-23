@@ -32,9 +32,9 @@ _store: YyslsSessionStore | None = None
 
 def get_store() -> YyslsSessionStore:
     global _store
-    from lvjiang import constants
+    from lvjiang.runtime.plugins import plugin_data_dir
 
-    root = constants.SESSION_CONFIG_DIR / "yysls"
+    root = plugin_data_dir("yysls")
     if _store is None or _store.root != root:
         _store = YyslsSessionStore(root)
     return _store

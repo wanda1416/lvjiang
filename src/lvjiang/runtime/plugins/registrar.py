@@ -276,6 +276,37 @@ class PluginContext:
     def supports(self, capability: str) -> bool:
         return capability in self._capabilities
 
+    def data_dir(
+        self,
+        *,
+        config: Any = None,
+        ensure: bool = False,
+    ):
+        """返回当前插件的私有运行时数据目录 ``config/session/<plugin_id>/``。"""
+        from ...core.paths import plugin_session_dir
+
+        return plugin_session_dir(self.plugin_id, config, ensure=ensure)
+
+    def cache_dir(
+        self,
+        *parts: str,
+        config: Any = None,
+        ensure: bool = False,
+    ):
+        """返回当前插件的可重建缓存目录 ``config/session/_cache/plugins/<plugin_id>/``。"""
+        from ...core.paths import plugin_cache_dir
+
+        return plugin_cache_dir(self.plugin_id, config, *parts, ensure=ensure)
+
+    def config_path(
+        self,
+        filename: str = "config.json",
+        *,
+        config: Any = None,
+    ):
+        """返回当前插件的私有配置文件路径（默认 ``config.json``）。"""
+        return self.data_dir(config=config) / filename
+
 
 class PluginUIContext:
     """桌面 UI 扩展注册上下文（仅桌面端执行）。"""
@@ -292,6 +323,37 @@ class PluginUIContext:
 
     def supports(self, capability: str) -> bool:
         return capability in self._capabilities
+
+    def data_dir(
+        self,
+        *,
+        config: Any = None,
+        ensure: bool = False,
+    ):
+        """返回当前插件的私有运行时数据目录 ``config/session/<plugin_id>/``。"""
+        from ...core.paths import plugin_session_dir
+
+        return plugin_session_dir(self.plugin_id, config, ensure=ensure)
+
+    def cache_dir(
+        self,
+        *parts: str,
+        config: Any = None,
+        ensure: bool = False,
+    ):
+        """返回当前插件的可重建缓存目录 ``config/session/_cache/plugins/<plugin_id>/``。"""
+        from ...core.paths import plugin_cache_dir
+
+        return plugin_cache_dir(self.plugin_id, config, *parts, ensure=ensure)
+
+    def config_path(
+        self,
+        filename: str = "config.json",
+        *,
+        config: Any = None,
+    ):
+        """返回当前插件的私有配置文件路径（默认 ``config.json``）。"""
+        return self.data_dir(config=config) / filename
 
     def set_branding(self, branding: WindowBranding) -> None:
         self._buffer.branding = WindowBranding(

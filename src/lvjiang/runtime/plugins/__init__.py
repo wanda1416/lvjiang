@@ -31,6 +31,12 @@ from ...constants import PROJECT_ROOT
 from ...core.history.transfer import (
     register_channel_factories_provider as _register_channel_factories_provider,
 )
+from ...core.paths import (
+    plugin_cache_dir as _core_plugin_cache_dir,
+)
+from ...core.paths import (
+    plugin_session_dir as _core_plugin_session_dir,
+)
 from ...core.telemetry.heartbeat import (
     register_app_ids_provider as _register_app_ids_provider,
 )
@@ -123,11 +129,48 @@ __all__ = [
     "parse_app_spec",
     "parse_manifest_toml",
     "plan_plugins",
+    "plugin_cache_dir",
+    "plugin_config_path",
+    "plugin_data_dir",
     "preload_plugin_i18n",
     "reset_plugin_host",
     "resolve_app_specs",
     "set_plugin_host",
 ]
+
+def plugin_data_dir(
+    plugin_id: str,
+    *,
+    config: Path | None = None,
+    ensure: bool = False,
+) -> Path:
+    """获取插件私有运行时数据目录 ``config/session/<plugin_id>/``。
+
+    面向所有内置、外置及第三方插件的统一约定入口；不影响插件通过公共接口读写
+    ``users/``、``profile``、``ConfigResolver`` 等宿主共享数据。
+    """
+    return _core_plugin_session_dir(plugin_id, config, ensure=ensure)
+
+
+def plugin_cache_dir(
+    plugin_id: str,
+    *parts: str,
+    config: Path | None = None,
+    ensure: bool = False,
+) -> Path:
+    """获取插件可重建缓存目录 ``config/session/_cache/plugins/<plugin_id>/``。"""
+    return _core_plugin_cache_dir(plugin_id, config, *parts, ensure=ensure)
+
+
+def plugin_config_path(
+    plugin_id: str,
+    filename: str = "config.json",
+    *,
+    config: Path | None = None,
+) -> Path:
+    """获取插件私有配置文件路径（默认 ``config/session/<plugin_id>/config.json``）。"""
+    return plugin_data_dir(plugin_id, config=config) / filename
+
 
 #: 插件命名空间包名；内置插件是它的子包，外置插件挂载到它下面。
 APPS_PACKAGE = "lvjiang.apps"

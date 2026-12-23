@@ -163,7 +163,22 @@ plugins/<name>/                   # 外置插件（独立检出，公开仓库�
     `session.json` 的 `plugins.preferred_sources`，下次启动时 `discover_manifest()` 与
     `_ensure_mounted()` 按该首选来源挂载。
   - 无论从「插件中心」还是「第三方插件」下载新插件，完成后均**默认不启用**（全新插件自动写入
-    `plugins.disabled`，本地已有外置目录的同名插件则保持原来源勾选、新下载条目未勾选）且**不询问重启**，
+    `session.json` 的 `plugins.disabled`），也不会弹窗询问重启；用户需自行在「已安装」页签勾选并保存。
+
+### 插件运行时数据目录约定
+
+所有内置、外置及第三方插件的**私有运行态数据与配置**统一落在 `config/session/<plugin_id>/`，
+通过宿主公开入口获取，不再手拼路径：
+
+- **私有数据根**：`lvjiang.runtime.plugins.plugin_data_dir(plugin_id, config=None, ensure=False)`
+  （`PluginHost.plugin_data_dir`、`PluginContext.data_dir`、`PluginUIContext.data_dir` 同义）→ `config/session/<plugin_id>/`。
+- **单文件配置路径**：`plugin_config_path(plugin_id, filename="config.json")` → `config/session/<plugin_id>/<filename>`。
+- **可重建缓存目录**：`plugin_cache_dir(plugin_id, *parts)` → `config/session/_cache/plugins/<plugin_id>/...`。
+- **保留名保护**：`plugin.toml` 的 `id` 禁止使用宿主保留目录名（`users`、`avatars`、`screenshots`、`feedback`、
+  `core`、`system`、`local`、`session`、`plugins`、`logs`、`cache`、`tmp` 及 `_` 开头名）。
+- **公共数据不受限**：插件仍可按既有公开 API 读写 `users/`、`profile`、`ConfigResolver` 等宿主共享数据；
+  如插件需要将某个私有文档纳入云同步或离线包，照旧在 `plugin.toml` 的 `sync_document_modules` /
+  `[core.offline].session_files` 中声明相对 `config/session/` 的路径即可。
     由用户主动前往「已安装」页签勾选并保存后生效。
 
 插件只保留领域规则和领域状态。已经稳定的通用机制由插件依赖公共层：
@@ -387,10 +402,11 @@ class AutoFarmWorkflow(BaseWorkflow):
 - **依赖**：清单 `requires = ["yysls"]`。显式单独加载或排在 `yysls` 之前会在
   计划阶段报错；菜单入口「自动剧情」由本插件注入 `yysls` 创建的「燕云」菜单
 - **功能**：剧情选项文案库（`story_options`/`story_pick`/`story_learn` 内置
-  函数 + 匹配算法 + 文案编辑对话框）；配置目录 `yysls/auto_plot/`，
+  函数 + 匹配算法 + 文案编辑对话框）；配置目录 `yysls_story/auto_plot/`，
   content_version 由 `[config_policy].versioned_dirs` 登记
 - **数据迁移**：`[core.lifecycle].on_startup` 把旧的
-  `tools/auto_plot/` 文案库搬进 `yysls/auto_plot/`（同名保留新文件，搬完源消失，天然幂等）
+  `tools/auto_plot/` 与 `yysls/auto_plot/` 文案库搬进 `yysls_story/auto_plot/`
+  （同名保留新文件，搬完源消失，天然幂等）
 
 外置插件（如会员功能）检出到 `plugins/<name>/`，形态与内置插件相同；公开发布
 的安装包只携带内置插件，外置插件由开发者放在 exe 旁的 `plugins/` 下。

@@ -8,7 +8,7 @@
   注册期明确报错，而不是半工作状态；
 - 菜单入口「自动剧情」通过 ``require_plugin_menu(menubar, "yysls")`` 注入
   燕云插件创建的「燕云」菜单（与 ``yysls_premium`` 的「采集录制」同款）；
-- 配置目录 ``yysls/auto_plot/``，content_version 由本插件在 ``plugin.toml``
+- 配置目录 ``yysls_story/auto_plot/``，content_version 由本插件在 ``plugin.toml``
   的 ``[[config_policy.versioned_dirs]]`` 声明，core 不认识任何剧情目录。
 
 本包顶层**不得** import PyQt6：设备端装配 hooks 时会导入内置函数模块，

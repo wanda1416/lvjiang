@@ -83,15 +83,47 @@ def cache_directory(config: Path | None = None, *parts: str) -> Path:
     """
     root = session_directory(config) / CACHE_SUBDIR
     return root.joinpath(*parts) if parts else root
+def _validate_plugin_session_id(plugin_id: str) -> str:
+    pid = str(plugin_id or "").strip()
+    if (
+        not pid
+        or not pid.isascii()
+        or not pid.isidentifier()
+        or pid.startswith("_")
+        or pid in RESERVED_PLUGIN_SESSION_IDS
+    ):
+        raise ValueError(f"非法的插件会话目录 id: {plugin_id!r}")
+    return pid
 
 
-def plugin_session_dir(plugin_id: str, config: Path | None = None) -> Path:
+def plugin_session_dir(
+    plugin_id: str,
+    config: Path | None = None,
+    *,
+    ensure: bool = False,
+) -> Path:
     """插件私有会话与运行态目录 ``config/session/<plugin_id>/``。
 
     所有插件的自有配置、状态与数据库统一落在此目录下，与 ``config/system/<id>/``、
-    ``config/local/<id>/`` 保持三层同名对称。
+    ``config/local/<id>/`` 保持三层同名对称；不影响插件继续通过公共接口读写
+    ``users/``、``profile``、``ConfigResolver`` 等宿主共享数据。
     """
-    pid = str(plugin_id or "").strip()
-    if not pid or not pid.isidentifier() or pid.startswith("_") or pid in RESERVED_PLUGIN_SESSION_IDS:
-        raise ValueError(f"非法的插件会话目录 id: {plugin_id!r}")
-    return session_directory(config) / pid
+    pid = _validate_plugin_session_id(plugin_id)
+    path = session_directory(config) / pid
+    if ensure:
+        path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def plugin_cache_dir(
+    plugin_id: str,
+    config: Path | None = None,
+    *parts: str,
+    ensure: bool = False,
+) -> Path:
+    """插件可重建缓存目录 ``config/session/_cache/plugins/<plugin_id>/...``。"""
+    pid = _validate_plugin_session_id(plugin_id)
+    path = cache_directory(config, "plugins", pid, *parts)
+    if ensure:
+        path.mkdir(parents=True, exist_ok=True)
+    return path

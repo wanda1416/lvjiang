@@ -139,6 +139,17 @@ local 只存 `__added__` / `__removed__` / `__order__` 增量）、哪些列表�
   需由用户在「已安装」中主动勾选保存。第三方插件经系统 `git` CLI 拉取并静态扫描 `plugin.toml`，
   首次打开须经风险确认（持久化到 `session.json` 的 `plugins.third_party_risk_accepted`），
   未安装 `git` 时不可用。
+- **插件私有运行时数据目录约定**（`src/lvjiang/core/paths.py`、`src/lvjiang/runtime/plugins/`）：
+  - 宿主统一通过 `plugin_data_dir(plugin_id, config=None, ensure=False)`（以及 `PluginHost.plugin_data_dir`、
+    `PluginContext.data_dir` / `PluginUIContext.data_dir`）返回插件私有运行时数据根目录
+    `config/session/<plugin_id>/`，与 `config/system/<id>/`、`config/local/<id>/` 保持三层同名对称；
+    单文件配置便捷入口为 `plugin_config_path(plugin_id, filename="config.json")`；
+    可随时清空重建的缓存统一落在 `plugin_cache_dir(plugin_id, *parts)` → `config/session/_cache/plugins/<plugin_id>/`。
+  - 宿主在 `parse_manifest_toml()` 与 `plugin_session_dir()` 中同步拦截宿主保留名
+    （`RESERVED_PLUGIN_SESSION_IDS`：`users`、`avatars`、`screenshots`、`feedback`、`core`、`system`、
+    `local`、`session`、`plugins`、`logs`、`cache`、`tmp` 及 `_` 开头名称），防止第三方插件与宿主目录撞名。
+  - 该约定仅约束**插件独有数据**的落点，不影响插件继续通过公共接口读写 `users/`、`profile`、
+    `ConfigResolver` 等宿主共享数据。
 
 ## 六、yysls 插件专属事实
 

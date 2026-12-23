@@ -195,12 +195,12 @@ def test_multi_plugin_repo_root_subdirs_and_plugins_subdir(tmp_path: Path):
     assert rec.git_subpath == "plugins/beta_plug"
 
 
-def test_install_plugin_dir_rejects_builtin_override(tmp_path: Path):
-    fake_yysls = tmp_path / "yysls"
-    _write_plugin(fake_yysls, "yysls", version="9.9.9")
+def test_install_plugin_dir_rejects_builtin_override(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr("lvjiang.runtime.plugins.builtin_app_ids", lambda: ("demo_builtin",))
+    fake_builtin = tmp_path / "demo_builtin"
+    _write_plugin(fake_builtin, "demo_builtin", version="9.9.9")
     with pytest.raises(ValueError, match="内置插件"):
-        install_plugin_dir(fake_yysls, root=tmp_path / "store")
-
+        install_plugin_dir(fake_builtin, root=tmp_path / "store")
 
 def test_install_plugin_dir_rejects_symlink_escape(tmp_path: Path):
     plug_dir = tmp_path / "sym_plug"

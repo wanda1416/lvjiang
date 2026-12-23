@@ -171,11 +171,11 @@ def test_scene_editor_and_workbench_allowed_while_paused_and_blocked_while_runni
         def __init__(self, main_win):
             super().__init__()
             self._owner_window = main_win
-            self._script_text = QTextEdit("wait 1")
-            self._result_text = QTextEdit()
+            self._script_text = QTextEdit("wait 1", self)
+            self._result_text = QTextEdit(self)
             self._status_bar = SimpleNamespace(showMessage=lambda _m: None)
             self._current_layout = None
-            self._btn_run_script = QPushButton()
+            self._btn_run_script = QPushButton(self)
 
     scene_editor = _SceneHost(host)
     qtbot.addWidget(scene_editor)

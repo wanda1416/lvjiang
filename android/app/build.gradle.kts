@@ -188,7 +188,6 @@ chaquopy {
             install("lark==1.3.1")
             install("fasteners==0.20")
             install("packaging==26.2")
-            install("tomli==2.2.1")
             // 授权码 Ed25519 验签及会员配置 AES-GCM 解密；使用 Chaquopy 的 Android wheel。
             install("cryptography==42.0.8")
             // 通用 HTTP 栈（core.net 统一走 httpx）；依赖 httpcore/h11/anyio/sniffio/certifi/idna

@@ -12,7 +12,7 @@ def test_plugin_manager_close_asks_once_for_unsaved_changes(monkeypatch) -> None
     from lvjiang.ui import plugins_dialog as dlg_mod
 
     dlg = dlg_mod.PluginManagerDialog()
-    dlg._draft_disabled = set(dlg._saved_disabled) | {"__unsaved_probe__"}
+    dlg._draft_checked = set(dlg._saved_checked) ^ {("__unsaved_probe__", "managed")}
     calls: list[QMessageBox.StandardButton] = []
 
     def _answer(box: QMessageBox) -> QMessageBox.StandardButton:

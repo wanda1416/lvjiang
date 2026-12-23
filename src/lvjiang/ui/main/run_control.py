@@ -2022,20 +2022,22 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         if run_context is not None and view is not None:
             _emit_run_progress(self, run_context, view)
         self._update_target_progress_cells()
-        if run_context is not None and run_context is getattr(self, "_current_run_context", None):
+        current_ctx = self._current_run_context if hasattr(self, "_current_run_context") else None
+        if run_context is not None and run_context is current_ctx:
             self._refresh_current_progress_ui()
 
     def _progress_strip(self):
-        return getattr(self, "_task_progress_strip", None)
+        return self._task_progress_strip if hasattr(self, "_task_progress_strip") else None
 
     def _other_run_count(self) -> int:
         """当前查看目标以外仍在运行的实例数。没有当前任务时，全部计入。"""
-        manager = getattr(self, "_run_manager", None)
+        manager = self._run_manager if hasattr(self, "_run_manager") else None
         count_of = getattr(manager, "active_count", None)
         if not callable(count_of):
             return 0
         total = int(count_of())
-        if getattr(self, "_current_run_context", None) is not None:
+        current_ctx = self._current_run_context if hasattr(self, "_current_run_context") else None
+        if current_ctx is not None:
             return max(0, total - 1)
         return total
 

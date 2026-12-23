@@ -39,16 +39,16 @@ class Host(QWidget, UiStateMixin, RunControlMixin):
         self._user_manager = SimpleNamespace(
             _users_dir=users_dir, list_users=lambda: ["alpha", "beta"],
             get_active_user_name=lambda: "alpha")
-        self._daily_execution_user_selector = ExecutionUserSelector(self._user_manager)
+        self._daily_execution_user_selector = ExecutionUserSelector(self._user_manager, self)
         self._daily_execution_user_selector.resolved_user_changed.connect(self._on_daily_execution_user_changed)
         self._workflow_configs = [
             {"id": sid, "name": sid, "parameters": deepcopy(PARAMETERS)} for sid in ("a", "b")]
-        self.workflow_combo = AutoWidthComboBox()
+        self.workflow_combo = AutoWidthComboBox(self)
         for cfg in self._workflow_configs:
             self.workflow_combo.addItem(cfg["name"], cfg["id"])
         self._displayed_script_id = "a"
         self._param_panel = QGroupBox(self)
-        self._workflow_note_label = QLabel()
+        self._workflow_note_label = QLabel(self)
         self._rebuild_param_panel()
         self.workflow_combo.currentIndexChanged.connect(self._on_workflow_combo_changed)
 
@@ -72,7 +72,10 @@ def host(qtbot, tmp_path, monkeypatch):
     monkeypatch.setattr("lvjiang.workflows.discovery.discover_scripts", forbid_discovery)
     widget = Host(users_dir)
     qtbot.addWidget(widget)
-    return widget
+    yield widget
+    timer = getattr(widget, "_param_save_timer", None)
+    if timer is not None:
+        timer.stop()
 
 
 def text_field(host):

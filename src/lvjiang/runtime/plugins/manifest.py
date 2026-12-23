@@ -139,7 +139,7 @@ def _bracket_balance(text: str) -> int:
 
 
 def _parse_fallback_toml(text: str) -> dict[str, Any]:
-    """轻量 TOML 兜底解析器（仅在 tomllib 与 tomli 均不可用时使用）。"""
+    """轻量 TOML 兜底解析器（用于 Python 3.10 等无标准库 tomllib 的运行环境）。"""
     root: dict[str, Any] = {}
     current: dict[str, Any] = root
     lines = text.splitlines()
@@ -187,14 +187,11 @@ def _parse_fallback_toml(text: str) -> dict[str, Any]:
 
 
 def _loads_toml(text: str) -> dict[str, Any]:
-    """优先使用 Python 3.11+ 标准库 ``tomllib``，其次 ``tomli``，最后纯 Python 兜底。"""
+    """优先使用 Python 3.11+ 标准库 ``tomllib``，否则回退到纯 Python 兜底解析器。"""
     try:
         import tomllib
     except ModuleNotFoundError:
-        try:
-            import tomli as tomllib  # type: ignore[no-redef]
-        except ModuleNotFoundError:
-            return _parse_fallback_toml(text)
+        return _parse_fallback_toml(text)
     return tomllib.loads(text)
 
 

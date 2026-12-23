@@ -326,6 +326,7 @@ def test_gui_begin_and_end_automation_hold_target_lease_across_pause():
         _emit_concurrency_changed=lambda: None,
         _refresh_run_button=lambda: None,
         _refresh_pause_button=lambda: None,
+        _refresh_current_progress_ui=lambda: None,
         _refresh_execution_targets_ui=lambda: None,
         _clear_target_recovery_state=lambda _tid: None,
         _dismiss_connection_recovery_question=lambda _tid: None,

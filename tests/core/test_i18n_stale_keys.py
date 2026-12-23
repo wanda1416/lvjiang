@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import re
+import tomllib
 from pathlib import Path
 
 import yaml
@@ -34,10 +35,28 @@ ALLOWED_STALE: set[str] = {
 _HAS_CJK = re.compile(r"[\u4e00-\u9fff\u3400-\u4dbf]")
 
 
+def _toml_strings(node: object) -> set[str]:
+    if isinstance(node, str):
+        return {node}
+    if isinstance(node, dict):
+        out: set[str] = set()
+        for value in node.values():
+            out |= _toml_strings(value)
+        return out
+    if isinstance(node, list):
+        out = set()
+        for item in node:
+            out |= _toml_strings(item)
+        return out
+    return set()
+
+
 def _literal_pool() -> set[str]:
     pool: set[str] = set()
     for py in source_files():
         pool |= string_constants(py)
+    for manifest in sorted((ROOT / "src" / "lvjiang" / "apps").glob("*/plugin.toml")):
+        pool |= _toml_strings(tomllib.loads(manifest.read_text(encoding="utf-8")))
     return pool
 
 

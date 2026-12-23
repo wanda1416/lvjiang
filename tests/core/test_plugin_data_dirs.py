@@ -70,15 +70,3 @@ def test_reserved_or_invalid_plugin_ids_rejected(bad_id: str) -> None:
         with pytest.raises(ValueError):
             parse_manifest_toml(f'schema_version = 2\nid = "{bad_id}"\nplugin_api = 2\n')
 
-
-def test_yysls_session_node_uses_plugin_data_dir(tmp_path: Path, monkeypatch) -> None:
-    from lvjiang import constants
-    from lvjiang.apps.yysls.config import session_node
-
-    monkeypatch.setattr(constants, "SESSION_CONFIG_DIR", tmp_path / "session")
-    session_node.reset_session_storage()
-    try:
-        store = session_node.get_store()
-        assert store.root == tmp_path / "session" / "yysls"
-    finally:
-        session_node.reset_session_storage()

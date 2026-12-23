@@ -17,16 +17,19 @@ from lvjiang.ui.main.run_control import RunControlMixin
 from tests.ui.fake_plugin_page import FAKE_SCOPE, FakePluginPage
 
 
-def controls():
+def controls(qtbot):
+    root = QWidget()
+    qtbot.addWidget(root)
     host = SimpleNamespace(
+        _root_widget=root,
         _user_config=SimpleNamespace(hotkeys=SimpleNamespace(start="F9", stop="F10", pause="F11")),
         _running=False, is_running=False, _run_state="idle", _current_run_context=None,
         _submission_router=None,
         _backend="desktop", _backend_ready=lambda: True, _plan_allows_backend=lambda: True,
         _current_execution_target=lambda: SimpleNamespace(kind="windows"),
         start_denied_label=lambda: "", _hotkey_label=hotkey_label,
-        btn_run_workflow=QPushButton(), btn_pause_resume=QPushButton(),
-        _daily_start_feedback=ExecutionFeedback(),
+        btn_run_workflow=QPushButton(root), btn_pause_resume=QPushButton(root),
+        _daily_start_feedback=ExecutionFeedback(root),
         automation_state_changed=SimpleNamespace(emit=lambda _state: None),
         _emit_concurrency_changed=lambda: None, _sync_projected_context_locks=lambda: None,
         findChildren=lambda _kind: [],
@@ -34,15 +37,15 @@ def controls():
     host.plugin_runtime = PluginRuntime(host)
     host._refresh_pause_button = lambda: RunControlMixin._refresh_pause_button(host)
     batch = SimpleNamespace(
-        _host=host, _btn_run=QPushButton(), _btn_pause_resume=QPushButton(),
-        _start_feedback=ExecutionFeedback(), _item=BatchConfigItem(name="测试配置"),
+        _host=host, _btn_run=QPushButton(root), _btn_pause_resume=QPushButton(root),
+        _start_feedback=ExecutionFeedback(root), _item=BatchConfigItem(name="测试配置"),
         _script_order=["example"], _user_order=["example"],
         # 真实 BatchTab 开始前会把防抖中的生命周期参数落盘；本用例只验提示文案，
         # 假对象按"无需落盘"处理即可（否则要连 _params_save_timer 一起造假）。
         _flush_lifecycle_params=lambda *args, **kwargs: None,
         _running=False,
     )
-    plugin = FakePluginPage(host)
+    plugin = FakePluginPage(host, parent=root)
     return host, batch, plugin
 
 
@@ -52,8 +55,8 @@ def refresh(host, batch, plugin, state):
     plugin.on_automation_state(state)
 
 
-def test_host_and_plugin_pages_share_connection_feedback_and_recover_without_old_errors(qapp):
-    host, batch, plugin = controls()
+def test_host_and_plugin_pages_share_connection_feedback_and_recover_without_old_errors(qtbot):
+    host, batch, plugin = controls(qtbot)
     buttons = [host.btn_run_workflow, batch._btn_run, plugin.btn_run]
     feedbacks = [host._daily_start_feedback, batch._start_feedback, plugin.execution_feedback]
     host._backend_ready = lambda: False
@@ -78,8 +81,8 @@ def test_host_and_plugin_pages_share_connection_feedback_and_recover_without_old
     assert {button.text() for button in buttons} == {"需激活 Lv1"}
 
 
-def test_empty_choices_are_explained_without_affecting_other_pages(qapp):
-    host, batch, plugin = controls()
+def test_empty_choices_are_explained_without_affecting_other_pages(qtbot):
+    host, batch, plugin = controls(qtbot)
     host._workflow_configs = []
     host._get_selected_flow_config = lambda: None
     batch._script_order = []
@@ -126,8 +129,8 @@ class _InterceptingRouter:
         return True
 
 
-def test_batch_enqueue_bypasses_connection_and_occupancy_gates(qapp):
-    host, batch, _plugin = controls()
+def test_batch_enqueue_bypasses_connection_and_occupancy_gates(qtbot):
+    host, batch, _plugin = controls(qtbot)
     router = _InterceptingRouter()
     host._submission_router = router
     host._backend_ready = lambda: False
@@ -142,8 +145,8 @@ def test_batch_enqueue_bypasses_connection_and_occupancy_gates(qapp):
     assert not batch._start_feedback.text()
 
 
-def test_f9_enqueue_bypasses_gates_when_router_intercepts(qapp):
-    host, _batch, _plugin = controls()
+def test_f9_enqueue_bypasses_gates_when_router_intercepts(qtbot):
+    host, _batch, _plugin = controls(qtbot)
     host._submission_router = _InterceptingRouter()
     host._plan_allows_backend = lambda: False
     host.start_denied_label = lambda: "需激活 Lv1"
@@ -168,7 +171,7 @@ def test_failure_is_routed_to_owner_and_survives_availability_refresh(qtbot):
     page.execution_feedback = ExecutionFeedback(page)
     tabs.addTab(QWidget(), "其他页面")
     tabs.addTab(page, "示例插件")
-    host = SimpleNamespace(_left_tabs=tabs, _daily_start_feedback=ExecutionFeedback())
+    host = SimpleNamespace(_left_tabs=tabs, _daily_start_feedback=ExecutionFeedback(tabs))
     report_start_failure(host, "启动检查失败", FAKE_SCOPE)
     assert page.execution_feedback.text() == "启动检查失败"
     assert not host._daily_start_feedback.text()
@@ -188,7 +191,7 @@ def test_keyword_plugin_launch_rejection_reports_to_owner(qtbot, monkeypatch, tm
     tabs.addTab(page, "示例插件")
     messages = []
     host = SimpleNamespace(
-        _left_tabs=tabs, _daily_start_feedback=ExecutionFeedback(), _running=False,
+        _left_tabs=tabs, _daily_start_feedback=ExecutionFeedback(tabs), _running=False,
         _user_manager=SimpleNamespace(get_active_user_name=lambda: "example"),
         _session_manager=SimpleNamespace(_users_dir=tmp_path),
         log_text=SimpleNamespace(append=messages.append),
@@ -236,9 +239,9 @@ def _make_running_host(host, *, flow_owned: bool):
     )
 
 
-def test_direct_run_keeps_left_area_control_across_mode_switch(qapp):
+def test_direct_run_keeps_left_area_control_across_mode_switch(qtbot):
     """直跑作业的控制权永远在左区：勾选调度模式也不抢走停止/暂停按钮。"""
-    host, batch, plugin = controls()
+    host, batch, plugin = controls(qtbot)
     _set_router(host, False)
     _make_running_host(host, flow_owned=False)
     refresh(host, batch, plugin, "running")
@@ -266,9 +269,9 @@ def test_direct_run_keeps_left_area_control_across_mode_switch(qapp):
     batch_host_ctx["execution_scope"] = "daily"
 
 
-def test_flow_job_control_stays_on_schedule_tab_across_mode_switch(qapp):
+def test_flow_job_control_stays_on_schedule_tab_across_mode_switch(qtbot):
     """调度作业的控制权永久在任务调度页：跨模式切换不留「停止/占用」残留。"""
-    host, batch, plugin = controls()
+    host, batch, plugin = controls(qtbot)
     _set_router(host, False)
     _make_running_host(host, flow_owned=True)
     refresh(host, batch, plugin, "running")

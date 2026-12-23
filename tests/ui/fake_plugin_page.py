@@ -42,12 +42,12 @@ class FakePluginPage:
 
     execution_scope = FAKE_SCOPE
 
-    def __init__(self, host: Any, username: str = "example"):
+    def __init__(self, host: Any, username: str = "example", parent: Any = None):
         self._host = host
         self.username = username
-        self.btn_run = QPushButton()
-        self.btn_pause_resume = QPushButton()
-        self.execution_feedback = ExecutionFeedback()
+        self.btn_run = QPushButton(parent)
+        self.btn_pause_resume = QPushButton(parent)
+        self.execution_feedback = ExecutionFeedback(parent)
 
     def on_automation_state(self, state: str) -> None:
         hk = self._host.plugin_runtime.hotkeys()

@@ -40,10 +40,12 @@
 
 - **内置插件**：`src/lvjiang/apps/<name>/` 子包，由 `pkgutil.iter_modules` 列举得到
   （frozen 环境靠 PyInstaller 的 pkgutil 运行时钩子列举 PYZ 归档），名册与安装目录无关。
-- **外置默认目录**：`<PROJECT_ROOT>/plugins/<name>/`，以及同名 zip、插件中心 `installed/`
-  里的活动版本。`plan_plugins()` 只读其中的 `plugin.toml`；没有清单就拒绝加载。
-  `lvjiang/apps/__init__.py` 把该目录追加进命名空间包 `__path__`，供随后按
-  `lvjiang.apps.<name>` 导入。
+- **外置默认目录**：`<PROJECT_ROOT>/plugins/<name>/`，以及同名 zip、受管存储 `installed/`
+  中由 `state.json` 激活的版本（来自插件中心或第三方 Git 仓库；Git 缓存目录 `git_repos/`
+  不参与直接扫描）。`plan_plugins()` 只读其中的 `plugin.toml`；没有清单就拒绝加载。
+  同一 ID 存在多个来源时，`discover_manifest()` 优先读取 `session.json` 的
+  `plugins.preferred_sources`（未设置时按默认优先级回退），`_ensure_mounted()` 按命中清单的
+  `source` 挂载对应目录。
 - **外置任意目录**：`-reg <name>@<path>` 显式声明，目录名不必等于插件名，由
   `_mount_app` 构造包规格注入 `sys.modules`，失败时撤销挂载避免留下半个包。
 
@@ -130,6 +132,13 @@ local 只存 `__added__` / `__removed__` / `__order__` 增量）、哪些列表�
 - **外部 Agent 运行接口**：主窗口暴露 `PluginRuntimePort` 适配器
   （`src/lvjiang/runtime/plugins/runtime.py` 协议、`src/lvjiang/ui/main/plugin_runtime.py` 实现），
   向插件页面提供目标选择、任务状态、运行控制与工作流启动的受限通道。
+- **插件管理对话框**（`src/lvjiang/ui/plugins_dialog.py`、`src/lvjiang/ui/plugins_git_tab.py`）：
+  提供「已安装」「插件中心」「第三方插件」三个页签。「已安装」按 `启用 / 插件 / ID / 来源 / 版本 / 前置依赖 / 状态`
+  7 列同时展示同 ID 的全部来源候选，保存时禁止同时勾选相同 ID 并持久化 `plugins.disabled` 与
+  `plugins.preferred_sources`；从「插件中心」或「第三方插件」新下载的插件默认未启用且不询问重启，
+  需由用户在「已安装」中主动勾选保存。第三方插件经系统 `git` CLI 拉取并静态扫描 `plugin.toml`，
+  首次打开须经风险确认（持久化到 `session.json` 的 `plugins.third_party_risk_accepted`），
+  未安装 `git` 时不可用。
 
 ## 六、yysls 插件专属事实
 

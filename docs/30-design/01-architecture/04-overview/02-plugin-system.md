@@ -6,7 +6,7 @@
 
 - `src/`：通用视觉 RPA 引擎（截图、OCR、输入、场景、DSL 引擎、通用 GUI）
 - `src/lvjiang/apps/<name>/`：内置插件，随包分发
-- `plugins/<name>/` 或 `plugins/<name>.zip`：外置插件默认目录，独立检出（公开仓库不含）
+- `plugins/<name>/`、`plugins/<name>.zip` 或 `plugins/installed/<name>/`：外置插件默认目录与受管安装槽位（含插件中心与第三方 Git 仓库安装，公开仓库不含）
 - `config/`、`data/`：全局共享，所有插件共用
 
 启动方式：
@@ -132,6 +132,40 @@ plugins/<name>/                   # 外置插件（独立检出，公开仓库�
 互不影响，也不需要重新打包客户端；发行构建由 `packaging/build_plugins.py` 把
 `plugins/` 下的每个插件目录打成 `<name>.zip` 放进安装目录的 `plugins/`。
 
+### 第三方 Git 插件源
+
+除官方「插件中心」外，「插件管理」对话框（`src/lvjiang/ui/plugins_dialog.py`、
+`src/lvjiang/ui/plugins_git_tab.py`）提供第三个页签「第三方插件」，支持从任意 Git 仓库
+与分支安装、更新和卸载插件（`src/lvjiang/runtime/plugins/git_source.py`）：
+
+- **拉取通道与前置条件**：直接调用系统 `git` CLI，原生支持 SSH（如 `git@github.com:user/repo.git`）
+  与 HTTPS 仓库；未检测到系统 `git` 时第三方插件功能不可用。所有 `git` 命令强制禁用
+  `core.hooksPath`、`protocol.ext.allow`、`submodule.recurse` 与 `core.fsmonitor`，
+  并禁止交互式凭据弹窗。
+- **仓库布局与静态扫描**：拉取到 `plugins/git_repos/<repo_id>/` 后仅静态读取 `plugin.toml`
+  （绝不导入插件代码），支持三种布局：
+  1. 仓库根目录即插件（`<repo>/plugin.toml`）；
+  2. 一级子目录即插件（`<repo>/<id>/plugin.toml`）；
+  3. `plugins/` 子目录即插件（`<repo>/plugins/<id>/plugin.toml`）。
+- **槽位物化与更新**：安装通过 `store.install_plugin_dir()` 校验兼容性、拒绝符号链接逃逸与
+  覆盖内置插件，剔除 `.git/` 与缓存文件后写入 `plugins/installed/<id>/<ver>-<commit8>/`
+  不可变槽位，并在 `plugins/state.json` 记录 `origin = "git"`、仓库地址、分支与 commit。
+  检查更新通过轻量 `git ls-remote` 对比远端 commit（开发分支同版本号提交也能识别更新）；
+  移除仓库源仅删缓存与源记录，不影响已安装插件。
+- **风险确认门禁**：首次点击「第三方插件」页签时会拦截并弹出风险提示，明确说明插件在律匠
+  进程内执行任意 Python 代码、以及若律匠以管理员身份启动则插件同样继承管理员权限；用户
+  确认后持久化到 `session.json` 的 `plugins.third_party_risk_accepted`。
+- **多来源共存与下载默认不启用**：
+  - 同一插件 ID 若同时存在于外置目录（`plugins/<id>/`）与受管槽位（`plugins/installed/<id>/`），
+    `discover_all_manifests()` / `inspect_installed_plugin_candidates()` 会同时列举两者，
+    「已安装」页签（按 `启用 / 插件 / ID / 来源 / 版本 / 前置依赖 / 状态` 7 列展示）分行展示。
+  - 同一插件 ID 不得同时勾选多个来源，保存时会弹窗拦截并拒绝写入；选中单一来源后写入
+    `session.json` 的 `plugins.preferred_sources`，下次启动时 `discover_manifest()` 与
+    `_ensure_mounted()` 按该首选来源挂载。
+  - 无论从「插件中心」还是「第三方插件」下载新插件，完成后均**默认不启用**（全新插件自动写入
+    `plugins.disabled`，本地已有外置目录的同名插件则保持原来源勾选、新下载条目未勾选）且**不询问重启**，
+    由用户主动前往「已安装」页签勾选并保存后生效。
+
 插件只保留领域规则和领域状态。已经稳定的通用机制由插件依赖公共层：
 
 - `core.config.document_store.DocumentDirectoryStore`：线程内互斥、版本标记和
@@ -174,7 +208,7 @@ touch src/lvjiang/apps/mygame/__init__.py
 | 级别 | 位置 | 加载方式 | 公开发布包 |
 |---|---|---|---|
 | 内置 | `src/lvjiang/apps/<name>/` | 目录扫描 | 随包携带 |
-| 外置默认 | `plugins/<name>/`、`plugins/<name>.zip` | 目录扫描；压缩包展开后挂载 | 打包时目录存在才携带 |
+| 外置默认 | `plugins/<name>/`、`plugins/<name>.zip`、`plugins/installed/<name>/` | 目录扫描；压缩包展开后挂载；受管槽位按 `state.json` 激活 | 打包时目录存在才携带 |
 | 外置任意 | 任意目录 | `-reg <name>@<path>` 显式声明 | 不携带 |
 
 宿主只认目录或压缩包里的 `plugin.toml`，没有清单就拒绝加载。名称必须是合法 Python 标识符
@@ -268,6 +302,7 @@ class AutoFarmWorkflow(BaseWorkflow):
 |---|---|---|
 | 发现与加载 | `tests/core/test_plugin_discovery.py` | 内置名册由 `pkgutil.iter_modules` 列举 apps 子包、与源码目录一致（宿主不写死插件名）、三级扫描、"子目录 + `__init__.py`"与 `<name>.zip` 识别、压缩包展开缓存与目录优先、非法名称只跳过、`-reg NAME@PATH` 挂载、`--all-plugins` 去重追加 |
 | 无 Qt 契约 | `tests/core/test_plugin_contracts.py` | 公共插件契约（`AppEvent`、`PluginRuntimePort`、`ProfileProcessor` 等）在屏蔽 PyQt6 的子进程里仍能 import；插件碰到的公共层不得偷偷依赖 Qt |
+| 第三方 Git 源 | `tests/core/test_plugin_git_source.py` | URL/ref 注入拦截、无 `git` 不可用、根/子目录静态扫描、分支 commit 更新与槽位切换、内置冲突与符号链接逃逸拦截、UI 首次风险弹窗 |
 | 领域行为 | `tests/yysls/`、外置插件自己的 `tests/` | 装备解析、调律规则、采集流程等业务契约 |
 
 跑法与全局约束：

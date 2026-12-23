@@ -56,8 +56,6 @@ def _source_label(source: str, tier: str = "") -> str:
         return tr("外置压缩包")
     if source == "explicit_path":
         return tr("指定路径")
-    if source == "legacy":
-        return tr("兼容插件")
     return source
 
 
@@ -131,10 +129,11 @@ class PluginManagerDialog(QDialog):
         intro.setWordWrap(True)
         layout.addWidget(intro)
 
-        self._table = QTableWidget(len(self._installed), 5, installed_page)
+        self._table = QTableWidget(len(self._installed), 6, installed_page)
         self._table.setHorizontalHeaderLabels([
             tr("启用"),
             tr("插件"),
+            tr("ID"),
             tr("来源与版本"),
             tr("前置依赖"),
             tr("状态"),
@@ -150,7 +149,8 @@ class PluginManagerDialog(QDialog):
             hheader.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
             hheader.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
             hheader.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
-            hheader.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+            hheader.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
+            hheader.setSectionResizeMode(5, QHeaderView.ResizeMode.Stretch)
 
         self._populate_installed_table()
         layout.addWidget(self._table, 1)
@@ -250,24 +250,20 @@ class PluginManagerDialog(QDialog):
             self._checkboxes[info.id] = box
 
             display_name = tr(info.name) if info.name else info.id
-            title_text = (
-                f"{display_name} ({info.id})"
-                if display_name != info.id
-                else info.id
-            )
-            self._table.setItem(row, 1, QTableWidgetItem(title_text))
+            self._table.setItem(row, 1, QTableWidgetItem(display_name))
+            self._table.setItem(row, 2, QTableWidgetItem(info.id))
 
             tier = info.manifest.tier if info.manifest is not None else ""
             source_label = _source_label(info.source, tier)
             ver_text = info.version or "0.0.0"
-            self._table.setItem(row, 2, QTableWidgetItem(f"{source_label} · v{ver_text}"))
+            self._table.setItem(row, 3, QTableWidgetItem(f"{source_label} · v{ver_text}"))
 
             req_names = [
                 self._display_name(req_id) for req_id in info.requires
             ]
             req_text = "、".join(req_names) if req_names else tr("无")
-            self._table.setItem(row, 3, QTableWidgetItem(req_text))
-            self._table.setItem(row, 4, QTableWidgetItem(""))
+            self._table.setItem(row, 4, QTableWidgetItem(req_text))
+            self._table.setItem(row, 5, QTableWidgetItem(""))
 
     def _on_tab_changed(self, index: int) -> None:
         if index == 1 and not self._catalog_requested:
@@ -523,7 +519,7 @@ class PluginManagerDialog(QDialog):
 
         for info in self._installed:
             row = self._row_by_id[info.id]
-            status_item = self._table.item(row, 4)
+            status_item = self._table.item(row, 5)
             if status_item is None:
                 continue
             runtime_text = self._runtime_status_text(info.id)

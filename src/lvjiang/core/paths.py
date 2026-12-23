@@ -14,6 +14,22 @@ CONFIG_SUBDIRECTORIES: dict[str, Path] = {
 #: session 下存放可重建派生物的目录名；整目录可随时删除。
 CACHE_SUBDIR = "_cache"
 
+#: session 根下由宿主保留的子目录/保留名，禁止第三方插件用作 plugin id。
+RESERVED_PLUGIN_SESSION_IDS: frozenset[str] = frozenset({
+    "users",
+    "avatars",
+    "screenshots",
+    "feedback",
+    "core",
+    "system",
+    "local",
+    "session",
+    "plugins",
+    "logs",
+    "cache",
+    "tmp",
+})
+
 
 def config_directory(root: Path | None = None) -> Path:
     """客户端默认配置根，或显式安装实例的配置根。"""
@@ -67,3 +83,15 @@ def cache_directory(config: Path | None = None, *parts: str) -> Path:
     """
     root = session_directory(config) / CACHE_SUBDIR
     return root.joinpath(*parts) if parts else root
+
+
+def plugin_session_dir(plugin_id: str, config: Path | None = None) -> Path:
+    """插件私有会话与运行态目录 ``config/session/<plugin_id>/``。
+
+    所有插件的自有配置、状态与数据库统一落在此目录下，与 ``config/system/<id>/``、
+    ``config/local/<id>/`` 保持三层同名对称。
+    """
+    pid = str(plugin_id or "").strip()
+    if not pid or not pid.isidentifier() or pid.startswith("_") or pid in RESERVED_PLUGIN_SESSION_IDS:
+        raise ValueError(f"非法的插件会话目录 id: {plugin_id!r}")
+    return session_directory(config) / pid

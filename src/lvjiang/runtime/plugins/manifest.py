@@ -519,6 +519,10 @@ def parse_manifest_toml(
     raw_id = str(data.get("id") or "").strip()
     if not _is_valid_app_name(raw_id):
         raise ValueError(f"plugin.toml 缺少合法插件 id: {raw_id!r}")
+    from ...core.paths import RESERVED_PLUGIN_SESSION_IDS
+
+    if raw_id.startswith("_") or raw_id in RESERVED_PLUGIN_SESSION_IDS:
+        raise ValueError(f"plugin.toml 插件 id 命中宿主保留名: {raw_id!r}")
 
     schema_version = int(data.get("schema_version", 1))
     if schema_version not in (1, 2):

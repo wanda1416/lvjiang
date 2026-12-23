@@ -1,22 +1,18 @@
 """本机反馈回执：提交成功后保存编号与 ticket，供「我的反馈」查阅与补传。
 
-落在 ``config/session/feedback/receipts.json``，与草稿同目录，属于运行态，
-不随云同步上传。界面只展示编号，不把 ticket 明文摊在列表上。
+落在 ``config/session/feedback.json`` 的 ``items`` 字段，与草稿共用同一文件，
+属于运行态，不随云同步上传。界面只展示编号，不把 ticket 明文摊在列表上。
 """
 from __future__ import annotations
 
-import json
 from datetime import datetime, timezone
 from typing import Any, Mapping
 
-from loguru import logger
-
-from ..json_files import formatted_json
 from . import draft
 
 
 def receipts_path():
-    return draft.draft_dir() / "receipts.json"
+    return draft.feedback_path()
 
 
 def _now() -> str:
@@ -25,16 +21,8 @@ def _now() -> str:
 
 def load_receipts() -> list[dict[str, Any]]:
     """读取本机回执；损坏或缺文件时返回空列表，不挡住打开「我的反馈」。"""
-    try:
-        data = json.loads(receipts_path().read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    if isinstance(data, dict):
-        items = data.get("items")
-    elif isinstance(data, list):
-        items = data
-    else:
-        return []
+    data = draft.load_feedback_store()
+    items = data.get("items")
     if not isinstance(items, list):
         return []
     out: list[dict[str, Any]] = []
@@ -42,7 +30,6 @@ def load_receipts() -> list[dict[str, Any]]:
         if isinstance(item, dict) and item.get("id") and item.get("ticket"):
             out.append(item)
     return out
-
 
 def save_receipt(
     *,
@@ -106,13 +93,9 @@ def receipt_payloads() -> list[dict[str, str]]:
 
 
 def _write(items: list[dict[str, Any]]) -> None:
-    path = receipts_path()
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(formatted_json({"items": items}), encoding="utf-8", newline="\n")
-    except OSError as error:
-        logger.warning("反馈回执保存失败：{}", error)
-
+    store = draft.load_feedback_store()
+    store["items"] = items
+    draft.save_feedback_store(store)
 
 def apply_local_unread(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """用本机 last_read_reply_id 清掉已经看过、且没有更新回复的未读标记。"""

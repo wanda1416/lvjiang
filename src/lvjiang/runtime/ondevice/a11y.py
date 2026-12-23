@@ -95,6 +95,17 @@ def hold_move(
         int(x1), int(y1), int(x2), int(y2), int(move_ms), int(hold_ms)))
 
 
+def timeline(strokes: list[tuple[int, int, int, int, int, int, int]]) -> str | None:
+    """多路触点时间线，一次性并发下发（见 A11yBridge.timelineArrays）
+
+    strokes 每项：(start_ms, move_ms, hold_ms, x1, y1, x2, y2)。
+    拆成七个并行数组传给 Kotlin：Chaquopy 会把 Python 序列直接转成 Java 数组，
+    不必在 Python 侧构造 TimelineStroke 列表。
+    """
+    columns = [[int(v) for v in column] for column in zip(*strokes, strict=True)]
+    return _reason(_bridge().timelineArrays(*columns))
+
+
 def back() -> bool:
     """系统 BACK（performGlobalAction）"""
     return bool(_bridge().globalBack())

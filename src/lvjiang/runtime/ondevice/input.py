@@ -245,6 +245,37 @@ class A11yInput(_GestureInput):
     def _global_key(self, key: str) -> bool:
         return a11y.back() if key == "ESC" else a11y.home()
 
+    # ─── 输入时间线 ───────────────────────────────────────
+    #: 只落地触点类步骤，与 PC 远程控手机的 AgentInput 一致：安卓侧按键是一次性的，
+    #: `press hold` 在任何 Android 路径都不可能真正保持。
+    timeline_kinds = frozenset({"touch"})
+
+    def run_timeline(self, steps) -> None:
+        """整块编译成一次多 stroke 手势下发（同属一个 GestureDescription 才是真并发）。
+
+        坐标原样交给 A11yBridge，由原生侧 ScreenMap 做截图空间到输入空间的映射，
+        与 tap / swipe 同一条路；不加随机偏移，与 AgentInput.run_timeline 一致。
+        失败直接抛出：时间线整组原子，没落地还继续往下跑，后面的步骤就建立在
+        错误的角色状态上。多路手势被取消时手指可能已经动过，也不做重试。
+        """
+        from ...core.input.timeline import validate_timeline
+
+        self.check_timeline_kinds(steps)
+        validate_timeline(steps, touch=True)
+        if self.geometry_check is not None:
+            self.geometry_check()
+        strokes = [
+            (
+                int(round(step.offset * 1000)),
+                int(round(step.move * 1000)),
+                int(round(step.hold * 1000)),
+                int(step.x1), int(step.y1), int(step.x2), int(step.y2),
+            )
+            for step in steps
+        ]
+        if reason := a11y.timeline(strokes):
+            raise RuntimeError(f"时间线未成功：{reason}")
+
 
 class ShellInput(_GestureInput):
     """基于 ShellBridge input 的输入后端（可选通道）

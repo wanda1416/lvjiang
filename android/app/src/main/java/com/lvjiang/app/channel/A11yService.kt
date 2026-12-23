@@ -358,6 +358,23 @@ object A11yBridge {
     }
 
     /**
+     * [timeline] 的 Chaquopy 入口：设备端 Python 用七个并行数组传各路触点，
+     * 第 i 个元素合起来是一路。Chaquopy 把 Python 序列直接转成 Java 数组，
+     * 省得在 Python 侧构造 TimelineStroke 与 List。
+     */
+    fun timelineArrays(
+        startMs: LongArray, moveMs: LongArray, holdMs: LongArray,
+        x1: IntArray, y1: IntArray, x2: IntArray, y2: IntArray,
+    ): String? = timeline(
+        startMs.indices.map { i ->
+            TimelineStroke(
+                startMs = startMs[i], moveMs = moveMs[i], holdMs = holdMs[i],
+                x1 = x1[i], y1 = y1[i], x2 = x2[i], y2 = y2[i],
+            )
+        },
+    )
+
+    /**
      * 输入时间线：若干路触点各自在时间线上的起点，一次性并发下发。
      *
      * 关键是**一个** GestureDescription 装多条 stroke——同属一个手势才是真并发，

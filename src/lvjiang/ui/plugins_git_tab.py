@@ -4,6 +4,7 @@ from __future__ import annotations
 import threading
 from typing import Callable
 
+from loguru import logger
 from PyQt6.QtCore import QTimer, pyqtSignal
 from PyQt6.QtGui import QResizeEvent, QShowEvent
 from PyQt6.QtWidgets import (
@@ -23,6 +24,7 @@ from ..core.config import load_disabled_plugins
 from ..i18n import tr
 from ..runtime.plugins import builtin_app_ids
 from ..runtime.plugins.contracts import InstalledPluginInfo
+from ..runtime.plugins.deps import _sanitize_url_for_log
 from ..runtime.plugins.git_source import (
     GitDiscoveredPlugin,
     GitSourceRecord,
@@ -32,13 +34,16 @@ from ..runtime.plugins.git_source import (
     is_git_available,
     is_git_plugin_update_available,
     is_running_as_admin,
+    list_git_remote_branches,
     list_git_sources,
     normalize_git_source,
     remove_git_source,
     supports_https_fallback,
+    switch_git_source_ref,
 )
 from ..runtime.plugins.store import get_managed_record, uninstall_managed_plugin
 from .widgets.button_styles import apply_button_style, exec_styled_message_box
+from .widgets.combo_box import AutoWidthComboBox, ComboWidthMode
 from .widgets.table_layout import (
     ColumnSpec,
     configure_balanced_table_header,
@@ -47,7 +52,7 @@ from .widgets.table_layout import (
 
 _SOURCES_TABLE_COLUMNS: tuple[ColumnSpec, ...] = (
     ColumnSpec(weight=2.8, min_width=200, max_natural=360, padding=24),
-    ColumnSpec(weight=0.7, min_width=72, max_natural=140, padding=22),
+    ColumnSpec(weight=0.85, min_width=96, max_natural=180, padding=22),
     ColumnSpec(weight=0.9, min_width=92, max_natural=180, padding=22),
     ColumnSpec(weight=1.6, min_width=120, max_natural=240, padding=22),
     ColumnSpec(weight=0.0, min_width=116, padding=14),
@@ -73,6 +78,71 @@ def _short_repo_label(url: str, ref: str) -> str:
     return f"{tail}@{ref}" if ref else tail
 
 
+class _BranchComboBox(AutoWidthComboBox):
+    """已添加仓库的分支选择框：首次展开时异步读取远端分支。"""
+
+    branches_requested = pyqtSignal()
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(
+            parent,
+            width_mode=ComboWidthMode.POPUP,
+            minimum_width=72,
+        )
+        self._branches_loaded = False
+        self._pending_popup = False
+        self._last_error = ""
+
+    def setup_items(self, current_ref: str) -> None:
+        self.blockSignals(True)
+        self.clear()
+        self.addItem(tr("默认分支"), "")
+        if current_ref:
+            self.addItem(current_ref, current_ref)
+        index = self.findData(current_ref)
+        self.setCurrentIndex(index if index >= 0 else 0)
+        self.blockSignals(False)
+        self.setToolTip(current_ref or tr("默认分支"))
+
+    def set_branches(self, branches: tuple[str, ...] | list[str], *, error: str = "") -> None:
+        old_data = self.currentData()
+        self.blockSignals(True)
+        self.clear()
+        self.addItem(tr("默认分支"), "")
+        for branch in branches:
+            name = str(branch or "").strip()
+            if name:
+                self.addItem(name, name)
+        if old_data and self.findData(old_data) < 0:
+            self.addItem(str(old_data), old_data)
+        target = "" if old_data is None else str(old_data)
+        index = self.findData(target)
+        self.setCurrentIndex(index if index >= 0 else 0)
+        self.blockSignals(False)
+        self._branches_loaded = True
+        self._last_error = error
+        self.setToolTip(error or (target or tr("默认分支")))
+        if self._pending_popup:
+            self._pending_popup = False
+            if not error:
+                QTimer.singleShot(0, self.showPopup)
+
+    def set_current_ref(self, ref: str) -> None:
+        index = self.findData(ref)
+        self.blockSignals(True)
+        self.setCurrentIndex(index if index >= 0 else 0)
+        self.blockSignals(False)
+
+    def showPopup(self) -> None:  # noqa: N802 - Qt API
+        if not self._branches_loaded:
+            self._pending_popup = True
+            self.branches_requested.emit()
+            return
+        if self._last_error:
+            self.branches_requested.emit()
+        super().showPopup()
+
+
 class ThirdPartyPluginsTab(QWidget):
     """从任意 Git 仓库拉取、扫描、安装、更新与卸载第三方插件的页签。"""
 
@@ -81,7 +151,11 @@ class ThirdPartyPluginsTab(QWidget):
 
     _source_synced = pyqtSignal(object)
     _source_failed = pyqtSignal(str, str)
+    _source_switched = pyqtSignal(str, object)
+    _source_switch_failed = pyqtSignal(str, str)
+    _branches_loaded = pyqtSignal(str, object, str)
     _updates_checked = pyqtSignal(int, int, str)
+    _install_progress = pyqtSignal(str, str)
     _install_done = pyqtSignal(str, str, bool)
     _install_failed = pyqtSignal(str, str)
 
@@ -102,10 +176,18 @@ class ThirdPartyPluginsTab(QWidget):
         self._busy_sources: set[str] = set()
         self._busy_plugins: set[str] = set()
         self._checking_all = False
+        self._branch_cache: dict[str, tuple[str, ...]] = {}
+        self._branch_errors: dict[str, str] = {}
+        self._branch_fetching: set[str] = set()
+        self._branch_combos: dict[str, _BranchComboBox] = {}
 
         self._source_synced.connect(self._on_source_synced)
         self._source_failed.connect(self._on_source_failed)
+        self._source_switched.connect(self._on_source_switched)
+        self._source_switch_failed.connect(self._on_source_switch_failed)
+        self._branches_loaded.connect(self._on_branches_loaded)
         self._updates_checked.connect(self._on_updates_checked)
+        self._install_progress.connect(self._on_install_progress)
         self._install_done.connect(self._on_install_done)
         self._install_failed.connect(self._on_install_failed)
 
@@ -263,19 +345,42 @@ class ThirdPartyPluginsTab(QWidget):
         self._render_plugins_table()
 
     def _render_sources_table(self) -> None:
+        self._branch_combos.clear()
         self._sources_table.setRowCount(len(self._sources))
         for row, src in enumerate(self._sources):
+            is_busy = src.id in self._busy_sources
+            can_access = self._can_access_source(src)
             url_item = QTableWidgetItem(src.url)
             url_item.setToolTip(src.url)
             self._sources_table.setItem(row, 0, url_item)
-            self._sources_table.setItem(row, 1, QTableWidgetItem(src.ref or tr("默认")))
+            branch_combo = _BranchComboBox(self._sources_table)
+            branch_combo.setProperty("repo_url", src.url)
+            branch_combo.setup_items(src.ref)
+            if src.url in self._branch_cache:
+                branch_combo.set_branches(
+                    self._branch_cache[src.url],
+                    error=self._branch_errors.get(src.url, ""),
+                )
+            elif src.url in self._branch_errors:
+                branch_combo.set_branches((), error=self._branch_errors[src.url])
+            branch_combo.branches_requested.connect(
+                lambda u=src.url: self._request_source_branches(u)
+            )
+            branch_combo.activated.connect(
+                lambda _index, s=src, c=branch_combo: self._on_branch_selected(s, c)
+            )
+            branch_combo.setEnabled(can_access and not is_busy)
+            if not can_access:
+                branch_combo.setToolTip(tr("此仓库需要系统 Git 才能拉取或更新"))
+            self._branch_combos[src.id] = branch_combo
+            self._sources_table.setCellWidget(row, 1, branch_combo)
 
             commit_text = src.last_commit[:8] if src.last_commit else "-"
             if src.has_remote_update:
                 commit_text = f"{commit_text} → {src.remote_commit[:8]}"
             self._sources_table.setItem(row, 2, QTableWidgetItem(commit_text))
 
-            if src.id in self._busy_sources:
+            if is_busy:
                 status_text = tr("同步中…")
             elif src.has_remote_update:
                 status_text = tr("有新提交（{count} 个插件）").format(count=len(src.plugins))
@@ -295,8 +400,6 @@ class ThirdPartyPluginsTab(QWidget):
             actions_layout.setContentsMargins(4, 2, 4, 2)
             actions_layout.setSpacing(4)
 
-            is_busy = src.id in self._busy_sources
-            can_access = self._can_access_source(src)
             refresh_btn = QPushButton(tr("刷新"), actions)
             apply_button_style(refresh_btn, variant="neutral")
             refresh_btn.setEnabled(can_access and not is_busy)
@@ -326,7 +429,12 @@ class ThirdPartyPluginsTab(QWidget):
             title = tr(plugin.name) if plugin.name else plugin.id
             if plugin.summary:
                 title = f"{title}\n{plugin.summary}"
-            self._plugins_table.setItem(row, 0, QTableWidgetItem(title))
+            title_item = QTableWidgetItem(title)
+            if plugin.python_deps:
+                title_item.setToolTip(
+                    tr("额外 Python 依赖：{deps}").format(deps=", ".join(plugin.python_deps))
+                )
+            self._plugins_table.setItem(row, 0, title_item)
             self._plugins_table.setItem(row, 1, QTableWidgetItem(plugin.id))
 
             repo_item = QTableWidgetItem(_short_repo_label(src.url, src.ref))
@@ -345,6 +453,7 @@ class ThirdPartyPluginsTab(QWidget):
                 managed,
                 source_commit=target_commit,
                 remote_version=plugin.version,
+                source_ref=src.ref,
             )
 
             if plugin.id in self._builtins:
@@ -461,6 +570,13 @@ class ThirdPartyPluginsTab(QWidget):
         self._url_input.clear()
         self._ref_input.clear()
         self.refresh_tables()
+        logger.info(
+            "[plugin-git] 同步仓库 {} ({}) 完成，发现 {} 个插件（告警 {} 条）",
+            _sanitize_url_for_log(record.url),
+            record.last_commit[:8] if record.last_commit else "-",
+            len(record.plugins),
+            len(record.scan_errors),
+        )
         if record.plugins:
             msg = tr("已同步 {repo}（{sha}），发现 {count} 个插件。").format(
                 repo=_short_repo_label(record.url, record.ref),
@@ -482,8 +598,128 @@ class ThirdPartyPluginsTab(QWidget):
     def _on_source_failed(self, source_key: str, error: str) -> None:
         self._busy_sources.clear()
         self.refresh_tables()
+        logger.error("[plugin-git] 同步仓库失败 ({}): {}", _sanitize_url_for_log(source_key), error)
         self._status_label.setText(tr("同步仓库失败：{err}").format(err=error))
         QMessageBox.warning(self, tr("拉取 Git 仓库失败"), f"{source_key}\n\n{error}")
+
+    def _request_source_branches(self, url: str) -> None:
+        if url in self._branch_cache or url in self._branch_fetching:
+            return
+        self._branch_fetching.add(url)
+        self._status_label.setText(tr("正在读取远端分支…"))
+        for combo in self._branch_combos.values():
+            if combo.property("repo_url") == url:
+                combo.setToolTip(tr("正在读取远端分支…"))
+
+        def _worker() -> None:
+            try:
+                branches = list_git_remote_branches(url)
+            except Exception as exc:  # noqa: BLE001
+                self._branches_loaded.emit(url, (), str(exc))
+                return
+            self._branches_loaded.emit(url, tuple(branches), "")
+
+        threading.Thread(target=_worker, daemon=True, name="plugin-git-branches").start()
+
+    def _on_branches_loaded(self, url: str, branches: object, error: str) -> None:
+        self._branch_fetching.discard(url)
+        if error:
+            self._branch_errors[url] = error
+            self._status_label.setText(tr("读取远端分支失败：{err}").format(err=error))
+        else:
+            branch_seq = branches if isinstance(branches, (tuple, list)) else ()
+            self._branch_cache[url] = tuple(
+                str(item) for item in branch_seq if str(item).strip()
+            )
+            self._branch_errors.pop(url, None)
+            if self._status_label.text() == tr("正在读取远端分支…"):
+                self._status_label.clear()
+        for combo in list(self._branch_combos.values()):
+            if combo.property("repo_url") != url:
+                continue
+            combo.set_branches(
+                self._branch_cache.get(url, ()),
+                error=self._branch_errors.get(url, ""),
+            )
+
+    def _on_branch_selected(self, source: GitSourceRecord, combo: _BranchComboBox) -> None:
+        new_ref = str(combo.currentData() or "")
+        if new_ref == source.ref:
+            return
+        old_branch = source.ref or tr("默认分支")
+        new_branch = new_ref or tr("默认分支")
+        box = QMessageBox(
+            QMessageBox.Icon.Question,
+            tr("切换分支"),
+            tr(
+                "确定要将仓库「{url}」的分支从「{old}」切换到「{new}」吗？\n\n"
+                "切换会重新拉取并扫描新分支，旧分支的本地缓存会删除；"
+                "已安装的插件不会自动重装，需要在新分支的插件行点击「更新」或「安装」。"
+            ).format(url=source.url, old=old_branch, new=new_branch),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            self,
+        )
+        yes_btn = box.button(QMessageBox.StandardButton.Yes)
+        cancel_btn = box.button(QMessageBox.StandardButton.Cancel)
+        if yes_btn is not None:
+            yes_btn.setText(tr("切换"))
+        if cancel_btn is not None:
+            cancel_btn.setText(tr("取消"))
+        box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+        if exec_styled_message_box(box) != QMessageBox.StandardButton.Yes:
+            combo.set_current_ref(source.ref)
+            return
+        self._start_switch_source_ref(source, new_ref)
+
+    def _start_switch_source_ref(self, source: GitSourceRecord, new_ref: str) -> None:
+        if source.id in self._busy_sources:
+            return
+        self._busy_sources.add(source.id)
+        self._status_label.setText(
+            tr("正在拉取并扫描仓库 {url}…").format(url=source.url)
+        )
+        QTimer.singleShot(0, self._render_sources_table)
+        QTimer.singleShot(0, self._render_plugins_table)
+
+        def _worker() -> None:
+            try:
+                rec = switch_git_source_ref(source.id, new_ref)
+            except Exception as exc:  # noqa: BLE001
+                self._source_switch_failed.emit(source.id, str(exc))
+                return
+            self._source_switched.emit(source.id, rec)
+
+        threading.Thread(
+            target=_worker, daemon=True, name="plugin-git-switch-ref"
+        ).start()
+
+    def _on_source_switched(self, old_id: str, record: GitSourceRecord) -> None:
+        self._busy_sources.discard(old_id)
+        self.refresh_tables()
+        repo = _short_repo_label(record.url, record.ref)
+        branch = record.ref or tr("默认分支")
+        logger.info(
+            "[plugin-git] 仓库 {} 切换至分支「{}」（{}），发现 {} 个插件",
+            _sanitize_url_for_log(record.url),
+            branch,
+            record.last_commit[:8] if record.last_commit else "-",
+            len(record.plugins),
+        )
+        self._status_label.setText(
+            tr("已将仓库 {repo} 切换到分支「{branch}」（{sha}），发现 {count} 个插件。").format(
+                repo=repo,
+                branch=branch,
+                sha=record.last_commit[:8] if record.last_commit else "-",
+                count=len(record.plugins),
+            )
+        )
+
+    def _on_source_switch_failed(self, old_id: str, error: str) -> None:
+        self._busy_sources.discard(old_id)
+        self.refresh_tables()
+        logger.error("[plugin-git] 切换分支失败 ({}): {}", old_id, error)
+        self._status_label.setText(tr("切换分支失败：{err}").format(err=error))
+        QMessageBox.warning(self, tr("切换分支失败"), error)
 
     def _on_check_all_updates(self) -> None:
         accessible_ids = [s.id for s in self._sources if self._can_access_source(s)]
@@ -597,7 +833,12 @@ class ThirdPartyPluginsTab(QWidget):
 
         def _worker() -> None:
             try:
-                rec = install_plugin_from_git_source(source_id, plugin_id, refresh=refresh)
+                rec = install_plugin_from_git_source(
+                    source_id,
+                    plugin_id,
+                    refresh=refresh,
+                    on_progress=lambda msg: self._install_progress.emit(plugin_id, msg),
+                )
             except Exception as exc:  # noqa: BLE001
                 self._install_failed.emit(plugin_id, str(exc))
                 return
@@ -610,10 +851,20 @@ class ThirdPartyPluginsTab(QWidget):
             return bool(self._managed_enabled_lookup(plugin_id))
         return plugin_id not in set(load_disabled_plugins())
 
+    def _on_install_progress(self, plugin_id: str, message: str) -> None:
+        if plugin_id in self._busy_plugins and message:
+            self._status_label.setText(f"[{plugin_id}] {message}")
+
     def _on_install_done(self, plugin_id: str, version: str, was_managed: bool) -> None:
         self._busy_plugins.discard(plugin_id)
         self.plugin_installed.emit(plugin_id, version, was_managed)
         self.refresh_tables()
+        logger.info(
+            "[plugin-git] 第三方插件 {} v{} {}完成",
+            plugin_id,
+            version,
+            "更新" if was_managed else "安装",
+        )
         if not was_managed:
             msg = tr("第三方插件 {pid} v{ver} 已下载（默认未启用），请前往「已安装」页签勾选并保存后生效。").format(
                 pid=plugin_id, ver=version
@@ -631,6 +882,7 @@ class ThirdPartyPluginsTab(QWidget):
     def _on_install_failed(self, plugin_id: str, error: str) -> None:
         self._busy_plugins.discard(plugin_id)
         self.refresh_tables()
+        logger.error("[plugin-git] 安装/更新第三方插件 {} 失败: {}", plugin_id, error)
         self._status_label.setText(tr("下载插件 {pid} 失败：{err}").format(pid=plugin_id, err=error))
         QMessageBox.warning(self, tr("第三方插件下载失败"), f"{plugin_id}: {error}")
 

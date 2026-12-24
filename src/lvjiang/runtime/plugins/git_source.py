@@ -27,6 +27,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -41,6 +42,7 @@ from .bundle import (
     MAX_PLUGIN_MEMBERS,
     abi_compatible,
 )
+from .deps import inspect_requirements_file
 from .manifest import (
     MANIFEST_FILENAME,
     check_manifest_compatibility,
@@ -103,6 +105,7 @@ class GitDiscoveredPlugin:
     abi: str = "py3-none-any"
     tier: str = "public"
     requires: tuple[str, ...] = ()
+    python_deps: tuple[str, ...] = ()
     compatible: bool = True
     incompatibility_reason: str = ""
 
@@ -116,6 +119,7 @@ class GitDiscoveredPlugin:
             "abi": self.abi,
             "tier": self.tier,
             "requires": list(self.requires),
+            "python_deps": list(self.python_deps),
             "compatible": self.compatible,
             "incompatibility_reason": self.incompatibility_reason,
         }
@@ -128,6 +132,12 @@ class GitDiscoveredPlugin:
             if isinstance(raw_req, list)
             else ()
         )
+        raw_py_deps = data.get("python_deps")
+        python_deps = (
+            tuple(str(x).strip() for x in raw_py_deps if str(x).strip())
+            if isinstance(raw_py_deps, list)
+            else ()
+        )
         return cls(
             id=str(data.get("id") or "").strip(),
             name=str(data.get("name") or "").strip(),
@@ -137,6 +147,7 @@ class GitDiscoveredPlugin:
             abi=str(data.get("abi") or "py3-none-any").strip(),
             tier=str(data.get("tier") or "public").strip(),
             requires=requires,
+            python_deps=python_deps,
             compatible=bool(data.get("compatible", True)),
             incompatibility_reason=str(data.get("incompatibility_reason") or "").strip(),
         )
@@ -702,6 +713,49 @@ def ls_remote_commit(
     )
 
 
+def list_git_remote_branches(
+    url: str,
+    *,
+    root: Path | None = None,
+    timeout: float = 20.0,
+) -> tuple[str, ...]:
+    """列出远端仓库的分支名（``refs/heads/*``），供切换分支下拉选择。"""
+    norm_url, _ = normalize_git_source(url, "")
+    if is_git_available():
+        proc = _run_git(
+            ["ls-remote", "--heads", "--", _git_remote_url(norm_url)],
+            root=root,
+            timeout=timeout,
+        )
+        branches: set[str] = set()
+        for line in proc.stdout.splitlines():
+            parts = line.strip().split()
+            if len(parts) >= 2 and parts[1].startswith("refs/heads/"):
+                branch = parts[1][len("refs/heads/"):].strip()
+                if branch:
+                    branches.add(branch)
+        return tuple(sorted(branches))
+
+    hosted = _parse_https_host_repo(norm_url)
+    if hosted is None:
+        raise GitUnavailableError(
+            "未检测到系统 Git；SSH、私有仓库或自建 Git 地址需要安装系统 Git，"
+            "仅公开的 GitHub / GitLab / Gitee HTTPS 仓库支持免 Git 拉取。"
+        )
+    payload = _http_get_bytes(
+        hosted.info_refs_url,
+        timeout=timeout,
+        max_bytes=_MAX_INFO_REFS_BYTES,
+    )
+    entries = _parse_git_upload_pack_refs(payload)
+    branches = {
+        ref_name[len("refs/heads/"):].strip()
+        for _sha, ref_name in entries
+        if ref_name.startswith("refs/heads/")
+    }
+    return tuple(sorted(name for name in branches if name))
+
+
 def sync_git_repo(
     url: str,
     ref: str = "",
@@ -793,6 +847,13 @@ def _inspect_candidate_dir(
     if not compat_reason and not abi_compatible(manifest.abi):
         compat_reason = f"插件 ABI ({manifest.abi}) 与当前平台不兼容"
 
+    python_deps: tuple[str, ...] = ()
+    try:
+        python_deps = inspect_requirements_file(plugin_dir)
+    except Exception as exc:  # noqa: BLE001
+        if not compat_reason:
+            compat_reason = str(exc)
+
     return (
         GitDiscoveredPlugin(
             id=manifest.id,
@@ -803,6 +864,7 @@ def _inspect_candidate_dir(
             abi=manifest.abi,
             tier=manifest.tier or "public",
             requires=manifest.requires,
+            python_deps=python_deps,
             compatible=not bool(compat_reason),
             incompatibility_reason=compat_reason,
         ),
@@ -905,6 +967,23 @@ def _upsert_git_source(record: GitSourceRecord, *, root: Path | None = None) -> 
     save_store_state(state, target_root)
 
 
+def _replace_git_source(old_id: str, record: GitSourceRecord, *, root: Path | None = None) -> None:
+    """把旧源记录原地替换为新源记录，保持列表顺序且只写一次状态。"""
+    target_root = default_store_root(root)
+    state = load_store_state(target_root)
+    sources: list[dict[str, Any]] = [
+        dict(item) for item in (state.get("git_sources") or []) if isinstance(item, dict)
+    ]
+    for idx, item in enumerate(sources):
+        if str(item.get("id") or "") == old_id:
+            sources[idx] = record.to_dict()
+            break
+    else:
+        sources.append(record.to_dict())
+    state["git_sources"] = sources
+    save_store_state(state, target_root)
+
+
 def add_or_refresh_git_source(
     url: str,
     ref: str = "",
@@ -962,6 +1041,28 @@ def check_git_source_update(
     return updated
 
 
+def _remove_repo_cache(source_id: str, *, root: Path | None = None) -> None:
+    cache_dir = _git_repos_root(root) / source_id
+    if cache_dir.exists():
+        def _retry_rm(func, target, _exc) -> None:
+            try:
+                os.chmod(target, stat.S_IWRITE)
+                func(target)
+            except OSError as exc:
+                logger.debug("[plugin-git] 清理缓存目录 {} 失败: {}", target, exc)
+
+        try:
+            shutil.rmtree(cache_dir, onerror=_retry_rm)
+        except OSError as exc:
+            logger.debug("[plugin-git] 清理缓存目录 {} 失败: {}", cache_dir, exc)
+    marker_path = _http_commit_marker_path(source_id, root=root)
+    if marker_path.exists():
+        try:
+            marker_path.unlink()
+        except OSError as exc:
+            logger.debug("[plugin-git] 清理缓存标记 {} 失败: {}", marker_path, exc)
+
+
 def remove_git_source(source_id: str, *, root: Path | None = None) -> bool:
     """移除 Git 仓库源记录并删除本地缓存目录（不影响已安装到 ``installed/`` 的插件）。"""
     target_root = default_store_root(root)
@@ -972,20 +1073,50 @@ def remove_git_source(source_id: str, *, root: Path | None = None) -> bool:
         return False
     state["git_sources"] = after
     save_store_state(state, target_root)
-
-    cache_dir = _git_repos_root(target_root) / source_id
-    if cache_dir.exists():
-        try:
-            shutil.rmtree(cache_dir)
-        except OSError as exc:
-            logger.debug("[plugin-git] 清理缓存目录 {} 失败: {}", cache_dir, exc)
-    marker_path = _http_commit_marker_path(source_id, root=target_root)
-    if marker_path.exists():
-        try:
-            marker_path.unlink()
-        except OSError as exc:
-            logger.debug("[plugin-git] 清理缓存标记 {} 失败: {}", marker_path, exc)
+    _remove_repo_cache(source_id, root=target_root)
     return True
+
+
+def switch_git_source_ref(
+    source_id: str,
+    ref: str,
+    *,
+    root: Path | None = None,
+    host_version: str | None = None,
+    timeout: float = 120.0,
+) -> GitSourceRecord:
+    """把已添加仓库切换为另一个分支：同步新分支后原地替换源并清理旧缓存。
+
+    失败时保留旧源记录与旧缓存不变；不触碰已安装到 ``installed/`` 的插件槽位。
+    """
+    target_root = default_store_root(root)
+    sources = list_git_sources(root=target_root)
+    existing = next((s for s in sources if s.id == source_id), None)
+    if existing is None:
+        raise GitSourceError(f"未找到 Git 插件源: {source_id}")
+    norm_url, norm_ref = normalize_git_source(existing.url, ref)
+    if norm_ref == existing.ref:
+        return existing
+    new_id = make_repo_id(norm_url, norm_ref)
+    if any(s.id == new_id for s in sources):
+        raise GitSourceError("该仓库的目标分支已作为独立仓库源添加，请先移除重复项")
+
+    cache_dir, commit = sync_git_repo(norm_url, norm_ref, root=target_root, timeout=timeout)
+    plugins, errors = scan_git_repo_plugins(cache_dir, host_version=host_version)
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    record = GitSourceRecord(
+        id=new_id,
+        url=norm_url,
+        ref=norm_ref,
+        last_commit=commit,
+        remote_commit=commit,
+        last_checked_at=now,
+        plugins=plugins,
+        scan_errors=errors,
+    )
+    _replace_git_source(existing.id, record, root=target_root)
+    _remove_repo_cache(existing.id, root=target_root)
+    return record
 
 
 def is_git_plugin_update_available(
@@ -993,12 +1124,15 @@ def is_git_plugin_update_available(
     *,
     source_commit: str,
     remote_version: str,
+    source_ref: str | None = None,
 ) -> bool:
-    """判断已安装的 Git 插件是否有可更新版本（commit 变化或版本号升高）。"""
+    """判断已安装的 Git 插件是否有可更新版本（commit/分支变化或版本号升高）。"""
     if record is None:
         return False
     if record.origin == "git":
         if source_commit and record.git_commit and source_commit != record.git_commit:
+            return True
+        if source_ref is not None and record.git_ref != source_ref:
             return True
     return is_update_available(record.version, remote_version)
 
@@ -1011,6 +1145,7 @@ def install_plugin_from_git_source(
     refresh: bool = True,
     host_version: str | None = None,
     timeout: float = 120.0,
+    on_progress: Callable[[str], None] | None = None,
 ) -> ManagedPluginRecord:
     """从指定 Git 源安装或更新目标插件到不可变槽位。"""
     target_root = default_store_root(root)
@@ -1050,4 +1185,5 @@ def install_plugin_from_git_source(
         git_subpath=plugin.subpath,
         git_commit=source.last_commit,
         host_version=host_version,
+        on_progress=on_progress,
     )

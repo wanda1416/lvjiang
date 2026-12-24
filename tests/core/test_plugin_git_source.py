@@ -21,12 +21,14 @@ from lvjiang.runtime.plugins.git_source import (
     install_plugin_from_git_source,
     is_git_available,
     is_git_plugin_update_available,
+    list_git_remote_branches,
     list_git_sources,
     make_repo_id,
     normalize_git_source,
     remove_git_source,
     scan_git_repo_plugins,
     supports_https_fallback,
+    switch_git_source_ref,
     validate_git_ref,
     validate_git_url,
 )
@@ -698,3 +700,243 @@ def test_ui_plugin_install_vs_update_status_message(monkeypatch):
     assert "默认未启用" not in msg_store_upd
 
     dlg.close()
+
+@requires_git
+def test_switch_git_source_ref_full_flow(tmp_path: Path):
+    from types import SimpleNamespace
+
+    work, bare = _init_work_and_bare(tmp_path, "switch_plug", branch="dev")
+    _git(bare, "symbolic-ref", "HEAD", "refs/heads/dev")
+    _write_plugin(work / "demo_switch", "demo_switch", version="0.1.0")
+    commit_dev = _commit_and_push(work, "dev 0.1.0", branch="dev")
+    _git(work, "checkout", "-b", "main")
+    _write_plugin(work / "demo_switch", "demo_switch", version="0.2.0")
+    (work / "demo_switch" / "extra.py").write_text("MAIN = True\n", encoding="utf-8")
+    commit_main = _commit_and_push(work, "main 0.2.0", branch="main")
+
+    store_root = tmp_path / "store"
+    src = add_or_refresh_git_source(str(bare), "dev", root=store_root, host_version="0.16.0")
+    assert src.last_commit == commit_dev
+    assert [(p.id, p.version) for p in src.plugins] == [("demo_switch", "0.1.0")]
+    old_cache = store_root / "git_repos" / src.id
+    assert old_cache.exists()
+
+    assert list_git_remote_branches(str(bare), root=store_root) == ("dev", "main")
+
+    rec1 = install_plugin_from_git_source(src.id, "demo_switch", root=store_root, refresh=False)
+    assert rec1.git_ref == "dev"
+    assert rec1.version == "0.1.0"
+
+    switched = switch_git_source_ref(src.id, "main", root=store_root, host_version="0.16.0")
+    assert switched.id == make_repo_id(str(bare), "main")
+    assert switched.ref == "main"
+    assert switched.last_commit == commit_main
+    assert [(p.id, p.version) for p in switched.plugins] == [("demo_switch", "0.2.0")]
+    assert [s.id for s in list_git_sources(root=store_root)] == [switched.id]
+    assert not old_cache.exists()
+    assert (store_root / "git_repos" / switched.id).exists()
+
+    managed = get_managed_record("demo_switch", root=store_root)
+    assert managed is not None
+    assert managed.git_ref == "dev"
+    assert managed.version == "0.1.0"
+    assert is_git_plugin_update_available(
+        managed, source_commit=commit_main, remote_version="0.2.0", source_ref="main",
+    ) is True
+    same_commit = SimpleNamespace(
+        origin="git", git_commit=commit_main, git_ref="dev", version="0.2.0",
+    )
+    assert is_git_plugin_update_available(
+        same_commit, source_commit=commit_main, remote_version="0.2.0", source_ref="main",
+    ) is True
+    assert is_git_plugin_update_available(
+        same_commit, source_commit=commit_main, remote_version="0.2.0", source_ref="dev",
+    ) is False
+
+    rec2 = install_plugin_from_git_source(switched.id, "demo_switch", root=store_root, refresh=False)
+    assert rec2.git_ref == "main"
+    assert rec2.version == "0.2.0"
+    assert rec2.git_commit == commit_main
+    assert (rec2.directory / "extra.py").is_file()
+
+    # 切回默认分支（远端 HEAD 指向 dev）
+    switched_default = switch_git_source_ref(
+        switched.id, "", root=store_root, host_version="0.16.0",
+    )
+    assert switched_default.id == make_repo_id(str(bare), "")
+    assert switched_default.ref == ""
+    assert switched_default.last_commit == commit_dev
+    assert [(p.id, p.version) for p in switched_default.plugins] == [("demo_switch", "0.1.0")]
+    assert not (store_root / "git_repos" / switched.id).exists()
+
+    # 同分支切换为无操作
+    assert switch_git_source_ref(switched_default.id, "", root=store_root) == switched_default
+
+
+@requires_git
+def test_switch_git_source_ref_conflict_and_failure_keep_state(tmp_path: Path):
+    work, bare = _init_work_and_bare(tmp_path, "switch_fail", branch="dev")
+    _git(bare, "symbolic-ref", "HEAD", "refs/heads/dev")
+    _write_plugin(work / "demo_fail", "demo_fail")
+    _commit_and_push(work, "dev", branch="dev")
+    _git(work, "checkout", "-b", "feature")
+    _git(work, "push", "-u", "origin", "feature")
+
+    store_root = tmp_path / "store"
+    src_dev = add_or_refresh_git_source(str(bare), "dev", root=store_root)
+    src_feature = add_or_refresh_git_source(str(bare), "feature", root=store_root)
+    old_cache = store_root / "git_repos" / src_dev.id
+    assert old_cache.exists()
+
+    with pytest.raises(GitSourceError, match="已作为独立仓库源添加"):
+        switch_git_source_ref(src_dev.id, "feature", root=store_root)
+    with pytest.raises(GitSourceError):
+        switch_git_source_ref(src_dev.id, "missing-branch", root=store_root)
+    with pytest.raises(ValueError):
+        switch_git_source_ref(src_dev.id, "--force", root=store_root)
+
+    assert {s.id for s in list_git_sources(root=store_root)} == {src_dev.id, src_feature.id}
+    assert old_cache.exists()
+    assert not (store_root / "git_repos" / make_repo_id(str(bare), "missing-branch")).exists()
+
+
+def test_list_git_remote_branches_https_fallback_and_switch(tmp_path: Path):
+    base = "https://github.com/wanda1416/yysls-chess"
+    store_root = tmp_path / "store"
+    sha_main = "1111111111111111111111111111111111111111"
+    sha_dev = "2222222222222222222222222222222222222222"
+    zip_main = _build_repo_zip(
+        {
+            "plugin.toml": (
+                'schema_version = 2\n'
+                'id = "yysls_chess"\n'
+                'name = "燕云自走棋"\n'
+                'version = "0.2.0"\n'
+                'plugin_api = 1\n'
+            ),
+            "__init__.py": 'PLUGIN_ID = "yysls_chess"\n',
+        },
+        wrapper_dir=f"yysls-chess-{sha_main}",
+    )
+    zip_dev = _build_repo_zip(
+        {
+            "plugin.toml": (
+                'schema_version = 2\n'
+                'id = "yysls_chess"\n'
+                'name = "燕云自走棋"\n'
+                'version = "0.1.0"\n'
+                'plugin_api = 1\n'
+            ),
+            "__init__.py": 'PLUGIN_ID = "yysls_chess"\n',
+        },
+        wrapper_dir=f"yysls-chess-{sha_dev}",
+    )
+
+    def _fake_open_bytes(request, **_kwargs):
+        url = request.full_url
+        if url == f"{base}.git/info/refs?service=git-upload-pack":
+            return _build_info_refs_payload([
+                (sha_main, "HEAD"),
+                (sha_main, "refs/heads/main"),
+                (sha_dev, "refs/heads/dev"),
+                (sha_main, "refs/heads/feature/ui"),
+                (sha_dev, "refs/tags/v1"),
+            ])
+        if url == f"https://codeload.github.com/wanda1416/yysls-chess/zip/{sha_main}":
+            return zip_main
+        if url == f"https://codeload.github.com/wanda1416/yysls-chess/zip/{sha_dev}":
+            return zip_dev
+        raise AssertionError(f"未预期的请求 URL: {url}")
+
+    with (
+        patch("lvjiang.runtime.plugins.git_source.shutil.which", return_value=None),
+        patch("lvjiang.runtime.plugins.git_source.open_bytes", side_effect=_fake_open_bytes),
+    ):
+        assert list_git_remote_branches(base, root=store_root) == (
+            "dev", "feature/ui", "main",
+        )
+        with pytest.raises(GitUnavailableError):
+            list_git_remote_branches("git@github.com:wanda1416/private.git", root=store_root)
+
+        src = add_or_refresh_git_source(base, "dev", root=store_root)
+        assert src.last_commit == sha_dev
+        old_cache = store_root / "git_repos" / src.id
+        old_marker = store_root / "git_repos" / f"{src.id}.commit"
+        assert old_cache.exists() and old_marker.exists()
+
+        switched = switch_git_source_ref(src.id, "main", root=store_root)
+        assert switched.id == make_repo_id(base, "main")
+        assert switched.ref == "main"
+        assert switched.last_commit == sha_main
+        assert [p.version for p in switched.plugins] == ["0.2.0"]
+        assert not old_cache.exists()
+        assert not old_marker.exists()
+        assert (store_root / "git_repos" / switched.id).exists()
+        assert (store_root / "git_repos" / f"{switched.id}.commit").exists()
+
+
+def test_ui_branch_dropdown_branch_list_and_switch(monkeypatch):
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PyQt6.QtWidgets import QApplication, QMessageBox
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    from lvjiang.ui import plugins_git_tab as git_tab_mod
+
+    src = GitSourceRecord(
+        id="gh1",
+        url="https://github.com/wanda1416/yysls-chess",
+        ref="main",
+        last_commit="a" * 40,
+        remote_commit="a" * 40,
+    )
+    monkeypatch.setattr(git_tab_mod, "list_git_sources", lambda: (src,))
+    monkeypatch.setattr(git_tab_mod, "is_git_available", lambda: True)
+
+    tab = git_tab_mod.ThirdPartyPluginsTab(
+        installed_lookup=lambda: {},
+        managed_enabled_lookup=lambda _pid: False,
+    )
+    assert tab._sources_table.item(0, 0).text() == src.url
+    combo = tab._sources_table.cellWidget(0, 1)
+    assert isinstance(combo, git_tab_mod.AutoWidthComboBox)
+    assert combo.currentData() == "main"
+
+    tab._on_branches_loaded(src.url, ("dev", "main"), "")
+    assert [combo.itemData(i) for i in range(combo.count())] == ["", "dev", "main"]
+    assert combo.currentData() == "main"
+
+    calls: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        tab, "_start_switch_source_ref", lambda s, r: calls.append((s.id, r)),
+    )
+    monkeypatch.setattr(
+        git_tab_mod, "exec_styled_message_box",
+        lambda _box: QMessageBox.StandardButton.Yes,
+    )
+    combo.setCurrentIndex(combo.findData("dev"))
+    tab._on_branch_selected(src, combo)
+    assert calls == [("gh1", "dev")]
+
+    calls.clear()
+    monkeypatch.setattr(
+        git_tab_mod, "exec_styled_message_box",
+        lambda _box: QMessageBox.StandardButton.Cancel,
+    )
+    combo.setCurrentIndex(combo.findData("dev"))
+    tab._on_branch_selected(src, combo)
+    assert calls == []
+    assert combo.currentData() == "main"
+
+    new_record = GitSourceRecord(
+        id="gh2",
+        url=src.url,
+        ref="dev",
+        last_commit="b" * 40,
+        remote_commit="b" * 40,
+    )
+    monkeypatch.setattr(git_tab_mod, "list_git_sources", lambda: (new_record,))
+    tab._on_source_switched("gh1", new_record)
+    assert "dev" in tab._status_label.text()
+    assert tab._branch_combos and next(iter(tab._branch_combos.values())).currentData() == "dev"
+    tab.close()

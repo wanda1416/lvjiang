@@ -26,8 +26,8 @@ from lvjiang.core.config.resolver import get_resolver
 from lvjiang.core.layout.models import FoundRegion
 from lvjiang.workflows.builtins._registry import builtin_func
 
-from .matching import match, similarity
-from .models import StoryEntry, load_all, upsert_entry
+from ..core.matching import match, similarity
+from ..core.models import StoryEntry, load_all, upsert_entry
 
 #: 本模块函数的缺省分组；个别函数用 @builtin_func(group=...) 覆盖
 GROUP = "自动剧情"

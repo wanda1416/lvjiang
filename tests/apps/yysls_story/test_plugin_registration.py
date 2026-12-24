@@ -34,7 +34,7 @@ def test_story_registers_after_yysls():
     """依赖满足时正常注册；菜单/builtin/config_policy/startup 声明齐备。"""
     manifest = discover_manifest("yysls_story")
     assert manifest is not None
-    assert "lvjiang.apps.yysls_story.builtins" in manifest.core.builtin_modules
+    assert "lvjiang.apps.yysls_story.workflows.builtins" in manifest.core.builtin_modules
     assert any(d.path == "yysls_story/auto_plot" for d in manifest.config_policy.versioned_dirs)
     assert manifest.core.on_startup
     assert manifest.ui.menu_builders

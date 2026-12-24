@@ -26,7 +26,7 @@ def main() -> int:
         FlowRunOutcome,
         FlowStore,
     )
-    from lvjiang.apps.flow_schedule.core.expansion import task_catalog
+    from lvjiang.apps.flow_schedule.runtime.expansion import task_catalog
 
     from lvjiang import constants
     from lvjiang.core.profile import layout as profile_layout

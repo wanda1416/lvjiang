@@ -29,8 +29,8 @@ def main() -> int:
 
     plugin_dir = REPO / "plugins/mcp_server"
     load_core_plugins(plan_plugins(["yysls", f"mcp_server@{plugin_dir}"], environment="desktop"))
-    from lvjiang.apps.mcp_server.docs import AgentDocuments
-    from lvjiang.apps.mcp_server.yysls_tools.documents import (
+    from lvjiang.apps.mcp_server.core.docs import AgentDocuments
+    from lvjiang.apps.mcp_server.core.yysls_tools.documents import (
         AGENT_DOCUMENT_LAYOUT,
         DOCUMENT_DIRECTORIES,
     )

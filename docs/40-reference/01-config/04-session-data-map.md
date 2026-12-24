@@ -91,8 +91,8 @@ PC 端写系统临时目录（写完立刻由 `import_history` 读掉）。按�
 | `preset.json` | 预置已初始化的标记 | `core/updates/system_preset.py`、`runtime/ondevice/offline.py` | 安卓端据此判断「用预置配置」而不是「已从 PC 同步」 |
 | `offline.json` | 手机离线同步的来源与时间 | `runtime/ondevice/offline.py` | 只读状态，无同步记录表示从未同步 |
 | `feedback.json` | 本机反馈回执（`items`）与未提交草稿（`draft`） | `core/feedback/draft.py`、`core/feedback/receipts.py` | 不随云同步上传；首次读取时自动兼容迁移旧目录 `feedback/{receipts,draft}.json` |
-| `mcp_server/mcp.json` | 外部 Agent 接入：端口、启用开关、`token`、`agent_key`、导出路径 | `plugins/mcp_server/connection.py` | 归属 `mcp_server` 插件目录（`plugin_data_dir("mcp_server")`）；**含凭据**，见第十节 |
-| `mcp_server/agent/results.json`、`mcp_server/agent/tasks.json` | 外部 Agent 的生成结果与任务表 | `plugins/mcp_server/yysls_tools/service.py` | 经 `DocumentDirectoryStore`（`_meta.json` + 可恢复事务） |
+| `mcp_server/mcp.json` | 外部 Agent 接入：端口、启用开关、`token`、`agent_key`、导出路径 | `plugins/mcp_server/runtime/connection.py` | 归属 `mcp_server` 插件目录（`plugin_data_dir("mcp_server")`）；**含凭据**，见第十节 |
+| `mcp_server/agent/results.json`、`mcp_server/agent/tasks.json` | 外部 Agent 的生成结果与任务表 | `plugins/mcp_server/core/yysls_tools/service.py` | 经 `DocumentDirectoryStore`（`_meta.json` + 可恢复事务） |
 | `flow_schedule/`（`workspaces/`、`presets/`、`flow.db`、`schedule.json`） | 任务调度插件工作台、预设与运行态 | `plugins/flow_schedule/core/store.py` | 归属 `flow_schedule` 插件目录（`plugin_data_dir("flow_schedule")`）；`schedule.json` 与 `*.db` 不入库 |
 | `screenshots/{布局}/{场景}(__{视图}).(png|webp)` | 布局参考截图 | `core/layout/screenshots.py` | 目录体积第一大项，删掉重截即可 |
 | `_cache/feedback-qrcode.jpg` | 交流群二维码缓存 | `core/qrcode/group.py` | 可重建，缺失时从站点拉取；客户端目录不可写时退到系统临时目录 |

@@ -125,6 +125,8 @@ plugins/<name>/                   # 外置插件（独立检出，公开仓库�
 ```
 
 分层方向与主框架一致：`core ← workflows ← runtime ← ui`，低层不得反向依赖高层。
+插件按自身职责只建需要的层（例如只有 `core/` + `ui/`，或不需要 `workflows/`）；
+构建期入口脚本（如 `mcp_server/build_bundle.py`）可作为打包例外留在插件根目录。
 
 `plugins/<name>.zip` 与同名目录等价，是外置插件的分发形态：插件名取文件名主干，
 包内保留 `<name>/__init__.py`（把插件目录本身压成 zip）或直接把目录内容压在根上

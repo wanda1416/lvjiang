@@ -57,7 +57,7 @@
   - 跳过：`{"status": "skipped", "message": "本单元没有可执行角色"}`（**仅表示业务上没有可执行角色**，绝不混用为锁冲突）
   - 失败：`{"status": "failed", "message": "..."}`（如 `profile_key` 缺失或非数值类型）
 - **运行边界（进程内纯数据调用）**：
-  - `select_user` 在调度器进程内通过无设备上下文的离线执行器运行（复用与 `plugins/flow_schedule/core/expansion.py:run_unit_batch_check` 及主仓 `stages.py` 离线检查一致的 `WorkflowEngine(capture=None, ocr=None, input_ctrl=None, layout=None)` 模式，抽为共享函数如 `run_select_user_workflow(...)`）。
+  - `select_user` 在调度器进程内通过无设备上下文的离线执行器运行（复用与 `plugins/flow_schedule/runtime/expansion.py:run_unit_batch_check` 及主仓 `stages.py` 离线检查一致的 `WorkflowEngine(capture=None, ocr=None, input_ctrl=None, layout=None)` 模式，抽为共享函数如 `run_select_user_workflow(...)`）。
   - **绝不走 `flow_schedule` 的 `service.py` hook 通道**：不要求目标就绪，不进 `ExecutionGate`，不占用目标锁/车道。
 
 ### 3.3 `prepare_item.wf` 用户名注入与参数归属
@@ -115,7 +115,7 @@
    - 若所有包的待执行单元均被 defer，`select_next_unit` 返回 `chosen=None`，车道不启动无效任务，等待任一车道释放租约时的 `wakeup()` 或下一拍定时器重扫。
    - **Gate 瞬时竞态回退**：若扫描通过但在进入 `ExecutionGate` 加锁瞬间撞锁，门禁释放目标锁并回报 busy，调度器保持该单元 `pending` 等待下一拍重扫，不记失败。
 2. **`select_user` 离线入口与锁外回填（`facade.py` + `selection.py` + `expansion.py`）**：
-   - **独立离线入口**：在 `plugins/flow_schedule/core/expansion.py` 新增 `run_unit_select_user(...)`（与 `run_unit_batch_check` 同构，调用主仓共享的无设备 `WorkflowEngine` 执行器），完全绕开 `service.py` 的设备 hook 链路。
+   - **独立离线入口**：在 `plugins/flow_schedule/runtime/expansion.py` 新增 `run_unit_select_user(...)`（与 `run_unit_batch_check` 同构，调用主仓共享的无设备 `WorkflowEngine` 执行器），完全绕开 `service.py` 的设备 hook 链路。
    - **锁外选人回填（赶在 `build_unit_plan` 之前）**：复用 `facade.py` 外层已有的 `PendingBatchCheck` 锁外循环（而非等进 `build_unit_plan` 后再走 `DeferredAttrCheck`）：
      1. `select_next_unit` 对尚未绑定 `resolved_user` 且配置了 `select_user` 的属性单元，先跑完 `mode="attr"`（`batch_check`）并过滤掉锁冲突成员；
      2. 若尚无选人缓存，返回 `PendingBatchCheck(mode="select_user", package=..., unit=..., eligible_members=available)` 并释放协调器锁；

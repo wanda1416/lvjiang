@@ -12,10 +12,10 @@ pattern = "*.json"
 depth = 1
 
 [core]
-builtin_modules = [".builtins"]
+builtin_modules = [".workflows.builtins"]
 
 [core.lifecycle]
-on_startup = [".migration:migrate_story_library"]
+on_startup = [".runtime.assembly.migration:migrate_story_library"]
 
 [ui]
-menu_builders = [".menu:build_menu"]
+menu_builders = [".ui.menu:build_menu"]

@@ -19,8 +19,8 @@ from __future__ import annotations
 
 # 纯逻辑接口继续从包内子模块转出，供测试与 .wf 内置函数使用；
 # 这里不转出 .dialog（Qt）。
-from .matching import MatchResult, match, normalize, pick_answer, similarity
-from .models import (
+from .core.matching import MatchResult, match, normalize, pick_answer, similarity
+from .core.models import (
     AUTO_PLOT_DIR,
     DEFAULT_THRESHOLD,
     StoryDoc,

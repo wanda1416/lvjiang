@@ -213,7 +213,9 @@ def test_upsert_entry_only_writes_target_layer(tmp_path, monkeypatch):
 
 
 def test_migrate_story_library_moves_legacy_dirs_into_yysls_story(tmp_path, monkeypatch):
-    from lvjiang.apps.yysls_story.migration import migrate_story_library
+    from lvjiang.apps.yysls_story.runtime.assembly.migration import (
+        migrate_story_library,
+    )
 
     _system, local = _fake_resolver(tmp_path, monkeypatch)
     old_tools = local / "tools" / "auto_plot" / "早期.json"

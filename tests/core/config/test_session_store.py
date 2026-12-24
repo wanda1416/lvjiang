@@ -247,3 +247,16 @@ class TestAlertStorage:
         alerts = get_alerts()
         assert len(alerts) == 1
         assert alerts[0]["id"] == "test:2"
+
+    def test_clear_alerts(self):
+        """一键清空所有告警并返回清除条数"""
+        from lvjiang.core.config.interface import (
+            add_alert,
+            clear_alerts,
+            get_alerts,
+        )
+        add_alert("test:1", "第一条", "2026-08-11T12:00:00")
+        add_alert("test:2", "第二条", "2026-08-11T12:01:00")
+        assert clear_alerts() == 2
+        assert get_alerts() == []
+        assert clear_alerts() == 0

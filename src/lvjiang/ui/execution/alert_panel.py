@@ -11,7 +11,7 @@ from __future__ import annotations
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from ...core.config.interface import dismiss_alert, get_alerts
+from ...core.config.interface import clear_alerts, dismiss_alert, get_alerts
 from ...i18n import tr
 
 
@@ -42,6 +42,11 @@ class AlertPanel(QWidget):
         QPushButton:hover {
             background-color: palette(midlight);
             border-radius: 3px;
+        }
+        QPushButton#clearAllAlertsButton {
+            font-size: 12px;
+            font-weight: normal;
+            padding: 2px 6px;
         }
     """
 
@@ -75,21 +80,36 @@ class AlertPanel(QWidget):
         self._message_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         content_row.addWidget(self._message_label, stretch=1)
 
+        self._clear_all_btn = QPushButton()
+        self._clear_all_btn.setObjectName("clearAllAlertsButton")
+        self._clear_all_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._clear_all_btn.setToolTip(tr("清除全部告警"))
+        self._clear_all_btn.clicked.connect(self.clear_all)
+        self._clear_all_btn.hide()
+        content_row.addWidget(self._clear_all_btn)
+
         layout.addLayout(content_row)
 
     def _load_initial_alerts(self) -> None:
         """从 session.json 加载持久化的告警，显示最新一条"""
-        alerts = get_alerts()
-        if alerts:
-            self._display_alert(alerts[0])
-        else:
-            self.setVisible(False)
+        self._sync_view(get_alerts())
 
-    def _display_alert(self, alert: dict) -> None:
-        """显示指定告警"""
-        self._current_alert_id = alert.get("id")
-        message = alert.get("message", "")
-        self._message_label.setText(message)
+    def _sync_view(self, alerts: list[dict]) -> None:
+        """按当前告警列表刷新展示文本、剩余数量与面板可见性。"""
+        if not alerts:
+            self._current_alert_id = None
+            self._clear_all_btn.setVisible(False)
+            self.setVisible(False)
+            return
+        top = alerts[0]
+        self._current_alert_id = top.get("id")
+        self._message_label.setText(top.get("message", ""))
+        total = len(alerts)
+        if total > 1:
+            self._clear_all_btn.setText(tr("全部清除 ({count})").format(count=total))
+            self._clear_all_btn.setVisible(True)
+        else:
+            self._clear_all_btn.setVisible(False)
         if self.parentWidget() is not None:
             self.setVisible(True)
 
@@ -104,8 +124,8 @@ class AlertPanel(QWidget):
         from ...core.config.interface import add_alert
 
         if add_alert(alert_id, message, timestamp):
-            # 新增成功，立即显示
-            self._display_alert({"id": alert_id, "message": message, "timestamp": timestamp})
+            # 新增成功，刷新展示与积压计数
+            self.refresh()
 
     def _on_close_clicked(self) -> None:
         """关闭按钮点击事件：移除当前告警，显示下一条"""
@@ -113,12 +133,12 @@ class AlertPanel(QWidget):
             dismiss_alert(self._current_alert_id)
             self._current_alert_id = None
 
-        # 尝试显示下一条告警
-        alerts = get_alerts()
-        if alerts:
-            self._display_alert(alerts[0])
-        else:
-            self.setVisible(False)
+        self._sync_view(get_alerts())
+
+    def clear_all(self) -> None:
+        """一键清空所有告警并隐藏面板。"""
+        clear_alerts()
+        self._sync_view([])
 
     def dismiss_current(self) -> None:
         """手动关闭当前告警（供外部调用）"""
@@ -126,9 +146,4 @@ class AlertPanel(QWidget):
 
     def refresh(self) -> None:
         """从 session.json 重新加载告警并刷新显示（供信号触发）"""
-        alerts = get_alerts()
-        if alerts:
-            self._display_alert(alerts[0])
-        else:
-            self._current_alert_id = None
-            self.setVisible(False)
+        self._sync_view(get_alerts())

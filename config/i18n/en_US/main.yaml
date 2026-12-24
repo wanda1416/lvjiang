@@ -357,6 +357,8 @@ window_ops:
   "需要先勾选「后台模式」：前台输入要求窗口在前台，配后台截图没有意义": "Check \"Background mode\" first: foreground input requires the window to be foreground, so pairing it with background capture makes no sense"
 alert_panel:
   关闭此告警: Dismiss this alert
+  "全部清除 ({count})": "Clear all ({count})"
+  "清除全部告警": "Clear all alerts"
 pressable_combo:
   不绑定（使用坐标点击）: Unbound (use coordinate tap)
 task_params_dialog:

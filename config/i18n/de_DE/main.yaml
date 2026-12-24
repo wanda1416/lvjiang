@@ -358,6 +358,8 @@ window_ops:
   "需要先勾选「后台模式」：前台输入要求窗口在前台，配后台截图没有意义": "Aktivieren Sie zuerst „Hintergrundmodus“: Vordergrundeingabe erfordert ein aktives Fenster im Vordergrund, daher ist die Kombination mit Hintergrundaufnahme nicht sinnvoll"
 alert_panel:
   关闭此告警: Diese Warnung schließen
+  "全部清除 ({count})": "Alle löschen ({count})"
+  "清除全部告警": "Alle Warnungen löschen"
 pressable_combo:
   不绑定（使用坐标点击）: Nicht gebunden (Koordinatenklick verwenden)
 task_params_dialog:

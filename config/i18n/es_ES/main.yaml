@@ -358,6 +358,8 @@ window_ops:
   "需要先勾选「后台模式」：前台输入要求窗口在前台，配后台截图没有意义": "Marca primero «Modo en segundo plano»: la entrada en primer plano exige que la ventana esté al frente, por lo que combinarla con captura en segundo plano no tiene sentido"
 alert_panel:
   关闭此告警: Cerrar esta alerta
+  "全部清除 ({count})": "Borrar todo ({count})"
+  "清除全部告警": "Borrar todas las alertas"
 pressable_combo:
   不绑定（使用坐标点击）: Sin asignar (usar clic por coordenadas)
 task_params_dialog:

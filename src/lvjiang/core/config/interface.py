@@ -165,6 +165,19 @@ def dismiss_alert(alert_id: str) -> None:
     get_interface_store().mutate_node("alert_info", _mutate)
 
 
+def clear_alerts() -> int:
+    """清空所有告警（仅清展示队列，不动阈值去重标记），返回清除条数。"""
+    cleared = 0
+
+    def _mutate(current):
+        nonlocal cleared
+        alerts = current if isinstance(current, list) else []
+        cleared = len(alerts)
+        return []
+
+    get_interface_store().mutate_node("alert_info", _mutate)
+    return cleared
+
 # ─── 便捷函数：env 工作环境 ──────────────────────────────────
 
 

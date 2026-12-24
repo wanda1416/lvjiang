@@ -27,6 +27,9 @@ from lvjiang.runtime.plugins.bundle import (  # noqa: E402
     digest,
     validate_plugin_archive,
 )
+from lvjiang.runtime.plugins.deps import (  # noqa: E402
+    collect_runtime_host_distributions,
+)
 from lvjiang.runtime.plugins.manifest import (  # noqa: E402
     MANIFEST_FILENAME,
     parse_manifest_toml,
@@ -85,10 +88,19 @@ HOST_SHARED_VENDOR_TOPLEVEL = frozenset({
 
 def _trim_host_shared_vendor_deps(vendor_target: Path) -> None:
     """剔除宿主已内置的公共依赖及其 dist-info，仅保留插件增量依赖。"""
+    host_dists = {
+        name.replace("-", "_")
+        for name in collect_runtime_host_distributions(ROOT / "pyproject.toml")
+    }
+    shared_stems = HOST_SHARED_VENDOR_TOPLEVEL | host_dists
     for entry in list(vendor_target.iterdir()):
         name_lower = entry.name.lower()
-        stem = name_lower.split(".", 1)[0].split("-", 1)[0]
-        if stem in HOST_SHARED_VENDOR_TOPLEVEL or name_lower in HOST_SHARED_VENDOR_TOPLEVEL:
+        stem = name_lower.split(".", 1)[0].split("-", 1)[0].replace("-", "_")
+        if (
+            stem in shared_stems
+            or name_lower in HOST_SHARED_VENDOR_TOPLEVEL
+            or name_lower.replace("-", "_") in shared_stems
+        ):
             if entry.is_dir():
                 shutil.rmtree(entry)
             else:

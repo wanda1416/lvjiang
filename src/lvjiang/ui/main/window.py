@@ -1291,8 +1291,20 @@ class MainWindow(
                 continue
             try:
                 widget = tab.builder(self)
-            except Exception:  # noqa: BLE001
-                logger.exception(f"插件 Tab「{tab.label}」构建失败")
+            except Exception as exc:  # noqa: BLE001
+                logger.exception(
+                    "[plugin] 插件 {} 的 Tab「{}」(id={}) 构建失败",
+                    tab.plugin_id or "unknown",
+                    tab.label,
+                    tab.id or "-",
+                )
+                if tab.plugin_id:
+                    host.record_failure(
+                        tab.plugin_id,
+                        tab.plugin_id,
+                        "ui_tab",
+                        f"Tab {tab.id or tab.label}: {exc}",
+                    )
                 continue
             if widget is not None:
                 if tab.id and not getattr(widget, "ui_page_key", ""):

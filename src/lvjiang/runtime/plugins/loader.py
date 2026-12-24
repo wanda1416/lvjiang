@@ -223,9 +223,85 @@ def apply_manifest_ui(
         buffer.window_cleanup_callbacks.append(_LazyCallable(ref))
 
 
-def _ensure_mounted(item: PluginPlanItem) -> None:
+def _mount_vendor_dir(vendor_path: Path, *, plugin_id: str = "") -> None:
+    """将插件自带的 ``_vendor/`` 目录及其安全 ``.pth`` 子目录追加到 ``sys.path`` 末尾。"""
+    import json
     import sys
 
+    from .bundle import current_platform_abi
+    from .deps import DEPS_STAMP_FILENAME
+
+    resolved_root = vendor_path.resolve()
+    stamp_file = resolved_root / DEPS_STAMP_FILENAME
+    stamp_abi = ""
+    installed_count = 0
+    if stamp_file.is_file():
+        try:
+            stamp_data = json.loads(stamp_file.read_text(encoding="utf-8"))
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "[plugin] 插件 {} 的依赖标记文件损坏（{}）：{}",
+                plugin_id or resolved_root.parent.name,
+                stamp_file.name,
+                exc,
+            )
+        else:
+            if isinstance(stamp_data, dict):
+                stamp_abi = str(stamp_data.get("abi") or "").strip()
+                installed_map = stamp_data.get("installed")
+                if isinstance(installed_map, dict):
+                    installed_count = len(installed_map)
+                has_native = bool(stamp_data.get("has_native_wheels", False))
+                current_abi = current_platform_abi()
+                if has_native and stamp_abi and stamp_abi != current_abi:
+                    msg = (
+                        f"插件 {plugin_id or resolved_root.parent.name!r} 的原生依赖 ABI ({stamp_abi}) "
+                        f"与当前运行环境 ({current_abi}) 不匹配；请在「插件管理 → 第三方插件」重新安装或更新该插件以重建当前平台依赖"
+                    )
+                    logger.error("[plugin] {}", msg)
+                    raise RuntimeError(msg)
+
+    root_str = str(resolved_root)
+    newly_added = False
+    if root_str not in sys.path:
+        # 追加到 sys.path 末尾，保证宿主内置依赖优先级始终高于插件 _vendor
+        sys.path.append(root_str)
+        newly_added = True
+
+    for pth_file in sorted(resolved_root.glob("*.pth"), key=lambda p: p.name.lower()):
+        if pth_file.is_symlink() or not pth_file.is_file():
+            continue
+        try:
+            lines = pth_file.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for raw_line in lines:
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            # 安全拦截：绝不执行 .pth 中的任何 import 语句
+            if line.startswith(("import ", "import\t")):
+                logger.warning("[plugin] 跳过不安全的 .pth 代码行 ({}): {}", pth_file.name, line[:60])
+                continue
+            if Path(line).is_absolute():
+                continue
+            candidate = (resolved_root / line).resolve()
+            if not candidate.is_relative_to(resolved_root) or not candidate.is_dir():
+                continue
+            cand_str = str(candidate)
+            if cand_str not in sys.path:
+                sys.path.append(cand_str)
+
+    if newly_added:
+        logger.info(
+            "[plugin] 已挂载插件 {} 依赖目录（deps={}, abi={}）",
+            plugin_id or resolved_root.parent.name,
+            installed_count,
+            stamp_abi or "prebundled",
+        )
+
+
+def _ensure_mounted(item: PluginPlanItem) -> None:
     from . import (
         _DEFAULT_PLUGINS_ROOT,
         _default_plugin_archive,
@@ -235,6 +311,7 @@ def _ensure_mounted(item: PluginPlanItem) -> None:
     )
     from .archive import materialize
     from .bundle import abi_compatible
+    from .deps import DEFAULT_VENDOR_DIR
     from .store import active_managed_plugin_dir
 
     if not abi_compatible(item.manifest.abi):
@@ -244,26 +321,27 @@ def _ensure_mounted(item: PluginPlanItem) -> None:
 
     name, path = parse_app_spec(item.spec)
     mounted_dir: Path | None = None
+    mount_target: Path | None = None
     if path is not None:
         mounted_dir = path if path.is_absolute() else Path.cwd() / path
-        _mount_app(name, path)
+        mount_target = path
     elif item.manifest.source == "managed":
         managed_dir = item.manifest.root_path or active_managed_plugin_dir(
             name, root=_DEFAULT_PLUGINS_ROOT
         )
         if managed_dir is not None:
             mounted_dir = managed_dir
-            _mount_app(name, managed_dir)
+            mount_target = managed_dir
     elif item.manifest.source == "external_zip":
         archive = _default_plugin_archive(name)
         if archive is not None:
             mounted_dir = materialize(name, archive, root=_DEFAULT_PLUGINS_ROOT)
-            _mount_app(name, mounted_dir)
+            mount_target = mounted_dir
     elif item.manifest.source == "external_dir":
         source_dir = _DEFAULT_PLUGINS_ROOT / name
         if source_dir.is_dir() and (source_dir / "__init__.py").is_file():
             mounted_dir = source_dir
-            _mount_app(name, source_dir)
+            mount_target = source_dir
     elif name not in builtin_app_ids():
         source_dir = _DEFAULT_PLUGINS_ROOT / name
         if source_dir.is_dir() and (source_dir / "__init__.py").is_file():
@@ -272,20 +350,42 @@ def _ensure_mounted(item: PluginPlanItem) -> None:
             managed_dir = active_managed_plugin_dir(name, root=_DEFAULT_PLUGINS_ROOT)
             if managed_dir is not None:
                 mounted_dir = managed_dir
-                _mount_app(name, managed_dir)
+                mount_target = managed_dir
             else:
                 archive = _default_plugin_archive(name)
                 if archive is not None:
                     mounted_dir = materialize(name, archive, root=_DEFAULT_PLUGINS_ROOT)
-                    _mount_app(name, mounted_dir)
+                    mount_target = mounted_dir
 
-    if mounted_dir is not None and item.manifest.vendor_dir:
-        vendor_path = mounted_dir / item.manifest.vendor_dir
+    # 必须先于 _mount_app 挂载 _vendor/，防止插件 __init__.py 顶层 import 依赖时失败
+    if mounted_dir is not None:
+        vendor_rel = item.manifest.vendor_dir or DEFAULT_VENDOR_DIR
+        vendor_path = mounted_dir / vendor_rel
         if vendor_path.is_dir():
-            vendor_str = str(vendor_path)
-            if vendor_str not in sys.path:
-                # 追加到 sys.path 末尾，保证宿主内置依赖优先级始终高于插件 _vendor
-                sys.path.append(vendor_str)
+            _mount_vendor_dir(vendor_path, plugin_id=item.manifest.id)
+
+    if mount_target is not None:
+        _mount_app(name, mount_target)
+
+
+def _format_failure_context(manifest: PluginManifest | None) -> str:
+    if manifest is None:
+        return ""
+    parts = [
+        f"source={manifest.source}",
+        f"version={manifest.version or '0.0.0'}",
+        f"abi={manifest.abi or 'py3-none-any'}",
+    ]
+    if manifest.root_path is not None and manifest.root_path.is_dir():
+        from .deps import DEFAULT_VENDOR_DIR, DEPS_STAMP_FILENAME
+
+        vendor_rel = manifest.vendor_dir or DEFAULT_VENDOR_DIR
+        vendor_dir = manifest.root_path / vendor_rel
+        parts.append(f"vendor={'yes' if vendor_dir.is_dir() else 'no'}")
+        stamp_file = vendor_dir / DEPS_STAMP_FILENAME
+        if stamp_file.is_file():
+            parts.append("stamp=yes")
+    return ", ".join(parts)
 
 
 def _record_or_raise(
@@ -297,14 +397,46 @@ def _record_or_raise(
     error: Exception | str,
     is_explicit: bool,
     strict_explicit: bool,
+    manifest: PluginManifest | None = None,
 ) -> None:
     message = str(error)
-    host.record_failure(plugin_id, spec, stage, message)
+    ctx = _format_failure_context(manifest)
+    recorded = f"{message} [{ctx}]" if ctx else message
+    host.record_failure(plugin_id, spec, stage, recorded)
     if is_explicit and strict_explicit:
         if isinstance(error, Exception):
+            logger.opt(exception=error).error(
+                "[plugin] 显式插件 {} 加载失败（阶段={}, {}）: {}",
+                plugin_id or spec,
+                stage,
+                ctx or "-",
+                message,
+            )
             raise error
+        logger.error(
+            "[plugin] 显式插件 {} 加载失败（阶段={}, {}）: {}",
+            plugin_id or spec,
+            stage,
+            ctx or "-",
+            message,
+        )
         raise RuntimeError(message)
-    logger.warning("[plugin] 跳过插件 {}（阶段={}）: {}", plugin_id or spec, stage, message)
+    if isinstance(error, Exception):
+        logger.opt(exception=error).error(
+            "[plugin] 跳过插件 {}（阶段={}, {}）: {}",
+            plugin_id or spec,
+            stage,
+            ctx or "-",
+            message,
+        )
+    else:
+        logger.error(
+            "[plugin] 跳过插件 {}（阶段={}, {}）: {}",
+            plugin_id or spec,
+            stage,
+            ctx or "-",
+            message,
+        )
 
 
 def plan_plugins(
@@ -387,6 +519,7 @@ def plan_plugins(
                 error=incompat,
                 is_explicit=is_explicit,
                 strict_explicit=strict_explicit,
+                manifest=manifest,
             )
             continue
         if environment not in manifest.environments:
@@ -459,6 +592,7 @@ def plan_plugins(
                     ),
                     is_explicit=item.is_explicit,
                     strict_explicit=strict_explicit,
+                    manifest=item.manifest,
                 )
                 dropped = True
                 continue
@@ -543,6 +677,7 @@ def load_core_plugins(
                 error=exc,
                 is_explicit=item.is_explicit,
                 strict_explicit=strict_explicit,
+                manifest=item.manifest,
             )
     return list(target_host.loaded_plugins())
 
@@ -781,4 +916,5 @@ def load_ui_plugins(
                 error=exc,
                 is_explicit=item.is_explicit,
                 strict_explicit=strict_explicit,
+                manifest=item.manifest,
             )

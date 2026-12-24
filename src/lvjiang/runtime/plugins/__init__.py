@@ -423,21 +423,28 @@ def load_config_policies(app_specs: Iterable[str]) -> None:
             if has_decl:
                 apply_manifest_config_policy(manifest, registrar)
             if has_ep:
-                if path is not None:
-                    _mount_app(name, path)
-                elif name not in builtin_app_ids():
-                    from .store import active_managed_plugin_dir
+                from .deps import DEFAULT_VENDOR_DIR
+                from .loader import _mount_vendor_dir
+                from .store import active_managed_plugin_dir
 
+                mount_dir: Path | None = None
+                if path is not None:
+                    mount_dir = path if path.is_absolute() else Path.cwd() / path
+                elif name not in builtin_app_ids():
                     managed_dir = active_managed_plugin_dir(name, root=_DEFAULT_PLUGINS_ROOT)
                     if managed_dir is not None:
-                        _mount_app(name, managed_dir)
+                        mount_dir = managed_dir
                     else:
                         archive = _default_plugin_archive(name)
                         if archive is not None:
-                            _mount_app(
-                                name,
-                                materialize(name, archive, root=_DEFAULT_PLUGINS_ROOT),
-                            )
+                            mount_dir = materialize(name, archive, root=_DEFAULT_PLUGINS_ROOT)
+
+                if mount_dir is not None:
+                    vendor_rel = manifest.vendor_dir or DEFAULT_VENDOR_DIR
+                    vendor_path = mount_dir / vendor_rel
+                    if vendor_path.is_dir():
+                        _mount_vendor_dir(vendor_path, plugin_id=manifest.id)
+                    _mount_app(name, path if path is not None else mount_dir)
                 ep = manifest.entrypoints.config_policy
                 mod_path, _, attr = ep.partition(":")
                 module = importlib.import_module(mod_path)

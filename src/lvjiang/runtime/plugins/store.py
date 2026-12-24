@@ -41,6 +41,7 @@ from .bundle import (
     PLUGIN_MEMBER_INDEX_URL,
     PLUGIN_PUBLIC_INDEX_URL,
     abi_compatible,
+    current_platform_abi,
     decrypt_plugin_archive,
     digest,
     parse_plugin_index,
@@ -48,6 +49,15 @@ from .bundle import (
     validate_plugin_archive,
 )
 from .contracts import PLUGIN_API_VERSION
+from .deps import (
+    DEFAULT_VENDOR_DIR,
+    DEFAULT_WHEEL_DIR,
+    DEPS_STAMP_FILENAME,
+    MAX_VENDOR_EXPANDED_BYTES,
+    REQUIREMENTS_FILENAME,
+    compute_deps_fingerprint,
+    install_plugin_requirements,
+)
 from .manifest import (
     MANIFEST_FILENAME,
     _current_host_version,
@@ -76,6 +86,9 @@ class ManagedPluginRecord:
     git_ref: str = ""
     git_subpath: str = ""
     git_commit: str = ""
+    vendor_dir: str = ""
+    requirements_sha256: str = ""
+    deps_abi: str = ""
 
 @dataclass(frozen=True)
 class RemotePluginOffer:
@@ -211,6 +224,9 @@ def get_managed_record(plugin_id: str, *, root: Path | None = None) -> ManagedPl
         git_ref=str(rec.get("git_ref") or ""),
         git_subpath=str(rec.get("git_subpath") or ""),
         git_commit=str(rec.get("git_commit") or ""),
+        vendor_dir=str(rec.get("vendor_dir") or ""),
+        requirements_sha256=str(rec.get("requirements_sha256") or ""),
+        deps_abi=str(rec.get("deps_abi") or ""),
     )
 
 
@@ -219,31 +235,43 @@ def cleanup_pending_gc(*, root: Path | None = None) -> int:
     target_root = default_store_root(root)
     state = load_store_state(target_root)
     pending: list[str] = list(state.get("pending_gc") or [])
-    if not pending:
-        return 0
-
     installed_base = (target_root / "installed").resolve()
-    remaining: list[str] = []
     removed = 0
-    for rel in pending:
-        candidate = (installed_base / rel).resolve()
-        if not candidate.is_relative_to(installed_base) or candidate == installed_base:
-            continue
-        if not candidate.exists():
-            removed += 1
-            continue
-        try:
-            shutil.rmtree(candidate)
-            removed += 1
-        except OSError:
-            remaining.append(rel)
 
-    if len(remaining) != len(pending):
-        state["pending_gc"] = remaining
-        try:
-            save_store_state(state, target_root)
-        except OSError as exc:
-            logger.debug("[plugin-store] 更新 pending_gc 状态失败: {}", exc)
+    if pending:
+        remaining: list[str] = []
+        for rel in pending:
+            candidate = (installed_base / rel).resolve()
+            if not candidate.is_relative_to(installed_base) or candidate == installed_base:
+                continue
+            if not candidate.exists():
+                removed += 1
+                continue
+            try:
+                shutil.rmtree(candidate)
+                removed += 1
+            except OSError:
+                remaining.append(rel)
+
+        if len(remaining) != len(pending):
+            state["pending_gc"] = remaining
+            try:
+                save_store_state(state, target_root)
+            except OSError as exc:
+                logger.debug("[plugin-store] 更新 pending_gc 状态失败: {}", exc)
+
+    # 额外清扫上次强杀/异常退出遗留的暂存目录（.<id>-*）
+    if installed_base.is_dir():
+        for plugin_dir in installed_base.iterdir():
+            if not plugin_dir.is_dir():
+                continue
+            for entry in plugin_dir.iterdir():
+                if entry.is_dir() and entry.name.startswith("."):
+                    try:
+                        shutil.rmtree(entry)
+                        removed += 1
+                    except OSError:
+                        pass
     return removed
 
 
@@ -338,7 +366,13 @@ _DIR_INSTALL_SKIP_DIRS = frozenset({
 _DIR_INSTALL_SKIP_SUFFIXES = frozenset({".pyc", ".pyo"})
 
 
-def _copy_plugin_dir_safe(source_dir: Path, dest_dir: Path) -> str:
+def _copy_plugin_dir_safe(
+    source_dir: Path,
+    dest_dir: Path,
+    *,
+    skip_top_dirs: frozenset[str] = frozenset(),
+    max_bytes: int = MAX_PLUGIN_ARCHIVE_BYTES,
+) -> str:
     """安全复制插件目录并计算确定性内容摘要；拒绝符号链接与越界路径。"""
     source_root = source_dir.resolve()
     hasher = hashlib.sha256()
@@ -347,9 +381,12 @@ def _copy_plugin_dir_safe(source_dir: Path, dest_dir: Path) -> str:
 
     for dirpath, dirnames, filenames in os.walk(source_root, followlinks=False):
         current = Path(dirpath)
+        is_top = current == source_root
         kept_dirs: list[str] = []
         for dirname in sorted(dirnames):
             if dirname in _DIR_INSTALL_SKIP_DIRS:
+                continue
+            if is_top and dirname in skip_top_dirs:
                 continue
             candidate = current / dirname
             if candidate.is_symlink():
@@ -369,9 +406,9 @@ def _copy_plugin_dir_safe(source_dir: Path, dest_dir: Path) -> str:
             rel = candidate.relative_to(source_root)
             size = candidate.stat().st_size
             total_bytes += size
-            if total_bytes > MAX_PLUGIN_ARCHIVE_BYTES:
+            if total_bytes > max_bytes:
                 raise ValueError(
-                    f"插件体积超过上限 ({MAX_PLUGIN_ARCHIVE_BYTES // (1024 * 1024)} MiB)"
+                    f"插件体积超过上限 ({max_bytes // (1024 * 1024)} MiB)"
                 )
             files.append((candidate, rel))
 
@@ -388,6 +425,17 @@ def _copy_plugin_dir_safe(source_dir: Path, dest_dir: Path) -> str:
     return hasher.hexdigest()
 
 
+def _slot_has_matching_deps_stamp(slot_dir: Path, vendor_rel: str, fingerprint: str) -> bool:
+    stamp_file = slot_dir / vendor_rel / DEPS_STAMP_FILENAME
+    if not stamp_file.is_file():
+        return False
+    try:
+        data = json.loads(stamp_file.read_text(encoding="utf-8"))
+        return isinstance(data, dict) and data.get("requirements_sha256") == fingerprint
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def install_plugin_dir(
     source_dir: Path,
     *,
@@ -398,6 +446,7 @@ def install_plugin_dir(
     git_subpath: str = "",
     git_commit: str = "",
     host_version: str | None = None,
+    on_progress: Callable[[str], None] | None = None,
 ) -> ManagedPluginRecord:
     """校验并将本地目录（如 Git 检出目录）物化为不可变槽位，原子切换 ``state.json``。"""
     from . import builtin_app_ids
@@ -429,12 +478,74 @@ def install_plugin_dir(
     plugin_base = target_root / "installed" / manifest.id
     plugin_base.mkdir(parents=True, exist_ok=True)
 
+    vendor_rel = manifest.vendor_dir or DEFAULT_VENDOR_DIR
+    wheel_rel = manifest.wheel_dir or DEFAULT_WHEEL_DIR
+    req_file = src / REQUIREMENTS_FILENAME
+    has_reqs = req_file.is_file()
+    deps_fingerprint = ""
+    deps_abi = ""
+
+    if has_reqs:
+        deps_abi = current_platform_abi()
+        src_vendor = src / vendor_rel
+        src_wheels = src / wheel_rel
+        deps_fingerprint = compute_deps_fingerprint(
+            req_file.read_bytes(),
+            vendor_dir=src_vendor if src_vendor.is_dir() else None,
+            wheel_dir=src_wheels if src_wheels.is_dir() else None,
+            abi=deps_abi,
+        )
+
     staging = _make_staging_dir(plugin_base, f".{manifest.id}-")
     try:
         copied_root = staging / manifest.id
-        content_sha = _copy_plugin_dir_safe(src, copied_root)
+        content_sha = _copy_plugin_dir_safe(
+            src,
+            copied_root,
+            skip_top_dirs=frozenset({wheel_rel}),
+        )
+
+        if has_reqs:
+            target_vendor = copied_root / vendor_rel
+            prev_rec = get_managed_record(manifest.id, root=target_root)
+            reused = False
+            if (
+                prev_rec is not None
+                and prev_rec.requirements_sha256 == deps_fingerprint
+                and prev_rec.deps_abi == deps_abi
+                and _slot_has_matching_deps_stamp(prev_rec.directory, vendor_rel, deps_fingerprint)
+            ):
+                if on_progress is not None:
+                    on_progress("依赖未变化，正在复用已安装依赖…")
+                logger.info(
+                    "[plugin-store] 插件 {} 依赖未变化（{}），复用旧槽位 {}",
+                    manifest.id,
+                    deps_abi,
+                    prev_rec.active,
+                )
+                _copy_plugin_dir_safe(
+                    prev_rec.directory / vendor_rel,
+                    target_vendor,
+                    max_bytes=MAX_VENDOR_EXPANDED_BYTES,
+                )
+                reused = True
+
+            if not reused:
+                install_plugin_requirements(
+                    src,
+                    target_vendor,
+                    wheel_dir=src / wheel_rel,
+                    cache_dir=target_root / "cache" / "wheels",
+                    on_progress=on_progress,
+                )
+
         short_tag = (git_commit.strip()[:8] or content_sha[:8]).lower()
-        slot_name = f"{manifest.version}-{short_tag}"
+        base_slot = f"{manifest.version}-{short_tag}"
+        slot_name = base_slot
+        if has_reqs and (plugin_base / base_slot).exists():
+            if not _slot_has_matching_deps_stamp(plugin_base / base_slot, vendor_rel, deps_fingerprint):
+                slot_name = f"{base_slot}-{deps_fingerprint[:6]}"
+
         slot_dir = plugin_base / slot_name
         if not (slot_dir.is_dir() and (slot_dir / "__init__.py").is_file()):
             if slot_dir.exists():
@@ -443,6 +554,7 @@ def install_plugin_dir(
     finally:
         shutil.rmtree(staging, ignore_errors=True)
 
+    has_vendor_dir = (slot_dir / vendor_rel).is_dir()
     state = load_store_state(target_root)
     prev = state["installed"].get(manifest.id)
     if isinstance(prev, dict):
@@ -471,8 +583,22 @@ def install_plugin_dir(
         entry["git_subpath"] = git_subpath
     if git_commit:
         entry["git_commit"] = git_commit
+    if has_vendor_dir:
+        entry["vendor_dir"] = vendor_rel
+    if deps_fingerprint:
+        entry["requirements_sha256"] = deps_fingerprint
+    if deps_abi:
+        entry["deps_abi"] = deps_abi
     state["installed"][manifest.id] = entry
     save_store_state(state, target_root)
+    logger.info(
+        "[plugin-store] 插件 {} v{} 已安装到槽位 {}（origin={}, vendor={}）",
+        manifest.id,
+        manifest.version,
+        slot_name,
+        origin or "git",
+        vendor_rel if has_vendor_dir else "-",
+    )
 
     return ManagedPluginRecord(
         id=manifest.id,
@@ -488,6 +614,9 @@ def install_plugin_dir(
         git_ref=git_ref,
         git_subpath=git_subpath,
         git_commit=git_commit,
+        vendor_dir=vendor_rel if has_vendor_dir else "",
+        requirements_sha256=deps_fingerprint,
+        deps_abi=deps_abi,
     )
 
 

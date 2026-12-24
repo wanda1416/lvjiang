@@ -502,6 +502,28 @@ def _parse_ui_hooks(raw: Any, plugin_id: str) -> UIHooksDecl:
     )
 
 
+def _parse_plugin_subdir(raw: Any, *, field_name: str) -> str | None:
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    if not text:
+        return None
+    normalized = text.rstrip("/")
+    if (
+        not normalized
+        or normalized.startswith("/")
+        or "\\" in normalized
+        or ":" in normalized
+        or normalized in {".", ".."}
+    ):
+        raise ValueError(f"plugin.toml {field_name} 必须是插件内的相对子目录: {raw!r}")
+    from .bundle import safe_plugin_path
+
+    if not safe_plugin_path(normalized):
+        raise ValueError(f"plugin.toml {field_name} 包含不安全路径: {raw!r}")
+    return normalized
+
+
 def parse_manifest_toml(
     text: str,
     *,
@@ -546,8 +568,8 @@ def parse_manifest_toml(
     raw_i18n = data.get("i18n_dir")
     i18n_dir = str(raw_i18n).strip() if raw_i18n is not None and str(raw_i18n).strip() else None
 
-    raw_vendor = data.get("vendor_dir")
-    vendor_dir = str(raw_vendor).strip() if raw_vendor is not None and str(raw_vendor).strip() else None
+    vendor_dir = _parse_plugin_subdir(data.get("vendor_dir"), field_name="vendor_dir")
+    wheel_dir = _parse_plugin_subdir(data.get("wheel_dir"), field_name="wheel_dir")
 
     tier = str(data.get("tier") or "public").strip().lower()
     if tier not in {"public", "member"}:
@@ -572,6 +594,7 @@ def parse_manifest_toml(
         required_features=required_features,
         abi=abi,
         vendor_dir=vendor_dir,
+        wheel_dir=wheel_dir,
         requires=requires,
         after=after,
         environments=environments,

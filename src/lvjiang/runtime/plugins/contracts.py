@@ -234,6 +234,7 @@ class PluginManifest:
     required_features: tuple[str, ...] = ()
     abi: str = "py3-none-any"
     vendor_dir: str | None = None
+    wheel_dir: str | None = None
     requires: tuple[str, ...] = ()
     after: tuple[str, ...] = ()
     environments: tuple[str, ...] = ("desktop", "headless", "ondevice")

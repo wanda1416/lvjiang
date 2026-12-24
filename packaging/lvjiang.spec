@@ -62,6 +62,30 @@ else:
     ]
 datas += copy_metadata("keyring")
 
+# 导出当前构建环境的宿主运行时依赖清单到冻结包内的 lvjiang/_bundled_dists.json，
+# 供第三方插件安装器在无 importlib.metadata 的冻结环境中跳过宿主内置包并检测版本冲突。
+import json as _json  # noqa: E402
+_src_root = str((Path(SPECPATH) / ".." / "src").resolve())
+if _src_root not in sys.path:
+    sys.path.insert(0, _src_root)
+from lvjiang.runtime.plugins.deps import (  # noqa: E402
+    BUNDLED_DISTS_FILENAME as _BUNDLED_DISTS_FILENAME,
+    collect_runtime_host_distributions as _collect_runtime_host_distributions,
+)
+_work_dir = Path(WORKPATH)
+_work_dir.mkdir(parents=True, exist_ok=True)
+_bundled_dists_file = _work_dir / _BUNDLED_DISTS_FILENAME
+_bundled_dists_file.write_text(
+    _json.dumps(
+        _collect_runtime_host_distributions(Path(SPECPATH) / ".." / "pyproject.toml"),
+        ensure_ascii=False,
+        indent=2,
+    )
+    + "\n",
+    encoding="utf-8",
+)
+datas += [(str(_bundled_dists_file), "lvjiang")]
+
 if sys.platform == "win32":
     try:
         wc_datas, wc_binaries, wc_hidden = collect_all("windows_capture")

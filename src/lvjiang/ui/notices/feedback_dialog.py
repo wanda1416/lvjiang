@@ -795,6 +795,16 @@ class FeedbackDialog(QDialog):
                 self._refresh_bundle_summary()
             return
         self._excerpt = logtail.read_excerpt(self._selected_log_day())
+        if self._excerpt is not None:
+            plugin_summary = self._format_plugin_failure_log_header()
+            if plugin_summary:
+                self._excerpt = logtail.LogExcerpt(
+                    day=self._excerpt.day,
+                    name=self._excerpt.name,
+                    text=f"{plugin_summary}\n{self._excerpt.text}",
+                    truncated=self._excerpt.truncated,
+                    bytes_read=self._excerpt.bytes_read,
+                )
         self._log_preview_btn.setEnabled(self._excerpt is not None)
         if self._excerpt is None:
             self._log_check.setChecked(False)
@@ -843,8 +853,21 @@ class FeedbackDialog(QDialog):
                 data=self._excerpt.text.encode("utf-8")))
         return items
 
+    def _format_plugin_failure_log_header(self) -> str:
+        from ...core.feedback.redact import redact_text
+        from ...runtime.plugins import get_plugin_host
+
+        failures = get_plugin_host().failed_plugins()
+        if not failures:
+            return ""
+        lines = ["# 当前会话插件加载失败记录:"]
+        for item in failures[:10]:
+            pid = item.plugin_id or item.spec or "unknown"
+            lines.append(f"# - {pid} [stage={item.stage}]: {item.error}")
+        return redact_text("\n".join(lines))
+
     def _host_extras(self) -> dict:
-        """主窗口愿意提供的定位信息（布局名）。取不到就算了，不逼宿主实现接口。"""
+        """主窗口愿意提供的定位信息（布局名与插件加载异常摘要）。取不到就算了，不逼宿主实现接口。"""
         extra: dict[str, str] = {}
         host = self.parent()
         manager = getattr(host, "_layout_manager", None)
@@ -855,6 +878,16 @@ class FeedbackDialog(QDialog):
                 key = ""
             if isinstance(key, str) and key:
                 extra["layout"] = key
+        try:
+            from ...runtime.plugins import get_plugin_host
+
+            failures = get_plugin_host().failed_plugins()
+            if failures:
+                extra["failed_plugins"] = ",".join(
+                    f"{f.plugin_id or '?'}:{f.stage}" for f in failures
+                )
+        except Exception:  # noqa: BLE001
+            pass
         return extra
 
     def _validate(self) -> str:

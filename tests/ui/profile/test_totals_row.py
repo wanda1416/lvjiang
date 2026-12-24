@@ -134,6 +134,7 @@ def _tab(monkeypatch, users=USERS) -> ProfileTab:
     monkeypatch.setattr("lvjiang.core.profile.get_profile_config", lambda: schema)
     monkeypatch.setattr(ProfileTab, "_connect_profile_engine", lambda self: None)
     monkeypatch.setattr(ProfileTab, "_connect_profile_script_runner", lambda self: None)
+    monkeypatch.setattr(ProfileTab, "_connect_theme_changes", lambda self: None)
     monkeypatch.setattr(ProfileTab, "_load_all_users", lambda self: dict(users))
     return ProfileTab(None)
 

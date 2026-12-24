@@ -45,6 +45,7 @@ def note_group(interface):
 def _tab(monkeypatch) -> ProfileTab:
     monkeypatch.setattr(ProfileTab, "_connect_profile_engine", lambda self: None)
     monkeypatch.setattr(ProfileTab, "_connect_profile_script_runner", lambda self: None)
+    monkeypatch.setattr(ProfileTab, "_connect_theme_changes", lambda self: None)
     monkeypatch.setattr(
         ProfileTab, "_load_all_users",
         lambda self: {"甲": repository.db_read_index("甲")},

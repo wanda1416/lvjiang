@@ -38,6 +38,7 @@ def _make_tab(
 ) -> ProfileTab:
     monkeypatch.setattr(ProfileTab, "_connect_profile_engine", lambda self: None)
     monkeypatch.setattr(ProfileTab, "_connect_profile_script_runner", lambda self: None)
+    monkeypatch.setattr(ProfileTab, "_connect_theme_changes", lambda self: None)
     monkeypatch.setattr(
         "lvjiang.core.profile.get_profile_config", lambda: _schema(),
     )

@@ -20,7 +20,6 @@ import posixpath
 import re
 import secrets
 import stat
-import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -42,6 +41,7 @@ from packaging.version import InvalidVersion, Version
 
 from ...core.net.http import open_bytes
 from .bundle import MAX_PLUGIN_EXPANDED_BYTES, MAX_PLUGIN_MEMBERS, safe_plugin_path
+from .manifest import loads_toml
 
 DEFAULT_VENDOR_DIR = "_vendor"
 DEFAULT_WHEEL_DIR = "wheels"
@@ -99,7 +99,7 @@ class DependencyInstallResult:
     abi: str
 
 
-def _sanitize_url_for_log(url: str) -> str:
+def sanitize_url_for_log(url: str) -> str:
     """脱敏 URL 中的 userinfo（用户名/密码/Token），用于日志输出。"""
     try:
         parsed = urllib.parse.urlsplit(url)
@@ -112,6 +112,14 @@ def _sanitize_url_for_log(url: str) -> str:
         return urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
     except Exception:  # noqa: BLE001
         return url
+
+
+_URL_USERINFO_RE = re.compile(r"(?P<scheme>[A-Za-z][A-Za-z0-9+.-]*://)(?P<userinfo>[^/\s@]+@)")
+
+
+def redact_url_credentials(text: str) -> str:
+    """脱敏任意文本（如 git 错误输出）中所有 URL 的 userinfo。"""
+    return _URL_USERINFO_RE.sub(r"\g<scheme>", str(text or ""))
 
 
 def resolve_index_urls(index_urls: tuple[str, ...] | list[str] | None = None) -> tuple[str, ...]:
@@ -204,7 +212,7 @@ def collect_runtime_host_distributions(pyproject_path: Path | None = None) -> di
     root_reqs: list[Requirement] = []
 
     if pyproject_path is not None and pyproject_path.is_file():
-        data = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
+        data = loads_toml(pyproject_path.read_text(encoding="utf-8"))
         raw_deps = data.get("project", {}).get("dependencies") or ()
         for item in raw_deps:
             try:
@@ -611,7 +619,7 @@ def _query_remote_wheels(
 
     for idx_pos, index_url in enumerate(index_urls):
         project_url = urllib.parse.urljoin(index_url, f"{canon}/")
-        safe_index = _sanitize_url_for_log(index_url)
+        safe_index = sanitize_url_for_log(index_url)
         try:
             raw = fetch(
                 project_url,
@@ -932,6 +940,7 @@ def install_plugin_requirements(
             )
             + "\n",
             encoding="utf-8",
+            newline="\n",
         )
         return DependencyInstallResult(
             installed={},
@@ -1188,6 +1197,7 @@ def install_plugin_requirements(
         )
         + "\n",
         encoding="utf-8",
+        newline="\n",
     )
     logger.info(
         "[plugin-deps] 插件 {} 依赖准备完成（installed={}, skipped_host={}, prebundled={}, local_wheels={}, native={}）",

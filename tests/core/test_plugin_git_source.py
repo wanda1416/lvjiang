@@ -875,6 +875,81 @@ def test_list_git_remote_branches_https_fallback_and_switch(tmp_path: Path):
         assert (store_root / "git_repos" / f"{switched.id}.commit").exists()
 
 
+def test_switch_git_source_ref_cleans_new_cache_when_scan_fails(tmp_path: Path, monkeypatch):
+    base = "https://github.com/wanda1416/yysls-chess"
+    store_root = tmp_path / "store"
+    sha_main = "1" * 40
+    sha_dev = "2" * 40
+
+    def _zip(version: str, sha: str) -> bytes:
+        return _build_repo_zip(
+            {
+                "plugin.toml": (
+                    'schema_version = 2\n'
+                    'id = "yysls_chess"\n'
+                    f'version = "{version}"\n'
+                    'plugin_api = 1\n'
+                ),
+                "__init__.py": 'PLUGIN_ID = "yysls_chess"\n',
+            },
+            wrapper_dir=f"yysls-chess-{sha}",
+        )
+
+    zips = {
+        f"https://codeload.github.com/wanda1416/yysls-chess/zip/{sha_main}": _zip("0.2.0", sha_main),
+        f"https://codeload.github.com/wanda1416/yysls-chess/zip/{sha_dev}": _zip("0.1.0", sha_dev),
+    }
+
+    def _fake_open_bytes(request, **_kwargs):
+        url = request.full_url
+        if url == f"{base}.git/info/refs?service=git-upload-pack":
+            return _build_info_refs_payload([
+                (sha_main, "HEAD"),
+                (sha_main, "refs/heads/main"),
+                (sha_dev, "refs/heads/dev"),
+            ])
+        if url in zips:
+            return zips[url]
+        raise AssertionError(f"未预期的请求 URL: {url}")
+
+    with (
+        patch("lvjiang.runtime.plugins.git_source.shutil.which", return_value=None),
+        patch("lvjiang.runtime.plugins.git_source.open_bytes", side_effect=_fake_open_bytes),
+    ):
+        src = add_or_refresh_git_source(base, "dev", root=store_root)
+        old_cache = store_root / "git_repos" / src.id
+        old_marker = store_root / "git_repos" / f"{src.id}.commit"
+        assert old_cache.exists() and old_marker.exists()
+
+        def _boom(*_args, **_kwargs):
+            raise RuntimeError("scan boom")
+
+        monkeypatch.setattr(git_source, "scan_git_repo_plugins", _boom)
+        with pytest.raises(RuntimeError, match="scan boom"):
+            switch_git_source_ref(src.id, "main", root=store_root)
+
+    assert [s.id for s in list_git_sources(root=store_root)] == [src.id]
+    assert old_cache.exists() and old_marker.exists()
+    new_id = make_repo_id(base, "main")
+    assert not (store_root / "git_repos" / new_id).exists()
+    assert not (store_root / "git_repos" / f"{new_id}.commit").exists()
+
+
+def test_run_git_error_redacts_url_credentials(tmp_path: Path, monkeypatch):
+    completed = subprocess.CompletedProcess(
+        ["git"],
+        returncode=1,
+        stdout="",
+        stderr="fatal: unable to access 'https://user:secret@example.com/repo/': 403\n",
+    )
+    monkeypatch.setattr(git_source.shutil, "which", lambda _name: "git")
+    monkeypatch.setattr(git_source.subprocess, "run", lambda *_args, **_kwargs: completed)
+    with pytest.raises(GitSourceError) as excinfo:
+        git_source._run_git(["ls-remote", "--", "https://example.com/repo"], root=tmp_path)
+    assert "secret" not in str(excinfo.value)
+    assert "https://example.com/repo/" in str(excinfo.value)
+
+
 def test_ui_branch_dropdown_branch_list_and_switch(monkeypatch):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PyQt6.QtWidgets import QApplication, QMessageBox
@@ -934,9 +1009,128 @@ def test_ui_branch_dropdown_branch_list_and_switch(monkeypatch):
         ref="dev",
         last_commit="b" * 40,
         remote_commit="b" * 40,
+        scan_errors=("bad plugin.toml",),
     )
     monkeypatch.setattr(git_tab_mod, "list_git_sources", lambda: (new_record,))
     tab._on_source_switched("gh1", new_record)
     assert "dev" in tab._status_label.text()
+    assert "bad plugin.toml" in tab._status_label.text()
     assert tab._branch_combos and next(iter(tab._branch_combos.values())).currentData() == "dev"
+    tab.close()
+
+
+def test_ui_branch_cache_refresh_busy_guard_and_lazy_load(monkeypatch):
+    from types import SimpleNamespace
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PyQt6.QtWidgets import QApplication, QPushButton
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    from lvjiang.ui import plugins_git_tab as git_tab_mod
+
+    src = GitSourceRecord(
+        id="gh1",
+        url="https://github.com/wanda1416/yysls-chess",
+        ref="main",
+        last_commit="a" * 40,
+        remote_commit="a" * 40,
+    )
+    monkeypatch.setattr(git_tab_mod, "list_git_sources", lambda: (src,))
+    monkeypatch.setattr(git_tab_mod, "is_git_available", lambda: True)
+    monkeypatch.setattr(git_tab_mod, "get_managed_record", lambda _pid: None)
+
+    tab = git_tab_mod.ThirdPartyPluginsTab(
+        installed_lookup=lambda: {},
+        managed_enabled_lookup=lambda _pid: False,
+    )
+    combo = tab._sources_table.cellWidget(0, 1)
+    assert isinstance(combo, git_tab_mod.AutoWidthComboBox)
+
+    requested: list[str] = []
+    monkeypatch.setattr(tab, "_request_source_branches", lambda u: requested.append(u))
+    combo.showPopup()
+    assert requested == [src.url]
+    assert combo._branches_loaded is False
+
+    tab._branch_cache[src.url] = ("main",)
+    tab._branch_errors[src.url] = "old error"
+    tab._on_source_synced(src)
+    assert src.url not in tab._branch_cache
+    assert src.url not in tab._branch_errors
+
+    class _FakeThread:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def start(self):
+            pass
+
+    monkeypatch.setattr(git_tab_mod, "threading", SimpleNamespace(Thread=_FakeThread))
+    tab._start_install_plugin(src.id, "demo", refresh=False)
+    assert tab._busy_plugin_sources == {"demo": src.id}
+    combo = tab._sources_table.cellWidget(0, 1)
+    assert not combo.isEnabled()
+    actions = tab._sources_table.cellWidget(0, 4)
+    assert all(not btn.isEnabled() for btn in actions.findChildren(QPushButton))
+
+    combo.set_branches(("dev", "main"))
+    combo.setCurrentIndex(combo.findData("dev"))
+    switched: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        tab, "_start_switch_source_ref", lambda s, r: switched.append((s.id, r)),
+    )
+    tab._on_branch_selected(src, combo)
+    assert switched == []
+    assert combo.currentData() == "main"
+
+    checked: list[str] = []
+    monkeypatch.setattr(
+        git_tab_mod, "check_git_source_update", lambda sid: checked.append(sid),
+    )
+    tab._on_check_all_updates()
+    assert checked == []
+    assert tab._checking_all is False
+
+    tab._on_install_done("demo", "0.1.0", False)
+    assert tab._busy_plugin_sources == {}
+    combo = tab._sources_table.cellWidget(0, 1)
+    assert combo.isEnabled()
+    tab.close()
+
+
+def test_ui_request_source_branches_dedupes_and_caches(qtbot, monkeypatch):
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PyQt6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    from lvjiang.ui import plugins_git_tab as git_tab_mod
+
+    src = GitSourceRecord(
+        id="gh1",
+        url="https://github.com/wanda1416/yysls-chess",
+        ref="main",
+        last_commit="a" * 40,
+        remote_commit="a" * 40,
+    )
+    monkeypatch.setattr(git_tab_mod, "list_git_sources", lambda: (src,))
+    monkeypatch.setattr(git_tab_mod, "is_git_available", lambda: True)
+    calls: list[str] = []
+    monkeypatch.setattr(
+        git_tab_mod,
+        "list_git_remote_branches",
+        lambda url: (calls.append(url), ("dev", "main"))[1],
+    )
+    tab = git_tab_mod.ThirdPartyPluginsTab(
+        installed_lookup=lambda: {},
+        managed_enabled_lookup=lambda _pid: False,
+    )
+    with qtbot.waitSignal(tab._branches_loaded, timeout=3000) as blocker:
+        tab._request_source_branches(src.url)
+        tab._request_source_branches(src.url)
+    assert calls == [src.url]
+    qtbot.waitUntil(lambda: src.url in tab._branch_cache, timeout=3000)
+    assert blocker.args == [src.url, ("dev", "main"), ""]
+    assert tab._branch_cache[src.url] == ("dev", "main")
     tab.close()

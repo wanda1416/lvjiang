@@ -42,7 +42,7 @@ from .bundle import (
     MAX_PLUGIN_MEMBERS,
     abi_compatible,
 )
-from .deps import inspect_requirements_file
+from .deps import inspect_requirements_file, redact_url_credentials
 from .manifest import (
     MANIFEST_FILENAME,
     check_manifest_compatibility,
@@ -445,7 +445,7 @@ def _run_git(
         raise GitSourceError(f"无法启动 Git 进程: {exc}") from exc
 
     if proc.returncode != 0:
-        detail = (proc.stderr or proc.stdout or "").strip()
+        detail = redact_url_credentials((proc.stderr or proc.stdout or "").strip())
         if len(detail) > 400:
             detail = detail[:400] + "…"
         raise GitSourceError(detail or f"Git 命令执行失败（退出码 {proc.returncode}）")
@@ -1102,19 +1102,23 @@ def switch_git_source_ref(
         raise GitSourceError("该仓库的目标分支已作为独立仓库源添加，请先移除重复项")
 
     cache_dir, commit = sync_git_repo(norm_url, norm_ref, root=target_root, timeout=timeout)
-    plugins, errors = scan_git_repo_plugins(cache_dir, host_version=host_version)
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    record = GitSourceRecord(
-        id=new_id,
-        url=norm_url,
-        ref=norm_ref,
-        last_commit=commit,
-        remote_commit=commit,
-        last_checked_at=now,
-        plugins=plugins,
-        scan_errors=errors,
-    )
-    _replace_git_source(existing.id, record, root=target_root)
+    try:
+        plugins, errors = scan_git_repo_plugins(cache_dir, host_version=host_version)
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        record = GitSourceRecord(
+            id=new_id,
+            url=norm_url,
+            ref=norm_ref,
+            last_commit=commit,
+            remote_commit=commit,
+            last_checked_at=now,
+            plugins=plugins,
+            scan_errors=errors,
+        )
+        _replace_git_source(existing.id, record, root=target_root)
+    except BaseException:
+        _remove_repo_cache(new_id, root=target_root)
+        raise
     _remove_repo_cache(existing.id, root=target_root)
     return record
 

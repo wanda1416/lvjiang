@@ -186,7 +186,7 @@ def _parse_fallback_toml(text: str) -> dict[str, Any]:
     return root
 
 
-def _loads_toml(text: str) -> dict[str, Any]:
+def loads_toml(text: str) -> dict[str, Any]:
     """优先使用 Python 3.11+ 标准库 ``tomllib``，否则回退到纯 Python 兜底解析器。"""
     try:
         import tomllib
@@ -531,7 +531,7 @@ def parse_manifest_toml(
     source: str = "external_dir",
 ) -> PluginManifest:
     """解析 ``plugin.toml`` 文本为 ``PluginManifest``。"""
-    data = _loads_toml(text)
+    data = loads_toml(text)
     if not isinstance(data, dict):
         raise ValueError("plugin.toml 顶层必须是表")
 

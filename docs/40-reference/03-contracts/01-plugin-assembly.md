@@ -138,7 +138,9 @@ local 只存 `__added__` / `__removed__` / `__order__` 增量）、哪些列表�
   `plugins.preferred_sources`；从「插件中心」或「第三方插件」新下载的插件默认未启用且不询问重启，
   需由用户在「已安装」中主动勾选保存。第三方插件经系统 `git` CLI 拉取并静态扫描 `plugin.toml`，
   首次打开须经风险确认（持久化到 `session.json` 的 `plugins.third_party_risk_accepted`），
-  未安装 `git` 时不可用。
+  未安装 `git` 时不可用。已添加仓库可在分支下拉中切换分支：先同步并扫描新分支，成功后原地
+  替换源记录并清理旧分支缓存，失败保留旧源与旧缓存；同一 URL 的目标分支已是独立源时拒绝切换；
+  切换不会自动重装已安装插件（分支变化计入可更新），仓库有插件安装中时禁止切换与刷新。
 - **插件私有运行时数据目录约定**（`src/lvjiang/core/paths.py`、`src/lvjiang/runtime/plugins/`）：
   - 宿主统一通过 `plugin_data_dir(plugin_id, config=None, ensure=False)`（以及 `PluginHost.plugin_data_dir`、
     `PluginContext.data_dir` / `PluginUIContext.data_dir`）返回插件私有运行时数据根目录

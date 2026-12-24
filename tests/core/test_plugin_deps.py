@@ -726,3 +726,17 @@ def test_failure_logging_and_feedback_dialog_context(
     assert dlg._excerpt is not None
     assert "当前会话插件加载失败记录" in dlg._excerpt.text
     assert "broken_plug" in dlg._excerpt.text
+
+
+def test_url_log_sanitizers_redact_userinfo():
+    assert (
+        deps.sanitize_url_for_log("https://user:secret@example.com/simple/?x=1")
+        == "https://example.com/simple/"
+    )
+    assert deps.sanitize_url_for_log("https://example.com/simple/") == "https://example.com/simple/"
+    text = "fatal: unable to access 'https://user:secret@example.com/repo/': 403"
+    assert (
+        deps.redact_url_credentials(text)
+        == "fatal: unable to access 'https://example.com/repo/': 403"
+    )
+    assert deps.redact_url_credentials("no url here") == "no url here"

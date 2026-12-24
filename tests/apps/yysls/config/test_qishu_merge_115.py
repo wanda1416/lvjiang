@@ -13,11 +13,11 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-from lvjiang.apps.yysls.config import get_game_config
 from lvjiang.apps.yysls.core.combat.combat_attrs import (
     CombatAttributes,
     aggregate_equipment_attrs,
 )
+from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.core.equip_parser.models import Affix, EquipmentData
 from lvjiang.apps.yysls.core.evaluator.registry import get_tuning_judge
 from lvjiang.apps.yysls.core.graduation import (

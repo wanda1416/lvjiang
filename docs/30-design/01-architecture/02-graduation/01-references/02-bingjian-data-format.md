@@ -1,9 +1,9 @@
 # 装备数据外部交换格式（兵鉴 `bingjian-gear` v1）
 
 本文记录律匠把装备数据导出到 `yysls-bingjian.com`（兵鉴）装备库时使用的 JSON 格式。
-实现位于 `src/lvjiang/apps/yysls/ui/loadout/bingjian_export.py`，入口为
+实现位于 `src/lvjiang/apps/yysls/core/export/bingjian_export.py`，入口为
 `export_bingjian()`；两个站点共用的部位词表与导出范围见
-`src/lvjiang/apps/yysls/ui/loadout/equipment_exchange.py`。
+`src/lvjiang/apps/yysls/core/export/equipment_exchange.py`。
 
 该格式只用于外部数据交换，不是律匠本地仓储的备份格式，也不定义毕业率计算语义。
 律匠自身的毕业率计算见 [毕业率计算引擎](../README.md)，leoq7 通道见

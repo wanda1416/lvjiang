@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from loguru import logger
 
-from lvjiang.apps.yysls.config import get_game_config
+from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.workflows.implementations.tuning.ports import ResetHostPort
 
 from ......i18n import tr

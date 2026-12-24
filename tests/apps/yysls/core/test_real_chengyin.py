@@ -9,12 +9,12 @@ from __future__ import annotations
 
 import pytest
 
-from lvjiang.apps.yysls.config import get_game_config
 from lvjiang.apps.yysls.core.affix_cap import affix_cap_value
 from lvjiang.apps.yysls.core.combat.combat_attrs import (
     aggregate_equipment_attrs,
     effective_equipped,
 )
+from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.core.equip_parser.models import make_fingerprint
 from lvjiang.apps.yysls.core.loadout.development_rules import (
     check_real_development,

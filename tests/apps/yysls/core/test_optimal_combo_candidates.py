@@ -161,7 +161,7 @@ class TestExcludeMockSwitch:
 
 def test_weapon_candidates_follow_plan_art_order(dialog, monkeypatch):
     """候选池的主副武器类型来自方案武学，而不是流派配置顺序。"""
-    import lvjiang.apps.yysls.config as game_config_module
+    import lvjiang.apps.yysls.core.config as game_config_module
 
     class _GameConfig:
         @staticmethod

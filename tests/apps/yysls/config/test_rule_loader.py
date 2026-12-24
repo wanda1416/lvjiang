@@ -108,7 +108,7 @@ from lvjiang.i18n import init_i18n, load_app_i18n, tr
 init_i18n("en_US")
 load_app_i18n("yysls")
 
-from lvjiang.apps.yysls.config import (
+from lvjiang.apps.yysls.core.config import (
     AFFIX_CATEGORY_NAMES,
     EQUIP_PART_NAMES,
     get_game_config,

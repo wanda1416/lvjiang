@@ -176,7 +176,7 @@ class TuningRulesDialog(QDialog):
         self._group_manager = TuningGroupManager(resolver=edit_resolver)
         self._config_manager.set_rule_manager(self._manager)
         # 初始规则组跟随当前用户的自动调律配置。
-        from ...config.auto_tuning_config import (
+        from ...core.tuning_rules.auto_tuning_config import (
             active_username,
             load_user_auto_tuning_config,
         )

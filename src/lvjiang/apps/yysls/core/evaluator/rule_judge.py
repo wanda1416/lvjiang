@@ -286,7 +286,7 @@ class GenericTuningJudge(TuningJudge):
         _grade（与完整定级同一套条件求值）。config.can_transmute=false
         可显式关闭整个模拟。
         """
-        from ...config import get_game_config
+        from ..config import get_game_config
         gc = get_game_config()
         # 部位、武器绑定与生效等级都以游戏配置为准（normal_affix_candidates
         # 是唯一口径）。等级必须带上：不带的话 115 装备仍会把该等级已经调不

@@ -29,7 +29,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from lvjiang.apps.yysls.config import (
+from lvjiang.apps.yysls.core.config import (
     SeasonConfig,
     get_game_config,
     validate_season_configs,

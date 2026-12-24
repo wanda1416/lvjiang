@@ -858,7 +858,7 @@ class TuningExecutor:
 
         经 engine._ui_callback 调度到 Qt 主线程弹三按钮对话框，
         无回调时回退为拒绝（按 end 处理）。
-        同时经 _progress_hub 向进度对话框推送状态消息。
+        同时经显式 progress_sink 向进度对话框推送状态消息。
         """
         wf = self._wf
         # 向进度对话框推送状态

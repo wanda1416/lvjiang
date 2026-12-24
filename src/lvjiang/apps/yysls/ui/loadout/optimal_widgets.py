@@ -38,8 +38,8 @@ from .....ui.widgets.presentation import (
     make_pill,
     muted_pill,
 )
-from ...config.equipment_slots import SLOT_SPECS
 from ...core.affix_cap import affix_dict_cap_pct
+from ...core.config.equipment_slots import SLOT_SPECS
 from ..domain_labels import domain_label
 from ..theme import quality_color
 from .widgets import (
@@ -588,7 +588,7 @@ class _ResultCard(QFrame):
         top.addWidget(dps_label)
 
         gongjue = str(result.get("gongjue") or tr("无"))
-        from ...config import get_game_config
+        from ...core.config import get_game_config
         equipment_set_name = get_game_config().equipment_set_name(
             str(result.get("equipment_set") or ""))
         equipment_set_label = QLabel(

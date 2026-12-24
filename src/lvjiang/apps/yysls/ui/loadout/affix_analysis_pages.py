@@ -33,9 +33,9 @@ from PyQt6.QtWidgets import (
 from .....i18n import tr
 from .....ui.widgets.button_styles import apply_button_style
 from .....ui.widgets.theme import current_tokens
-from ...config.equipment_slots import grid_layout
-from ...config.tune_slots import SLOT_LABELS
 from ...core.combat.combat_attrs import map_affix_to_attr
+from ...core.config.equipment_slots import grid_layout
+from ...core.config.tune_slots import SLOT_LABELS
 from ...core.graduation.affix_impact import (
     AffixCombinationResult,
     AffixImpact,

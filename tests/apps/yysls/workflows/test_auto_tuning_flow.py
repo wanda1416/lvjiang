@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 
 import lvjiang.apps.yysls.workflows.builtins.equipment  # noqa: F401
-from lvjiang.apps.yysls.config import LevelConfig
+from lvjiang.apps.yysls.core.config import LevelConfig
 from lvjiang.apps.yysls.core.equip_parser import Affix, EquipmentData
 from lvjiang.apps.yysls.core.graduation.smart_tuning import (
     SmartTuningResult,
@@ -1349,7 +1349,7 @@ class TestResolveSelectedSlots:
     def test_legacy_session_config_is_ignored(self, session):
         session.set_node("wf_configs", {
             "auto_tuning": {"selected_slots": ["ring"]}})
-        from lvjiang.apps.yysls.config.tune_slots import DEFAULT_SLOTS
+        from lvjiang.apps.yysls.core.config.tune_slots import DEFAULT_SLOTS
 
         assert self._device_wf()._resolve_selected_slots() == list(DEFAULT_SLOTS)
 
@@ -1422,12 +1422,12 @@ class TestWukuPanelEvents:
 
     @staticmethod
     def _attach_hub(wf) -> list[dict]:
-        """挂一个假 progress hub —— 真实信号经 engine._progress_hub 发出。"""
+        """挂一个假 progress hub —— 真实信号经显式 progress_sink 发出。"""
         from types import SimpleNamespace
 
         seen: list[dict] = []
-        wf._engine = SimpleNamespace(_progress_hub=SimpleNamespace(
-            equipment_finished=SimpleNamespace(emit=seen.append)))
+        wf.progress_sink = SimpleNamespace(
+            equipment_finished=SimpleNamespace(emit=seen.append))
         return seen
 
     @staticmethod

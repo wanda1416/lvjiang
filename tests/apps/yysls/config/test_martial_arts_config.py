@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from lvjiang.apps.yysls.config import get_game_config
+from lvjiang.apps.yysls.core.config import get_game_config
 
 _ROOT = Path(__file__).resolve().parents[4]
 _GRADUATION_DIR = _ROOT / "config/system/yysls/graduation"

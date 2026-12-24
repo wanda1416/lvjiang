@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-from lvjiang.apps.yysls.config import get_game_config
 from lvjiang.apps.yysls.core.combat.affix_rules import normal_affix_candidates
 from lvjiang.apps.yysls.core.combat.combat_attrs import aggregate_equipment_attrs
+from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.core.equip_parser.models import Affix, EquipmentData
 from lvjiang.apps.yysls.core.equip_validator import validate_combination_dict
 from lvjiang.apps.yysls.core.evaluator.rule_judge import GenericTuningJudge

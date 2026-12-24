@@ -27,7 +27,7 @@ from PyQt6.QtWidgets import (
 from lvjiang.ui.widgets.button_styles import apply_button_style
 
 from .....i18n import tr
-from ...config import get_game_config
+from ...core.config import get_game_config
 from ...core.loadout.transmute import transmute_pool_union
 from ...core.tuning_rules import DYNAMIC_AFFIXES
 from .affix_picker import AffixSelectSortDialog

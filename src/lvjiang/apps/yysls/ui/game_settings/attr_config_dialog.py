@@ -8,8 +8,8 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QDialog, QVBoxLayout
 
 from .....i18n import tr
-from ...config import get_game_config
 from ...core.attr_model import invalidate_attr_model_cache
+from ...core.config import get_game_config
 from .attr_config_tab import AttrConfigTab
 
 

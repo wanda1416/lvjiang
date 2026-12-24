@@ -7,7 +7,7 @@ environments = ["desktop", "headless", "ondevice"]
 
 [entrypoints]
 # 引用 Python 常量（GAME_CONFIG_FILES / LINGER_FILE / GEAR_SETS_DIR），保留逃生舱
-config_policy = ".config.merge_policy:register"
+config_policy = ".runtime.assembly.config_policy:register"
 
 [core]
 builtin_modules = [
@@ -18,12 +18,12 @@ builtin_modules = [
     ".workflows.builtins.role_attr_ingest",
     ".workflows.builtins.game_attr",
 ]
-profile_period_modules = [".core.season_periods"]
+profile_period_modules = [".runtime.assembly.profile_periods"]
 telemetry_modules = [
-    ".telemetry.schemas",
-    ".telemetry.history_source",
+    ".runtime.assembly.telemetry_schemas",
+    ".runtime.assembly.telemetry_source",
 ]
-sync_document_modules = [".sync.documents"]
+sync_document_modules = [".runtime.assembly.sync_documents"]
 
 [core.workflows]
 auto_tuning = ".workflows.implementations.auto_tuning.AutoTuningWorkflow"
@@ -37,13 +37,13 @@ schema_names = ["yysls.tuning_session"]
 historical_upload_days = 7
 
 [core.offline]
-session_files = [".config.session_node:offline_session_files"]
+session_files = [".runtime.assembly.offline:offline_session_files"]
 
 [core.history]
-channels = [".core.tuning_history.transfer:history_channels"]
+channels = [".runtime.assembly.history_channels:history_channels"]
 
 [core.lifecycle]
-on_config_reload = [".config.manager:reload_configuration"]
+on_config_reload = [".runtime.assembly.lifecycle:reload_configuration"]
 
 [ui]
 menu_builders = [".ui.menus:build_menu"]

@@ -49,7 +49,7 @@ def graduation_input(
     ``LoadoutScorer.attrs`` 内部也是它。
     """
     if game_config is None:
-        from ...config import get_game_config
+        from ..config import get_game_config
         game_config = get_game_config()
     return build_graduation_attrs(
         base_attrs, equipment_attrs(equipped, game_config), school,
@@ -69,7 +69,7 @@ class LoadoutScorer:
         time_budget: float = 0.0,
     ) -> None:
         if game_config is None:
-            from ...config import get_game_config
+            from ..config import get_game_config
             game_config = get_game_config()
         self.calculator = calculator
         self.base_attrs = base_attrs

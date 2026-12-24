@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 
 from PyQt6.QtWidgets import QLabel
 
-from lvjiang.apps.yysls.config import get_game_config
+from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.core.equip_parser.models import make_fingerprint
 from lvjiang.apps.yysls.ui.loadout.equip.mock_dialog import MockEquipDialog
 

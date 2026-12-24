@@ -6,8 +6,8 @@ import pytest
 from PyQt6.QtGui import QStandardItemModel
 from PyQt6.QtWidgets import QInputDialog
 
-from lvjiang.apps.yysls.config import get_game_config
-from lvjiang.apps.yysls.config.builds import (
+from lvjiang.apps.yysls.core.config import get_game_config
+from lvjiang.apps.yysls.core.loadout.builds import (
     GEAR_SETS_DIR,
     BuildDefinition,
     BuildRepository,

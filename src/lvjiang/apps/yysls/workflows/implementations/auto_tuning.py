@@ -2,12 +2,12 @@
 
 from dataclasses import asdict, replace
 from datetime import datetime
+from typing import Any
 
 from loguru import logger
 
-from lvjiang.apps.yysls.config import get_game_config as get_game_config
-from lvjiang.apps.yysls.config.auto_tuning_config import load_user_auto_tuning_config
-from lvjiang.apps.yysls.config.tune_slots import SLOT_LABELS
+from lvjiang.apps.yysls.core.config import get_game_config as get_game_config
+from lvjiang.apps.yysls.core.config.tune_slots import SLOT_LABELS
 from lvjiang.apps.yysls.core.equip_parser import EquipmentData
 from lvjiang.apps.yysls.core.evaluator import (
     judge_equipment_potential,
@@ -17,6 +17,9 @@ from lvjiang.apps.yysls.core.tuning_rules import (
     RATING_LABELS,
     RATING_RANK,
     get_tune_config,
+)
+from lvjiang.apps.yysls.core.tuning_rules.auto_tuning_config import (
+    load_user_auto_tuning_config,
 )
 from lvjiang.apps.yysls.workflows.implementations.bag_traversal import (
     DEFAULT_TRAVERSAL,
@@ -69,8 +72,8 @@ def _best_rating(judgement: dict | None) -> str | None:
     装备最终成没成，所以取适用规则里的最高档。跳过/不适用的规则不参与。
     返回 ascii 档位 key，无可用规则时返回 None（该字段选填）。
     """
+    from lvjiang.apps.yysls.core.tuning_rules import telemetry_vocab as telemetry_vocab
     from lvjiang.apps.yysls.core.tuning_rules.models import RATING_KEYS
-    from lvjiang.apps.yysls.telemetry import vocab as telemetry_vocab
 
     best = -1
     for r in (judgement or {}).values():
@@ -98,9 +101,12 @@ class AutoTuningWorkflow(_AutoTuningActionsMixin, TuningContextMixin, BaseWorkfl
     SCOPE = "dedicated"
     # 手机配置入口使用专用适配器，运行仍复用公共配置快照。
     DEVICE_VISIBLE = True
-    DEVICE_SETTINGS_MODULE = "lvjiang.apps.yysls.ondevice.tuning_config"
+    DEVICE_SETTINGS_MODULE = "lvjiang.apps.yysls.runtime.ondevice.tuning_config"
     # 通用运行入口通过此加载器冻结用户配置，不读取废弃的共享调律配置。
     CONFIG_SNAPSHOT_LOADER = staticmethod(load_user_auto_tuning_config)
+    # 运行进度接收端：由启动方显式注入（实现同 TuningProgressHub 的信号契约），
+    # 不在宿主 engine 上挂私有属性。
+    progress_sink: Any = None
 
     # ─── 共享常量 ──────────────────────────────────────────
 
@@ -128,7 +134,7 @@ class AutoTuningWorkflow(_AutoTuningActionsMixin, TuningContextMixin, BaseWorkfl
         snapshot = getattr(self.engine, "workflow_config_snapshot", None)
         if isinstance(snapshot, dict):
             return snapshot
-        from lvjiang.apps.yysls.config.auto_tuning_config import (
+        from lvjiang.apps.yysls.core.tuning_rules.auto_tuning_config import (
             active_username,
             load_user_auto_tuning_config,
         )
@@ -240,12 +246,12 @@ class AutoTuningWorkflow(_AutoTuningActionsMixin, TuningContextMixin, BaseWorkfl
         return self._recorder
 
     def emit_progress(self, signal_name: str, *args) -> None:
-        """先归档统一领域事件，再经 engine 向 UI 发送进度信号。"""
+        """先归档统一领域事件，再经显式注入的 progress_sink 向 UI 发送进度信号。"""
         history = getattr(self, "_history_session", None)
         if history is not None:
             history.consume(signal_name, *args)
         try:
-            hub = getattr(self.engine, '_progress_hub', None) if self.engine else None
+            hub = self.progress_sink
             if hub is not None:
                 getattr(hub, signal_name).emit(*args)
         except Exception:
@@ -584,7 +590,7 @@ class AutoTuningWorkflow(_AutoTuningActionsMixin, TuningContextMixin, BaseWorkfl
                 "smart_tuning": asdict(
                     self._smart_config or group.smart_tuning),
             }
-            from lvjiang.apps.yysls.telemetry import vocab
+            from lvjiang.apps.yysls.core.tuning_rules import telemetry_vocab as vocab
             config["game_config_customized"] = vocab.game_config_customized()
             config["season"] = vocab.current_season_number()
             repo = TuningHistoryRepository(self.ctx.history_db_path)

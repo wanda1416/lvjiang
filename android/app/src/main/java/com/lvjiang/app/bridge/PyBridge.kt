@@ -241,7 +241,7 @@ object PyBridge {
         callJson(context, "cancel_all", moduleName = QUEUE_MODULE)
 
     private const val WORKBENCH_MODULE = "lvjiang.runtime.ondevice.workbench"
-    private const val LOADOUT_VIEW_MODULE = "lvjiang.apps.yysls.ondevice.loadout_view"
+    private const val LOADOUT_VIEW_MODULE = "lvjiang.apps.yysls.runtime.ondevice.loadout_view"
     fun loadoutPlans(context: Context, username: String): JSONObject =
         callJson(context, "list_plans", username, moduleName = LOADOUT_VIEW_MODULE)
     fun loadoutView(context: Context, username: String, planId: String, scheme: String, base: String, assumptions: String): JSONObject =

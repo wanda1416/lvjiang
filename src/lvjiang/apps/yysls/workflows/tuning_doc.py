@@ -14,7 +14,7 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
-from lvjiang.apps.yysls.config.tune_slots import DEFAULT_SLOTS, SLOT_LABELS
+from lvjiang.apps.yysls.core.config.tune_slots import DEFAULT_SLOTS, SLOT_LABELS
 from lvjiang.constants import PROJECT_ROOT
 from lvjiang.core.fs_util import dated_output_dir
 

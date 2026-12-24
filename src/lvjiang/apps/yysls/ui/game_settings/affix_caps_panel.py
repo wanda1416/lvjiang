@@ -42,7 +42,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from lvjiang.apps.yysls.config import (
+from lvjiang.apps.yysls.core.config import (
     AFFIX_CATEGORY_NAMES,
     EQUIP_PART_NAMES,
     derive_chengyin_cap,
@@ -59,9 +59,9 @@ from lvjiang.ui.widgets.layout_helpers import (
 )
 
 from .....i18n import tr, tr_label
-from ...config.affix_levels import FROM_KEY as FROM_LEVEL_KEY
-from ...config.affix_levels import THROUGH_KEY as THROUGH_LEVEL_KEY
-from ...config.affix_levels import LevelRange, parse_range
+from ...core.config.affix_levels import FROM_KEY as FROM_LEVEL_KEY
+from ...core.config.affix_levels import THROUGH_KEY as THROUGH_LEVEL_KEY
+from ...core.config.affix_levels import LevelRange, parse_range
 from ..domain_labels import domain_label
 from .factory_guard import READONLY_HINT, deletable, factory_dict_keys
 from .level_combo import LevelCombo
@@ -481,7 +481,7 @@ class AffixCapsPanel(QWidget):
         """从 YAML 加载数据"""
         if not self._external_data:
             try:
-                from ...config.game_config_files import load_game_config
+                from ...core.config.game_config_files import load_game_config
                 self._data = load_game_config()
             except Exception as e:
                 logger.error(f"加载配置失败: {e}")
@@ -798,11 +798,11 @@ class AffixCapsPanel(QWidget):
             self._on_changed()
             return
         try:
-            from ...config.game_config_files import save_game_config
+            from ...core.config.game_config_files import save_game_config
             save_game_config(self._data)
             logger.debug(f"配置已保存: {_ATTRS_REL}")
             # 刷新 GameConfigManager 单例
-            from lvjiang.apps.yysls.config import get_game_config
+            from lvjiang.apps.yysls.core.config import get_game_config
             manager = get_game_config()
             manager._load()
         except Exception as e:

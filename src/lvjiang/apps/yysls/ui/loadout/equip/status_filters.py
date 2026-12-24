@@ -452,7 +452,7 @@ class _EquipFilterMixin(_EquipMixinBase):
                     filter_type = group_key
                     break
 
-        from ....config import get_game_config
+        from ....core.config import get_game_config
         group_to_part = get_game_config().get_group_to_part()
         referenced_fps = (
             self._inv.referenced_plan_fps if self._inv is not None else set())

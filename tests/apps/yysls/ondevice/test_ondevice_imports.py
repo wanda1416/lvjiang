@@ -36,8 +36,8 @@ def test_yysls_ondevice_modules_import_without_pyqt6(tmp_path) -> None:
         init_i18n("zh_CN")
 
         from lvjiang.runtime.ondevice import plugins
-        from lvjiang.apps.yysls.ondevice import tuning_config
-        from lvjiang.apps.yysls.ondevice import loadout_view
+        from lvjiang.apps.yysls.runtime.ondevice import tuning_config
+        from lvjiang.apps.yysls.runtime.ondevice import loadout_view
         assert callable(loadout_view.plan_view)
         assert not __import__('json').loads(loadout_view.plan_view("missing", "missing"))["ok"]
 

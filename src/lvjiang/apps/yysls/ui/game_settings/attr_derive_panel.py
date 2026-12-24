@@ -50,19 +50,6 @@ from lvjiang.ui.widgets.combo_box import AutoWidthComboBox
 from lvjiang.ui.widgets.layout_helpers import fit_combo_to_contents
 
 from .....i18n import tr, tr_label
-from ...config import (
-    format_base_attribute_label,
-    get_base_attribute_presets,
-    get_derivation,
-    get_game_config,
-    get_loadout,
-    get_play_styles,
-    make_preset_ref,
-    parse_preset_ref,
-    resolve_base_attribute_data,
-    save_loadout,
-    save_play_style,
-)
 from ...core.attr_model import (
     COMBAT_NUMERIC_FIELDS,
     INNER_WAY_SLOTS,
@@ -77,11 +64,21 @@ from ...core.attr_model import (
     get_attr_model_manager,
     invalidate_attr_model_cache,
 )
+from ...core.attr_model.attr_loadout import get_derivation, get_loadout, save_loadout
+from ...core.attr_model.base_attributes import (
+    format_base_attribute_label,
+    get_base_attribute_presets,
+    make_preset_ref,
+    parse_preset_ref,
+    resolve_base_attribute_data,
+)
+from ...core.attr_model.play_styles import get_play_styles, save_play_style
 from ...core.combat.combat_attrs import (
     COMBAT_ATTR_FIELDS,
     CombatAttributes,
     compute_gongjue_attrs,
 )
+from ...core.config import get_game_config
 from .level_combo import LevelCombo
 
 

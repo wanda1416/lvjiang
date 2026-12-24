@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import pytest
 
-from lvjiang.apps.yysls.config import get_game_config
-from lvjiang.apps.yysls.config.models import SeasonConfig
 from lvjiang.apps.yysls.core.combat.affix_rules import normal_affix_candidates
 from lvjiang.apps.yysls.core.combat.combat_attrs import apply_hypothetical_caps
+from lvjiang.apps.yysls.core.config import get_game_config
+from lvjiang.apps.yysls.core.config.models import SeasonConfig
 from lvjiang.apps.yysls.core.equip_validator import validate_equipment_dict
 
 

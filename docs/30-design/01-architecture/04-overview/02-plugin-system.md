@@ -116,12 +116,15 @@ plugins/<name>/                   # 外置插件（独立检出，公开仓库�
 ├── plugin.toml        # 身份、兼容范围与贡献声明；宿主导入前读取，没有它就拒绝加载
 ├── __init__.py        # 包入口，不承担装配
 ├── i18n/              # 插件自带词表（清单字段 i18n_dir）
-├── core/              # 插件专属能力（识别器、数据库等）
+├── core/              # 插件专属能力（领域模型、配置、仓储、识别器、数据库等）
 ├── workflows/
 │   ├── implementations/  # 复杂工作流实现
 │   └── builtins/         # 插件专属内置函数
+├── runtime/           # 插件与宿主接缝及端侧入口（装配声明、生命周期回调、ondevice），Qt-free
 └── ui/                # 插件专属 UI 组件（Tab 页面、对话框、菜单 builder）
 ```
+
+分层方向与主框架一致：`core ← workflows ← runtime ← ui`，低层不得反向依赖高层。
 
 `plugins/<name>.zip` 与同名目录等价，是外置插件的分发形态：插件名取文件名主干，
 包内保留 `<name>/__init__.py`（把插件目录本身压成 zip）或直接把目录内容压在根上
@@ -193,7 +196,7 @@ plugins/<name>/                   # 外置插件（独立检出，公开仓库�
 `core/events.py` 声明，Qt 路由与去抖仍留在插件 UI。
 
 用户资料的 `User.extra_fields` 保留公共模型未解释的顶层扩展字段。燕云的
-`config/analysis_settings.py` 负责按方案 ID 读写毕业率设置；原用户文件位置和
+`apps/yysls/core/graduation/analysis_settings.py` 负责按方案 ID 读写毕业率设置；原用户文件位置和
 `graduation_analysis` 字段不变，不迁移、不维护另一份数据。公共资料编辑必须保留这些字段。
 
 手机同步的公共数据库只有 Profile 与日常执行历史。插件通过

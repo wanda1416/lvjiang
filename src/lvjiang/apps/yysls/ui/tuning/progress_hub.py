@@ -5,8 +5,8 @@ TuningProgressHub 作为 QObject 持有 pyqtSignal，worker 线程发射信号�
 Qt 自动经 QueuedConnection 投递到主线程槽函数，无需显式加锁。
 
 注入链路：
-  tuning_tab.configure() → engine._progress_hub = hub
-  auto_tuning → self.engine._progress_hub.emit(...)
+  tuning_tab.configure() → wf_instance.progress_sink = hub
+  auto_tuning → self.progress_sink.<signal>.emit(...)
   TuningProgressWidget 连接 hub 信号 → 更新 UI
 """
 from __future__ import annotations
@@ -16,7 +16,7 @@ from functools import partial
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
-from lvjiang.apps.yysls.config.tune_slots import SLOT_LABELS
+from lvjiang.apps.yysls.core.config.tune_slots import SLOT_LABELS
 
 # 部位 key → 中文名（工作流与对话框共享，避免各自维护）
 SLOT_NAMES = SLOT_LABELS

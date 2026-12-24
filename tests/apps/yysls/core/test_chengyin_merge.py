@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from PyQt6.QtWidgets import QLabel
 
-from lvjiang.apps.yysls.config.models import LevelConfig
+from lvjiang.apps.yysls.core.config.models import LevelConfig
 from lvjiang.apps.yysls.core.equip_parser.models import make_fingerprint
 from lvjiang.apps.yysls.core.loadout import (
     LoadoutRepository,
@@ -534,8 +534,7 @@ def test_merge_keeps_dialog_open_and_reloads_remaining_candidates(qtbot, tmp_pat
     from types import SimpleNamespace
     from unittest.mock import Mock, patch
 
-    from lvjiang.apps.yysls import config
-    from lvjiang.apps.yysls.core import loadout
+    from lvjiang.apps.yysls.core import config, loadout
     from lvjiang.apps.yysls.ui.loadout.equip import chengyin_merge_dialog, status_tab
 
     old = _equip()

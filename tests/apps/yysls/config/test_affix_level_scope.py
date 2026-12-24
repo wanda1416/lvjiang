@@ -7,13 +7,13 @@
 
 from __future__ import annotations
 
-from lvjiang.apps.yysls.config.affix_levels import (
+from lvjiang.apps.yysls.core.config.affix_levels import (
     LevelRange,
     dump_entry,
     parse_entry,
     parse_range,
 )
-from lvjiang.apps.yysls.config.models import AffixUpgrade
+from lvjiang.apps.yysls.core.config.models import AffixUpgrade
 
 # ─── 区间原语 ──────────────────────────────────────────────
 

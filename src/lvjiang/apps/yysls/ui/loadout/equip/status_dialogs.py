@@ -21,7 +21,7 @@ from lvjiang.ui.widgets.combo_box import AutoWidthComboBox
 from lvjiang.ui.widgets.theme import current_tokens
 
 from ......i18n import tr
-from ....config.equipment_slots import SLOT_SPECS
+from ....core.config.equipment_slots import SLOT_SPECS
 from ...theme import yellow_stat_color
 
 # 状态展示行样式（与角色详情毕业率卡片一致）

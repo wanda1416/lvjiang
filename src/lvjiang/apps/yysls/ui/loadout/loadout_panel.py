@@ -504,7 +504,7 @@ class LoadoutPanel(QWidget):
             plan = state.plans[pid]
             self._plans.addItem(plan.name, pid)
         self._plans.setCurrentIndex(self._plans.findData(state.active_plan_id))
-        from ...config import get_game_config
+        from ...core.config import get_game_config
         game_config = get_game_config()
         schools = game_config.get_schools()
         self._main_art.setText(state.active_plan.main_martial_art or "-")
@@ -598,7 +598,7 @@ class LoadoutPanel(QWidget):
     def _create_plan(self):
         if not self._repo:
             return
-        from ...config import get_game_config
+        from ...core.config import get_game_config
         game_config = get_game_config()
         dialog = PlanCreateDialog(game_config, self)
         if dialog.exec() != QDialog.DialogCode.Accepted:

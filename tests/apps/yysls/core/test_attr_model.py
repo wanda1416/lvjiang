@@ -2,7 +2,6 @@
 
 import pytest
 
-from lvjiang.apps.yysls.config import get_game_config
 from lvjiang.apps.yysls.core.attr_model import (
     DIMENSION_JIN,
     DIMENSION_MIN,
@@ -26,6 +25,7 @@ from lvjiang.apps.yysls.core.combat.combat_attrs import (
     CombatAttributes,
     convert_five_dims,
 )
+from lvjiang.apps.yysls.core.config import get_game_config
 
 #: 测试用满值表：只覆盖用到的两个词条，避免依赖真实 game_config
 _CAPS = {

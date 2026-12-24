@@ -460,7 +460,7 @@ class TestRegistryThroughResolver:
 
     REGISTRY_LIST_PATHS 本身只声明 core 自己拥有的 scenes.yaml——插件私有
     配置文件的路径由插件经 register_registry_list_paths 注册（见
-    apps/yysls/config/merge_policy.py），core 测试不该假定任何插件路径已
+    apps/yysls/runtime/assembly/config_policy.py），core 测试不该假定任何插件路径已
     注册，故这里用 monkeypatch 造一个域中立的示例路径来验证机制本身。
     """
 
@@ -581,7 +581,7 @@ class TestProtectedLists:
 
     PROTECTED_LIST_PATHS 本身对 core 保持空表——插件私有配置文件的受保护
     列表由插件经 register_protected_list_paths 注册（见
-    apps/yysls/config/merge_policy.py）。这里用 monkeypatch 造一个域中立
+    apps/yysls/runtime/assembly/config_policy.py）。这里用 monkeypatch 造一个域中立
     的示例路径验证机制本身，不假定任何插件路径已注册。
     """
 

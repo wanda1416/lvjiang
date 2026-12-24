@@ -24,7 +24,7 @@ from typing import Any
 
 from loguru import logger
 
-from ...config.constants import STACK_MAX
+from ..config.constants import STACK_MAX
 from ..equip_parser.constants import ASSUME_CHENGYIN_KEY
 
 # 战斗属性字段定义（顺序即展示顺序）
@@ -465,7 +465,7 @@ def talent_dim_delta(
     那一段是乘好的，无法事后还原）；所以这里只补「总五维比基础五维多出来的部分」
     对应的差额。基础快照没给五维（旧数据 / 个人实测条目）时直接返回空，行为不变。
     """
-    from ...config import get_game_config
+    from ..config import get_game_config
 
     scaling = get_game_config().get_talent_scaling(school)
     if not scaling:
@@ -513,7 +513,7 @@ def map_affix_to_attr(affix_name: str) -> tuple[str | None, bool]:
     # 2. 指定技能定音：以游戏配置的词组归属为唯一权威来源。
     # 这类名称包含武学技、蓄力技、特殊技、重击、增疗等多种形式，
     # 不能依靠字符串后缀穷举。
-    from ...config import get_game_config
+    from ..config import get_game_config
     if get_game_config().resolve_affix_category(affix_name) == "指定技能增效":
         return affix_name, True
 
@@ -581,8 +581,8 @@ def apply_hypothetical_caps(
 
     import copy
 
-    from ...config import get_game_config
     from ..affix_cap import affix_cap_value, can_cultivate_affix_values
+    from ..config import get_game_config
 
     gc = get_game_config()
     result: dict = {}
@@ -682,7 +682,7 @@ def apply_hypothetical_caps(
 def max_stack_affixes(equip: dict, game_config=None) -> dict[str, float]:
     """一件装备上“同名只取最高”词组的词条：名称 → 数值。"""
     if game_config is None:
-        from ...config import get_game_config
+        from ..config import get_game_config
         game_config = get_game_config()
     result: dict[str, float] = {}
     for i in range(1, 6):
@@ -713,7 +713,7 @@ def effective_equipped(equipped: dict, game_config=None) -> dict:
     返回新的 ``{slot: equip}``，装备 dict 为浅拷贝、词条 dict 不复制不修改。
     """
     if game_config is None:
-        from ...config import get_game_config
+        from ..config import get_game_config
         game_config = get_game_config()
     from .affix_rules import normal_affix_candidates
 
@@ -949,7 +949,7 @@ class GraduationAttrContext:
         cls, school: str, *, world_level: int | None = None, game_config=None,
     ) -> "GraduationAttrContext":
         if game_config is None:
-            from ...config import get_game_config
+            from ..config import get_game_config
             game_config = get_game_config()
         level = (
             int(world_level) if world_level is not None
@@ -1047,7 +1047,7 @@ def is_bonus_percent_field(field_name: str) -> bool:
     """判断是否为增伤类增效字段（整个值除以除数）"""
     if field_name in BONUS_PERCENT_FIELDS:
         return True
-    from ...config import get_game_config
+    from ..config import get_game_config
     if get_game_config().resolve_affix_category(field_name) == "指定技能增效":
         return True
     # 动态增效字段

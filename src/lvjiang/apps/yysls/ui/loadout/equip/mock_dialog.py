@@ -166,7 +166,7 @@ class _AffixRow(QWidget):
 
     def _refresh_cap_info(self):
         """从 GameConfig 获取当前词条的上限和单位"""
-        from ....config import get_game_config
+        from ....core.config import get_game_config
         name = self._combo_name.currentData()
         if not name:
             self._lbl_cap_val.setText("")
@@ -363,7 +363,7 @@ class MockEquipDialog(QDialog):
 
         # 等级
         self._combo_level = AutoWidthComboBox()
-        from ....config import get_game_config
+        from ....core.config import get_game_config
         for lvl in sorted([c.level for c in get_game_config().get_level_configs()], reverse=True):
             self._combo_level.addItem(str(lvl), lvl)
         basic_layout.addRow(tr_label('等级'), self._combo_level)
@@ -633,8 +633,8 @@ class MockEquipDialog(QDialog):
             label.setToolTip("")
             group.setVisible(False)
             return
-        from ....config import get_game_config
         from ....core.affix_cultivation import estimate_stones
+        from ....core.config import get_game_config
 
         estimate = estimate_stones(
             affixes, self._stone_target_level(), game_config=get_game_config())
@@ -683,7 +683,7 @@ class MockEquipDialog(QDialog):
 
     def _refresh_weapon_types(self):
         """刷新武器类型下拉"""
-        from ....config import get_game_config
+        from ....core.config import get_game_config
         self._combo_weapon_type.clear()
         for wt in get_game_config().get_weapon_types():
             self._combo_weapon_type.addItem(wt, wt)
@@ -695,7 +695,7 @@ class MockEquipDialog(QDialog):
         模拟装备就是按所选等级现造的，所以首词条按该等级的生效范围过滤：
         115 不该再选得出 110 起已退役的首词条。
         """
-        from ....config import get_game_config
+        from ....core.config import get_game_config
         gc = get_game_config()
         part_name = self._combo_part.currentData()
         if not part_name:
@@ -714,7 +714,7 @@ class MockEquipDialog(QDialog):
         1. 武器类型过滤：武学增效词条只保留当前武器类型绑定的那条
         2. 部位过滤：只保留可出现在当前部位的词条
         """
-        from ....config import get_game_config
+        from ....core.config import get_game_config
         gc = get_game_config()
         all_normal = gc.get_normal_affix_names()
 
@@ -784,7 +784,7 @@ class MockEquipDialog(QDialog):
         改名，不靠重建下拉。
         """
         if self._is_real_development:
-            from ....config import get_game_config
+            from ....core.config import get_game_config
 
             game_config = get_game_config()
             self._sync_rows_for_level(self._get_level(), game_config)
@@ -805,7 +805,7 @@ class MockEquipDialog(QDialog):
 
     def _get_normal_affix_names(self) -> list[str]:
         """获取普通词条列表"""
-        from ....config import get_game_config
+        from ....core.config import get_game_config
         return get_game_config().get_normal_affix_names()
 
     def _is_right_side_part(self) -> bool:
@@ -822,7 +822,7 @@ class MockEquipDialog(QDialog):
         根据 default_school 排序：将包含流派名的分组提到最前。
         仅返回当前部位有合法词条的分组。
         """
-        from ....config import get_game_config
+        from ....core.config import get_game_config
         gc = get_game_config()
         # 获取指定技能增效分类的分组
         # "指定技能增效" 是 attributes.yaml 里 affix_caps 段的分类 key，
@@ -859,7 +859,7 @@ class MockEquipDialog(QDialog):
 
     def _get_dingyin_affixes_by_group(self, group_key: str) -> list[str]:
         """获取指定分组的定音词条列表（按当前部位过滤）"""
-        from ....config import get_game_config
+        from ....core.config import get_game_config
         gc = get_game_config()
         # "指定技能增效" 是 attributes.yaml 里 affix_caps 段的分类 key，
         # 裸中文的游戏配置数据，从不过 tr()，这里也不能过 tr()（同
@@ -883,7 +883,7 @@ class MockEquipDialog(QDialog):
 
     def _get_dingyin_affixes_filtered(self) -> list[str]:
         """获取当前部位的定音词条列表（按部位过滤，平铺）"""
-        from ....config import get_game_config
+        from ....core.config import get_game_config
         gc = get_game_config()
         all_dingyin = gc.get_dingyin_affix_names()
         part_name = self._combo_part.currentData()
@@ -970,7 +970,7 @@ class MockEquipDialog(QDialog):
         data = self._equip_data
         # 部位
         part_name = data.get("type", "")
-        from ....config import get_game_config
+        from ....core.config import get_game_config
         gc = get_game_config()
         type_to_group = gc.get_type_to_group()
         # 根据 type 找到对应的对话框部位选择
@@ -1051,7 +1051,7 @@ class MockEquipDialog(QDialog):
             self._spin_dingyin.setToolTip(tr("此装备没有可培养的定音词条"))
 
         current_level = int(self._equip_data.get("level") or 0)
-        from ....config import get_game_config
+        from ....core.config import get_game_config
         game_config = get_game_config()
         configs = sorted(
             game_config.get_level_configs(), key=lambda item: item.level)
@@ -1180,7 +1180,7 @@ class MockEquipDialog(QDialog):
         勾上承音），切到别的等阶只影响词条上限与传律石估算；真正能不能存由
         写入校验按承音规则判定，各按钮不会因此造出静默的非法状态。
         """
-        from ....config import get_game_config
+        from ....core.config import get_game_config
 
         levels = sorted(
             item.level for item in get_game_config().get_level_configs())
@@ -1267,7 +1267,7 @@ class MockEquipDialog(QDialog):
         """承音复选框：勾选即承音（带等级与数值截断），取消要按规则拦截。"""
         if not self._is_real_development or getattr(self, "_loading_chengyin", False):
             return
-        from ....config import get_game_config
+        from ....core.config import get_game_config
 
         game_config = get_game_config()
         if not checked:
@@ -1312,8 +1312,8 @@ class MockEquipDialog(QDialog):
 
     def _build_real_development_data(self) -> dict:
         """以扫描快照为基底，只覆盖允许养成的字段。"""
-        from ....config import get_game_config
         from ....core.affix_cap import affix_cap_value, affix_dict_cap_pct
+        from ....core.config import get_game_config
         from ....core.equip_parser.models import make_fingerprint
         from ....core.numbers import to_float
 
@@ -1438,7 +1438,7 @@ class MockEquipDialog(QDialog):
             self._lbl_dingyin_pct.setText("")
             self._dingyin_cap = 0.0
             return
-        from ....config import get_game_config
+        from ....core.config import get_game_config
         gc = get_game_config()
         level = self._get_level()
         caps_info = gc.get_affix_caps(level, name)
@@ -1518,7 +1518,7 @@ class MockEquipDialog(QDialog):
         if self._is_real_development:
             return self._build_real_development_data()
 
-        from ....config import get_game_config
+        from ....core.config import get_game_config
         gc = get_game_config()
 
         # 确定类型
@@ -1629,7 +1629,7 @@ class MockEquipDialog(QDialog):
         mode = self._get_affix_mode()
         if mode == _MODE_CUSTOM:
             return
-        from ....config import get_game_config
+        from ....core.config import get_game_config
         gc = get_game_config()
         level = self._get_level()
         can_fill_affixes = (

@@ -1,9 +1,9 @@
-from lvjiang.apps.yysls.config.auto_tuning_config import (
+from lvjiang.apps.yysls.core.config.tune_slots import DEFAULT_SLOTS
+from lvjiang.apps.yysls.core.tuning_rules.auto_tuning_config import (
     default_auto_tuning_config,
     load_user_auto_tuning_config,
     save_user_auto_tuning_config,
 )
-from lvjiang.apps.yysls.config.tune_slots import DEFAULT_SLOTS
 from lvjiang.core.config.wf_configs import set_wf_config
 from lvjiang.core.users.document import User, save_user_metadata
 

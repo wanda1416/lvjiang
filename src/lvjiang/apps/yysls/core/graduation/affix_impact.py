@@ -11,7 +11,6 @@ import copy
 from dataclasses import dataclass
 
 from .....i18n import tr
-from ...config.constants import STACK_MAX
 from ..affix_cap import affix_cap_ratio, affix_cap_value
 from ..combat.affix_rules import normal_affix_candidates
 from ..combat.combat_attrs import (
@@ -22,6 +21,7 @@ from ..combat.combat_attrs import (
     effective_equipped,
     map_affix_to_attr,
 )
+from ..config.constants import STACK_MAX
 from ..equip_validator import validate_combination_dict
 from ..numbers import to_float
 from .scoring import LoadoutScorer
@@ -343,7 +343,7 @@ def analyze_combined_affix_replacements(
     ``_suggestions`` 为兼容现有调用保留；联合候选会根据装备与配置重新生成。
     """
     if game_config is None:
-        from ...config import get_game_config
+        from ..config import get_game_config
         game_config = get_game_config()
 
     slots = tuple(dict.fromkeys(selected_slots))
@@ -479,7 +479,7 @@ def analyze_affix_impacts(
 ) -> AffixImpactReport:
     """计算当前配装可行的新增收益与实际词条扣除损失。"""
     if game_config is None:
-        from ...config import get_game_config
+        from ..config import get_game_config
         game_config = get_game_config()
 
     blocked_equipment = _blocked_equipment(equipped)

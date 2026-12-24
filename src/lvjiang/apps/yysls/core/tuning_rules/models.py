@@ -78,13 +78,13 @@ QUALITY_PARTS = ("武器", "环", "佩", "冠胄", "胸甲", "胫甲", "腕甲")
 
 def standard_affix_names() -> list[str]:
     """标准词条全集（普通词组 _aliases 并集，按 YAML 声明序）"""
-    from ...config import get_game_config
+    from ..config import get_game_config
     return get_game_config().get_normal_affix_names()
 
 
 def standard_playstyle_attrs() -> list[str]:
     """玩法属性候选（属性攻击词组的组名，通用置首）"""
-    from ...config import get_game_config
+    from ..config import get_game_config
     groups = get_game_config().get_alias_groups(ATTR_ATTACK_CATEGORY)
     names = list(groups.keys())
     if GENERIC_ATTR in names:
@@ -98,7 +98,7 @@ def specific_attr_names() -> list[str]:
 
     不含武器无相词条；用于非武器的具体属性枚举。
     """
-    from ...config import get_game_config
+    from ..config import get_game_config
     groups = get_game_config().get_alias_groups(ATTR_ATTACK_CATEGORY)
     return [s for name, names in groups.items()
             if name != GENERIC_ATTR for s in names]
@@ -111,7 +111,7 @@ def rule_affix_candidates() -> list[str]:
     动态词条插在无相词条之后（保持价值语境相邻；无相不在全集时
     追加末尾）。
     """
-    from ...config import get_game_config
+    from ..config import get_game_config
     names = list(standard_affix_names())
     groups = get_game_config().get_alias_groups(ATTR_ATTACK_CATEGORY)
     generic = groups.get(GENERIC_ATTR) or []
@@ -134,7 +134,7 @@ def dynamic_affix_map(attr: str, *, game_config=None,
     """
     if not attr or attr == GENERIC_ATTR:
         return {}
-    from ...config import get_game_config
+    from ..config import get_game_config
     groups = (game_config or get_game_config()).get_alias_groups(ATTR_ATTACK_CATEGORY)
     if attr not in groups:
         return {}

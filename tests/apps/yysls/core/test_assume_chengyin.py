@@ -6,8 +6,8 @@
 
 from __future__ import annotations
 
-from lvjiang.apps.yysls.config import get_game_config
 from lvjiang.apps.yysls.core.combat.combat_attrs import apply_hypothetical_caps
+from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.core.equip_parser.constants import ASSUME_CHENGYIN_KEY
 from lvjiang.apps.yysls.core.loadout.equipment_write import (
     WriteSource,

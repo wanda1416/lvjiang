@@ -5,9 +5,9 @@ import copy
 from collections import Counter, deque
 from dataclasses import dataclass, field
 
-from ...config.equipment_slots import SLOT_SPECS
 from ..affix_cap import affix_cap_value
 from ..combat.affix_rules import normal_affix_candidates
+from ..config.equipment_slots import SLOT_SPECS
 from ..equip_validator import (
     MAX_ATTRIBUTE_AFFIXES,
     MAX_DIVINE_AFFIXES,

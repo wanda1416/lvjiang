@@ -37,8 +37,8 @@ from ....core.equip_parser.dingyin_parser import (
     DINGYIN_TYPE_KEY,
     DINGYIN_TYPES,
 )
+from ....core.export.equipment_exchange import export_text, site_spec
 from ...events import EQUIPMENT_CHANGED, get_event_hub
-from ..equipment_exchange import export_text, site_spec
 from .batch_copy import BatchCopyMixin
 from .cards import _CompactEquipCard, _SlotCard
 from .mock_dialog import MockEquipDialog
@@ -329,7 +329,7 @@ class EquipStatusTab(_EquipFilterMixin, BatchCopyMixin, QWidget):
         advanced_filter_row.addWidget(lbl_level)
         self._level_filter = AutoWidthComboBox()
         self._level_filter.addItem(tr("全部"), "all")
-        from lvjiang.apps.yysls.config import get_game_config
+        from lvjiang.apps.yysls.core.config import get_game_config
         for lvl in sorted([c.level for c in get_game_config().get_level_configs()], reverse=True):
             self._level_filter.addItem(tr("≥{level}").format(level=lvl), str(lvl))
         self._level_filter.setSizeAdjustPolicy(
@@ -562,7 +562,7 @@ class EquipStatusTab(_EquipFilterMixin, BatchCopyMixin, QWidget):
 
     def _reload_display_params(self) -> None:
         """刷新前重读装备卡片展示参数：设置页改过字号/列数，刷新即生效。"""
-        from ....config.equip_display import load_equip_display
+        from ....core.config.equip_display import load_equip_display
 
         self._display_params = load_equip_display()
 
@@ -1070,7 +1070,7 @@ class EquipStatusTab(_EquipFilterMixin, BatchCopyMixin, QWidget):
 
     def _on_chengyin_merge(self):
         """汇总全部用户候选，确认后按用户迁移引用并删除旧快照。"""
-        from ....config import get_game_config
+        from ....core.config import get_game_config
         from .chengyin_merge_dialog import (
             ChengyinMergeDialog,
             load_user_chengyin_candidates,
@@ -1088,7 +1088,7 @@ class EquipStatusTab(_EquipFilterMixin, BatchCopyMixin, QWidget):
 
     def _merge_chengyin_selection(self, dialog):
         """执行当前选择并重读候选，合并成功或失败都保留确认窗口。"""
-        from ....config import get_game_config
+        from ....core.config import get_game_config
         from ....core.loadout import LoadoutRepository
         from .chengyin_merge_dialog import load_user_chengyin_candidates
 
@@ -1193,7 +1193,7 @@ class EquipStatusTab(_EquipFilterMixin, BatchCopyMixin, QWidget):
         is_mock = bool((equip_data.get("_extra") or {}).get("is_mock"))
         try:
             if is_mock:
-                from ....config import get_game_config
+                from ....core.config import get_game_config
                 new_type = result.get("type", "")
                 new_group_key = (
                     get_game_config().get_type_to_group()
@@ -1216,7 +1216,7 @@ class EquipStatusTab(_EquipFilterMixin, BatchCopyMixin, QWidget):
         if not user_name:
             return None
         try:
-            from ....config import get_game_config
+            from ....core.config import get_game_config
             from ....core.loadout import LoadoutRepository
 
             plan = LoadoutRepository(user_name).load().active_plan
@@ -1237,7 +1237,7 @@ class EquipStatusTab(_EquipFilterMixin, BatchCopyMixin, QWidget):
         user_name = self._host.active_user_name()
         if not user_name:
             return ""
-        from ....config import get_game_config
+        from ....core.config import get_game_config
         from ....core.loadout import LoadoutRepository
         try:
             return LoadoutRepository(user_name).load().active_school(
@@ -1251,7 +1251,7 @@ class EquipStatusTab(_EquipFilterMixin, BatchCopyMixin, QWidget):
         open_build_calculator(self._host, self)
 
     def _update_build_import_button(self):
-        from ....config.builds import BuildRepository
+        from ....core.loadout.builds import BuildRepository
         reason = ""
         if self._inv is None or not self._host.active_user_name():
             reason = tr("请先选择用户和备战方案")
@@ -1294,7 +1294,7 @@ class EquipStatusTab(_EquipFilterMixin, BatchCopyMixin, QWidget):
             return
 
         # 确定分组 key（使用全局映射）
-        from ....config import get_game_config
+        from ....core.config import get_game_config
         equip_type = result.get("type", "")
         group_key = get_game_config().get_type_to_group().get(equip_type, "ring")
 
@@ -1346,7 +1346,7 @@ class EquipStatusTab(_EquipFilterMixin, BatchCopyMixin, QWidget):
         if not result:
             return
 
-        from ....config import get_game_config
+        from ....core.config import get_game_config
         equip_type = result.get("type", "")
         gk = get_game_config().get_type_to_group().get(equip_type, "ring")
 

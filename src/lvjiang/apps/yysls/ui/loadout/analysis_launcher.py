@@ -19,8 +19,8 @@ from .....i18n import tr
 
 def analysis_dependencies():
     """集中解析词条分析依赖，便于在不打开对话框时验证导入路径。"""
-    from ...config import get_game_config
     from ...core.combat.equipment import EquipmentInventory
+    from ...core.config import get_game_config
     from ...core.graduation.affix_impact import (
         analyze_affix_impacts,
         analyze_combined_affix_replacements,
@@ -109,7 +109,7 @@ class GraduationAnalysisLauncher:
             equipped = inventory.equipped
             plan = inventory.active_plan
             plan_id = inventory.active_plan_id
-            from ...config.analysis_settings import (
+            from ...core.graduation.analysis_settings import (
                 get_graduation_analysis_settings,
                 set_graduation_analysis_settings,
             )

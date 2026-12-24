@@ -14,7 +14,7 @@ def _plan_base_attr_target(username: str, plan) -> tuple[str, str]:
     命名和流派解析只写这一份：查询「是否已存在」与实际写入必须问同一个目标，
     分开写迟早出现「查到不存在、写进另一个名字」。
     """
-    from ...config import get_game_config
+    from ...core.config import get_game_config
     from ...core.loadout import resolve_school
 
     school = resolve_school(plan.main_martial_art, plan.sub_martial_art,
@@ -40,7 +40,7 @@ def _has_scanned_base_attrs(
     解析不出唯一方案、武学对不上或流派解析失败时一律返回 false——查询的用途
     是「要不要跳过扫描」，拿不准就别跳过，让后续写入按自己的规则报错。
     """
-    from ...config import get_play_styles
+    from ...core.attr_model.play_styles import get_play_styles
     from ...core.loadout import LoadoutRepository
 
     username = str(getattr(_engine, "run_username", "") or "")
@@ -77,12 +77,13 @@ def _has_scanned_base_attrs(
 )
 def _save_scanned_base_attrs(_engine, prefill: dict) -> str:
     """Silently store the real base values for the bound plan's school/playstyle."""
-    from ...config import get_game_config, save_play_style
+    from ...core.attr_model.play_styles import save_play_style
     from ...core.combat.base_attribute_ingest import (
         derive_base_attributes,
         stored_base_fields,
     )
     from ...core.combat.combat_attrs import COMBAT_ATTR_FIELDS, CombatAttributes
+    from ...core.config import get_game_config
     from ...core.graduation.context import gongjue_attrs
     from ...core.loadout import LoadoutRepository
 

@@ -217,7 +217,7 @@ def _resolve_playstyle_refs(names: list, switches: dict | None = None) -> dict:
     增伤这类**判定口径**，属于规则的事，不该写进公共玩法定义。同一个玩法在
     不同规则下可以绑不同开关，甚至不绑。
     """
-    from ...config import get_game_config
+    from ..config import get_game_config
 
     registry = get_game_config().get_playstyles()
     resolved: dict = {}

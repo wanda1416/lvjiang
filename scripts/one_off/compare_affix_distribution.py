@@ -105,7 +105,7 @@ def build_cases(cfg: dict, templates: dict) -> list[dict]:
 
 
 def run_pc(cases: list[dict], templates: dict) -> list[dict]:
-    from lvjiang.apps.yysls.config import get_game_config
+    from lvjiang.apps.yysls.core.config import get_game_config
     from lvjiang.apps.yysls.core.loadout.affix_distribution import distribute_affixes
 
     gc = get_game_config()
@@ -245,7 +245,7 @@ def compare(pc: list[dict], web: list[dict]) -> int:
 
 def load_real_cases(path: Path, cfg: dict) -> tuple[list[dict], dict]:
     """从本机真实方案构造输入：counts 用 PC 的 distribution_counts（含本属折叠）。"""
-    from lvjiang.apps.yysls.config import get_game_config
+    from lvjiang.apps.yysls.core.config import get_game_config
     from lvjiang.apps.yysls.core.loadout.affix_distribution import distribution_counts
 
     gc = get_game_config()

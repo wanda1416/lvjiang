@@ -16,8 +16,8 @@ from loguru import logger
 
 from .....core.config.resolver import ConfigResolver, get_resolver
 from .....i18n import tr
-from ...config import get_game_config
 from ..combat.combat_attrs import CombatAttributes
+from ..config import get_game_config
 from .builtin import (
     dimension_effects,
     equipment_base_effect,

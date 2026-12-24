@@ -328,7 +328,7 @@ def test_plan_candidates_are_intersection_of_part_and_rule_pool(monkeypatch):
     ("破竹", 110, "环", "ring"),
 ])
 def test_native_attack_search_and_transmute_use_real_names(attr, level, kind, slot):
-    from lvjiang.apps.yysls.config import get_game_config
+    from lvjiang.apps.yysls.core.config import get_game_config
 
     evaluator = _bare_evaluator()
     evaluator._game_config = get_game_config()
@@ -481,7 +481,7 @@ def test_transmute_branch_can_rescue_candidate_without_mutating_source(
 ])
 def test_required_qishu_affix_follows_candidate_level(
         monkeypatch, requirement, slot, level, merged):
-    from lvjiang.apps.yysls.config import get_game_config
+    from lvjiang.apps.yysls.core.config import get_game_config
 
     evaluator = _bare_evaluator()
     evaluator._game_config = gc = get_game_config()
@@ -590,7 +590,7 @@ def test_candidate_maximum_applies_all_three_assumptions(monkeypatch):
 
 def test_candidate_maximum_keeps_current_season_native_equipment_native():
     """同等级承音只属于最优组合分支，不得污染智能调律的三满静态值。"""
-    from lvjiang.apps.yysls.config import get_game_config
+    from lvjiang.apps.yysls.core.config import get_game_config
 
     evaluator = _bare_evaluator()
     evaluator._game_config = get_game_config()

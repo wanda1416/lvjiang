@@ -21,7 +21,7 @@ from PyQt6.QtWidgets import (
 
 from .....i18n import tr
 from .....ui.widgets.theme import get_theme_manager
-from ...config.tune_slots import SLOT_LABELS
+from ...core.config.tune_slots import SLOT_LABELS
 from ...core.tuning_rules import RATING_LABELS
 from .result_card import TuningResultCard
 from .result_store import (

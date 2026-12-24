@@ -20,7 +20,7 @@ from lvjiang.ui.widgets.layout_helpers import config_field_card, fit_combo_to_co
 
 from .....i18n import tr
 from .....ui.widgets.button_styles import apply_dialog_button_box_style
-from ...config import GameConfigManager
+from ...core.config import GameConfigManager
 from ...core.loadout import (
     LoadoutPlan,
     matches_school_arts,

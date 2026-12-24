@@ -4,11 +4,11 @@ import copy
 import pytest
 from PyQt6.QtWidgets import QMessageBox
 
-from lvjiang.apps.yysls.config import get_game_config
-from lvjiang.apps.yysls.config.builds import BuildDefinition, BuildRepository
 from lvjiang.apps.yysls.core.combat.combat_attrs import apply_hypothetical_caps
+from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.core.graduation.scoring import equipment_attrs
 from lvjiang.apps.yysls.core.loadout.build_import import import_build, materialize_build
+from lvjiang.apps.yysls.core.loadout.builds import BuildDefinition, BuildRepository
 from lvjiang.apps.yysls.core.loadout.repository import LoadoutRepository
 from lvjiang.apps.yysls.ui.loadout.build_import import BuildImportDialog
 from lvjiang.core.config.resolver import ConfigResolver

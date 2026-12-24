@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 import lvjiang.apps.yysls.core.loadout.repository as repository_module
-from lvjiang.apps.yysls.config import get_game_config
+from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.core.loadout import LoadoutRepository, resolve_school
 
 

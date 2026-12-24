@@ -87,7 +87,8 @@ class PlayStyleDialogMixin(_CombatMixinBase):
             )
             return
 
-        from ....config import get_game_config, get_play_styles
+        from ....core.attr_model.play_styles import get_play_styles
+        from ....core.config import get_game_config
         gc = get_game_config()
         school_attr = gc.get_school_attr(school)
 
@@ -161,7 +162,8 @@ class PlayStyleDialogMixin(_CombatMixinBase):
                 )
             return
 
-        from ....config import PRESET_REF_PREFIX, get_play_styles
+        from ....core.attr_model.base_attributes import PRESET_REF_PREFIX
+        from ....core.attr_model.play_styles import get_play_styles
         if name.startswith(PRESET_REF_PREFIX):
             msg = tr("基础属性名称不能以 {prefix} 开头").format(prefix=PRESET_REF_PREFIX)
             if workflow_triggered:
@@ -295,8 +297,9 @@ class PlayStyleDialogMixin(_CombatMixinBase):
 
     def _save_play_style(self, school: str, name: str, base_attrs: CombatAttributes):
         """保存基础属性到 session 配置（仅保存允许的字段）。"""
-        from ....config import get_game_config, save_play_style
+        from ....core.attr_model.play_styles import save_play_style
         from ....core.combat.base_attribute_ingest import stored_base_fields
+        from ....core.config import get_game_config
         gc = get_game_config()
         school_attr = gc.get_school_attr(school)
         play_style_data = stored_base_fields(school_attr or "", base_attrs)

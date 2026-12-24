@@ -96,7 +96,7 @@ PC 端写系统临时目录（写完立刻由 `import_history` 读掉）。按�
 | `flow_schedule/`（`workspaces/`、`presets/`、`flow.db`、`schedule.json`） | 任务调度插件工作台、预设与运行态 | `plugins/flow_schedule/core/store.py` | 归属 `flow_schedule` 插件目录（`plugin_data_dir("flow_schedule")`）；`schedule.json` 与 `*.db` 不入库 |
 | `screenshots/{布局}/{场景}(__{视图}).(png|webp)` | 布局参考截图 | `core/layout/screenshots.py` | 目录体积第一大项，删掉重截即可 |
 | `_cache/feedback-qrcode.jpg` | 交流群二维码缓存 | `core/qrcode/group.py` | 可重建，缺失时从站点拉取；客户端目录不可写时退到系统临时目录 |
-| `yysls/{play_styles,graduations,attr_loadout,attr_derivations}.json` + `_meta.json` | 燕云插件的会话文档 | `apps/yysls/config/session_node.py` | 归属 `yysls` 插件目录（`plugin_data_dir("yysls")`）；`DocumentDirectoryStore` storage v1 |
+| `yysls/{play_styles,graduations,attr_loadout,attr_derivations}.json` + `_meta.json` | 燕云插件的会话文档 | `apps/yysls/core/config/session_node.py` | 归属 `yysls` 插件目录（`plugin_data_dir("yysls")`）；`DocumentDirectoryStore` storage v1 |
 | `<plugin_id>/` | 任意内置/外置/第三方插件的私有运行态目录 | `core/paths.py` `plugin_session_dir` / `runtime/plugins` `plugin_data_dir` | 统一入口，与 `system/<id>`、`local/<id>` 三层同名对称；禁止命中 `RESERVED_PLUGIN_SESSION_IDS` |
 
 ## 六、缓存目录 `_cache`

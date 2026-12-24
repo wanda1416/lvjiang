@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ...config.equipment_slots import EQUIPMENT_SLOTS
+from ..config.equipment_slots import EQUIPMENT_SLOTS
 from ..equip_parser.dingyin_parser import has_normal_dingyin
 
 #: 非武器分组 → 槽位；武器按方案武器类型分配，不在此表。

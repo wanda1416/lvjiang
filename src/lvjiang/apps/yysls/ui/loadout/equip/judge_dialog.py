@@ -24,9 +24,9 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from lvjiang.apps.yysls.config import get_game_config
 from lvjiang.apps.yysls.core.affix_cap import affix_cap_value
 from lvjiang.apps.yysls.core.combat.affix_rules import normal_affix_candidates
+from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.core.equip_parser.constants import WEAPON_TYPES
 from lvjiang.apps.yysls.core.equip_parser.models import Affix, EquipmentData
 from lvjiang.apps.yysls.core.evaluator import (
@@ -354,7 +354,7 @@ class EquipJudgeTestDialog(QDialog):
     @staticmethod
     def _load_session_tuning() -> tuple[dict, dict]:
         """读取当前用户保存的规则配置与全局开关作为初值。"""
-        from ....config.auto_tuning_config import (
+        from ....core.tuning_rules.auto_tuning_config import (
             active_username,
             load_user_auto_tuning_config,
         )
@@ -429,7 +429,7 @@ class EquipJudgeTestDialog(QDialog):
             return
 
         # 加载基础规则组
-        from ....config.auto_tuning_config import (
+        from ....core.tuning_rules.auto_tuning_config import (
             active_username,
             load_user_auto_tuning_config,
         )

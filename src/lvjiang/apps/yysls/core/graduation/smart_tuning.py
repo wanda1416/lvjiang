@@ -16,11 +16,11 @@ from typing import Callable
 
 from loguru import logger
 
-from ...config import get_game_config
-from ...config.tune_slots import SLOT_LABELS
 from ..affix_cap import affix_cap_value
 from ..combat.affix_rules import normal_affix_candidates
 from ..combat.combat_attrs import CombatAttributes
+from ..config import get_game_config
+from ..config.tune_slots import SLOT_LABELS
 from ..equip_validator import validate_combination_dict
 from ..loadout import EQUIPMENT_SLOTS, LoadoutRepository
 from ..loadout.models import COMBAT_TYPE_PVP

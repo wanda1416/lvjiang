@@ -38,7 +38,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from lvjiang.apps.yysls.config import LevelConfig, get_game_config
+from lvjiang.apps.yysls.core.config import LevelConfig, get_game_config
 from lvjiang.ui.widgets.button_styles import (
     apply_button_style,
     apply_compact_button_style,

@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pytest
 
-from lvjiang.apps.yysls.config import get_game_config
-from lvjiang.apps.yysls.config.base_attributes import get_base_attribute_preset
+from lvjiang.apps.yysls.core.attr_model.base_attributes import get_base_attribute_preset
+from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.core.graduation.scoring import equipment_attrs
 
 #: 流派 → (最小外功, 最大外功, 精准率, 会心率, 会意率)；三率是抗性前的原始值。

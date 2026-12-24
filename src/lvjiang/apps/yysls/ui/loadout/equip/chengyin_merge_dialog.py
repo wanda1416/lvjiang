@@ -20,7 +20,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from lvjiang.apps.yysls.config.models import LevelConfig
+from lvjiang.apps.yysls.core.config.models import LevelConfig
 from lvjiang.apps.yysls.core.loadout import (
     ChengyinMergeCandidate,
     LoadoutRepository,

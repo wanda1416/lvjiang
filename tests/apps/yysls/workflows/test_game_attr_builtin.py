@@ -8,7 +8,7 @@ import pytest
 
 # 导入以注册内置函数
 import lvjiang.apps.yysls.workflows.builtins.game_attr  # noqa: F401
-from lvjiang.apps.yysls import config as yysls_config
+from lvjiang.apps.yysls.core import config as yysls_config
 from lvjiang.workflows.builtins import get_function
 
 

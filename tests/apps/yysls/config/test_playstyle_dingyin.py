@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import pytest
 
-from lvjiang.apps.yysls.config import get_game_config
 from lvjiang.apps.yysls.core.combat.combat_attrs import apply_hypothetical_caps
+from lvjiang.apps.yysls.core.config import get_game_config
 
 
 @pytest.fixture

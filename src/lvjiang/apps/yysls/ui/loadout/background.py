@@ -7,7 +7,12 @@
   ``cancelled`` 让界面复位；
 - 失败统一走 ``failed(message)``；
 - 进度是线程共享的三个计数（evaluated / total / message），由主线程定时轮询后
-  以 ``progress`` 信号发出，后台线程不碰任何 Qt 控件。
+  以 ``progress`` 信号发出，后台线程不碰任何 Qt 控件；轮询间隔同时是进度节流，
+  避免高频计算为每次计数更新向主线程投递一次队列事件。
+
+执行委托给宿主 ``ui.async_ops.AsyncTaskScope``（底层 ``core.tasks`` 通道池），
+默认走 ``compute`` 通道，避免 CPU 密集计算占用网络通道；窗口/对话框销毁时由
+作用域自动取消在途任务，并带有 ``sip.isdeleted`` 防护。
 """
 from __future__ import annotations
 
@@ -15,8 +20,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from loguru import logger
-from PyQt6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, pyqtSignal
+from PyQt6.QtCore import QObject, QTimer, pyqtSignal
+
+from lvjiang.ui.async_ops import AsyncTaskScope, CancelToken
 
 
 @dataclass
@@ -39,28 +45,6 @@ class JobContext:
 JobFn = Callable[[JobContext], Any]
 
 
-class _JobSignals(QObject):
-    finished = pyqtSignal(int, object, object)  # generation, result, error
-
-
-class BackgroundJob(QRunnable):
-    def __init__(self, generation: int, fn: JobFn, context: JobContext) -> None:
-        super().__init__()
-        self.signals = _JobSignals()
-        self._generation = generation
-        self._fn = fn
-        self._context = context
-
-    def run(self) -> None:  # type: ignore[override]
-        try:
-            result = self._fn(self._context)
-        except Exception as exc:  # noqa: BLE001 - 经信号回主线程处理
-            logger.exception("后台任务失败")
-            self.signals.finished.emit(self._generation, None, exc)
-            return
-        self.signals.finished.emit(self._generation, result, None)
-
-
 class JobController(QObject):
     """一个界面区域的后台任务控制器：同一时间只认最新一次 start。"""
 
@@ -70,8 +54,12 @@ class JobController(QObject):
     progress = pyqtSignal(int, int, str)   # evaluated, total, message
 
     def __init__(self, parent: QObject | None = None, *,
-                 poll_interval_ms: int = 0) -> None:
+                 poll_interval_ms: int = 0, lane: str = "compute") -> None:
         super().__init__(parent)
+        owner = parent if isinstance(parent, QObject) else self
+        self._scope = AsyncTaskScope(owner)
+        self._key = "job"
+        self._lane = lane
         self._generation = 0
         self._cancelled = False
         self._running = False
@@ -102,17 +90,25 @@ class JobController(QObject):
         self._running = True
         progress = JobProgress()
         self._progress = progress
-        context = JobContext(
-            is_cancelled=lambda: self._cancelled or generation != self._generation,
-            progress=progress,
+
+        def run(token: CancelToken):
+            context = JobContext(
+                is_cancelled=(
+                    lambda: token.is_cancelled
+                    or self._cancelled
+                    or generation != self._generation
+                ),
+                progress=progress,
+            )
+            return fn(context)
+
+        self._scope.run_cancellable(
+            run,
+            key=self._key,
+            lane=self._lane,
+            on_success=lambda result: self._on_job_finished(generation, result, None),
+            on_error=lambda error: self._on_job_finished(generation, None, error),
         )
-        job = BackgroundJob(generation, fn, context)
-        # 信号从后台线程发出，QueuedConnection 保证槽在主线程执行
-        job.signals.finished.connect(  # type: ignore[call-arg]
-            self._on_job_finished, Qt.ConnectionType.QueuedConnection)
-        pool = QThreadPool.globalInstance()
-        assert pool is not None
-        pool.start(job)
         if self._timer is not None:
             self._timer.start()
         return generation
@@ -122,6 +118,7 @@ class JobController(QObject):
             return
         self._cancelled = True
         self._running = False
+        self._scope.cancel_key(self._key)
         if self._timer is not None:
             self._timer.stop()
         self.cancelled.emit()
@@ -130,6 +127,7 @@ class JobController(QObject):
         """静默作废在途任务（用户/方案切换）：不发 cancelled。"""
         self._generation += 1
         self._running = False
+        self._scope.cancel_key(self._key)
         if self._timer is not None:
             self._timer.stop()
 

@@ -4,7 +4,6 @@ from copy import deepcopy
 
 import pytest
 
-from lvjiang.apps.yysls.config import get_game_config
 from lvjiang.apps.yysls.core.combat.attribute_sources import (
     build_attribute_source_report,
 )
@@ -13,6 +12,7 @@ from lvjiang.apps.yysls.core.combat.combat_attrs import (
     GraduationAttrContext,
     fold_wuxiang_pen,
 )
+from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.core.graduation.assumptions import Assumptions
 from lvjiang.apps.yysls.core.graduation.scoring import equipment_attrs, graduation_input
 

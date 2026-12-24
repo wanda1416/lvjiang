@@ -59,7 +59,7 @@
 
 配置策略写在清单 `[config_policy]`：`protected_lists`、`registry_lists`、
 `versioned_files`、`versioned_dirs`。需要引用 Python 常量时，另挂
-`entrypoints.config_policy = ".config.merge_policy:register"`，宿主把
+`entrypoints.config_policy = ".runtime.assembly.config_policy:register"`，宿主把
 `ConfigPolicyRegistrar` 传给这个函数。导入模块本身不会登记。
 
 `core.config.resolver` 是 system/local 两层配置的唯一读写入口（`src/lvjiang/core/config/resolver.py`）。
@@ -160,24 +160,13 @@ local 只存 `__added__` / `__removed__` / `__order__` 增量）、哪些列表�
   数据用途披露，以及配置重载回调、离线会话文件和调律历史回传通道（`history.channels`，
   数据库是 `tuning_history.db`）。`[ui]` 注入左侧「调律」Tab、右侧「备战方案」「调律管理」
   Tab、菜单与装备品阶主题样式。
-- **配置声明**：`entrypoints.config_policy` 指向 `src/lvjiang/apps/yysls/config/merge_policy.py`
+- **配置声明**：`entrypoints.config_policy` 指向 `src/lvjiang/apps/yysls/runtime/assembly/config_policy.py`
   的 `register`（清单表格表达不了那里引用的 Python 常量）。该函数登记
   `yysls/game_config/equipment.yaml` 的 `weapon_types`、seasons 的等级/赛季列表为受保护列表；
   把 `yysls/game_config/*.yaml`、`yysls/tune_config.yaml`、`yysls/gear_sets/`、
   `yysls/tuning_rules/`、`yysls/base_groups/`、`yysls/graduation/` 登记为可在线下发的
   版本化文件/目录。毕业率模型的身份写在文件自身（schema_version + 流派/方案/等级/版本），
   发现层按 schema 过滤，不另设方案名清单。
-- **Agent 文档布局**：`src/lvjiang/apps/yysls/core/agent/documents.py` 声明
-  `DOCUMENT_DIRECTORIES = ("10-domain", "30-design", "40-reference", "60-guide", "70-agent")`（经 `categories` 映射维持对外逻辑分类键 `10-game` / `30-architecture` / `60-userguide` / `70-agent`）、
-  稳定别名表 `AGENT_DOCUMENTS`（如 `entry`、`tool-schema`）与 `AGENT_DOCUMENT_LAYOUT`。
-  该声明同时是发行文档收录范围的唯一来源（见 `docs/00-meta/01-doc-standard.md`）。
-- **Agent 工具装配**：`src/lvjiang/apps/yysls/core/agent/catalog.py` 的 `tool_catalog`
-  把 `AgentService`（`src/lvjiang/apps/yysls/core/agent/service.py`，经
-  `ConfigResolver.resolve_read` 读配置、`DocumentDirectoryStore` 管生成结果）的只读/操作
-  方法与文档工具 `list_docs` / `read_doc` / `search_docs` 组装成一个目录。
-  `src/lvjiang/apps/yysls/ui/tuning/agent_page.py` 在用户启动 MCP 服务时用该目录构建
-  本地 MCP 服务器，文档源由 `core.ai.agent_docs.AgentDocuments` 按 `AGENT_DOCUMENT_LAYOUT`
-  从 `PROJECT_ROOT/docs` 读取（打包态随包文档、源码检出态直读仓库），并提供
-  `lvjiang://docs/{doc_id}` 资源与工具 schema 回填。
-- **运行前校验**：`src/lvjiang/apps/yysls/core/agent/launch.py` 的 `prepare_tuning` 负责把
-  UI 与 Agent 共用的调律运行配置校验、冻结为 `TuningRunContext`，UI 与 Agent 消费同一契约。
+- **运行前校验**：`src/lvjiang/apps/yysls/workflows/implementations/tuning/launch.py` 的 `prepare_tuning` 负责把
+  UI 与外部 Agent 插件共用的调律运行配置校验、冻结为 `TuningRunContext`，消费同一契约。
+  Agent/MCP 能力已拆到外置插件 `plugins/mcp_server`，插件内不再保留 `core/agent` 模块。

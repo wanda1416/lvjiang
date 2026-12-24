@@ -189,7 +189,7 @@ def _validate_slots(slots: list[tuple[int, Affix]],
     首词条（affix_1）不参与 1-4 的组合判定，但必须属于对应部位的首词条池。
     定音完全不参与本函数。
     """
-    from ..config import get_game_config
+    from .config import get_game_config
     gc = get_game_config()
     attack_cat, divine_cats = _categories()
     reasons: list[IllegalReason] = []

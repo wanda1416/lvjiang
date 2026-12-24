@@ -45,18 +45,12 @@ from .....ui.widgets.button_styles import (
 from .....ui.widgets.layout_helpers import fit_combo_to_contents
 from .....ui.widgets.misc import strip_focus_rect
 from .....ui.widgets.theme import current_tokens
-from ...config import get_game_config
-from ...config.builds import (
-    BuildDefinition,
-    BuildRepository,
-    check_requirements,
-    new_build_id,
-)
-from ...config.equipment_slots import SLOT_SPECS
 from ...core.affix_cap import affix_cap_value
 from ...core.combat.affix_rules import normal_affix_candidates
 from ...core.combat.combat_attrs import apply_hypothetical_caps
 from ...core.combat.equipment_sets import LEFT_SET_SLOTS
+from ...core.config import get_game_config
+from ...core.config.equipment_slots import SLOT_SPECS
 from ...core.graduation.context import PlanScoringContext, gongjue_attrs
 from ...core.graduation.scoring import LoadoutScorer
 from ...core.loadout.affix_distribution import (
@@ -68,6 +62,12 @@ from ...core.loadout.affix_distribution import (
     native_name,
 )
 from ...core.loadout.affix_swap import swap_affixes
+from ...core.loadout.builds import (
+    BuildDefinition,
+    BuildRepository,
+    check_requirements,
+    new_build_id,
+)
 from ...core.tuning_rules import get_tuning_rule_manager
 from ...core.tuning_rules.models import dynamic_affix_map
 
@@ -1259,7 +1259,7 @@ class BuildListPanel(QWidget):
 
 def open_build_calculator(host, parent):
     """只在打开时读取角色上下文；后续模拟不跟随外部用户/方案切换。"""
-    from ...config import format_base_attribute_label
+    from ...core.attr_model.base_attributes import format_base_attribute_label
     from ...core.combat.equipment import EquipmentInventory
     from ...core.graduation.context import PlanContextError
 

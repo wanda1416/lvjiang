@@ -1,7 +1,7 @@
 # 装备数据外部交换格式（V2）
 
 本文记录律匠把装备数据导出到 `yysls.leoq7.com` 时使用的 V2 传输格式。
-实现位于 `src/lvjiang/apps/yysls/ui/loadout/leoq7_export.py`，入口为 `export_leoq7()`。
+实现位于 `src/lvjiang/apps/yysls/core/export/leoq7_export.py`，入口为 `export_leoq7()`。
 
 该格式只用于外部数据交换，不是律匠本地仓储的备份格式，也不定义毕业率计算语义。
 律匠自身的毕业率计算见 [毕业率计算引擎](../README.md)。
@@ -99,6 +99,6 @@ XOR 密钥与步进公式见 `leoq7_export.py` 的 `_encode_transfer()`。
 - 模拟装备不导出；
 - OCR 无法确定装备类型或词条数值时，相应装备或词条会被跳过。
 
-"哪些装备参与导出"由 `apps/yysls/ui/loadout/equipment_exchange.py` 的
+"哪些装备参与导出"由 `apps/yysls/core/export/equipment_exchange.py` 的
 `iter_export_entries()` 统一收集，本格式与兵鉴格式共用这一份范围定义，避免两个
 站点看到的装备集合不一致。

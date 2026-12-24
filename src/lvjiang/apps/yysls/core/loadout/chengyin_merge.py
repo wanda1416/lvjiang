@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from itertools import combinations
 
-from ...config.models import LevelConfig
+from ..config.models import LevelConfig
 from ..equip_parser.dingyin_parser import has_any_dingyin
 
 _EPSILON = 1e-6

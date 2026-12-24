@@ -20,8 +20,8 @@ import yaml
 
 pytest.importorskip("PyQt6.QtWidgets")
 
-from lvjiang.apps.yysls.config import game_config_loader
-from lvjiang.apps.yysls.config.game_config_files import (
+from lvjiang.apps.yysls.core.config import game_config_loader
+from lvjiang.apps.yysls.core.config.game_config_files import (
     load_game_config,
     save_game_config,
 )

@@ -27,7 +27,7 @@ from lvjiang.ui.widgets.layout_helpers import (
 )
 
 from .....i18n import tr, tr_label
-from ...config import get_game_config
+from ...core.config import get_game_config
 from .order_list import DragOrderListWidget, reorder_mapping
 
 _ATTRS_REL = "yysls/game_config"
@@ -106,7 +106,7 @@ class MartialArtPanel(QWidget):
     def _load_data(self) -> None:
         if not self._external_data:
             try:
-                from ...config.game_config_files import load_game_config
+                from ...core.config.game_config_files import load_game_config
                 self._data = load_game_config()
             except Exception as exc:  # noqa: BLE001
                 logger.error(f"加载配置失败: {exc}")
@@ -126,7 +126,7 @@ class MartialArtPanel(QWidget):
             self._on_changed()
             return
         try:
-            from ...config.game_config_files import save_game_config
+            from ...core.config.game_config_files import save_game_config
             save_game_config(self._data)
             get_game_config().reload()
         except Exception as exc:  # noqa: BLE001

@@ -23,7 +23,6 @@ from pathlib import Path
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO_ROOT / "src"))
 
-from lvjiang.apps.yysls.config import get_game_config  # noqa: E402
 from lvjiang.apps.yysls.core.affix_cap import (  # noqa: E402
     affix_dict_cap_pct,
     equip_affix_cap_pcts,
@@ -33,6 +32,7 @@ from lvjiang.apps.yysls.core.combat.combat_attrs import (  # noqa: E402
     GraduationAttrContext,
     apply_hypothetical_caps,
 )
+from lvjiang.apps.yysls.core.config import get_game_config  # noqa: E402
 from lvjiang.apps.yysls.core.graduation import (  # noqa: E402
     get_graduation_calculator,
 )

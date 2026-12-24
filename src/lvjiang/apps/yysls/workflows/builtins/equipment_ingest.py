@@ -108,7 +108,7 @@ def _ensure_scanned_loadout(
     _engine, name: str, main_art: str, sub_art: str,
 ) -> dict[str, str | bool]:
     """Match a game plan by name, or create it without changing the active plan."""
-    from ...config import get_game_config
+    from ...core.config import get_game_config
     from ...core.loadout import resolve_school
     from ...core.loadout.models import COMBAT_TYPE_PVE, COMBAT_TYPE_PVP
 
@@ -264,7 +264,7 @@ def _notify_equipment_changed(_engine) -> None:
 def _write_bag_item(_engine, group_key: str, equip_dict: dict) -> str:
     if not isinstance(equip_dict, dict):
         raise ValueError("装备数据必须是字典")
-    from ...config import get_game_config
+    from ...core.config import get_game_config
     expected = get_game_config().get_type_to_group().get(equip_dict.get("type", ""))
     if expected and expected != group_key:
         raise ValueError(f"装备类型与分组不匹配: {group_key} != {expected}")
@@ -331,7 +331,7 @@ def _set_scanned_loadout_gongjue(_engine, gongjue: str, detail: str) -> str:
     if len(levels) != 1:
         raise ValueError("弓玦详情未能唯一识别「生效等级」，拒绝写入方案")
     level = int(levels[0])
-    from ...config import get_game_config
+    from ...core.config import get_game_config
     if get_game_config().get_gongjue_bonus(gongjue, level) is None:
         raise ValueError(f"弓玦 {gongjue} 的 {level} 级加成尚未配置，拒绝写入方案")
     plan_id = _engine.context.get("_bound_loadout_plan_id")

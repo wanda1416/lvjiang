@@ -17,8 +17,6 @@ from typing import Any, Callable
 
 from loguru import logger
 
-from ...config import get_game_config
-from ...config.equipment_slots import EQUIPMENT_SLOTS
 from ..affix_cap import affix_cap_value
 from ..combat.combat_attrs import (
     BONUS_PERCENT_FIELDS,
@@ -36,6 +34,8 @@ from ..combat.combat_attrs import (
     max_stack_affixes,
 )
 from ..combat.equipment_sets import LEFT_SET_SLOTS, equipment_set_bonus
+from ..config import get_game_config
+from ..config.equipment_slots import EQUIPMENT_SLOTS
 from ..equip_parser.constants import ASSUME_CHENGYIN_KEY
 from .assumptions import Assumptions
 from .graduation_program import ProgramRuntime
@@ -121,7 +121,7 @@ def _apply_overlay_assumptions(
 
     if assumptions_spec.simulate_transmute:
         # 资格按原始装备判断、数值按虚拟副本状态取，与备战方案面板同口径。
-        from ...config import get_game_config
+        from ..config import get_game_config
         from ..loadout.transmute import project_transmute_targets
 
         before_affixes = _normal_affix_values(virtual)
@@ -155,7 +155,7 @@ def build_candidate_variants(
     额外派生一个承音分支；该分支只拉满普通词条，定音仍由 ``full_dingyin``
     独立决定。
     """
-    from ...config import get_game_config
+    from ..config import get_game_config
 
     if assumptions is None:
         assumptions = Assumptions(
@@ -917,7 +917,7 @@ def _build_stack_arrays(
     除以 100），抗性在累加之后统一施加，所以扣减是线性的。方案不读该输入时
     维度不存在，直接忽略。
     """
-    from ...config import get_game_config
+    from ..config import get_game_config
     gc = get_game_config()
     result: list[list[dict[str, tuple[int, float]]]] = []
     for equips in slot_equip_arrays:
@@ -967,6 +967,6 @@ def _apply_max_stack_fix(
 
 def _make_base_attr_lookup() -> Callable:
     """Create a base-attr lookup function from the global GameConfigManager."""
-    from ...config import get_game_config
+    from ..config import get_game_config
     gc = get_game_config()
     return gc.get_base_attr_values

@@ -1,11 +1,11 @@
 # 匿名统计：数据库设计与分析
 
 律匠的匿名统计分客户端（`src/lvjiang/core/telemetry/` +
-`src/lvjiang/apps/yysls/telemetry/`）与服务端（`ops/stats-worker/`，
+`src/lvjiang/apps/yysls/runtime/assembly/`）与服务端（`ops/stats-worker/`，
 Cloudflare Workers + D1）两侧。本文档只讲**服务端数据落地之后长什么样、
 以后怎么查**；用户可见的收集范围与隐私边界见 [`PRIVACY.md`](../../../../PRIVACY.md)（仅源码检出），
 客户端的字段白名单机制与采集点见 `core/telemetry/schema.py` 和
-`apps/yysls/telemetry/history_source.py`。调律事件现在从版本化本地历史中
+`apps/yysls/runtime/assembly/telemetry_source.py`。调律事件现在从版本化本地历史中
 投影，用户开启统计时补传最近 7 天尚未上报的数据；完整本地模型、数据表与
 状态机见 [01-tuning-history.md](../06-runtime/01-tuning-history.md)。
 

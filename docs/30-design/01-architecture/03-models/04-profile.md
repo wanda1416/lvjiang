@@ -100,7 +100,7 @@ quota / regen / stock / note 四类定义、SQLite 持久化、周期派生值�
 | `core/profile/snapshot_sync.py` / `key_rename.py` | 账本同步、全用户改名与引用维护 |
 | `ui/profile/` | 用户总览、用户信息、定义编辑器、变更记录 |
 | `workflows/builtins/profile.py` | `profile_action` / `profile_read` 等 DSL 函数 |
-| `apps/yysls/core/season_periods.py` | 燕云的 season / half_season 周期边界 |
+| `apps/yysls/runtime/assembly/profile_periods.py` | 燕云的 season / half_season 周期边界 |
 
 数据流：场景截图 → 业务工作流（`subcall/profile_registry.wf` 先声明所需 key）→ OCR/识别 →
 `profile_action` 写入 `profile.db`（附变更记录）→ 引擎推算再生值并刷新显示 →

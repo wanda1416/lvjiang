@@ -49,11 +49,11 @@ from .....ui.widgets.button_styles import (
     apply_execution_button_style,
     fit_button_width,
 )
-from ...config.auto_tuning_config import (
+from ...core.config.tune_slots import LOCKED_SLOTS, SLOT_GROUPS
+from ...core.tuning_rules.auto_tuning_config import (
     load_user_auto_tuning_config,
     save_user_auto_tuning_config,
 )
-from ...config.tune_slots import LOCKED_SLOTS, SLOT_GROUPS
 from .config_widget import TuningConfigWidget, TuningGlobalsWidget
 
 
@@ -198,7 +198,7 @@ class TuningTab(QWidget):
         self._min_level_combo.blockSignals(True)
         self._min_level_combo.clear()
         self._min_level_combo.addItem(tr("默认（跟随基础规则）"), None)
-        from ...config import get_game_config
+        from ...core.config import get_game_config
         configs = get_game_config().get_level_configs()
         levels = sorted([c.level for c in configs], reverse=True)
         for lv in levels:
@@ -605,7 +605,8 @@ class TuningTab(QWidget):
             # 创建调律进度信号桥（右侧进度 Tab 由 _find_progress_widget 查找并连接）
             if engine is not None:
                 from .progress_hub import TuningProgressHub
-                engine._progress_hub = TuningProgressHub()
+                hub = TuningProgressHub()
+                wf_instance.progress_sink = hub
                 # 连接右侧调律管理中的进度页
                 widget = self._find_progress_widget()
                 if widget is not None:
@@ -619,9 +620,9 @@ class TuningTab(QWidget):
                             lambda run_id, state, w=widget: w.mark_run_done(
                                 run_id, state))
                         widget.register_run(
-                            task_run_id, engine._progress_hub, title=title)
+                            task_run_id, hub, title=title)
                     else:
-                        widget.reconnect(engine._progress_hub)
+                        widget.reconnect(hub)
                         widget.reset_state()
                 else:
                     logger.warning("未找到调律进度控件，进度信号不会显示")

@@ -15,7 +15,7 @@ def test_zhuzhan_quotas_keep_distinct_periods_and_currency_costs(isolated_profil
     from lvjiang.core.profile.schema import get_profile_config
     from lvjiang.core.profile.service import profile_action, profile_read
 
-    import_module("lvjiang.apps.yysls.core.season_periods")
+    import_module("lvjiang.apps.yysls.runtime.assembly.profile_periods")
     assert _declare(["huaruizhi", "niaoniao", "nn_of_halfseason", "zhuzhanbox_of_halfseason"]) == 0
     config = get_profile_config()
     nn = config.get_key("nn_of_halfseason")

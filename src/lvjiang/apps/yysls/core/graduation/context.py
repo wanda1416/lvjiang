@@ -9,8 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from ...config.base_attributes import parse_preset_ref, resolve_base_attribute_data
-from ...config.play_styles import get_play_styles
+from ..attr_model.base_attributes import parse_preset_ref, resolve_base_attribute_data
+from ..attr_model.play_styles import get_play_styles
 from ..combat.combat_attrs import (
     CombatAttributes,
     GraduationAttrContext,
@@ -39,7 +39,7 @@ def gongjue_attrs(
     if not gongjue:
         return CombatAttributes()
     if game_config is None:
-        from ...config import get_game_config
+        from ..config import get_game_config
         game_config = get_game_config()
     level = (
         int(world_level) if world_level is not None
@@ -84,7 +84,7 @@ class PlanScoringContext:
         from . import get_graduation_calculator
 
         if game_config is None:
-            from ...config import get_game_config
+            from ..config import get_game_config
             game_config = get_game_config()
         if schools is None:
             schools = game_config.get_schools()

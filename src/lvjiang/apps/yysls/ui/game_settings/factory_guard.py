@@ -13,7 +13,7 @@ from __future__ import annotations
 from lvjiang.core.config.resolver import get_resolver
 
 from .....i18n import tr
-from ...config.game_config_files import GAME_CONFIG_DIR, system_game_config_section
+from ...core.config.game_config_files import GAME_CONFIG_DIR, system_game_config_section
 
 #: 燕云游戏配置（聚合文件）相对路径
 GAME_CONFIG_REL = GAME_CONFIG_DIR

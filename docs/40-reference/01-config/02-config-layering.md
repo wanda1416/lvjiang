@@ -66,7 +66,7 @@ local 文件可直接删除；system 官方文件不允许用户删除，也不�
 |------|--------|-----------|
 | `app.yaml` | `input_simulation` / `delay_params` / `envs` | `load_app_config()` |
 | `ocr.yaml` | OCR 识别参数与文本规范化规则 | `core/ocr/config.py` / `core/ocr/cleaner.py` |
-| `yysls/game_config/*.yaml` | 七份领域配置合并为统一视图 | `apps/yysls/config/game_config_files.py`、`manager.py` |
+| `yysls/game_config/*.yaml` | 七份领域配置合并为统一视图 | `apps/yysls/core/config/game_config_files.py`、`manager.py` |
 | `yysls/tune_config.yaml` | `quality_thresholds` / `switches` | `core/tuning_rules/manager.py` |
 
 > 场景与布局注册表不再是聚合文件：`scenes.yaml` / `layouts.yaml` 已退役，
@@ -166,7 +166,7 @@ system 层扫出的空间即**系统空间**（`is_system_space()`）：用户�
 | 文件 | 路径 | 声明方 |
 |------|------|--------|
 | `app.yaml` | `envs` / `plans`（按身份对齐，见下） | core（`resolver.py` 常量表） |
-| `yysls/tune_config.yaml` | `base_rules`（仅为兼容旧 local diff 保留，现已无此键） | 插件（`apps/yysls/config/merge_policy.py`） |
+| `yysls/tune_config.yaml` | `base_rules`（仅为兼容旧 local diff 保留，现已无此键） | 插件（`apps/yysls/runtime/assembly/config_policy.py`） |
 
 > 场景/布局注册表已目录化（一物一文件 + `_meta.json`），不再走本机制：
 > 目录是归属事实源，local `_meta.json` 承担排序补丁，跨层不再有
@@ -276,7 +276,7 @@ local 改造来获得所需行为，不允许删除系统预置文件。历史 `
 
 同 `REGISTRY_LIST_PATHS`，`resolver.py` 里这张表对 core 保持**空**——core
 没有自己的受保护列表。以下三条都是插件私有配置，经
-`register_protected_list_paths()` 由 `apps/yysls/config/merge_policy.py`
+`register_protected_list_paths()` 由 `apps/yysls/runtime/assembly/config_policy.py`
 注册：
 
 | 文件 | 路径 | 身份字段 | 声明方 |
@@ -360,7 +360,7 @@ warning），在开发模式下则会直接从系统配置里消失——后者�
 需要 Python 常量时再调用 `entrypoints.config_policy`。
 
 ```python
-# apps/yysls/config/merge_policy.py
+# apps/yysls/runtime/assembly/config_policy.py
 def register(cfg: ConfigPolicyRegistrar) -> None:
     cfg.protect_list("yysls/game_config/equipment.yaml", {
         "weapon_types": "name",
@@ -374,7 +374,7 @@ def register(cfg: ConfigPolicyRegistrar) -> None:
 ```toml
 # apps/yysls/plugin.toml
 [entrypoints]
-config_policy = ".config.merge_policy:register"
+config_policy = ".runtime.assembly.config_policy:register"
 ```
 
 路径能写进清单时用 `[config_policy]`。要引用 Python 常量时，照此写 `register(cfg)`

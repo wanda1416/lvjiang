@@ -48,7 +48,7 @@ _REGISTRY_KEYS = (ADDED_KEY, REMOVED_KEY, ORDER_KEY)
 #: `scenes.yaml`（跨插件通用的场景注册表）。插件私有配置文件（如燕云的
 #: `yysls/tune_config.yaml`）的登记表路径由插件自己经
 #: :func:`register_registry_list_paths` 声明——见
-#: `apps/yysls/config/merge_policy.py`，由清单的
+#: `apps/yysls/runtime/assembly/config_policy.py`，由清单的
 #: ``entrypoints.config_policy`` 在加载配置策略时调用。
 REGISTRY_LIST_PATHS: dict[str, tuple[str, ...]] = {
     # 场景/布局注册表已是目录化结构（scenes/、layouts/ 一物一文件），

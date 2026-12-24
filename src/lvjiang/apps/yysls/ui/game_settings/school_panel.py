@@ -341,7 +341,7 @@ class SchoolPanel(QWidget):
         """从 YAML 加载数据并刷新列表与表单"""
         if not self._external_data:
             try:
-                from ...config.game_config_files import load_game_config
+                from ...core.config.game_config_files import load_game_config
                 self._data = load_game_config()
             except Exception as e:
                 logger.error(f"加载配置失败: {e}")
@@ -419,7 +419,7 @@ class SchoolPanel(QWidget):
         self._refresh_list(select=school)
         if not base_attr:
             return
-        from ...config import parse_preset_ref
+        from ...core.attr_model.base_attributes import parse_preset_ref
 
         preset_id = parse_preset_ref(base_attr)
         if preset_id:
@@ -602,7 +602,7 @@ class SchoolPanel(QWidget):
         school = self._current_school()
         if not school:
             return
-        from ...config import get_game_config
+        from ...core.config import get_game_config
         from ...core.tuning_rules.models import DYNAMIC_AFFIXES, dynamic_affix_map
 
         gc = get_game_config()
@@ -640,10 +640,10 @@ class SchoolPanel(QWidget):
             self._on_changed()
             return
         try:
-            from ...config.game_config_files import save_game_config
+            from ...core.config.game_config_files import save_game_config
             save_game_config(self._data)
             logger.debug(f"配置已保存: {_ATTRS_REL}")
-            from lvjiang.apps.yysls.config import get_game_config
+            from lvjiang.apps.yysls.core.config import get_game_config
             get_game_config()._load()
         except Exception as e:
             logger.error(f"保存失败: {e}")
@@ -656,7 +656,10 @@ class SchoolPanel(QWidget):
         """返回方案默认属性列的展示文本与提示。"""
         if not default_ref:
             return tr("自动"), tr("双击设置方案绑定的预置基础属性")
-        from ...config import get_base_attribute_preset, parse_preset_ref
+        from ...core.attr_model.base_attributes import (
+            get_base_attribute_preset,
+            parse_preset_ref,
+        )
 
         preset_id = parse_preset_ref(default_ref)
         if preset_id:
@@ -708,7 +711,10 @@ class SchoolPanel(QWidget):
         ref = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
         if not school or ref is None:
             return
-        from ...config import get_base_attribute_presets, make_preset_ref
+        from ...core.attr_model.base_attributes import (
+            get_base_attribute_presets,
+            make_preset_ref,
+        )
         from ...core.graduation import set_graduation_default_base_attribute
 
         presets = get_base_attribute_presets(school)
@@ -787,7 +793,7 @@ class SchoolPanel(QWidget):
         meta_layout = QFormLayout(meta_dialog)
         name_edit = QLineEdit(tr("基础方案"))
         level_combo = LevelCombo()
-        from ...config import get_game_config
+        from ...core.config import get_game_config
         current_level = get_game_config().current_equip_level()
         if current_level:
             level_combo.set_level(current_level)
@@ -889,12 +895,9 @@ class SchoolPanel(QWidget):
         school = self._current_school()
         if not school:
             return
-        from ...config import (
-            PRESET_REF_PREFIX,
-            get_game_config,
-            get_play_styles,
-            save_play_style,
-        )
+        from ...core.attr_model.base_attributes import PRESET_REF_PREFIX
+        from ...core.attr_model.play_styles import get_play_styles, save_play_style
+        from ...core.config import get_game_config
 
         dialog = _PlayStyleEditDialog(
             self, school_attr=get_game_config().get_school_attr(school),
@@ -927,7 +930,7 @@ class SchoolPanel(QWidget):
         self._clear_ps_editor()
         if not school:
             return
-        from ...config import get_play_styles
+        from ...core.attr_model.play_styles import get_play_styles
         styles = get_play_styles(school)
         for name in sorted(styles.keys()):
             self._ps_list.addItem(name)
@@ -942,7 +945,7 @@ class SchoolPanel(QWidget):
         self._preset_list.blockSignals(False)
         if not school:
             return
-        from ...config import get_base_attribute_presets
+        from ...core.attr_model.base_attributes import get_base_attribute_presets
 
         target_row = -1
         for idx, preset in enumerate(get_base_attribute_presets(school)):
@@ -969,11 +972,11 @@ class SchoolPanel(QWidget):
         school = self._current_school()
         if not school:
             return
-        from ...config import (
+        from ...core.attr_model.base_attributes import (
             get_base_attribute_preset,
-            get_game_config,
             save_base_attribute_preset,
         )
+        from ...core.config import get_game_config
 
         gc = get_game_config()
         dialog = _PlayStyleEditDialog(
@@ -1009,7 +1012,7 @@ class SchoolPanel(QWidget):
         if item is None:
             return
         preset_id = str(item.data(Qt.ItemDataRole.UserRole) or "")
-        from ...config import get_base_attribute_preset
+        from ...core.attr_model.base_attributes import get_base_attribute_preset
 
         preset = get_base_attribute_preset(school, preset_id)
         if preset is None:
@@ -1059,11 +1062,11 @@ class SchoolPanel(QWidget):
         school = self._current_school()
         if not school:
             return
-        from ...config import (
+        from ...core.attr_model.base_attributes import (
             get_base_attribute_preset,
-            get_game_config,
             save_base_attribute_preset,
         )
+        from ...core.config import get_game_config
 
         preset = get_base_attribute_preset(school, preset_id)
         if preset is None:
@@ -1104,7 +1107,7 @@ class SchoolPanel(QWidget):
         )
         if ret != QMessageBox.StandardButton.Yes:
             return
-        from ...config import delete_base_attribute_preset
+        from ...core.attr_model.base_attributes import delete_base_attribute_preset
 
         try:
             delete_base_attribute_preset(school, preset_id)
@@ -1123,12 +1126,12 @@ class SchoolPanel(QWidget):
         school = self._current_school()
         if not school:
             return
-        from ...config import (
+        from ...core.attr_model.base_attributes import (
             get_base_attribute_preset,
-            get_game_config,
-            get_play_styles,
             save_base_attribute_preset,
         )
+        from ...core.attr_model.play_styles import get_play_styles
+        from ...core.config import get_game_config
 
         attrs = dict(get_play_styles(school).get(name, {}))
         gc = get_game_config()
@@ -1231,7 +1234,7 @@ class SchoolPanel(QWidget):
             ))
             self._replace_value_content([])
             return
-        from ...config import get_game_config
+        from ...core.config import get_game_config
 
         school_attr = get_game_config().get_school_attr(school)
         self._replace_value_content([
@@ -1313,8 +1316,8 @@ class SchoolPanel(QWidget):
         key: str,
     ) -> None:
         """预置基础属性与个人基础属性共用的标准卡片展示与编辑入口。"""
-        from ...config import get_game_config
         from ...core.combat.combat_attrs import CombatAttributes
+        from ...core.config import get_game_config
 
         self._ps_edits.clear()
         self._scheme_baseline_edit = None
@@ -1342,7 +1345,7 @@ class SchoolPanel(QWidget):
         self._preset_list.blockSignals(True)
         self._preset_list.setCurrentRow(-1)
         self._preset_list.blockSignals(False)
-        from ...config import get_play_styles
+        from ...core.attr_model.play_styles import get_play_styles
 
         styles = get_play_styles(school)
         name = self._ps_list.item(row).text()
@@ -1586,7 +1589,7 @@ class SchoolPanel(QWidget):
                 return
             from dataclasses import replace
 
-            from ...config import (
+            from ...core.attr_model.base_attributes import (
                 get_base_attribute_preset,
                 save_base_attribute_preset,
             )
@@ -1614,7 +1617,7 @@ class SchoolPanel(QWidget):
         name = self._ps_current_name
         if not name:
             return
-        from ...config import get_play_styles, save_play_style
+        from ...core.attr_model.play_styles import get_play_styles, save_play_style
 
         styles = get_play_styles(school)
         save_play_style(school, name, _apply_single_edit(styles.get(name, {})))
@@ -1652,7 +1655,7 @@ class SchoolPanel(QWidget):
         )
         if ret != QMessageBox.StandardButton.Yes:
             return
-        from ...config import delete_play_style
+        from ...core.attr_model.play_styles import delete_play_style
         delete_play_style(school, name)
         self._refresh_play_styles()
 
@@ -1869,7 +1872,7 @@ class _PlayStyleEditDialog(QDialog):
         if not name:
             QMessageBox.warning(self, tr("名称为空"), tr("基础属性名称不能为空"))
             return
-        from ...config import PRESET_REF_PREFIX
+        from ...core.attr_model.base_attributes import PRESET_REF_PREFIX
 
         if name.startswith(PRESET_REF_PREFIX):
             QMessageBox.warning(
@@ -1883,7 +1886,7 @@ class _PlayStyleEditDialog(QDialog):
         return self._edit_name.text().strip()
 
     def get_preset(self, school: str):
-        from ...config import BaseAttributePreset
+        from ...core.attr_model.base_attributes import BaseAttributePreset
 
         level = self._spin_level.value()
         stage = self._spin_stage.value()

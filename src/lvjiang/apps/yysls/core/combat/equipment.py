@@ -40,7 +40,7 @@ class EquipmentInventory:
     @property
     def active_school(self) -> str:
         """当前激活方案的流派，由主副武学派生（``plan_school``）。"""
-        from ...config import get_game_config
+        from ..config import get_game_config
         return self._state.active_school(get_game_config().get_schools())
 
     @property
@@ -87,7 +87,7 @@ class EquipmentInventory:
         return self.equipped.get(slot_key)
 
     def _grouped(self, mock: bool) -> dict[str, dict[str, dict]]:
-        from ...config import get_game_config
+        from ..config import get_game_config
         type_to_group = get_game_config().get_type_to_group()
         result: dict[str, dict[str, dict]] = {}
         for fp, equip in self._state.equipment_items.items():
@@ -182,7 +182,7 @@ class EquipmentInventory:
         """新架构分组由 type 推导；若调用方传入的 group_key 不一致则告警。"""
         if not group_key:
             return
-        from ...config import get_game_config
+        from ..config import get_game_config
         expected = get_game_config().get_type_to_group().get(equip.get("type", ""), "")
         if expected and expected != group_key:
             logger.warning(

@@ -7,16 +7,12 @@ from typing import Any
 
 from loguru import logger
 
-from ...config.graduation_session import (
-    get_baseline_dps as _get_session_baseline,
-)
-from ...config.graduation_session import (
-    set_baseline_dps as _set_session_baseline,
-)
 from ..combat.combat_attrs import (
     CombatAttributes,
 )
 from .graduation_program import ProgramRuntime
+from .graduation_session import get_baseline_dps as _get_session_baseline
+from .graduation_session import set_baseline_dps as _set_session_baseline
 from .model_inputs import adapt_attrs_to_model_inputs
 from .model_registry import (
     GraduationModelRef,
@@ -108,7 +104,7 @@ def invalidate_graduation_cache() -> None:
 def _effective_world_level(world_level: int | None) -> int:
     if world_level is not None:
         return int(world_level)
-    from ...config import get_game_config
+    from ..config import get_game_config
     return get_game_config().current_equip_level()
 
 

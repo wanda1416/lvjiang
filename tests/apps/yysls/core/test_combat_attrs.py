@@ -5,7 +5,6 @@ from unittest.mock import Mock
 
 import pytest
 
-from lvjiang.apps.yysls.config import get_game_config
 from lvjiang.apps.yysls.core.combat.combat_attrs import (
     CombatAttributes,
     aggregate_equipment_attrs,
@@ -17,6 +16,7 @@ from lvjiang.apps.yysls.core.combat.combat_attrs import (
     convert_five_dims,
     has_resistance,
 )
+from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.ui.loadout.combat.attrs_tab import CombatAttrsTab
 from tests.case_matrix import case_matrix
 
@@ -409,7 +409,7 @@ def test_play_style_reverse_derivation_ignores_panel_assumptions(monkeypatch):
     """反推基础属性 = 游戏面板 − 真实装备 − 弓玦。游戏面板对应的是真实穿戴，
     面板上勾着的满承音/满等级/模拟转律不能被扣进去；否则勾选状态一变，
     同一份面板数值反推出不同的基础属性。"""
-    from lvjiang.apps.yysls.config import get_game_config
+    from lvjiang.apps.yysls.core.config import get_game_config
     from lvjiang.apps.yysls.core.graduation.assumptions import Assumptions
     from lvjiang.apps.yysls.core.graduation.scoring import equipment_attrs
     from lvjiang.apps.yysls.ui.loadout.combat.play_style_dialog import (
@@ -460,7 +460,7 @@ def test_play_style_reverse_derivation_ignores_panel_assumptions(monkeypatch):
 
 def test_play_style_reverse_derivation_subtracts_equipment_set_bonus(monkeypatch):
     """手填面板新建属性时，套装加成与单件装备属性一样必须被扣除。"""
-    from lvjiang.apps.yysls.config import get_game_config
+    from lvjiang.apps.yysls.core.config import get_game_config
     from lvjiang.apps.yysls.core.graduation.scoring import equipment_attrs
     from lvjiang.apps.yysls.ui.loadout.combat.play_style_dialog import (
         PlayStyleDialogMixin,

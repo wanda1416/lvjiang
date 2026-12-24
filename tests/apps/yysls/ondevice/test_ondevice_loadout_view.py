@@ -3,17 +3,17 @@ import json
 
 import pytest
 
-from lvjiang.apps.yysls.config import get_game_config
-from lvjiang.apps.yysls.config.equipment_slots import SLOT_SPECS
+from lvjiang.apps.yysls.core.config import get_game_config
+from lvjiang.apps.yysls.core.config.equipment_slots import SLOT_SPECS
 from lvjiang.apps.yysls.core.graduation.context import PlanScoringContext
 from lvjiang.apps.yysls.core.loadout.models import LoadoutPlan, LoadoutState
-from lvjiang.apps.yysls.ondevice import loadout_view
+from lvjiang.apps.yysls.runtime.ondevice import loadout_view
 
 
 @pytest.fixture
 def saved_loadout(tmp_path, monkeypatch):
     from lvjiang import constants
-    from lvjiang.apps.yysls.config import play_styles
+    from lvjiang.apps.yysls.core.attr_model import play_styles
     from lvjiang.apps.yysls.core.graduation import context
     from lvjiang.runtime.ondevice import task_runner
 

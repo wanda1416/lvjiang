@@ -11,7 +11,7 @@ def session_env(tmp_path, monkeypatch):
     """把 session 目录指到 tmp_path，并重置 SessionStore 单例。"""
     import lvjiang.constants as constants
     import lvjiang.core.config.session as session_mod
-    from lvjiang.apps.yysls.config import session_node
+    from lvjiang.apps.yysls.core.config import session_node
 
     monkeypatch.setattr(constants, "SESSION_CONFIG_DIR", tmp_path)
     monkeypatch.setattr(constants, "SESSION_PATH", tmp_path / "session.json")
@@ -31,7 +31,7 @@ def _document(root, key: str) -> dict:
 
 class TestRoundTrip:
     def test_play_style_crud(self, session_env):
-        from lvjiang.apps.yysls.config.play_styles import (
+        from lvjiang.apps.yysls.core.attr_model.play_styles import (
             delete_play_style,
             get_play_styles,
             rename_play_style,
@@ -49,7 +49,7 @@ class TestRoundTrip:
         assert sorted(get_play_styles("破竹·樽")) == ["A2"]
 
     def test_baseline_dps_set_and_clear(self, session_env):
-        from lvjiang.apps.yysls.config.graduation_session import (
+        from lvjiang.apps.yysls.core.graduation.graduation_session import (
             clear_baseline_dps,
             get_baseline_dps,
             set_baseline_dps,
@@ -62,8 +62,10 @@ class TestRoundTrip:
 
     def test_modules_write_separate_documents(self, session_env):
         """不同状态各写一个文档，不覆盖旁边的状态。"""
-        from lvjiang.apps.yysls.config.graduation_session import set_baseline_dps
-        from lvjiang.apps.yysls.config.play_styles import save_play_style
+        from lvjiang.apps.yysls.core.attr_model.play_styles import save_play_style
+        from lvjiang.apps.yysls.core.graduation.graduation_session import (
+            set_baseline_dps,
+        )
 
         save_play_style("破竹·樽", "A", {"atk": 1})
         set_baseline_dps("破竹·樽", "基础方案", 110, 1, 100.0)
@@ -74,7 +76,7 @@ class TestRoundTrip:
 
 
 def test_fresh_install_does_not_create_legacy_session_file(session_env):
-    from lvjiang.apps.yysls.config import session_node
+    from lvjiang.apps.yysls.core.config import session_node
 
     session_node.initialize_session_storage()
     assert not (session_env / "session.json").exists()
@@ -83,7 +85,7 @@ def test_fresh_install_does_not_create_legacy_session_file(session_env):
 
 
 def test_missing_initialized_file_is_not_treated_as_empty(session_env):
-    from lvjiang.apps.yysls.config import session_node
+    from lvjiang.apps.yysls.core.config import session_node
 
     session_node.initialize_session_storage()
     (session_env / "yysls" / "play_styles.json").unlink()
@@ -94,8 +96,8 @@ def test_missing_initialized_file_is_not_treated_as_empty(session_env):
 
 
 def test_interrupted_two_document_write_recovers(session_env, monkeypatch):
-    from lvjiang.apps.yysls.config import session_node
-    from lvjiang.apps.yysls.config.play_styles import save_play_style
+    from lvjiang.apps.yysls.core.attr_model.play_styles import save_play_style
+    from lvjiang.apps.yysls.core.config import session_node
 
     store = session_node.get_store()
     store.ensure_initialized()
@@ -122,8 +124,8 @@ def test_interrupted_two_document_write_recovers(session_env, monkeypatch):
 def test_manual_overwrite_clears_only_its_derivation(session_env):
     from types import SimpleNamespace
 
-    from lvjiang.apps.yysls.config.attr_loadout import get_derivation
-    from lvjiang.apps.yysls.config.play_styles import save_play_style
+    from lvjiang.apps.yysls.core.attr_model.attr_loadout import get_derivation
+    from lvjiang.apps.yysls.core.attr_model.play_styles import save_play_style
     from lvjiang.apps.yysls.ui.game_settings.attr_derive_panel import AttrDerivePanel
 
     school = "鸣金·虹"

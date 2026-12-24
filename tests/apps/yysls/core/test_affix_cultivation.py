@@ -15,13 +15,13 @@ from __future__ import annotations
 
 import pytest
 
-from lvjiang.apps.yysls.config.constants import DEFAULT_CHUANLV_STONE_PERCENT
-from lvjiang.apps.yysls.config.manager import GameConfigManager
 from lvjiang.apps.yysls.core.affix_cultivation import (
     estimate_equipment_stones,
     estimate_stones,
     stones_to_full,
 )
+from lvjiang.apps.yysls.core.config.constants import DEFAULT_CHUANLV_STONE_PERCENT
+from lvjiang.apps.yysls.core.config.manager import GameConfigManager
 
 _ATK = "最大外功攻击"
 
@@ -157,7 +157,7 @@ def test_system_config_exposes_the_default_percent():
     """系统配置必须带上传律石比例，否则估算退回代码缺省值。"""
     from pathlib import Path
 
-    from lvjiang.apps.yysls.config import get_game_config
+    from lvjiang.apps.yysls.core.config import get_game_config
 
     path = (Path(__file__).resolve().parents[4]
             / "config/system/yysls/game_config/basic.yaml")

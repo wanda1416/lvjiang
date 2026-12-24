@@ -63,7 +63,7 @@ Profile 视图调用共享读取管线和仓储，按配置定义形成卡片；
 
 用户页通过 Material TabLayout 提供用户数据、备战方案、战斗属性三个并列入口，
 浏览用户名通过宿主回调更新工具栏标题的小字号部分；切换用户只在本页菜单，不再
-占用内容区的用户和刷新行。参数在任务详情内编辑，维护入口收纳至设置页。燕云数据由插件 ondevice.loadout_view
+占用内容区的用户和刷新行。参数在任务详情内编辑，维护入口收纳至设置页。燕云数据由插件 runtime.ondevice.loadout_view
 提供，公共 WorkbenchUi 不解释装备词条及评分规则。读取 LoadoutRepository 的独立
 快照，使用 PlanScoringContext 和共享装备评分链计算；临时模型/基础属性选择只修改
 派生方案，不写仓储或活动方案。八个槽位来自 SLOT_SPECS，装备池分页为 30 条。

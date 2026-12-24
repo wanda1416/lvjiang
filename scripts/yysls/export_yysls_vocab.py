@@ -2,7 +2,7 @@
 """导出燕云十六声部位/词条的规范枚举到 JSON。
 
 单一真源仍是 `config/system/yysls/game_config/` + 解析它的
-`lvjiang.apps.yysls.config.ConfigManager` / `telemetry/vocab.py`——这个
+`lvjiang.apps.yysls.core.config.ConfigManager` / `core/tuning_rules/telemetry_vocab.py`——这个
 脚本不重新实现那套派生逻辑（别名归并、定音/普通词条池划分等），只是把
 已经算好的结果落一份地，给不方便依赖完整 `lvjiang` 包的工具读
 （``ops/stats-client`` 是当前唯一用户：它是独立 venv 的轻量网页，不该为
@@ -28,8 +28,8 @@ from pathlib import Path
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO_ROOT / "src"))
 
-from lvjiang.apps.yysls.config import get_game_config  # noqa: E402
-from lvjiang.apps.yysls.telemetry import vocab  # noqa: E402
+from lvjiang.apps.yysls.core.config import get_game_config  # noqa: E402
+from lvjiang.apps.yysls.core.tuning_rules import telemetry_vocab as vocab  # noqa: E402
 from lvjiang.core.json_files import formatted_json_bytes  # noqa: E402
 
 _OUT_PATH = _REPO_ROOT / "ops/stats-client/vocab/telemetry_vocab.json"

@@ -51,7 +51,7 @@ class TestTuningDocWriter:
 
 
     def test_all_ui_slots_are_summarized_as_all(self, writer):
-        from lvjiang.apps.yysls.config.tune_slots import DEFAULT_SLOTS
+        from lvjiang.apps.yysls.core.config.tune_slots import DEFAULT_SLOTS
 
         writer.start_run("u", [], list(DEFAULT_SLOTS), {})
         text = _read(writer)

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import yaml
 
-from lvjiang.apps.yysls.config.game_config_files import (
+from lvjiang.apps.yysls.core.config.game_config_files import (
     GAME_CONFIG_FILES,
     load_game_config,
     save_game_config,
@@ -122,7 +122,7 @@ def test_old_season_file_is_diagnosed_without_renaming(tmp_path: Path, monkeypat
     resolver = _resolver(tmp_path)
     messages = []
     monkeypatch.setattr(
-        "lvjiang.apps.yysls.config.game_config_files.logger.warning", messages.append)
+        "lvjiang.apps.yysls.core.config.game_config_files.logger.warning", messages.append)
     for root in (resolver.local_dir,):
         legacy = root / "yysls/game_config/levels_and_seasons.yaml"
         legacy.parent.mkdir(parents=True, exist_ok=True)
@@ -137,7 +137,7 @@ def test_old_season_file_is_diagnosed_without_renaming(tmp_path: Path, monkeypat
 
 
 def test_equip_display_lives_in_session_settings_not_game_config(monkeypatch):
-    from lvjiang.apps.yysls.config.equip_display import (
+    from lvjiang.apps.yysls.core.config.equip_display import (
         DEFAULTS,
         load_equip_display,
         save_equip_display,
@@ -145,9 +145,9 @@ def test_equip_display_lives_in_session_settings_not_game_config(monkeypatch):
 
     store: dict = {}
     monkeypatch.setattr(
-        "lvjiang.apps.yysls.config.equip_display.load_settings", lambda: store)
+        "lvjiang.apps.yysls.core.config.equip_display.load_settings", lambda: store)
     monkeypatch.setattr(
-        "lvjiang.apps.yysls.config.equip_display.save_settings",
+        "lvjiang.apps.yysls.core.config.equip_display.save_settings",
         lambda values: store.update(values))
 
     assert load_equip_display() == DEFAULTS
@@ -159,6 +159,8 @@ def test_equip_display_lives_in_session_settings_not_game_config(monkeypatch):
     assert store == {"equip_display": {"affix_font_size": 14, "grid_columns": 5}}
     assert load_equip_display()["affix_font_size"] == 14
     assert load_equip_display()["name_font_size"] == 13
-    from lvjiang.apps.yysls.config.game_config_files import GAME_CONFIG_SECTION_FILES
+    from lvjiang.apps.yysls.core.config.game_config_files import (
+        GAME_CONFIG_SECTION_FILES,
+    )
 
     assert "equip_display" not in GAME_CONFIG_SECTION_FILES

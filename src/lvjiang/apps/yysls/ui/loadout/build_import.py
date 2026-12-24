@@ -17,10 +17,10 @@ from lvjiang.ui.widgets.combo_box import AutoWidthComboBox, ComboWidthMode
 
 from .....i18n import tr
 from .....ui.widgets.button_styles import apply_dialog_button_box_style
-from ...config import get_game_config
-from ...config.builds import BuildRepository, check_requirements
+from ...core.config import get_game_config
 from ...core.loadout.affix_distribution import distribution_counts
 from ...core.loadout.build_import import equipment_for_plan, import_build
+from ...core.loadout.builds import BuildRepository, check_requirements
 from ...core.loadout.repository import LoadoutRepository
 from .build_calculator import BUILD_DISPLAY_SLOTS, _cell, _table
 

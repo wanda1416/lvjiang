@@ -35,14 +35,18 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from lvjiang.apps.yysls.config import BASE_ATTR_PARTS, EQUIP_PART_NAMES, WUXUE_CATEGORY
+from lvjiang.apps.yysls.core.config import (
+    BASE_ATTR_PARTS,
+    EQUIP_PART_NAMES,
+    WUXUE_CATEGORY,
+)
 from lvjiang.ui.widgets.button_styles import apply_button_style
 from lvjiang.ui.widgets.combo_box import AutoWidthComboBox
 from lvjiang.ui.widgets.layout_helpers import configure_navigation_list
 
 from .....i18n import tr, tr_label
-from ...config.affix_levels import OPEN as OPEN_LEVEL_RANGE
-from ...config.affix_levels import LevelRange, dump_entry, parse_entry
+from ...core.config.affix_levels import OPEN as OPEN_LEVEL_RANGE
+from ...core.config.affix_levels import LevelRange, dump_entry, parse_entry
 from .equipment_set_panel import EquipmentSetEditor
 from .factory_guard import deletable, factory_list_values
 from .level_combo import LevelCombo
@@ -499,7 +503,7 @@ class BaseAttrPanel(QWidget):
         """从 YAML 加载数据"""
         if not self._external_data:
             try:
-                from ...config.game_config_files import load_game_config
+                from ...core.config.game_config_files import load_game_config
                 self._data = load_game_config()
             except Exception as e:
                 logger.error(f"加载配置失败: {e}")
@@ -867,7 +871,7 @@ class BaseAttrPanel(QWidget):
             return
 
         # 候选：全部普通词条中，affix_parts 包含当前部位的
-        from lvjiang.apps.yysls.config import get_game_config
+        from lvjiang.apps.yysls.core.config import get_game_config
         mgr = get_game_config()
         all_normal = mgr.get_normal_affix_names()
         candidates = [
@@ -1230,11 +1234,11 @@ class BaseAttrPanel(QWidget):
             self._on_changed()
             return
         try:
-            from ...config.game_config_files import save_game_config
+            from ...core.config.game_config_files import save_game_config
             save_game_config(self._data)
             logger.debug(f"配置已保存: {_ATTRS_REL}")
             # 刷新 GameConfigManager 单例
-            from lvjiang.apps.yysls.config import get_game_config
+            from lvjiang.apps.yysls.core.config import get_game_config
             manager = get_game_config()
             manager._load()
         except Exception as e:

@@ -7,7 +7,7 @@
 
 import pytest
 
-from lvjiang.apps.yysls.config import get_game_config
+from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.core.equip_parser.dingyin_parser import (
     DINGYIN_NORMAL,
     DINGYIN_SLOT_NOTICE,

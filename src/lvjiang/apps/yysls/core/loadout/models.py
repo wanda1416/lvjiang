@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from loguru import logger
 
-from ...config.equipment_slots import EQUIPMENT_SLOTS
+from ..config.equipment_slots import EQUIPMENT_SLOTS
 
 EQUIPMENT_CREATED_AT = "created_at"
 EQUIPMENT_UPDATED_AT = "updated_at"

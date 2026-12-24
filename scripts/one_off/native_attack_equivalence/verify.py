@@ -17,8 +17,8 @@ from pathlib import Path
 
 import yaml
 
-from lvjiang.apps.yysls.config import get_game_config
 from lvjiang.apps.yysls.core.combat.affix_rules import normal_affix_candidates
+from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.core.equip_parser.models import Affix, EquipmentData
 from lvjiang.apps.yysls.core.equip_validator import validate_combination_dict
 from lvjiang.apps.yysls.core.evaluator.base import JudgeResult

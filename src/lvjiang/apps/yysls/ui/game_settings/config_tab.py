@@ -35,7 +35,7 @@ class GameConfigTab(QWidget):
                  on_changed: Callable[[], None] | None = None):
         super().__init__(parent)
         if data is None:
-            from ...config import get_game_config
+            from ...core.config import get_game_config
             data = get_game_config().get_raw()
         self._data = data
         self._on_changed = on_changed

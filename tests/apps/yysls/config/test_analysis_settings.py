@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from lvjiang.apps.yysls.config.analysis_settings import (
+from lvjiang.apps.yysls.core.graduation.analysis_settings import (
     get_graduation_analysis_settings,
     set_graduation_analysis_settings,
 )

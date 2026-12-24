@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import (
 
 from .....i18n import tr, tr_label
 from .....ui.widgets.theme import current_tokens
-from ...config.tune_slots import SLOT_LABELS
+from ...core.config.tune_slots import SLOT_LABELS
 from ...core.tuning_rules import RATING_LABELS
 from ..theme import affix_cap_color, quality_color, tuning_result_badge_color
 from .result_store import (

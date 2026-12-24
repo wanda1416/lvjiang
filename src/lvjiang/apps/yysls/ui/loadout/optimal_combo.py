@@ -347,7 +347,7 @@ class OptimalComboPage(QWidget):
         self._restoring_settings = False
         self._results: list[dict[str, Any]] = []
         self._school = school
-        from ...config import get_game_config
+        from ...core.config import get_game_config
         self._default_equipment_set = (
             equipment_set
             or get_game_config().recommended_equipment_set(school)
@@ -474,7 +474,7 @@ class OptimalComboPage(QWidget):
         equipment_set_label.setProperty("tone", "muted")
         compute_row.addWidget(equipment_set_label)
         self._combo_equipment_set = AutoWidthComboBox()
-        from ...config import get_game_config
+        from ...core.config import get_game_config
         for key, entry in get_game_config().get_equipment_sets("left").items():
             self._combo_equipment_set.addItem(
                 str(entry.get("name") or key), key)
@@ -691,7 +691,7 @@ class OptimalComboPage(QWidget):
         per_slot = result.get("assumptions", {})
         base = getattr(self, "_searched_assumptions", None) or (
             self._assumptions_provider().with_playstyle(self._playstyle))
-        from ...config import get_game_config
+        from ...core.config import get_game_config
 
         projected: dict[str, dict] = {}
         season_level = self._world_level or get_game_config().current_equip_level()
@@ -774,7 +774,7 @@ class OptimalComboPage(QWidget):
         扩大范围。层级直接使用公共玩法注册表中的完整 school/attr，不能再用
         武器集合猜测，否则主副武器相反的牵丝·霖和牵丝·玉会被混为一类。
         """
-        from ...config import get_game_config
+        from ...core.config import get_game_config
         from ...core.evaluator import get_tuning_rules
 
         game_config = get_game_config()
@@ -1007,7 +1007,7 @@ class OptimalComboPage(QWidget):
         }
 
         # 主副槽位取决于方案中两门武学的当前位置，不能使用流派配置的顺序。
-        from ...config import get_game_config
+        from ...core.config import get_game_config
         gc = get_game_config()
         main_weapon_type = gc.get_martial_art_weapon(self._main_martial_art)
         sub_weapon_type = gc.get_martial_art_weapon(self._sub_martial_art)
@@ -1089,7 +1089,7 @@ class OptimalComboPage(QWidget):
         total *= len(gongjues)
 
         # 该流派/等级还没有毕业率模型时停在空状态，不放用户进入搜索再抛异常。
-        from ...config import get_game_config
+        from ...core.config import get_game_config
         from ...core.graduation import get_graduation_calculator
         gc = get_game_config()
         season_level = self._world_level or gc.current_equip_level()

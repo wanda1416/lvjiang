@@ -4,7 +4,7 @@ from __future__ import annotations
 from copy import deepcopy
 from dataclasses import dataclass
 
-from ...config.equipment_slots import SLOT_LABELS
+from ..config.equipment_slots import SLOT_LABELS
 from ..graduation.scoring import equipment_attrs
 from .combat_attrs import (
     FIVE_DIM_NAMES,

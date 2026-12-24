@@ -2,11 +2,7 @@
 
 from types import SimpleNamespace
 
-from lvjiang.apps.yysls.config import (
-    LevelConfig,
-    TuningStoneRule,
-    get_game_config,
-)
+from lvjiang.apps.yysls.core.config import LevelConfig, TuningStoneRule, get_game_config
 from lvjiang.apps.yysls.core.equip_parser import EquipmentData
 from lvjiang.apps.yysls.workflows.implementations.tuning.stone_stock import (
     CachedStoneStock,

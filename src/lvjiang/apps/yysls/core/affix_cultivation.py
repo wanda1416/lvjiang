@@ -24,8 +24,8 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 from ....i18n import tr
-from ..config.constants import DEFAULT_CHUANLV_STONE_PERCENT
 from .affix_cap import affix_cap_value
+from .config.constants import DEFAULT_CHUANLV_STONE_PERCENT
 from .numbers import strict_float
 
 #: 普通词条槽位下标；定音是独立槽、不受承音限制，不参与传律石估算
@@ -201,7 +201,7 @@ def estimate_equipment_stones(
 def _default_percent(game_config) -> float:
     """配置里的传律石提升比例；配置不可用时退回代码缺省值。"""
     if game_config is None:
-        from ..config import get_game_config
+        from .config import get_game_config
         game_config = get_game_config()
     getter = getattr(game_config, "get_chuanlv_stone_percent", None)
     if callable(getter):

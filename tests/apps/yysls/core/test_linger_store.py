@@ -90,7 +90,9 @@ def test_state_keeps_keys_missing_from_catalog() -> None:
 
 def test_document_channel_syncs_record_as_linger_kind(tmp_path: Path) -> None:
     """登记后的 kind 必须真的被文档通道认出来：云端键是 (用户名, linger)。"""
-    from lvjiang.apps.yysls.sync import documents  # noqa: F401  导入即注册 kind
+    from lvjiang.apps.yysls.runtime.assembly import (
+        sync_documents as documents,  # noqa: F401  导入即注册 kind
+    )
     from lvjiang.core.sync.engine import iter_local_documents
 
     LingerStore("alice", tmp_path).set_done("ywh", 1, 14)

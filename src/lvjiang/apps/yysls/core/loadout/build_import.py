@@ -3,13 +3,13 @@ from __future__ import annotations
 
 import copy
 
-from ...config.builds import BuildDefinition
-from ...config.equipment_slots import EQUIPMENT_SLOTS, SLOT_LABELS, SLOT_SPECS
 from ..affix_cap import affix_cap_pct, affix_cap_value
 from ..combat.affix_rules import normal_affix_candidates
 from ..combat.combat_attrs import apply_hypothetical_caps
+from ..config.equipment_slots import EQUIPMENT_SLOTS, SLOT_LABELS, SLOT_SPECS
 from ..equip_parser.models import make_fingerprint
 from ..equip_validator import validate_combination_dict
+from .builds import BuildDefinition
 from .models import LoadoutPlan
 from .repository import LoadoutRepository, stamp_equipment_write
 

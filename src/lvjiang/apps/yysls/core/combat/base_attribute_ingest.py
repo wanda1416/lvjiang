@@ -15,7 +15,7 @@ def derive_base_attributes(
     gongjue_contribution: CombatAttributes,
 ) -> CombatAttributes:
     """Subtract real equipment and gongjue, never simulation assumptions."""
-    from ...config import get_game_config
+    from ..config import get_game_config
     from ..graduation.scoring import equipment_attrs
 
     base = (panel_attrs - equipment_attrs(equipped, get_game_config())

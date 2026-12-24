@@ -399,11 +399,11 @@ class TestComputeSlotDeltas:
 
     def test_single_equip_delta_matches_manual(self) -> None:
         """A single equipment's delta should equal aggregate + base attrs."""
-        from lvjiang.apps.yysls.config import get_game_config
         from lvjiang.apps.yysls.core.combat.combat_attrs import (
             aggregate_equipment_attrs,
             compute_equip_base_attrs,
         )
+        from lvjiang.apps.yysls.core.config import get_game_config
 
         calc = _get_calculator()
         input_specs = calc._data["program"]["inputs"]
@@ -597,7 +597,7 @@ class TestSearchOptimalCombo:
         assert variant.assumptions == ()
 
     def test_season_chengyin_adds_branch_without_touching_dingyin(self) -> None:
-        from lvjiang.apps.yysls.config import get_game_config
+        from lvjiang.apps.yysls.core.config import get_game_config
 
         equip = self._dingyin_equip() | {
             "is_chengyin": False,
@@ -664,7 +664,7 @@ class TestSearchOptimalCombo:
         assert equip["dingyin"] == {"name": "无相穿透", "value": 1.0}
 
     def test_already_full_values_do_not_create_assumption_labels(self) -> None:
-        from lvjiang.apps.yysls.config import get_game_config
+        from lvjiang.apps.yysls.core.config import get_game_config
 
         gc = get_game_config()
         target = gc.get_playstyle_dingyin("无名", "剑")

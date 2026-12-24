@@ -29,7 +29,7 @@ from lvjiang.ui.widgets.layout_helpers import (
 
 from .....i18n import tr, tr_label
 from .....ui.widgets.button_styles import apply_button_style
-from ...config import GameConfigManager, get_game_config
+from ...core.config import GameConfigManager, get_game_config
 from ...core.loadout import (
     LoadoutPlan,
     LoadoutRepository,

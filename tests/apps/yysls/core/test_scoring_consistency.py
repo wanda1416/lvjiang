@@ -6,9 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from lvjiang.apps.yysls.config import get_game_config
 from lvjiang.apps.yysls.core.combat.base_attribute_ingest import derive_base_attributes
 from lvjiang.apps.yysls.core.combat.combat_attrs import CombatAttributes
+from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.core.graduation import (
     get_graduation_calculator,
     invalidate_graduation_cache,

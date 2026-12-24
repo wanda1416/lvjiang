@@ -33,12 +33,14 @@ from pathlib import Path
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO_ROOT / "src"))
 
-from lvjiang.apps.yysls.config import (  # noqa: E402
+from lvjiang.apps.yysls.core.attr_model.base_attributes import (  # noqa: E402
+    get_base_attribute_presets,
+)
+from lvjiang.apps.yysls.core.config import (  # noqa: E402
     BASE_ATTR_PARTS,
     EQUIP_PART_NAMES,
     POOL_DINGYIN,
     WUXUE_CATEGORY,
-    get_base_attribute_presets,
     get_game_config,
 )
 from lvjiang.apps.yysls.core.graduation.model_registry import (  # noqa: E402
@@ -50,7 +52,7 @@ _DEFAULT_DEST = _REPO_ROOT / "server/web/public/assets/yysls"
 _CONFIG_NAME = "config.json"
 _MANIFEST_NAME = "manifest.json"
 _MODELS_DIR = "models"
-#: 防具定音所在的词条类别（与 config/arts_queries.get_playstyle_dingyin 同源：
+#: 防具定音所在的词条类别（与 core/config/arts_queries.get_playstyle_dingyin 同源：
 #: 攻具/防具的划分直接用这个类别自己的 _parts 声明，不另建分组）。
 _SKILL_DINGYIN_CATEGORY = "指定技能增效"
 
@@ -261,8 +263,8 @@ def build_config() -> dict:
     # 模拟计算器的词条分配器要用的表：部位规格、首词条候选、普通词条候选、
     # 词条分类上限，以及按**具体词条名** × 等级预计算的上限值（affix_caps 只到
     # 词组级，网页端直接查具体名会全空）。
-    from lvjiang.apps.yysls.config.equipment_slots import SLOT_SPECS
     from lvjiang.apps.yysls.core.combat.affix_rules import normal_affix_candidates
+    from lvjiang.apps.yysls.core.config.equipment_slots import SLOT_SPECS
     from lvjiang.apps.yysls.core.equip_validator import (
         MAX_ATTRIBUTE_AFFIXES,
         MAX_DIVINE_AFFIXES,

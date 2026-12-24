@@ -8,12 +8,7 @@ import pytest
 from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import QComboBox, QWidget
 
-from lvjiang.apps.yysls.config import get_game_config
-from lvjiang.apps.yysls.config.builds import (
-    BuildDefinition,
-    BuildRepository,
-    check_requirements,
-)
+from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.core.equip_validator import validate_combination_dict
 from lvjiang.apps.yysls.core.loadout.affix_distribution import (
     affix_summary,
@@ -21,6 +16,11 @@ from lvjiang.apps.yysls.core.loadout.affix_distribution import (
     distribution_counts,
 )
 from lvjiang.apps.yysls.core.loadout.affix_swap import swap_affixes
+from lvjiang.apps.yysls.core.loadout.builds import (
+    BuildDefinition,
+    BuildRepository,
+    check_requirements,
+)
 from lvjiang.apps.yysls.ui.loadout.build_calculator import (
     BuildEditor,
     template_for_playstyle,
@@ -145,7 +145,7 @@ def test_native_attack_resolves_by_equipment_position():
 
 def test_build_id_is_opaque_filename_and_survives_rename(repository):
     """id 无含义且就是文件名：改展示名不动 id，也不产生新文件。"""
-    from lvjiang.apps.yysls.config.builds import GEAR_SETS_DIR
+    from lvjiang.apps.yysls.core.loadout.builds import GEAR_SETS_DIR
 
     build = BuildDefinition.create("满值搭配", "无名")
     assert re.fullmatch(r"[0-9a-f]{16}", build.id)
@@ -162,7 +162,7 @@ def test_build_id_is_opaque_filename_and_survives_rename(repository):
 def test_system_override_can_clear_an_affix_without_deleting_preset(repository):
     import yaml
 
-    from lvjiang.apps.yysls.config.builds import GEAR_SETS_DIR
+    from lvjiang.apps.yysls.core.loadout.builds import GEAR_SETS_DIR
     from lvjiang.core.config.resolver import SystemContentProtected
 
     build = BuildDefinition.create("预设", "无名")

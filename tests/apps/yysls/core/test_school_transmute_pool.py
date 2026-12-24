@@ -123,7 +123,7 @@ def test_pool_edit_remove_via_dialog(qtbot, monkeypatch):
 
 def test_game_config_transmute_pool_api():
     """GameConfigManager 的流派词库接口（真实配置）。"""
-    from lvjiang.apps.yysls.config import get_game_config
+    from lvjiang.apps.yysls.core.config import get_game_config
 
     gc = get_game_config()
     # 鸣金：会意流派模板，动态本属攻击展开为无相 + 本属两个真实词条

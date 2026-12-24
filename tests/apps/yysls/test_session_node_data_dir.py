@@ -6,7 +6,7 @@ from pathlib import Path
 
 def test_yysls_session_node_uses_plugin_data_dir(tmp_path: Path, monkeypatch) -> None:
     from lvjiang import constants
-    from lvjiang.apps.yysls.config import session_node
+    from lvjiang.apps.yysls.core.config import session_node
 
     monkeypatch.setattr(constants, "SESSION_CONFIG_DIR", tmp_path / "session")
     session_node.reset_session_storage()

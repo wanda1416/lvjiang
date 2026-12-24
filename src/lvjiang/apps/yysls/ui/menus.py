@@ -89,7 +89,7 @@ def resolved(item_id: str, overrides: dict[str, str]) -> str:
 
 def shortcuts_from_config() -> dict[str, str]:
     """读插件配置里的键位覆盖（缺省时用默认值，不写盘）。"""
-    from ..config import get_game_config
+    from ..core.config import get_game_config
 
     data = get_game_config().get_raw()
     basic = data.get("basic_config") if isinstance(data, dict) else None

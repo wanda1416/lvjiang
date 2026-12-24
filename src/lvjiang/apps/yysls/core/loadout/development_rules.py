@@ -62,7 +62,7 @@ def _check_chengyin(old: dict, new: dict) -> str | None:
     （105 → 110 → 115 逐阶上去）。可以变的只有等级；「已承音」这个状态本身
     不可撤销，因为游戏里没有回到未承音的路径。
     """
-    from ...config import get_game_config
+    from ..config import get_game_config
 
     old_level = int(old.get("level") or 0)
     new_level = int(new.get("level") or 0)
@@ -136,7 +136,7 @@ def expected_affix_name_after_level_change(
     """
     if not name or new_level <= old_level:
         return name
-    from ...config import get_game_config
+    from ..config import get_game_config
 
     return get_game_config().resolve_affix_upgrade(
         name, old_level, new_level) or name
@@ -193,7 +193,7 @@ def _check_affixes(old: dict, new: dict) -> str | None:
     if old_transferred and changed_names and changed_names != old_transferred:
         return tr("再次转律只能修改原固定槽位")
     if changed_names:
-        from ...config import get_game_config
+        from ..config import get_game_config
         from .transmute import (
             judge_transmute_eligibility,
             transmute_candidates,

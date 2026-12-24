@@ -436,7 +436,10 @@ class CombatAttrsTab(CombatCardsMixin, CombatGraduationMixin, CombatLayoutMixin,
 
         顺序与文案都取自配置层的统一入口，界面不再自己拼预置前缀。
         """
-        from ....config import format_base_attribute_label, list_all_base_attributes
+        from ....core.attr_model.base_attributes import (
+            format_base_attribute_label,
+            list_all_base_attributes,
+        )
 
         school = self._get_current_school()
         self._combo_play_style.blockSignals(True)
@@ -512,7 +515,8 @@ class CombatAttrsTab(CombatCardsMixin, CombatGraduationMixin, CombatLayoutMixin,
             )
             return
 
-        from ....config import get_game_config, get_play_styles
+        from ....core.attr_model.play_styles import get_play_styles
+        from ....core.config import get_game_config
         from .play_style_dialog import _CreatePlayStyleDialog
 
         dialog = _CreatePlayStyleDialog(
@@ -532,7 +536,7 @@ class CombatAttrsTab(CombatCardsMixin, CombatGraduationMixin, CombatLayoutMixin,
     def _on_gongjue_changed(self, _gongjue: str | int):
         """弓玦切换"""
         if isinstance(_gongjue, int) and _gongjue > 0:
-            from ....config import get_game_config
+            from ....core.config import get_game_config
             from ....core.loadout import LoadoutRepository
 
             kind = self._get_current_gongjue()
@@ -627,7 +631,7 @@ class CombatAttrsTab(CombatCardsMixin, CombatGraduationMixin, CombatLayoutMixin,
         if not user_name:
             return ""
         try:
-            from ....config import get_game_config
+            from ....core.config import get_game_config
             from ....core.loadout import LoadoutRepository
 
             plan = LoadoutRepository(user_name).load().active_plan
@@ -748,7 +752,7 @@ class CombatAttrsTab(CombatCardsMixin, CombatGraduationMixin, CombatLayoutMixin,
                 plan = LoadoutRepository(user_name).load().active_plan
             self._current_plan_name = plan.name
             if school is None:
-                from ....config import get_game_config
+                from ....core.config import get_game_config
                 from ....core.loadout import resolve_school
                 school = resolve_school(
                     plan.main_martial_art,
@@ -791,7 +795,10 @@ class CombatAttrsTab(CombatCardsMixin, CombatGraduationMixin, CombatLayoutMixin,
             if play_style:
                 self._combo_play_style.setCurrentIndex(_find_idx(play_style))
             else:
-                from ....config import make_preset_ref, resolve_default_preset
+                from ....core.attr_model.base_attributes import (
+                    make_preset_ref,
+                    resolve_default_preset,
+                )
                 from ....core.graduation.model_registry import select_graduation_model
 
                 world_lv_fn = getattr(self, "_effective_world_level", None)
@@ -890,7 +897,7 @@ class CombatAttrsTab(CombatCardsMixin, CombatGraduationMixin, CombatLayoutMixin,
 
     def _current_resistances(self) -> tuple[float, float]:
         """读取当前用户个人世界等级的判定抗性与增益抗性。"""
-        from ....config import get_game_config
+        from ....core.config import get_game_config
 
         gc = get_game_config()
         config = gc.level_config_for(self._effective_world_level())
@@ -964,7 +971,6 @@ class CombatAttrsTab(CombatCardsMixin, CombatGraduationMixin, CombatLayoutMixin,
         """刷新属性显示"""
         if self._restoring:
             return
-        from ....config import get_game_config
         from ....core.combat.combat_attrs import (
             GraduationAttrContext,
             build_graduation_attrs,
@@ -972,6 +978,7 @@ class CombatAttrsTab(CombatCardsMixin, CombatGraduationMixin, CombatLayoutMixin,
             has_resistance,
             is_penetration_field,
         )
+        from ....core.config import get_game_config
         from ....core.graduation.scoring import equipment_attrs as scored_equipment
 
         if self._preview:
@@ -1063,8 +1070,8 @@ class CombatAttrsTab(CombatCardsMixin, CombatGraduationMixin, CombatLayoutMixin,
 
     def _refresh_attr_bonus(self, combat_attrs: CombatAttributes) -> None:
         """显示当前流派属攻伤害加成，并提供四系悬浮明细。"""
-        from ....config import get_game_config
         from ....core.combat.combat_attrs import SCHOOL_ATTR_FIELD_MAP
+        from ....core.config import get_game_config
 
         attr_fields = (
             ("鸣金", "mingjin_bonus"),
@@ -1117,11 +1124,11 @@ class CombatAttrsTab(CombatCardsMixin, CombatGraduationMixin, CombatLayoutMixin,
         buff_resistance: float,
     ) -> None:
         """显示当前流派属攻穿透，悬浮时展示完整四系明细。"""
-        from ....config import get_game_config
         from ....core.combat.combat_attrs import (
             SCHOOL_ATTR_FIELD_MAP,
             apply_penetration_resistance,
         )
+        from ....core.config import get_game_config
 
         attr_fields = (
             ("鸣金", "mingjin_pen"),
@@ -1208,8 +1215,8 @@ class CombatAttrsTab(CombatCardsMixin, CombatGraduationMixin, CombatLayoutMixin,
         self, extra_attrs: dict[str, float], buff_resistance: float,
     ) -> None:
         """按配置词组分类动态增益，技能定音按需扩展到第六行。"""
-        from ....config import get_game_config
         from ....core.combat.combat_attrs import apply_bonus_resistance, has_resistance
+        from ....core.config import get_game_config
 
         self._extra_labels.clear()
 
@@ -1264,7 +1271,7 @@ class CombatAttrsTab(CombatCardsMixin, CombatGraduationMixin, CombatLayoutMixin,
         if not school:
             return CombatAttributes()
 
-        from ....config import resolve_base_attribute_data
+        from ....core.attr_model.base_attributes import resolve_base_attribute_data
         data = resolve_base_attribute_data(school, selected_ref)
         if not isinstance(data, dict):
             return CombatAttributes()
@@ -1328,7 +1335,7 @@ class CombatAttrsTab(CombatCardsMixin, CombatGraduationMixin, CombatLayoutMixin,
 
     def _effective_world_level(self) -> int:
         """毕业率相关等级：预览用注入值，正常页面用当前用户设置。"""
-        from ....config import get_game_config
+        from ....core.config import get_game_config
 
         season_level = get_game_config().current_equip_level()
         if self._preview:

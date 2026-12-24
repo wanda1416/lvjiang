@@ -29,7 +29,7 @@
 - **分层位置**：
   - 随包系统预置：`config/system/yysls/base_attributes/{流派}.yaml`
   - 本地用户覆盖：`config/local/yysls/base_attributes/{流派}.yaml`
-- **版本化与合并**：在 `apps/yysls/config/merge_policy.py` 注册为 `depth=1` 的版本化实体目录（带 `content_version`，参与在线配置下发）。读取时按 `preset.id` 做 `system ← local` 同键覆盖合并；开发模式保存落 `system`，用户模式落 `local`，用户模式删除系统预置抛 `SystemContentProtected`，删除本地覆盖时经 `revert_entity_to_system` 回落系统层。
+- **版本化与合并**：在 `apps/yysls/runtime/assembly/config_policy.py` 注册为 `depth=1` 的版本化实体目录（带 `content_version`，参与在线配置下发）。读取时按 `preset.id` 做 `system ← local` 同键覆盖合并；开发模式保存落 `system`，用户模式落 `local`，用户模式删除系统预置抛 `SystemContentProtected`，删除本地覆盖时经 `revert_entity_to_system` 回落系统层。
 - **文件结构**：
   ```yaml
   content_version: 2
@@ -72,7 +72,7 @@
 
 ### 4.2 PC 端双源展示与自动绑定
 
-- `resolve_base_attribute_data(school, ref)` 与 `list_all_base_attributes(school)` 作为统一解析入口，服务于 `PlanScoringContext`、备战方案界面（`attrs_tab.py`）、正向推导对照（`attr_derive_panel.py`）、Agent MCP（`core/agent/service.py`）与手机端备战视图（`ondevice/loadout_view.py`）；`format_base_attribute_label` 负责面向用户展示可读标签而不裸露 `preset:` 前缀。
+- `resolve_base_attribute_data(school, ref)` 与 `list_all_base_attributes(school)` 作为统一解析入口，服务于 `PlanScoringContext`、备战方案界面（`attrs_tab.py`）、正向推导对照（`attr_derive_panel.py`）、Agent MCP（`core/agent/service.py`）与手机端备战视图（`runtime/ondevice/loadout_view.py`）；`format_base_attribute_label` 负责面向用户展示可读标签而不裸露 `preset:` 前缀。
 - 流派配置（`SchoolPanel`）右侧拆分为「流派方案」（方案管理 / 预置基础属性 / 个人基础属性三栏 + 数值卡片）与「流派属性」两页；方案管理表新增「默认属性」列，支持双击或右键设置方案绑定的 `default_base_attribute`，预置列表支持新建、改元信息、实时改数值、从个人属性「另存为预置」与用户模式下删除守卫。
 - 备战方案「当前属性」下拉框同时展示当前流派的 `[预置]` / `[本地预置]` 条目与 `session/play_styles.json` 个人条目（通过 `itemData` 保存规范引用键）；方案未指定 `base_attribute` 时，按「方案 `default_base_attribute` → 玩法/流派及当前等级默认预置」自动绑定。
 

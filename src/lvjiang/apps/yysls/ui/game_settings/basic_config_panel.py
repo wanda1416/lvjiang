@@ -21,7 +21,7 @@ from PyQt6.QtWidgets import (
 
 from .....i18n import tr, tr_label
 from .....ui.widgets.layout_helpers import set_status_tone
-from ...config import get_game_config
+from ...core.config import get_game_config
 
 #: 插件菜单可用键位：F5~F7（插件段）与 Alt+F5~F7、Alt+字母。
 #: 具体合法性（区间、系统保留组合、重复）由 core 的校验器统一判定。

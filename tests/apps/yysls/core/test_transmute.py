@@ -6,9 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from lvjiang.apps.yysls.config import get_game_config
-from lvjiang.apps.yysls.config.models import LevelConfig
 from lvjiang.apps.yysls.core.combat.combat_attrs import apply_hypothetical_caps
+from lvjiang.apps.yysls.core.config import get_game_config
+from lvjiang.apps.yysls.core.config.models import LevelConfig
 from lvjiang.apps.yysls.core.equip_parser.models import Affix, EquipmentData
 from lvjiang.apps.yysls.core.loadout.transmute import (
     REASON_FIRST_TRANSFERRED,

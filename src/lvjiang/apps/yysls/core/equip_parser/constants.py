@@ -32,7 +32,7 @@ def _load_config() -> tuple[list[str], list[str], set[str]]:
     经 ConfigResolver 读 system←local 合并视图（用户模式 local 覆盖生效）；
     配置缺失或关键字段为空时直接抛异常。
     """
-    from ...config.game_config_files import load_game_config
+    from ..config.game_config_files import load_game_config
 
     rel = "yysls/game_config/"
     data = load_game_config()

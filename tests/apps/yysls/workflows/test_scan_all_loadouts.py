@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from lvjiang.apps.yysls.config import get_game_config
 from lvjiang.apps.yysls.core.combat.combat_attrs import CombatAttributes
+from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.core.loadout import LoadoutRepository
 from lvjiang.apps.yysls.workflows.builtins.equipment_ingest import (
     _bind_scanned_loadout,
@@ -244,7 +244,7 @@ def test_silent_base_write_uses_bound_plan_and_rejects_incomplete_ocr(
                           plan.sub_martial_art)
     saved = []
     monkeypatch.setattr(
-        "lvjiang.apps.yysls.config.save_play_style",
+        "lvjiang.apps.yysls.core.attr_model.play_styles.save_play_style",
         lambda school, name, values: saved.append((school, name, values)))
     parsed = {
         "min_outer": 100.0, "max_outer": 200.0,
@@ -697,7 +697,7 @@ def test_silent_base_subtracts_only_bound_plan_equipment(tmp_path, monkeypatch):
         fake_equipment_attrs)
     saved = []
     monkeypatch.setattr(
-        "lvjiang.apps.yysls.config.save_play_style",
+        "lvjiang.apps.yysls.core.attr_model.play_styles.save_play_style",
         lambda _school, _name, attrs: saved.append(attrs))
     _bind_scanned_loadout(engine, target.name, target.main_martial_art,
                           target.sub_martial_art)
@@ -730,11 +730,11 @@ def test_existing_base_attr_query_matches_the_write_target(tmp_path, monkeypatch
                             playstyle="玩法甲", activate=False)
     stored: dict[str, dict] = {}
     monkeypatch.setattr(
-        "lvjiang.apps.yysls.config.save_play_style",
+        "lvjiang.apps.yysls.core.attr_model.play_styles.save_play_style",
         lambda school, name, values: stored.setdefault(school, {}).update(
             {name: values}))
     monkeypatch.setattr(
-        "lvjiang.apps.yysls.config.get_play_styles",
+        "lvjiang.apps.yysls.core.attr_model.play_styles.get_play_styles",
         lambda school: dict(stored.get(school) or {}))
 
     assert _has_scanned_base_attrs(
@@ -769,7 +769,7 @@ def test_base_attr_query_reports_missing_when_it_cannot_be_sure(
     plan = repo.create_plan("方案甲", "无名剑法", "无名枪法",
                             playstyle="玩法甲", activate=False)
     monkeypatch.setattr(
-        "lvjiang.apps.yysls.config.get_play_styles",
+        "lvjiang.apps.yysls.core.attr_model.play_styles.get_play_styles",
         lambda school: {f"{engine.run_username}_{plan.name}": {}})
 
     assert _has_scanned_base_attrs(engine, name, main_art, sub_art) is False

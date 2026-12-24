@@ -283,7 +283,7 @@ class TestTransmuteSimulation:
     def test_chengyin_retransfer_requires_both_original_level_flags(
             self, judge, monkeypatch, allow_retransfer, allow_after):
         """承音后转律是附加许可，不能替代原始等级的“无限转律”。"""
-        from lvjiang.apps.yysls.config import get_game_config
+        from lvjiang.apps.yysls.core.config import get_game_config
 
         original_cfg = get_game_config().level_config_for(110)
         assert original_cfg is not None

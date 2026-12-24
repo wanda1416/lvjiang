@@ -2,9 +2,9 @@ from pathlib import Path
 
 import pytest
 
-from lvjiang.apps.yysls.config import get_game_config
 from lvjiang.apps.yysls.core.combat.equipment import EquipmentInventory
 from lvjiang.apps.yysls.core.combat.equipment_sets import equipment_set_bonus
+from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.core.equip_parser.parser import EquipmentParser
 from lvjiang.apps.yysls.core.graduation.scoring import equipment_attrs
 from lvjiang.apps.yysls.core.loadout import LoadoutRepository

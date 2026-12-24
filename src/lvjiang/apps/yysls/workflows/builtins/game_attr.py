@@ -16,7 +16,7 @@ GROUP = "游戏属性"
 
 def _season_name() -> str:
     """当前生效赛季的名称；无生效赛季返回空字符串。"""
-    from ...config import get_game_config
+    from ...core.config import get_game_config
     season = get_game_config().current_season()
     if season is None:
         logger.warning("game_attr: 当前时间不在任何已配置赛季内，赛季名取空值")

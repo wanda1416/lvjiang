@@ -67,7 +67,7 @@ class EquipDisplayPanel(QWidget):
         layout.addStretch()
 
     def _load(self):
-        from ...config.equip_display import load_equip_display
+        from ...core.config.equip_display import load_equip_display
         params = load_equip_display()
         for key, spin in self._spinboxes.items():
             spin.setValue(int(params.get(key, spin.minimum())))
@@ -83,5 +83,5 @@ class EquipDisplayPanel(QWidget):
 
     def save(self) -> None:
         """写入本机界面偏好（session settings）。"""
-        from ...config.equip_display import save_equip_display
+        from ...core.config.equip_display import save_equip_display
         save_equip_display(self.values())

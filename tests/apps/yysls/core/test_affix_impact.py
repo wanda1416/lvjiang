@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from lvjiang.apps.yysls.config import get_game_config
 from lvjiang.apps.yysls.core.combat.combat_attrs import CombatAttributes
+from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.core.graduation.affix_impact import (
     AffixBlockedEquipment,
     AffixCombinationResult,
@@ -119,7 +119,7 @@ def _buff_divisor() -> float:
     抗性每个等阶都会变，写死只会让补数据的提交无端变红；这里验的是抗性有
     没有被施加，不是某一赛季的数字。
     """
-    from lvjiang.apps.yysls.config import get_game_config
+    from lvjiang.apps.yysls.core.config import get_game_config
 
     gc = get_game_config()
     config = gc.level_config_for(gc.current_equip_level())

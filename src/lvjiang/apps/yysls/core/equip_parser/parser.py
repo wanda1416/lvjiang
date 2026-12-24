@@ -34,7 +34,7 @@ class EquipmentParser:
     """装备 OCR 数据转换器"""
 
     def __init__(self):
-        from ...config import get_game_config
+        from ..config import get_game_config
         self._attr_config = get_game_config()
         self._dingyin_parser = DingyinParser()
         # 合法基础属性名（按长度降序，确保贪婪匹配最长前缀）

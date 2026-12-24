@@ -46,7 +46,7 @@ def prepare_tuning(config: dict) -> TuningRunContext:
     slots = config.get("selected_slots") or []
     if not slots:
         raise ValueError("请至少选择一个调律部位")
-    from ....config.tune_slots import DEFAULT_SLOTS
+    from ....core.config.tune_slots import DEFAULT_SLOTS
     if any(slot not in DEFAULT_SLOTS for slot in slots):
         raise ValueError("调律部位无效")
     enabled = {k: v for k, v in config.get("rules", {}).items()

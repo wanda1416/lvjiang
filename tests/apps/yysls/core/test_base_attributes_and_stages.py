@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from lvjiang.apps.yysls.config import (
+from lvjiang.apps.yysls.core.attr_model.base_attributes import (
     BaseAttributePreset,
     delete_base_attribute_preset,
     get_base_attribute_presets,
@@ -101,7 +101,7 @@ def test_dual_source_resolution_and_user_mode_delete_protection(tmp_path, monkey
 
     # 模拟 session/play_styles.json 里存在个人条目
     monkeypatch.setattr(
-        "lvjiang.apps.yysls.config.play_styles.get_play_styles",
+        "lvjiang.apps.yysls.core.attr_model.play_styles.get_play_styles",
         lambda school: {"个人实测": {"max_outer": 4800.0}} if school == "鸣金·虹" else {},
     )
 
@@ -198,7 +198,7 @@ def test_school_panel_preset_list_scheme_default_col_and_card_height(qtbot, tmp_
     """SchoolPanel 预置/个人分离列表、方案管理第3列默认属性与增益效果6行对齐。"""
     from PyQt6.QtWidgets import QGridLayout, QGroupBox
 
-    from lvjiang.apps.yysls.config import (
+    from lvjiang.apps.yysls.core.attr_model.base_attributes import (
         BaseAttributePreset,
         get_base_attribute_preset,
         save_base_attribute_preset,
@@ -271,7 +271,7 @@ def test_school_panel_preset_list_scheme_default_col_and_card_height(qtbot, tmp_
 
 def test_system_layer_read_and_label_formatting(tmp_path, monkeypatch):
     """存在同 ID local 覆盖时 layer='system' 仍返回系统原值，且格式化标签隐藏 preset: 前缀。"""
-    from lvjiang.apps.yysls.config import (
+    from lvjiang.apps.yysls.core.attr_model.base_attributes import (
         format_base_attribute_label,
         save_base_attribute_preset,
     )
@@ -314,7 +314,7 @@ def test_school_panel_single_field_edit_preserves_unmodified_precision_and_user_
     """单字段编辑不截断未改动字段的三位小数；用户模式下系统预置右键删除禁用。"""
     from PyQt6.QtWidgets import QMenu
 
-    from lvjiang.apps.yysls.config import (
+    from lvjiang.apps.yysls.core.attr_model.base_attributes import (
         get_base_attribute_preset,
         save_base_attribute_preset,
     )
@@ -383,9 +383,9 @@ def test_school_panel_single_field_edit_preserves_unmodified_precision_and_user_
 def test_ondevice_loadout_view_exposes_readable_base_attribute_options(tmp_path, monkeypatch):
     """手机端备战视图返回可读的 base_attribute_label 与 base_attribute_options。"""
     from lvjiang import constants
-    from lvjiang.apps.yysls.config import get_game_config
+    from lvjiang.apps.yysls.core.config import get_game_config
     from lvjiang.apps.yysls.core.loadout.models import LoadoutPlan, LoadoutState
-    from lvjiang.apps.yysls.ondevice import loadout_view
+    from lvjiang.apps.yysls.runtime.ondevice import loadout_view
     from lvjiang.runtime.ondevice import task_runner
 
     preset = BaseAttributePreset(
@@ -393,12 +393,12 @@ def test_ondevice_loadout_view_exposes_readable_base_attribute_options(tmp_path,
         label="115级 1阶段（默认）", stats={"min_outer": 1400.0}, source="system",
     )
     monkeypatch.setattr(
-        "lvjiang.apps.yysls.config.base_attributes.get_base_attribute_presets",
+        "lvjiang.apps.yysls.core.attr_model.base_attributes.get_base_attribute_presets",
         lambda school, **_kwargs: [preset] if school == "鸣金·虹" else [],
     )
     monkeypatch.setattr(constants, "USERS_DIR", tmp_path)
     monkeypatch.setattr(task_runner, "local_user_names", lambda: ["viewer"])
-    monkeypatch.setattr("lvjiang.apps.yysls.config.play_styles.get_play_styles", lambda _s: {})
+    monkeypatch.setattr("lvjiang.apps.yysls.core.attr_model.play_styles.get_play_styles", lambda _s: {})
 
     gc = get_game_config()
     arts = gc.get_schools()["鸣金·虹"]

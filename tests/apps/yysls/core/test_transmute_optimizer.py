@@ -5,11 +5,11 @@ import copy
 from itertools import product
 from types import SimpleNamespace
 
-from lvjiang.apps.yysls.config import get_game_config
 from lvjiang.apps.yysls.core.combat.combat_attrs import (
     CombatAttributes,
     apply_hypothetical_caps,
 )
+from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.core.graduation.scoring import LoadoutScorer
 from lvjiang.apps.yysls.core.graduation.transmute_optimizer import (
     TransmuteSearchRequest,

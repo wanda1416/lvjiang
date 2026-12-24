@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from lvjiang.apps.yysls.config import (
+from lvjiang.apps.yysls.core.config import (
     POOL_DINGYIN,
     AttrRange,
     GameConfigManager,
@@ -305,7 +305,7 @@ class TestAffixPool:
         """显式配置优先；缺失时按游戏固定 94% 比例计算，定音不受限。"""
         import yaml
 
-        from lvjiang.apps.yysls.config import derive_chengyin_cap
+        from lvjiang.apps.yysls.core.config import derive_chengyin_cap
 
         path = tmp_path / "game_config.yaml"
         path.write_text(yaml.safe_dump({

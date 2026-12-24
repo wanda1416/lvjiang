@@ -60,7 +60,6 @@ from lvjiang.ui.widgets.layout_helpers import (
 from lvjiang.ui.widgets.theme import get_theme_manager
 
 from .....i18n import tr, tr_label
-from ...config import get_game_config
 from ...core.attr_model import (
     DIMENSION_LABELS,
     ENTRY_SEPARATOR,
@@ -76,6 +75,7 @@ from ...core.attr_model import (
     invalidate_attr_model_cache,
 )
 from ...core.combat.combat_attrs import COMBAT_ATTR_FIELDS
+from ...core.config import get_game_config
 
 #: 取值方式
 MODE_PENDING = "未填"

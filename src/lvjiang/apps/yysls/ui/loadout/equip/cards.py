@@ -361,7 +361,7 @@ def _season_assume_chengyin_available(equip: dict) -> bool:
     """「假设同级承音」只对本赛季等级、且尚未承音的装备开放。"""
     if bool(equip.get("is_chengyin")):
         return False
-    from ....config import get_game_config
+    from ....core.config import get_game_config
     season_level = get_game_config().current_equip_level()
     if not season_level:
         return False
@@ -391,7 +391,7 @@ def _equipment_property_rows(
         "cooling": tr("冷却中"),
         "completed": tr("冷却完成"),
     }.get(str(equip.get("cooldown_state") or ""), "")
-    from ....config import get_game_config
+    from ....core.config import get_game_config
     set_name = get_game_config().equipment_set_name(
         str(equip.get("equipment_set") or ""))
     rows = [
@@ -660,7 +660,7 @@ class _EquipmentPropertiesDialog(QDialog):
 
     def _equipment_set_options(self) -> list[tuple[str, str]]:
         """按装备侧返回全部可选套装。"""
-        from ....config import get_game_config
+        from ....core.config import get_game_config
         from ....core.equip_parser.constants import infer_category
 
         side = "right" if infer_category(self._equip.get("type")) == "armor" else "left"
@@ -670,7 +670,7 @@ class _EquipmentPropertiesDialog(QDialog):
         ]
 
     def _refresh_equipment_set(self) -> None:
-        from ....config import get_game_config
+        from ....core.config import get_game_config
 
         key = str(self._equip.get("equipment_set") or "")
         name = get_game_config().equipment_set_name(key)
@@ -823,7 +823,7 @@ class _EquipmentPropertiesDialog(QDialog):
         self._set_cooldown("")
 
     def _reset_cooldown(self) -> None:
-        from ....config import get_game_config
+        from ....core.config import get_game_config
 
         game_config = get_game_config()
         self._set_cooldown(next_cooldown_expiry(
@@ -1486,7 +1486,7 @@ class _SlotCard(_AffixRowsMixin, QFrame):
             f"font-weight: bold; font-size: {self._name_fs}px;")
 
         self._apply_level_line(self.lbl_info, equip_data)
-        from ....config import get_game_config
+        from ....core.config import get_game_config
         set_name = get_game_config().equipment_set_name(
             str(equip_data.get("equipment_set") or ""))
         self.lbl_equipment_set.setText(set_name)
@@ -1816,7 +1816,7 @@ class _CompactEquipCard(_AffixRowsMixin, QFrame):
         self.illegal_badge.set_reasons(illegal_reasons_of(equip_data))
 
         self._apply_level_line(self.lbl_level, equip_data)
-        from ....config import get_game_config
+        from ....core.config import get_game_config
         set_name = get_game_config().equipment_set_name(
             str(equip_data.get("equipment_set") or ""))
         self.lbl_equipment_set.setText(set_name)

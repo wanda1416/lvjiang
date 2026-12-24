@@ -891,7 +891,7 @@ class LoadoutRepository:
                 for index in range(1, 6)
             )
             if has_transmute:
-                from ...config import get_game_config
+                from ..config import get_game_config
 
                 game_config = get_game_config()
                 carryover = (

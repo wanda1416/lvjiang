@@ -199,7 +199,7 @@ class EquipmentData:
         original_level = d.get("original_level")
         if original_level is None:
             # 兼容新增字段前保存的装备；仍严格只按等阶名称补算。
-            from ...config import get_game_config
+            from ..config import get_game_config
             original_level = get_game_config().infer_original_equipment_level(
                 d.get("name"))
 

@@ -36,7 +36,7 @@ def affix_cap_value(
     if not affix_name:
         return None
     if game_config is None:
-        from ..config import get_game_config
+        from .config import get_game_config
         game_config = get_game_config()
     caps = game_config.get_affix_caps(level, affix_name)
     if not caps:

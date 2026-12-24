@@ -6,13 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from lvjiang.apps.yysls.config import get_game_config
 from lvjiang.apps.yysls.core.combat.combat_attrs import (
     CombatAttributes,
     aggregate_equipment_attrs,
     apply_hypothetical_caps,
     build_graduation_attrs,
 )
+from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.core.graduation import (
     get_graduation_calculator,
     get_graduation_scheme_combat_attrs,

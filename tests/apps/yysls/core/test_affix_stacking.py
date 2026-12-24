@@ -4,8 +4,6 @@ from __future__ import annotations
 import copy
 from types import SimpleNamespace
 
-from lvjiang.apps.yysls.config import get_game_config
-from lvjiang.apps.yysls.config.constants import STACK_MAX, STACK_SUM
 from lvjiang.apps.yysls.core.combat.combat_attrs import (
     CombatAttributes,
     aggregate_equipment_attrs,
@@ -14,6 +12,8 @@ from lvjiang.apps.yysls.core.combat.combat_attrs import (
     effective_equipped,
     max_stack_affixes,
 )
+from lvjiang.apps.yysls.core.config import get_game_config
+from lvjiang.apps.yysls.core.config.constants import STACK_MAX, STACK_SUM
 from lvjiang.apps.yysls.core.graduation.optimal_combo import search_optimal_combo
 
 
@@ -155,7 +155,7 @@ def _buff_divisor() -> float:
     抗性每个等阶都会变，写死只会让补数据的提交无端变红；这里验的是抗性有
     没有被施加，不是某一赛季的数字。
     """
-    from lvjiang.apps.yysls.config import get_game_config
+    from lvjiang.apps.yysls.core.config import get_game_config
 
     gc = get_game_config()
     config = gc.level_config_for(gc.current_equip_level())

@@ -32,7 +32,7 @@ def test_ask_when_school_not_bound():
 
 def test_weapon_slots_follow_plan_art_order(tmp_path, monkeypatch):
     """交换方案中的两门武学后，武器槽位也必须跟随交换。"""
-    import lvjiang.apps.yysls.config as game_config_module
+    import lvjiang.apps.yysls.core.config as game_config_module
     import lvjiang.constants
 
     monkeypatch.setattr(lvjiang.constants, "USERS_DIR", tmp_path)

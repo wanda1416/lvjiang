@@ -23,7 +23,7 @@ from PyQt6.QtWidgets import (
 from lvjiang.ui.widgets.button_styles import apply_dialog_button_box_style
 
 from .....i18n import tr
-from .equipment_exchange import SITE_LEOQ7, SITES, site_spec
+from ...core.export.equipment_exchange import SITE_LEOQ7, SITES, site_spec
 
 #: 选项标签模板；``{site}`` 填品牌名（品牌名不翻译）
 SITE_OPTION_LABEL_TEMPLATE = "导出为 {site} 格式"

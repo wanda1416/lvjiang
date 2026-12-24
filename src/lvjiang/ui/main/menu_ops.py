@@ -302,12 +302,26 @@ class MenuOpsMixin(_MainWindowMixinBase):
         about.triggered.connect(self._show_about)
         help_menu.addAction(about)
 
-        # ── 右上角：管理员待确认反馈气泡 + 账号状态胶囊 + 主题切换（固定在菜单栏最右侧）──
+        # ── 右上角：用户反馈回复气泡 + 管理员待确认反馈气泡 + 账号状态胶囊 + 主题切换（固定在菜单栏最右侧）──
         corner = QWidget(menubar)
         corner_layout = QHBoxLayout(corner)
         corner_layout.setContentsMargins(0, 0, 4, 0)
         corner_layout.setSpacing(6)
 
+        self._user_feedback_button = QPushButton(corner)
+        self._user_feedback_button.setObjectName("userFeedbackBadgeButton")
+        self._user_feedback_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._user_feedback_button.setFixedHeight(22)
+        self._user_feedback_button.setStyleSheet(
+            "QPushButton#userFeedbackBadgeButton {"
+            "  background-color: #dc2626; color: #ffffff; border: none;"
+            "  border-radius: 11px; padding: 0 10px; font-size: 12px; font-weight: 600;"
+            "}"
+            "QPushButton#userFeedbackBadgeButton:hover { background-color: #b91c1c; }"
+        )
+        self._user_feedback_button.clicked.connect(self._open_my_feedback)
+        self._user_feedback_button.hide()
+        corner_layout.addWidget(self._user_feedback_button)
         self._admin_feedback_button = QPushButton(corner)
         self._admin_feedback_button.setObjectName("adminFeedbackBadgeButton")
         self._admin_feedback_button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -362,9 +376,11 @@ class MenuOpsMixin(_MainWindowMixinBase):
             from ..users.account_dialog import account_holder
             holder = account_holder()
             holder.admin_feedback_changed.connect(self._update_admin_feedback_button)
+            holder.user_feedback_changed.connect(self._refresh_my_feedback_menu)
             holder.changed.connect(self._refresh_account_status_button)
             holder.session_invalidated.connect(self._refresh_account_status_button)
             self._update_admin_feedback_button(holder.admin_new_feedback)
+            self._refresh_my_feedback_menu(holder.user_feedback_unread)
         except Exception:  # noqa: BLE001 — 独立单测仅建菜单时允许跳过登录态绑定
             pass
         self._refresh_account_status_button()
@@ -485,6 +501,28 @@ class MenuOpsMixin(_MainWindowMixinBase):
             btn.show()
         else:
             btn.hide()
+        btn.adjustSize()
+        corner = btn.parentWidget()
+        if corner is not None:
+            corner.adjustSize()
+        menubar = self.menuBar()
+        if menubar is not None:
+            menubar.adjustSize()
+
+    def _update_user_feedback_button(self, count: int) -> None:
+        btn = self.__dict__.get("_user_feedback_button")
+        if btn is None or sip.isdeleted(btn):
+            return
+        if count > 0:
+            btn.setText(tr("反馈回复 ({count})").format(count=count))
+            btn.setToolTip(tr("你有 {count} 条未读反馈回复，点击打开「我的反馈」").format(count=count))
+            btn.show()
+        else:
+            btn.hide()
+        btn.adjustSize()
+        corner = btn.parentWidget()
+        if corner is not None:
+            corner.adjustSize()
         menubar = self.menuBar()
         if menubar is not None:
             menubar.adjustSize()
@@ -706,16 +744,16 @@ class MenuOpsMixin(_MainWindowMixinBase):
         QDesktopServices.openUrl(QUrl(f"https://github.com/{GITHUB_REPO}/blob/master/docs/60-guide/README.md"))
 
     def _refresh_my_feedback_menu(self, count: int | None = None) -> None:
-        action = getattr(self, "_my_feedback_action", None)
-        if action is None:
-            return
         if count is not None:
             self._my_feedback_unread = max(0, int(count))
         unread = int(getattr(self, "_my_feedback_unread", 0) or 0)
-        if unread:
-            action.setText(tr("我的反馈（{n}）").format(n=unread))
-        else:
-            action.setText(tr("我的反馈"))
+        action = getattr(self, "_my_feedback_action", None)
+        if action is not None:
+            if unread:
+                action.setText(tr("我的反馈（{n}）").format(n=unread))
+            else:
+                action.setText(tr("我的反馈"))
+        self._update_user_feedback_button(unread)
 
     def _open_my_feedback(self, *args, attach_session=None, focus_id: str = "", diagnostics=None):
         """打开独立的「我的反馈」对话框，不并入提交反馈窗口。"""
@@ -728,7 +766,14 @@ class MenuOpsMixin(_MainWindowMixinBase):
             diagnostics=service,
         )
         dialog.exec()
-        self._refresh_my_feedback_menu(0)
+        remaining = dialog.remaining_unread()
+        if remaining is not None:
+            self._refresh_my_feedback_menu(remaining)
+            try:
+                from ..users.account_dialog import account_holder
+                account_holder().set_user_feedback_unread(remaining)
+            except Exception:  # noqa: BLE001 — 独立单测未初始化账户服务时允许跳过回写
+                pass
 
     def _open_feedback(self, *args, preselect_session=None, diagnostics=None, task_run_id=""):
         """打开反馈规范与反馈渠道对话框。"""

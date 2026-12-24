@@ -59,6 +59,8 @@ class MyFeedbackDialog(QDialog):
         self._items: list[dict] = []
         self._detail: dict | None = None
         self._current_id = ""
+        self._unread_by_id: dict[str, int] = {}
+        self._list_loaded = False
         self._async_scope = AsyncTaskScope(self)
         self._build_ui()
         self.refresh()
@@ -179,8 +181,25 @@ class MyFeedbackDialog(QDialog):
             lane="network",
         )
 
+    def remaining_unread(self) -> int | None:
+        """返回列表加载后剩余未读回复总数；未完成加载时返回 None。"""
+        if not self._list_loaded:
+            return None
+        return sum(max(0, int(v)) for v in self._unread_by_id.values())
+
+    def _format_list_label(self, item: dict, unread_n: int) -> str:
+        fid = str(item.get("id") or "")
+        title = str(item.get("title") or "")
+        status = STATUS_LABELS.get(str(item.get("status") or ""), str(item.get("status") or ""))
+        label = f"{fid}  {title}"
+        if unread_n:
+            label = tr("● {label}（{n} 条未读）").format(label=label, n=unread_n)
+        return f"{label}\n{tr(status)}"
+
     def _on_loaded(self, items, unread) -> None:
         self._items = items if isinstance(items, list) else []
+        self._unread_by_id = {}
+        self._list_loaded = True
         unread_map = {}
         if isinstance(unread, dict):
             for entry in unread.get("items") or []:
@@ -191,14 +210,9 @@ class MyFeedbackDialog(QDialog):
         focus_row = 0
         for index, item in enumerate(self._items):
             fid = str(item.get("id") or "")
-            title = str(item.get("title") or "")
-            status = STATUS_LABELS.get(str(item.get("status") or ""), str(item.get("status") or ""))
             unread_n = int(item.get("unread_replies") or unread_map.get(fid) or 0)
-            label = f"{fid}  {title}"
-            if unread_n:
-                label = tr("● {label}（{n} 条未读）").format(label=label, n=unread_n)
-            label = f"{label}\n{tr(status)}"
-            entry = QListWidgetItem(label)
+            self._unread_by_id[fid] = max(0, unread_n)
+            entry = QListWidgetItem(self._format_list_label(item, unread_n))
             entry.setData(Qt.ItemDataRole.UserRole, fid)
             self._list.addItem(entry)
             if fid == focus:
@@ -323,15 +337,27 @@ class MyFeedbackDialog(QDialog):
         last = str(replies[-1] if replies else "")
         if fid:
             feedback_receipts.mark_local_read(fid, last)
+            self._unread_by_id[fid] = 0
+            for index, item in enumerate(self._items):
+                if str(item.get("id") or "") == fid:
+                    item["unread_replies"] = 0
+                    list_item = self._list.item(index)
+                    if list_item is not None:
+                        list_item.setText(self._format_list_label(item, 0))
+                    break
         ticket = self._current_ticket()
         if not fid:
             return
 
-        self._async_scope.run(
-            lambda: feedback_client.mark_my_feedback_read(fid, ticket=ticket, reply_ids=replies),
-            key=f"mark_read:{fid}",
-            lane="network",
-        )
+        try:
+            from ..users.account_dialog import account_holder
+            account_holder().mark_feedback_read_async(fid, ticket=ticket, reply_ids=replies)
+        except Exception:  # noqa: BLE001 — 独立单测未初始化账户服务时回落到对话框作用域
+            self._async_scope.run(
+                lambda: feedback_client.mark_my_feedback_read(fid, ticket=ticket, reply_ids=replies),
+                key=f"mark_read:{fid}",
+                lane="network",
+            )
 
     def _add_receipt(self) -> None:
         if not self._async_scope.is_alive() or self._async_scope.has_active("action"):

@@ -207,6 +207,7 @@ class AccountHolder(QObject):
     sync_progress = pyqtSignal(dict)                # 分步进度
     avatars_finished = pyqtSignal(bool, object)     # 手动「同步全部头像」
     admin_feedback_changed = pyqtSignal(int)        # 管理员待确认反馈数（未关闭且尚未确认；非管理员为 0）
+    user_feedback_changed = pyqtSignal(int)         # 当前登录账号自己提交的反馈未读官方回复数（与管理员计数独立）
     session_invalidated = pyqtSignal(str)           # 服务端明确拒绝/下线后的提示文案
     _session_rejected_signal = pyqtSignal(str, str)  # 跨线程接收底层 AccountSession 拒签通知
 
@@ -225,6 +226,11 @@ class AccountHolder(QObject):
         self._restore_retry_timer.timeout.connect(self._on_restore_retry)
         self.admin_new_feedback: int = 0
         self.admin_urgent_feedback: int = 0
+        self.user_feedback_unread: int = 0
+        self._user_feedback_generation: int = 0
+        self._receipt_feedback_unread: int = 0
+        self._user_feedback_checked_once: bool = False
+        self._legacy_user_feedback_checked: bool = False
         self.sync_attempted = False
         self.last_sync_report = None
         #: 最近一次同步**成功**的时刻——对话框跨开关期间保留，落「最近同步时间」
@@ -347,12 +353,108 @@ class AccountHolder(QObject):
                     QTimer.singleShot(0, lambda: self.sync_async(auto=True))
             else:
                 timer.stop()
+        if summary is not None and not self._user_feedback_checked_once:
+            from ...core.sync.initial import sync_established
+            will_sync = not readonly and not paused and sync_established()
+            if not will_sync:
+                # 未建立云同步、暂停同步或只读实例不会跑分钟同步，登录恢复后单独拉一次未读回复。
+                self._user_feedback_checked_once = True
+                QTimer.singleShot(0, self.refresh_user_feedback_async)
+        if summary is None:
+            self._user_feedback_checked_once = False
+            self._legacy_user_feedback_checked = False
+            self._receipt_feedback_unread = 0
+            self._user_feedback_generation += 1
         if summary is None and (self.admin_new_feedback != 0 or self.admin_urgent_feedback != 0):
             self.admin_new_feedback = 0
             self.admin_urgent_feedback = 0
             self.admin_feedback_changed.emit(0)
+        if summary is None and self.user_feedback_unread != 0:
+            self.user_feedback_unread = 0
+            self.user_feedback_changed.emit(0)
         self.changed.emit(summary)
 
+    def set_user_feedback_unread(
+        self,
+        count: int,
+        *,
+        bump_generation: bool = True,
+        clear_receipt: bool = True,
+    ) -> None:
+        """更新当前账号的用户侧反馈未读回复数（与管理员待确认计数独立）。"""
+        normalized = max(0, int(count))
+        if bump_generation:
+            self._user_feedback_generation += 1
+        if clear_receipt:
+            # 正数计数可能来自包含本机回执的合并查询或「我的反馈」残余未读：只要本地
+            # 仍有回执，就同步成后续账号同步的下限，避免匿名回执未读被账号侧计数覆盖。
+            if normalized > 0:
+                from ...core.feedback import receipts as feedback_receipts
+                has_receipts = bool(feedback_receipts.load_receipts())
+            else:
+                has_receipts = False
+            self._receipt_feedback_unread = normalized if has_receipts else 0
+        if normalized != self.user_feedback_unread:
+            self.user_feedback_unread = normalized
+            self.user_feedback_changed.emit(normalized)
+
+    def set_receipt_feedback_unread(self, count: int) -> None:
+        """记录启动兜底查到的本机回执未读数，避免后续账号 sync/state 误清匿名回执红点。"""
+        normalized = max(0, int(count))
+        self._receipt_feedback_unread = normalized
+        if normalized > self.user_feedback_unread:
+            self.user_feedback_unread = normalized
+            self.user_feedback_changed.emit(normalized)
+
+    def refresh_user_feedback_async(self) -> None:
+        """轻量拉取当前账号 + 本机回执的未读官方回复数（覆盖未建同步/暂停同步/旧服务端）。"""
+        token = self.session.access_token
+        if not token or self._async_scope.has_active("user_feedback_unread"):
+            return
+        gen = self._user_feedback_generation
+
+        def _work() -> int:
+            from ...core.feedback import client as feedback_client
+            from ...core.feedback import receipts as feedback_receipts
+            data = feedback_client.unread_my_feedback(
+                receipts=feedback_receipts.receipt_payloads(),
+                token=token,
+            )
+            return int((data or {}).get("count") or 0) if isinstance(data, dict) else 0
+
+        def _on_ok(count: int) -> None:
+            if gen != self._user_feedback_generation:
+                return
+            self.set_user_feedback_unread(count, bump_generation=False, clear_receipt=True)
+
+        self._async_scope.run(
+            _work,
+            on_success=_on_ok,
+            on_error=lambda exc: logger.debug("[account] 轻量检查反馈未读失败：{}", exc),
+            key="user_feedback_unread",
+            lane="network",
+            dedup_key="feedback:user_unread",
+        )
+
+    def mark_feedback_read_async(
+        self,
+        feedback_id: str,
+        *,
+        ticket: str = "",
+        reply_ids: list[str] | None = None,
+    ) -> None:
+        """在应用级作用域异步上报已读，避免用户快速关闭「我的反馈」窗口时取消请求。"""
+        if not feedback_id:
+            return
+        from ...core.feedback import client as feedback_client
+        self._async_scope.run(
+            lambda: feedback_client.mark_my_feedback_read(
+                feedback_id, ticket=ticket, reply_ids=reply_ids,
+            ),
+            on_error=lambda exc: logger.debug("[account] 标记反馈已读失败：{}", exc),
+            key=f"mark_read:{feedback_id}",
+            lane="network",
+        )
     # ─── 心跳 ─────────────────────────────────────────
 
     def _on_heartbeat(self) -> None:
@@ -373,8 +475,14 @@ class AccountHolder(QObject):
                 )
                 self._handle_session_invalidated(code, message)
 
+        def on_success(_result=None) -> None:
+            from ...core.sync.initial import sync_established
+            if sync_paused() or not sync_established():
+                self.refresh_user_feedback_async()
+
         self._async_scope.run(
             self.session.heartbeat,
+            on_success=on_success,
             on_error=on_error,
             key="heartbeat",
             lane="network",
@@ -434,6 +542,29 @@ class AccountHolder(QObject):
                         self.admin_feedback_changed.emit(fb_count)
                     elif isinstance(new_urgent, int):
                         self.admin_feedback_changed.emit(fb_count)
+                report_gen = getattr(result, "user_feedback_generation", None)
+                if report_gen is None or report_gen == self._user_feedback_generation:
+                    new_user_fb = getattr(result, "user_feedback_unread", None)
+                    if isinstance(new_user_fb, int) and not isinstance(new_user_fb, bool):
+                        effective = max(0, new_user_fb)
+                        if self._receipt_feedback_unread > 0:
+                            from ...core.feedback import receipts as feedback_receipts
+                            if feedback_receipts.load_receipts():
+                                effective = max(effective, self._receipt_feedback_unread)
+                            else:
+                                self._receipt_feedback_unread = 0
+                        self.set_user_feedback_unread(
+                            effective, bump_generation=False, clear_receipt=False,
+                        )
+                    elif (
+                        new_user_fb is None
+                        and not self._legacy_user_feedback_checked
+                        and getattr(result, "admin_new_feedback", None) is not None
+                    ):
+                        # 服务端正常响应了 sync/state 但未带 user_unread_feedback_replies（旧服务端）：
+                        # 兜底用 /api/feedback/mine/unread 拉一次，消除启动期 token 竞态。
+                        self._legacy_user_feedback_checked = True
+                        self.refresh_user_feedback_async()
                 describe = getattr(result, "describe", None)
                 text = describe() if describe else str(result)
                 # 分钟节拍下零变更是常态（全 0 无失败）：INFO 一天刷几百行
@@ -599,6 +730,7 @@ class AccountHolder(QObject):
         self.last_sync_auto = auto
 
         self._sync_cancel.clear()
+        sync_fb_gen = self._user_feedback_generation
 
         def action():
             from ...core.sync.round_state import sync_round
@@ -644,9 +776,18 @@ class AccountHolder(QObject):
                 report.admin_new_feedback = int(raw_fb) if isinstance(raw_fb, int) else 0
                 raw_urgent = state.get("urgent_feedback_count")
                 report.admin_urgent_feedback = int(raw_urgent) if isinstance(raw_urgent, int) else 0
+                report.user_feedback_generation = sync_fb_gen
+                raw_user_fb = state.get("user_unread_feedback_replies")
+                report.user_feedback_unread = (
+                    int(raw_user_fb)
+                    if isinstance(raw_user_fb, int) and not isinstance(raw_user_fb, bool)
+                    else None
+                )
             except Exception:
                 report.admin_new_feedback = None
                 report.admin_urgent_feedback = None
+                report.user_feedback_unread = None
+                report.user_feedback_generation = sync_fb_gen
             return report
 
         return self._start(action, "sync")

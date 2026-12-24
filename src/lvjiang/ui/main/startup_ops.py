@@ -180,32 +180,15 @@ class StartupOpsMixin:
                 if self._startup_chain_closed():
                     return
                 count = int((data or {}).get("count") or 0)
-                refresh = getattr(self, "_refresh_my_feedback_menu", None)
-                if callable(refresh):
-                    refresh(count)
                 if count > 0:
-                    from typing import cast
-
-                    from PyQt6.QtWidgets import QMessageBox, QWidget
-
-                    from ...i18n import tr
-                    from ..widgets.button_styles import exec_styled_message_box
-                    box = QMessageBox(
-                        QMessageBox.Icon.Information,
-                        tr("反馈回复"),
-                        tr("你有 {n} 条反馈回复，可在「帮助 → 我的反馈」中查看。").format(n=count),
-                        QMessageBox.StandardButton.Open | QMessageBox.StandardButton.Ignore,
-                        cast(QWidget, self),
-                    )
-                    box.setDefaultButton(QMessageBox.StandardButton.Open)
-                    box.button(QMessageBox.StandardButton.Open).setText(tr("查看回复"))
-                    box.button(QMessageBox.StandardButton.Ignore).setText(tr("稍后"))
-                    if exec_styled_message_box(box) == QMessageBox.StandardButton.Open:
-                        opener = getattr(self, "_open_my_feedback", None)
-                        if callable(opener):
-                            items = (data or {}).get("items") or []
-                            focus = items[0]["id"] if items and isinstance(items[0], dict) else ""
-                            opener(focus_id=focus)
+                    try:
+                        from ..users.account_dialog import account_holder
+                        account_holder().set_receipt_feedback_unread(count)
+                    except Exception:  # noqa: BLE001 — 独立单测未初始化账户服务时允许跳过
+                        pass
+                    refresh = getattr(self, "_refresh_my_feedback_menu", None)
+                    if callable(refresh):
+                        refresh(count)
             finally:
                 continue_chain()
 

@@ -100,9 +100,16 @@ def test_my_feedback_reject_during_mark_read_does_not_crash(qtbot, monkeypatch):
     qtbot.addWidget(host)
     dialog = fb_mod.MyFeedbackDialog(host)
 
-    # 列表加载完会自动选中首行并级联详情加载，随后进入 _mark_read 后台任务
+    from lvjiang.core.account import service
+    from lvjiang.ui.users import account_dialog
+
+    service.reset_session()
+    monkeypatch.setattr(account_dialog, "_holder", None)
+    holder = account_dialog.account_holder()
+
+    # 列表加载完会自动选中首行并级联详情加载，随后进入 _mark_read 后台任务（托管在应用级作用域，关窗不取消已读上报）
     qtbot.waitUntil(lambda: mark_started.is_set(), timeout=3000)
-    assert dialog._async_scope.has_active()
+    assert holder._async_scope.has_active("mark_read:F-20260101-0002")
 
     dialog.reject()
     sip.delete(dialog)

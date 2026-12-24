@@ -135,6 +135,8 @@ menu_ops:
   任务历史: Historial de tareas
   任务参数: Parámetros de tareas
   待确认反馈 ({count}): Comentarios por confirmar ({count})
+  "反馈回复 ({count})": "Respuestas de comentarios ({count})"
+  "你有 {count} 条未读反馈回复，点击打开「我的反馈」": "Tienes {count} respuestas de comentarios sin leer. Haz clic para abrir «Mis comentarios»."
   "控制台有 {count} 条待你确认的反馈，点击打开网页管理控制台": "Hay {count} comentarios esperando tu confirmación; haz clic para abrir la consola de administración web"
   "控制台有 {count} 条待你确认的反馈，其中 {urgent} 条无法定位（加急）。点击打开网页管理控制台": "Hay {count} comentarios esperando tu confirmación, de los cuales {urgent} no se pudieron localizar (urgente). Haz clic para abrir la consola de administración web"
   "登录失效": "Sesión caducada"

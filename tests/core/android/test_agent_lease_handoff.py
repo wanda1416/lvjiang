@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import socket
+import threading
 from types import SimpleNamespace
 
 import pytest
 
+import lvjiang.core.android.agent as agent_mod
 from lvjiang.core.android.agent import (
     LEASE_BUSY_ERROR_CODE,
     AgentClient,
@@ -15,7 +18,10 @@ from lvjiang.core.android.agent import (
     _control_begin_params,
     _LeaseHeartbeat,
 )
-from lvjiang.core.android.recovery import RecoveryAction
+from lvjiang.core.android.recovery import AndroidRecovery, RecoveryAction
+from lvjiang.core.config import InputSimConfig
+from lvjiang.core.config.models import AndroidRecoveryConfig
+from lvjiang.core.input.base import InputBackendKind
 from lvjiang.ui.main.execution_targets import ExecutionTarget, TargetHandle
 
 
@@ -459,3 +465,122 @@ def test_heartbeat_lease_lost_notifies_owner():
     beat._notify("lease_expired", {"holder_client_id": "other"})
 
     assert seen == [("lease_expired", {"holder_client_id": "other"})]
+
+
+def test_control_begin_transport_error_falls_back_to_adb_when_allowed():
+    """手机代理已退出导致 control_begin 传输失败时，allow_adb_fallback=True 应自动降级 ADB。"""
+    shell_calls: list[tuple[str, ...]] = []
+    wait_calls: list[str] = []
+
+    class _AdbReadyDevice:
+        def __init__(self):
+            self.recovery = AndroidRecoveryConfig(
+                agent_attempts=1,
+                retry_interval=0.0,
+                allow_adb_fallback=True,
+            )
+            self.recovery_coordinator = AndroidRecovery(self)  # type: ignore[arg-type]
+            self.on_connection_lost = None
+            self.on_connection_restored = None
+            self.stop_check = None
+            self.can_wait_for_recovery = None
+            self.resume_event = threading.Event()
+
+        def reconnect(self) -> bool:
+            return True
+
+        def forward(self, local: str, remote: str) -> bool:
+            del local, remote
+            return False
+
+        def remove_forward(self, local: str) -> None:
+            del local
+
+        def get_rotation(self) -> int:
+            return 0
+
+        def get_resolution(self) -> tuple[int, int]:
+            return (1080, 1920)
+
+        def shell(self, *args: str, **_kwargs) -> str:
+            shell_calls.append(args)
+            return ""
+
+    device = _AdbReadyDevice()
+    device.recovery_coordinator.wait_for_user = (  # type: ignore[method-assign]
+        lambda _err, desc, **_kw: wait_calls.append(desc)
+    )
+    client = AgentClient(device, client_id="pc-instance-1")  # type: ignore[arg-type]
+    client._status = {"ok": True, "protocol": 4, "offline_protocol": 4}
+    client._roundtrip = (  # type: ignore[method-assign]
+        lambda *_a, **_kw: (_ for _ in ()).throw(AgentTransportError("代理未连接"))
+    )
+    sim = InputSimConfig(
+        before_click_wait=(0, 0),
+        after_click_wait=(0, 0),
+        click_random_offset=0,
+    )
+    ctrl = AgentInput(client, input_sim=sim)
+
+    ctrl.begin_execution()
+
+    assert wait_calls == []
+    assert ctrl._using_adb is True
+    assert ctrl.kind is InputBackendKind.ADB
+    assert client._owns_execution is False
+
+    ctrl.click_screen(120, 340, random_offset=False)
+    ctrl.end_execution()
+
+    assert shell_calls == [("input", "tap", "120", "340")]
+
+
+def test_agent_call_surfaces_handshake_error_after_reconnect_failure(monkeypatch):
+    """重连握手失败（如手机代理未监听导致 EOF）时，call() 应透出真实握手原因。"""
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(2)
+    port = srv.getsockname()[1]
+    stop_accept = threading.Event()
+
+    def _accept_and_close() -> None:
+        srv.settimeout(0.2)
+        while not stop_accept.is_set():
+            try:
+                conn, _ = srv.accept()
+            except TimeoutError:
+                continue
+            except OSError:
+                break
+            conn.close()
+
+    thread = threading.Thread(target=_accept_and_close, daemon=True)
+    thread.start()
+    monkeypatch.setattr(agent_mod, "_PORT_RANGE", (port, port))
+
+    class _SimpleDevice:
+        def __init__(self):
+            self.recovery = AndroidRecoveryConfig(agent_attempts=1, retry_interval=0.0)
+            self.recovery_coordinator = AndroidRecovery(self)  # type: ignore[arg-type]
+            self.stop_check = None
+            self.last_forward_disconnected = False
+
+        def forward(self, local: str, remote: str) -> bool:
+            del local, remote
+            return True
+
+        def remove_forward(self, local: str) -> None:
+            del local
+
+    client = AgentClient(_SimpleDevice(), client_id="pc-instance-1")  # type: ignore[arg-type]
+    try:
+        with pytest.raises(AgentTransportError) as exc_info:
+            client.call("control_begin")
+        msg = str(exc_info.value)
+        assert "握手失败" in msg
+        assert ("连接被设备端关闭" in msg or "代理连接已关闭" in msg)
+        assert "请确认手机端律匠代理正在运行" in msg
+    finally:
+        stop_accept.set()
+        srv.close()
+        thread.join(timeout=1.0)

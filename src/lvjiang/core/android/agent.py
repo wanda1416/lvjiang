@@ -185,6 +185,7 @@ class AgentClient:
         self._lease_ttl_ms = 0
         self._heartbeat_interval_ms = 0
         self._heartbeat: _LeaseHeartbeat | None = None
+        self._last_connect_error: str = ""
         #: 心跳判定租约失效时回调 ``(reason, holder)``；由 AgentInput 注册。
         self.on_lease_lost: Callable[[str, dict], None] | None = None
 
@@ -385,6 +386,9 @@ class AgentClient:
                 logger.error(
                     f"[Agent] 协议版本不匹配: 设备端 {header.get('protocol')} / "
                     f"PC {PROTOCOL_VERSION}，请升级手机上的律匠 app")
+                self._last_connect_error = (
+                    f"协议版本不匹配: 设备端 {header.get('protocol')} / PC {PROTOCOL_VERSION}"
+                )
                 self.close()
                 return False
             if not self.a11y_ready and not self.shell_ready:
@@ -392,8 +396,10 @@ class AgentClient:
                     "[Agent] app 已连接，但无障碍服务未开启且 Shizuku 未授权，"
                     "设备端没有可用输入通道"
                 )
+                self._last_connect_error = "手机端无障碍服务未开启且 Shizuku 未授权"
                 self.close()
                 return False
+            self._last_connect_error = ""
             logger.info(
                 f"[Agent] 已连接设备端代理 app={header.get('app')} "
                 f"a11y={header.get('a11y')} "
@@ -408,6 +414,7 @@ class AgentClient:
         """
         with self._lock:
             self.close()
+            self._last_connect_error = ""
             port = self._setup_forward()
             if port is None:
                 return False
@@ -419,6 +426,7 @@ class AgentClient:
                 header, _ = self._roundtrip("ping")
             except AgentError as e:
                 logger.warning(f"[Agent] 握手失败: {e}")
+                self._last_connect_error = f"握手失败: {e}（请确认手机端律匠代理正在运行）"
                 self.close()
                 return False
             self._status = header
@@ -517,8 +525,10 @@ class AgentClient:
                     except (OSError, subprocess.TimeoutExpired) as exc:
                         logger.debug(f"[Agent] 恢复 ADB 连接失败: {exc}")
                 logger.error("[Agent] adb forward 失败：ADB 设备未连接或离线")
+                self._last_connect_error = "adb forward 失败：ADB 设备未连接或离线"
                 return None
         logger.error("[Agent] adb forward 失败（本地端口被占？）")
+        self._last_connect_error = "adb forward 失败（本地端口被占？）"
         return None
 
     def _cleanup_forward(self) -> None:
@@ -532,6 +542,7 @@ class AgentClient:
             sock = socket.create_connection(("127.0.0.1", self._port), timeout=connect_timeout)
         except OSError as e:
             logger.warning(f"[Agent] 连不上设备端代理（{e}）：请确认手机已安装律匠 app 并开启无障碍服务")
+            self._last_connect_error = f"连不上设备端代理（{e}）"
             return False
         # forward 目标不存在时 adb 不会在 connect 阶段报错，而是建好连接后立刻关掉；
         # 这种"假连接"由随后的 ping 握手识别（读到 EOF → 传输错误 → connect 返回 False）
@@ -627,6 +638,11 @@ class AgentClient:
                 self._device.recovery_coordinator.recovering = True
                 logger.warning(f"[Agent] 传输失败，尝试重连: {first}")
                 if not self._retry_connection():
+                    if self._last_connect_error:
+                        raise AgentTransportError(
+                            self._last_connect_error,
+                            request_sent=first.request_sent,
+                        ) from first
                     raise
                 if first.request_sent and op not in {"ping", "status", "screenshot", "calib_get"}:
                     raise
@@ -1096,7 +1112,7 @@ class AgentInput(InputBackend):
                 device = self._client.device
                 action = device.recovery_coordinator.after_agent_failure(
                     error, what, uncertain=error.request_sent and op != "control_begin",
-                    fallback_supported=op in self._ADB_OPERATIONS)
+                    fallback_supported=(op in self._ADB_OPERATIONS or op == "control_begin"))
                 if action is RecoveryAction.FALLBACK:
                     self._using_adb = True
                     self.kind = InputBackendKind.ADB

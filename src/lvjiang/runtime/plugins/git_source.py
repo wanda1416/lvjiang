@@ -23,11 +23,13 @@ import re
 import shutil
 import stat
 import subprocess
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -56,7 +58,24 @@ from .store import (
     is_update_available,
     load_store_state,
     save_store_state,
+    store_state_lock,
 )
+
+_REPO_CACHE_LOCKS_GUARD = threading.Lock()
+_REPO_CACHE_LOCKS: dict[tuple[str, str], threading.RLock] = {}
+
+
+@contextmanager
+def _repo_cache_lock(repo_id: str, *, root: Path | None = None) -> Iterator[None]:
+    """按 ``(repos_root, repo_id)`` 串行化本地 Git 缓存目录的拉取、重置与清理。"""
+    key = (str(_git_repos_root(root).resolve()), repo_id)
+    with _REPO_CACHE_LOCKS_GUARD:
+        lock = _REPO_CACHE_LOCKS.get(key)
+        if lock is None:
+            lock = threading.RLock()
+            _REPO_CACHE_LOCKS[key] = lock
+    with lock:
+        yield
 
 GIT_REPOS_DIRNAME = "git_repos"
 _EMPTY_HOOKS_DIRNAME = ".empty_hooks"
@@ -766,61 +785,62 @@ def sync_git_repo(
     """将远端仓库浅克隆或同步到缓存目录，返回 ``(repo_dir, commit_sha)``。"""
     norm_url, norm_ref = normalize_git_source(url, ref)
     repo_id = make_repo_id(norm_url, norm_ref)
-    if not is_git_available():
-        hosted = _parse_https_host_repo(norm_url)
-        if hosted is None:
-            raise GitUnavailableError(
-                "未检测到系统 Git；SSH、私有仓库或自建 Git 地址需要安装系统 Git，"
-                "仅公开的 GitHub / GitLab / Gitee HTTPS 仓库支持免 Git 拉取。"
-            )
-        return _http_sync_repo(hosted, norm_ref, repo_id=repo_id, root=root, timeout=timeout)
+    with _repo_cache_lock(repo_id, root=root):
+        if not is_git_available():
+            hosted = _parse_https_host_repo(norm_url)
+            if hosted is None:
+                raise GitUnavailableError(
+                    "未检测到系统 Git；SSH、私有仓库或自建 Git 地址需要安装系统 Git，"
+                    "仅公开的 GitHub / GitLab / Gitee HTTPS 仓库支持免 Git 拉取。"
+                )
+            return _http_sync_repo(hosted, norm_ref, repo_id=repo_id, root=root, timeout=timeout)
 
-    remote_url = _git_remote_url(norm_url)
-    repos_root = _git_repos_root(root)
-    repos_root.mkdir(parents=True, exist_ok=True)
-    cache_dir = repos_root / repo_id
-    marker_path = _http_commit_marker_path(repo_id, root=root)
+        remote_url = _git_remote_url(norm_url)
+        repos_root = _git_repos_root(root)
+        repos_root.mkdir(parents=True, exist_ok=True)
+        cache_dir = repos_root / repo_id
+        marker_path = _http_commit_marker_path(repo_id, root=root)
 
-    if (cache_dir / ".git").exists():
-        try:
-            _run_git(["remote", "set-url", "origin", "--", remote_url], cwd=cache_dir, root=root, timeout=15.0)
-            fetch_args = ["fetch", "--depth", "1", "origin"]
-            if norm_ref:
-                fetch_args.extend(["--", norm_ref])
-            _run_git(fetch_args, cwd=cache_dir, root=root, timeout=timeout)
-            _run_git(["reset", "--hard", "FETCH_HEAD"], cwd=cache_dir, root=root, timeout=30.0)
-            _run_git(["clean", "-fdx"], cwd=cache_dir, root=root, timeout=30.0)
-        except GitSourceError:
-            shutil.rmtree(cache_dir, ignore_errors=True)
-
-    if not (cache_dir / ".git").exists():
-        shutil.rmtree(cache_dir, ignore_errors=True)
-        clone_args = ["clone", "--depth", "1", "--single-branch"]
-        if norm_ref:
-            clone_args.extend(["--branch", norm_ref])
-        clone_args.extend(["--", remote_url, str(cache_dir)])
-        try:
-            _run_git(clone_args, root=root, timeout=timeout)
-        except GitSourceError:
-            if not (norm_ref and _HEX_SHA_RE.match(norm_ref)):
+        if (cache_dir / ".git").exists():
+            try:
+                _run_git(["remote", "set-url", "origin", "--", remote_url], cwd=cache_dir, root=root, timeout=15.0)
+                fetch_args = ["fetch", "--depth", "1", "origin"]
+                if norm_ref:
+                    fetch_args.extend(["--", norm_ref])
+                _run_git(fetch_args, cwd=cache_dir, root=root, timeout=timeout)
+                _run_git(["reset", "--hard", "FETCH_HEAD"], cwd=cache_dir, root=root, timeout=30.0)
+                _run_git(["clean", "-fdx"], cwd=cache_dir, root=root, timeout=30.0)
+            except GitSourceError:
                 shutil.rmtree(cache_dir, ignore_errors=True)
-                raise
-            # 支持直接指定 commit SHA
-            shutil.rmtree(cache_dir, ignore_errors=True)
-            cache_dir.mkdir(parents=True, exist_ok=True)
-            _run_git(["init"], cwd=cache_dir, root=root, timeout=15.0)
-            _run_git(["remote", "add", "origin", "--", remote_url], cwd=cache_dir, root=root, timeout=15.0)
-            _run_git(["fetch", "--depth", "1", "origin", "--", norm_ref], cwd=cache_dir, root=root, timeout=timeout)
-            _run_git(["checkout", "--detach", "FETCH_HEAD"], cwd=cache_dir, root=root, timeout=30.0)
 
-    if marker_path.exists():
-        try:
-            marker_path.unlink()
-        except OSError:
-            pass
-    rev = _run_git(["rev-parse", "HEAD"], cwd=cache_dir, root=root, timeout=15.0)
-    commit = rev.stdout.strip()
-    return cache_dir, commit
+        if not (cache_dir / ".git").exists():
+            shutil.rmtree(cache_dir, ignore_errors=True)
+            clone_args = ["clone", "--depth", "1", "--single-branch"]
+            if norm_ref:
+                clone_args.extend(["--branch", norm_ref])
+            clone_args.extend(["--", remote_url, str(cache_dir)])
+            try:
+                _run_git(clone_args, root=root, timeout=timeout)
+            except GitSourceError:
+                if not (norm_ref and _HEX_SHA_RE.match(norm_ref)):
+                    shutil.rmtree(cache_dir, ignore_errors=True)
+                    raise
+                # 支持直接指定 commit SHA
+                shutil.rmtree(cache_dir, ignore_errors=True)
+                cache_dir.mkdir(parents=True, exist_ok=True)
+                _run_git(["init"], cwd=cache_dir, root=root, timeout=15.0)
+                _run_git(["remote", "add", "origin", "--", remote_url], cwd=cache_dir, root=root, timeout=15.0)
+                _run_git(["fetch", "--depth", "1", "origin", "--", norm_ref], cwd=cache_dir, root=root, timeout=timeout)
+                _run_git(["checkout", "--detach", "FETCH_HEAD"], cwd=cache_dir, root=root, timeout=30.0)
+
+        if marker_path.exists():
+            try:
+                marker_path.unlink()
+            except OSError:
+                pass
+        rev = _run_git(["rev-parse", "HEAD"], cwd=cache_dir, root=root, timeout=15.0)
+        commit = rev.stdout.strip()
+        return cache_dir, commit
 
 
 def _inspect_candidate_dir(
@@ -951,37 +971,58 @@ def list_git_sources(*, root: Path | None = None) -> tuple[GitSourceRecord, ...]
 
 def _upsert_git_source(record: GitSourceRecord, *, root: Path | None = None) -> None:
     target_root = default_store_root(root)
-    state = load_store_state(target_root)
-    sources: list[dict[str, Any]] = [
-        dict(item) for item in (state.get("git_sources") or []) if isinstance(item, dict)
-    ]
-    replaced = False
-    for idx, item in enumerate(sources):
-        if str(item.get("id") or "") == record.id:
-            sources[idx] = record.to_dict()
-            replaced = True
-            break
-    if not replaced:
-        sources.append(record.to_dict())
-    state["git_sources"] = sources
-    save_store_state(state, target_root)
+    with store_state_lock():
+        state = load_store_state(target_root)
+        sources: list[dict[str, Any]] = [
+            dict(item) for item in (state.get("git_sources") or []) if isinstance(item, dict)
+        ]
+        replaced = False
+        for idx, item in enumerate(sources):
+            if str(item.get("id") or "") == record.id:
+                sources[idx] = record.to_dict()
+                replaced = True
+                break
+        if not replaced:
+            sources.append(record.to_dict())
+        state["git_sources"] = sources
+        save_store_state(state, target_root)
+
+
+def _update_existing_git_source(record: GitSourceRecord, *, root: Path | None = None) -> bool:
+    """仅更新仍存在于 ``state.json`` 中的源记录；若已被移除或切换分支则放弃写入。"""
+    target_root = default_store_root(root)
+    with store_state_lock():
+        state = load_store_state(target_root)
+        sources: list[dict[str, Any]] = [
+            dict(item) for item in (state.get("git_sources") or []) if isinstance(item, dict)
+        ]
+        for idx, item in enumerate(sources):
+            if str(item.get("id") or "") == record.id:
+                sources[idx] = record.to_dict()
+                state["git_sources"] = sources
+                save_store_state(state, target_root)
+                return True
+        return False
 
 
 def _replace_git_source(old_id: str, record: GitSourceRecord, *, root: Path | None = None) -> None:
     """把旧源记录原地替换为新源记录，保持列表顺序且只写一次状态。"""
     target_root = default_store_root(root)
-    state = load_store_state(target_root)
-    sources: list[dict[str, Any]] = [
-        dict(item) for item in (state.get("git_sources") or []) if isinstance(item, dict)
-    ]
-    for idx, item in enumerate(sources):
-        if str(item.get("id") or "") == old_id:
-            sources[idx] = record.to_dict()
-            break
-    else:
-        sources.append(record.to_dict())
-    state["git_sources"] = sources
-    save_store_state(state, target_root)
+    with store_state_lock():
+        state = load_store_state(target_root)
+        sources: list[dict[str, Any]] = [
+            dict(item) for item in (state.get("git_sources") or []) if isinstance(item, dict)
+        ]
+        if record.id != old_id and any(str(item.get("id") or "") == record.id for item in sources):
+            raise GitSourceError("该仓库的目标分支已作为独立仓库源添加，请先移除重复项")
+        for idx, item in enumerate(sources):
+            if str(item.get("id") or "") == old_id:
+                sources[idx] = record.to_dict()
+                break
+        else:
+            raise GitSourceError(f"未找到 Git 插件源: {old_id}")
+        state["git_sources"] = sources
+        save_store_state(state, target_root)
 
 
 def add_or_refresh_git_source(
@@ -1037,7 +1078,7 @@ def check_git_source_update(
         plugins=existing.plugins,
         scan_errors=existing.scan_errors,
     )
-    _upsert_git_source(updated, root=target_root)
+    _update_existing_git_source(updated, root=target_root)
     return updated
 
 
@@ -1066,14 +1107,16 @@ def _remove_repo_cache(source_id: str, *, root: Path | None = None) -> None:
 def remove_git_source(source_id: str, *, root: Path | None = None) -> bool:
     """移除 Git 仓库源记录并删除本地缓存目录（不影响已安装到 ``installed/`` 的插件）。"""
     target_root = default_store_root(root)
-    state = load_store_state(target_root)
-    before = list(state.get("git_sources") or [])
-    after = [item for item in before if isinstance(item, dict) and str(item.get("id") or "") != source_id]
-    if len(after) == len(before):
-        return False
-    state["git_sources"] = after
-    save_store_state(state, target_root)
-    _remove_repo_cache(source_id, root=target_root)
+    with store_state_lock():
+        state = load_store_state(target_root)
+        before = list(state.get("git_sources") or [])
+        after = [item for item in before if isinstance(item, dict) and str(item.get("id") or "") != source_id]
+        if len(after) == len(before):
+            return False
+        state["git_sources"] = after
+        save_store_state(state, target_root)
+    with _repo_cache_lock(source_id, root=target_root):
+        _remove_repo_cache(source_id, root=target_root)
     return True
 
 
@@ -1101,25 +1144,30 @@ def switch_git_source_ref(
     if any(s.id == new_id for s in sources):
         raise GitSourceError("该仓库的目标分支已作为独立仓库源添加，请先移除重复项")
 
-    cache_dir, commit = sync_git_repo(norm_url, norm_ref, root=target_root, timeout=timeout)
-    try:
-        plugins, errors = scan_git_repo_plugins(cache_dir, host_version=host_version)
-        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        record = GitSourceRecord(
-            id=new_id,
-            url=norm_url,
-            ref=norm_ref,
-            last_commit=commit,
-            remote_commit=commit,
-            last_checked_at=now,
-            plugins=plugins,
-            scan_errors=errors,
-        )
-        _replace_git_source(existing.id, record, root=target_root)
-    except BaseException:
-        _remove_repo_cache(new_id, root=target_root)
-        raise
-    _remove_repo_cache(existing.id, root=target_root)
+    with _repo_cache_lock(new_id, root=target_root):
+        if any(s.id == new_id for s in list_git_sources(root=target_root)):
+            raise GitSourceError("该仓库的目标分支已作为独立仓库源添加，请先移除重复项")
+        cache_dir, commit = sync_git_repo(norm_url, norm_ref, root=target_root, timeout=timeout)
+        try:
+            plugins, errors = scan_git_repo_plugins(cache_dir, host_version=host_version)
+            now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            record = GitSourceRecord(
+                id=new_id,
+                url=norm_url,
+                ref=norm_ref,
+                last_commit=commit,
+                remote_commit=commit,
+                last_checked_at=now,
+                plugins=plugins,
+                scan_errors=errors,
+            )
+            _replace_git_source(existing.id, record, root=target_root)
+        except BaseException:
+            if not any(s.id == new_id for s in list_git_sources(root=target_root)):
+                _remove_repo_cache(new_id, root=target_root)
+            raise
+    with _repo_cache_lock(existing.id, root=target_root):
+        _remove_repo_cache(existing.id, root=target_root)
     return record
 
 

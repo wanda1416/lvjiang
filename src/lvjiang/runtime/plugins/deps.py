@@ -24,7 +24,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from email.parser import Parser
 from html.parser import HTMLParser
@@ -389,6 +389,29 @@ def scan_prebundled_vendor(vendor_dir: Path) -> tuple[dict[str, Version], set[st
     return versions, names
 
 
+def _scan_prebundled_requires(vendor_dir: Path) -> dict[str, tuple[str, ...]]:
+    """读取预置 ``<vendor_dir>/*.dist-info/METADATA`` 中的 ``Requires-Dist`` 声明。"""
+    requires_map: dict[str, tuple[str, ...]] = {}
+    if not vendor_dir.is_dir():
+        return requires_map
+    for entry in sorted(vendor_dir.iterdir(), key=lambda p: p.name.lower()):
+        if entry.is_symlink() or not (entry.is_dir() and entry.name.endswith(".dist-info")):
+            continue
+        meta_file = entry / "METADATA"
+        if not meta_file.is_file():
+            continue
+        parsed = Parser().parsestr(
+            meta_file.read_text(encoding="utf-8", errors="replace"),
+            headersonly=True,
+        )
+        raw_name = parsed.get("Name")
+        if not raw_name:
+            continue
+        canon = str(canonicalize_name(raw_name))
+        requires_map[canon] = tuple(str(x) for x in (parsed.get_all("Requires-Dist") or ()))
+    return requires_map
+
+
 def scan_local_wheels(
     wheel_dir: Path,
     *,
@@ -665,12 +688,7 @@ def _query_remote_wheels(
     )
 
 
-def _read_wheel_requires_dist(
-    wheel_path: Path,
-    *,
-    env: dict[str, str],
-    extras: tuple[str, ...],
-) -> list[Requirement]:
+def _read_wheel_raw_requires_dist(wheel_path: Path) -> tuple[str, ...]:
     try:
         with zipfile.ZipFile(wheel_path) as zf:
             meta_name = next(
@@ -678,19 +696,50 @@ def _read_wheel_requires_dist(
                 None,
             )
             if meta_name is None:
-                return []
+                return ()
             raw_meta = zf.read(meta_name).decode("utf-8", errors="replace")
     except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
         raise PluginDependencyError(f"读取 wheel 元数据失败 ({wheel_path.name}): {exc}") from exc
 
     parsed = Parser().parsestr(raw_meta, headersonly=True)
+    return tuple(str(x) for x in (parsed.get_all("Requires-Dist") or ()))
+
+
+def _read_wheel_requires_dist(
+    wheel_path: Path,
+    *,
+    env: dict[str, str],
+    extras: tuple[str, ...],
+) -> list[Requirement]:
     reqs: list[Requirement] = []
-    for raw_dep in parsed.get_all("Requires-Dist") or ():
+    for raw_dep in _read_wheel_raw_requires_dist(wheel_path):
         try:
             req = Requirement(raw_dep)
         except InvalidRequirement:
             continue
         if _eval_marker(req, env, extras=extras):
+            reqs.append(req)
+    return reqs
+
+
+def _parse_extra_requires_dist(
+    raw_requires: Iterable[str],
+    *,
+    env: dict[str, str],
+    extras: tuple[str, ...],
+) -> list[Requirement]:
+    """仅提取由指定 ``extras`` 激活的条件依赖（排除无 extra 时已生效的常规依赖）。"""
+    if not extras:
+        return []
+    reqs: list[Requirement] = []
+    for raw_dep in raw_requires:
+        try:
+            req = Requirement(raw_dep)
+        except InvalidRequirement:
+            continue
+        if req.marker is None:
+            continue
+        if not _eval_marker(req, env) and _eval_marker(req, env, extras=extras):
             reqs.append(req)
     return reqs
 
@@ -866,8 +915,20 @@ def compute_deps_fingerprint(
     return hasher.hexdigest()
 
 
-def _specifiers_compatible(version: Version, specifiers: list[SpecifierSet]) -> bool:
-    return all(spec.contains(version, prereleases=True) for spec in specifiers)
+def _allows_prereleases(specifiers: list[SpecifierSet]) -> bool:
+    return any(bool(spec.prereleases) for spec in specifiers)
+
+
+def _specifiers_compatible(
+    version: Version,
+    specifiers: list[SpecifierSet],
+    *,
+    allow_prereleases: bool | None = None,
+) -> bool:
+    prereleases = _allows_prereleases(specifiers) if allow_prereleases is None else allow_prereleases
+    if not specifiers:
+        return prereleases or not version.is_prerelease
+    return all(spec.contains(version, prereleases=prereleases) for spec in specifiers)
 
 
 def _has_exact_pin(specifiers: list[SpecifierSet]) -> bool:
@@ -922,6 +983,7 @@ def install_plugin_requirements(
 
     top_reqs = parse_requirements_text(req_bytes.decode("utf-8-sig"), env=resolved_env)
     prebundled_versions, prebundled_names = scan_prebundled_vendor(target_vendor_dir)
+    prebundled_requires = _scan_prebundled_requires(target_vendor_dir)
     eff_host = host_dists if host_dists is not None else host_bundled_distributions()
     local_wheels = scan_local_wheels(wheel_dir, supported_tags=tags) if wheel_dir else {}
 
@@ -967,28 +1029,16 @@ def install_plugin_requirements(
         if req.extras:
             extras_map.setdefault(canon, set()).update(req.extras)
 
-    candidate_cache: dict[tuple[str, bool], list[WheelCandidate]] = {}
+    remote_candidate_cache: dict[tuple[str, bool], list[WheelCandidate]] = {}
+    skipped_requires_cache: dict[tuple[str, str, Version | None], tuple[str, ...] | None] = {}
     wheel_file_cache: dict[str, Path] = {}
     selected_wheels: dict[str, WheelCandidate] = {}
     steps = 0
 
-    def _get_candidates(canon: str, allow_yanked: bool) -> list[WheelCandidate]:
+    def _get_remote_candidates(canon: str, allow_yanked: bool) -> list[WheelCandidate]:
         key = (canon, allow_yanked)
-        if key in candidate_cache:
-            return candidate_cache[key]
-
-        # 优先合并插件作者自带的离线 wheels/，同版本本地 wheel 优先于远端
-        local_list = list(local_wheels.get(canon, ()))
-        specs = constraints.get(canon, [])
-        matching_local = [c for c in local_list if _specifiers_compatible(c.version, specs)]
-        if matching_local:
-            logger.info(
-                "[plugin-deps] 依赖 {} 命中插件内离线 wheel: {}",
-                canon,
-                matching_local[0].filename,
-            )
-            candidate_cache[key] = local_list
-            return local_list
+        if key in remote_candidate_cache:
+            return remote_candidate_cache[key]
 
         if on_progress is not None:
             on_progress(f"正在查询依赖 {canon}…")
@@ -1001,13 +1051,134 @@ def install_plugin_requirements(
             fetch=eff_fetch,
             timeout=timeout,
         )
-        merged = local_list + remote_list
-        merged.sort(key=lambda c: (c.version, c.local_path is not None, -c.tag_rank), reverse=True)
-        candidate_cache[key] = merged
-        return merged
+        remote_candidate_cache[key] = remote_list
+        return remote_list
+
+    def _load_skipped_raw_requires(
+        pkg: str,
+        version: Version | None,
+        *,
+        source: str,
+    ) -> tuple[str, ...] | None:
+        cache_key = (source, pkg, version)
+        if cache_key in skipped_requires_cache:
+            return skipped_requires_cache[cache_key]
+
+        raw: tuple[str, ...] | None = None
+        if source == "prebundled":
+            raw = prebundled_requires.get(pkg)
+        elif source == "host" and version is not None:
+            local_match = next(
+                (c for c in local_wheels.get(pkg, ()) if c.version == version and c.local_path is not None),
+                None,
+            )
+            if local_match is not None and local_match.local_path is not None:
+                try:
+                    raw = _read_wheel_raw_requires_dist(local_match.local_path)
+                except PluginDependencyError:
+                    raw = None
+            if raw is None:
+                try:
+                    dist = importlib.metadata.distribution(pkg)
+                    if Version(str(dist.version)) == version:
+                        raw = tuple(str(x) for x in (dist.requires or ()))
+                except (importlib.metadata.PackageNotFoundError, InvalidVersion, OSError):
+                    raw = None
+            if raw is None:
+                try:
+                    remote_list = _get_remote_candidates(pkg, allow_yanked=True)
+                    remote_match = next((c for c in remote_list if c.version == version), None)
+                    if remote_match is not None:
+                        whl_path = _download_wheel_to_cache(
+                            remote_match,
+                            cache_dir=eff_cache,
+                            fetch=eff_fetch,
+                            timeout=timeout,
+                        )
+                        raw = _read_wheel_raw_requires_dist(whl_path)
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug("[plugin-deps] 读取宿主依赖 {}=={} extra 元数据失败: {}", pkg, version, exc)
+                    raw = None
+
+        skipped_requires_cache[cache_key] = raw
+        return raw
+
+    def _enqueue_sub_reqs(
+        pkg: str,
+        sub_reqs: list[Requirement],
+        target_pending: list[str],
+    ) -> bool:
+        for sub in sub_reqs:
+            sub_canon = str(canonicalize_name(sub.name))
+            constraints.setdefault(sub_canon, []).append(sub.specifier)
+            if sub.extras:
+                extras_map.setdefault(sub_canon, set()).update(sub.extras)
+            if sub_canon in selected_wheels and not _specifiers_compatible(
+                selected_wheels[sub_canon].version,
+                constraints[sub_canon],
+            ):
+                return False
+            if sub_canon != pkg:
+                if sub_canon not in target_pending:
+                    target_pending.append(sub_canon)
+            elif sub.extras - expanded_extras.get(pkg, set()):
+                if pkg not in target_pending:
+                    target_pending.append(pkg)
+        return True
+
+    def _try_candidates(pkg: str, candidates: list[WheelCandidate], rest: list[str]) -> bool:
+        nonlocal steps
+        for cand in candidates:
+            steps += 1
+            if steps > MAX_BACKTRACK_STEPS:
+                raise PluginDependencyError("插件依赖版本求解超时（回溯步数超过上限）")
+
+            if on_progress is not None and cand.local_path is None:
+                on_progress(f"正在下载依赖 {cand.name}=={cand.version}…")
+            whl_path = _download_wheel_to_cache(
+                cand,
+                cache_dir=eff_cache,
+                fetch=eff_fetch,
+                timeout=timeout,
+            )
+            wheel_file_cache[cand.filename] = whl_path
+            wanted_extras_tuple = tuple(sorted(extras_map.get(pkg, ())))
+            sub_reqs = _read_wheel_requires_dist(
+                whl_path,
+                env=resolved_env,
+                extras=wanted_extras_tuple,
+            )
+
+            # 保存快照以便回溯
+            saved_constraints = {k: list(v) for k, v in constraints.items()}
+            saved_extras = {k: set(v) for k, v in extras_map.items()}
+            saved_expanded = {k: set(v) for k, v in expanded_extras.items()}
+            saved_skipped_host = set(skipped_host)
+            saved_skipped_prebundled = set(skipped_prebundled)
+            selected_wheels[pkg] = cand
+            expanded_extras[pkg] = set(wanted_extras_tuple)
+            new_pending = list(rest)
+
+            if _enqueue_sub_reqs(pkg, sub_reqs, new_pending) and _solve(new_pending):
+                return True
+
+            # 回溯恢复
+            selected_wheels.pop(pkg, None)
+            constraints.clear()
+            constraints.update(saved_constraints)
+            extras_map.clear()
+            extras_map.update(saved_extras)
+            expanded_extras.clear()
+            expanded_extras.update(saved_expanded)
+            skipped_host.clear()
+            skipped_host.update(saved_skipped_host)
+            skipped_prebundled.clear()
+            skipped_prebundled.update(saved_skipped_prebundled)
+
+        return False
 
     def _solve(pending: list[str]) -> bool:
-        nonlocal steps, last_conflict_error
+        nonlocal last_conflict_error
         while pending:
             pkg = pending[0]
             rest = pending[1:]
@@ -1022,25 +1193,68 @@ def install_plugin_requirements(
                         pkg,
                         host_ver,
                     )
-                if not _specifiers_compatible(host_ver, specs):
+                if not _specifiers_compatible(host_ver, specs, allow_prereleases=True):
                     spec_text = ",".join(str(s) for s in specs if str(s)) or "*"
                     last_conflict_error = (
                         f"依赖冲突：需要 {pkg} {spec_text}，"
                         f"但宿主已内置 {pkg}=={host_ver}，禁止在插件内覆盖宿主依赖"
                     )
                     return False
+                wanted_extras = extras_map.get(pkg, set())
+                new_extras = wanted_extras - expanded_extras.get(pkg, set())
+                if new_extras:
+                    raw_requires = _load_skipped_raw_requires(pkg, host_ver, source="host")
+                    if raw_requires is None:
+                        last_conflict_error = (
+                            f"无法解析宿主内置依赖 {pkg}=={host_ver} 的可选依赖 "
+                            f"{', '.join(sorted(new_extras))}"
+                        )
+                        return False
+                    extra_reqs = _parse_extra_requires_dist(
+                        raw_requires,
+                        env=resolved_env,
+                        extras=tuple(sorted(new_extras)),
+                    )
+                    expanded_extras[pkg] = set(wanted_extras)
+                    new_rest = list(rest)
+                    if not _enqueue_sub_reqs(pkg, extra_reqs, new_rest):
+                        return False
+                    rest = new_rest
                 skipped_host.add(pkg)
                 pending = rest
                 continue
 
             if pkg in prebundled_names:
                 pre_ver = prebundled_versions.get(pkg)
-                if pre_ver is not None and not _specifiers_compatible(pre_ver, specs):
+                if pre_ver is not None and not _specifiers_compatible(
+                    pre_ver, specs, allow_prereleases=True
+                ):
                     last_conflict_error = (
                         f"插件自带目录 {target_vendor_dir.name}/ 中的 {pkg}=={pre_ver} "
                         f"不满足依赖约束 {','.join(str(s) for s in specs if str(s))}"
                     )
                     return False
+                wanted_extras = extras_map.get(pkg, set())
+                new_extras = wanted_extras - expanded_extras.get(pkg, set())
+                if new_extras:
+                    raw_requires = _load_skipped_raw_requires(pkg, pre_ver, source="prebundled")
+                    if raw_requires is None:
+                        ver_label = f"=={pre_ver}" if pre_ver is not None else ""
+                        last_conflict_error = (
+                            f"无法解析预置依赖 {pkg}{ver_label} 的可选依赖 "
+                            f"{', '.join(sorted(new_extras))}"
+                        )
+                        return False
+                    extra_reqs = _parse_extra_requires_dist(
+                        raw_requires,
+                        env=resolved_env,
+                        extras=tuple(sorted(new_extras)),
+                    )
+                    expanded_extras[pkg] = set(wanted_extras)
+                    new_rest = list(rest)
+                    if not _enqueue_sub_reqs(pkg, extra_reqs, new_rest):
+                        return False
+                    rest = new_rest
                 skipped_prebundled.add(pkg)
                 pending = rest
                 continue
@@ -1060,18 +1274,10 @@ def install_plugin_requirements(
                         extras=tuple(sorted(wanted_extras)),
                     )
                     expanded_extras[pkg] = set(wanted_extras)
-                    for sub in extra_reqs:
-                        sub_canon = canonicalize_name(sub.name)
-                        constraints.setdefault(sub_canon, []).append(sub.specifier)
-                        if sub.extras:
-                            extras_map.setdefault(sub_canon, set()).update(sub.extras)
-                        if sub_canon in selected_wheels and not _specifiers_compatible(
-                            selected_wheels[sub_canon].version,
-                            constraints[sub_canon],
-                        ):
-                            return False
-                        if sub_canon not in rest and sub_canon != pkg:
-                            rest.append(sub_canon)
+                    new_rest = list(rest)
+                    if not _enqueue_sub_reqs(pkg, extra_reqs, new_rest):
+                        return False
+                    rest = new_rest
                 pending = rest
                 continue
 
@@ -1079,74 +1285,44 @@ def install_plugin_requirements(
                 raise PluginDependencyError(f"插件依赖数量超过安全上限（>{MAX_SOLVER_PACKAGES}）")
 
             allow_yanked = _has_exact_pin(specs)
-            all_cands = _get_candidates(pkg, allow_yanked)
-            valid_cands = [c for c in all_cands if _specifiers_compatible(c.version, specs)]
-            if not valid_cands:
-                return False
+            cache_key = (pkg, allow_yanked)
+            local_all = list(local_wheels.get(pkg, ()))
 
-            for cand in valid_cands:
-                steps += 1
-                if steps > MAX_BACKTRACK_STEPS:
-                    raise PluginDependencyError("插件依赖版本求解超时（回溯步数超过上限）")
+            if cache_key in remote_candidate_cache:
+                merged = local_all + remote_candidate_cache[cache_key]
+                merged.sort(key=lambda c: (c.version, c.local_path is not None, -c.tag_rank), reverse=True)
+                valid_cands = [c for c in merged if _specifiers_compatible(c.version, specs)]
+                if not valid_cands:
+                    return False
+                return _try_candidates(pkg, valid_cands, rest)
 
-                if on_progress is not None and cand.local_path is None:
-                    on_progress(f"正在下载依赖 {cand.name}=={cand.version}…")
-                whl_path = _download_wheel_to_cache(
-                    cand,
-                    cache_dir=eff_cache,
-                    fetch=eff_fetch,
-                    timeout=timeout,
+            local_valid = [c for c in local_all if _specifiers_compatible(c.version, specs)]
+            tried_local_versions: set[Version] = set()
+            if local_valid:
+                logger.info(
+                    "[plugin-deps] 依赖 {} 命中插件内离线 wheel: {}",
+                    pkg,
+                    local_valid[0].filename,
                 )
-                wheel_file_cache[cand.filename] = whl_path
-                wanted_extras_tuple = tuple(sorted(extras_map.get(pkg, ())))
-                sub_reqs = _read_wheel_requires_dist(
-                    whl_path,
-                    env=resolved_env,
-                    extras=wanted_extras_tuple,
-                )
-
-                # 保存快照以便回溯
-                saved_constraints = {k: list(v) for k, v in constraints.items()}
-                saved_extras = {k: set(v) for k, v in extras_map.items()}
-                saved_expanded = {k: set(v) for k, v in expanded_extras.items()}
-                saved_skipped_host = set(skipped_host)
-                saved_skipped_prebundled = set(skipped_prebundled)
-                selected_wheels[pkg] = cand
-                expanded_extras[pkg] = set(wanted_extras_tuple)
-                new_pending = list(rest)
-                conflict = False
-
-                for sub in sub_reqs:
-                    sub_canon = canonicalize_name(sub.name)
-                    constraints.setdefault(sub_canon, []).append(sub.specifier)
-                    if sub.extras:
-                        extras_map.setdefault(sub_canon, set()).update(sub.extras)
-                    if sub_canon in selected_wheels and not _specifiers_compatible(
-                        selected_wheels[sub_canon].version,
-                        constraints[sub_canon],
-                    ):
-                        conflict = True
-                        break
-                    if sub_canon not in new_pending and sub_canon != pkg:
-                        new_pending.append(sub_canon)
-
-                if not conflict and _solve(new_pending):
+                if _try_candidates(pkg, local_valid, rest):
                     return True
+                tried_local_versions = {c.version for c in local_valid}
 
-                # 回溯恢复
-                selected_wheels.pop(pkg, None)
-                constraints.clear()
-                constraints.update(saved_constraints)
-                extras_map.clear()
-                extras_map.update(saved_extras)
-                expanded_extras.clear()
-                expanded_extras.update(saved_expanded)
-                skipped_host.clear()
-                skipped_host.update(saved_skipped_host)
-                skipped_prebundled.clear()
-                skipped_prebundled.update(saved_skipped_prebundled)
+            try:
+                remote_list = _get_remote_candidates(pkg, allow_yanked)
+            except PluginDependencyError:
+                if local_valid and last_conflict_error:
+                    return False
+                raise
 
-            return False
+            remote_valid = [
+                c
+                for c in remote_list
+                if _specifiers_compatible(c.version, specs) and c.version not in tried_local_versions
+            ]
+            if not remote_valid:
+                return False
+            return _try_candidates(pkg, remote_valid, rest)
 
         return True
 

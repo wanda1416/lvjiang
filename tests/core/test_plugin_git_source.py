@@ -1134,3 +1134,127 @@ def test_ui_request_source_branches_dedupes_and_caches(qtbot, monkeypatch):
     assert blocker.args == [src.url, ("dev", "main"), ""]
     assert tab._branch_cache[src.url] == ("dev", "main")
     tab.close()
+
+
+def test_ui_busy_isolation_check_updates_and_modal_destruction_safety(qtbot, monkeypatch):
+    from types import SimpleNamespace
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PyQt6.QtWidgets import QApplication, QMessageBox, QPushButton
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    from lvjiang.ui import plugins_git_tab as git_tab_mod
+
+    src_a = GitSourceRecord(
+        id=make_repo_id("https://github.com/user/repo-a", "main"),
+        url="https://github.com/user/repo-a",
+        ref="main",
+        last_commit="a" * 40,
+        remote_commit="a" * 40,
+    )
+    src_b = GitSourceRecord(
+        id=make_repo_id("https://github.com/user/repo-b", "main"),
+        url="https://github.com/user/repo-b",
+        ref="main",
+        last_commit="b" * 40,
+        remote_commit="b" * 40,
+    )
+    monkeypatch.setattr(git_tab_mod, "list_git_sources", lambda: (src_a, src_b))
+    monkeypatch.setattr(git_tab_mod, "is_git_available", lambda: True)
+
+    started_threads: list[str] = []
+
+    class _FakeThread:
+        def __init__(self, *args, name="", **kwargs):
+            self._name = name
+
+        def start(self):
+            started_threads.append(self._name)
+
+    monkeypatch.setattr(git_tab_mod, "threading", SimpleNamespace(Thread=_FakeThread))
+    warnings: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        git_tab_mod.QMessageBox,
+        "warning",
+        lambda _parent, title, text: warnings.append((title, text)),
+    )
+
+    tab = git_tab_mod.ThirdPartyPluginsTab(
+        installed_lookup=lambda: {},
+        managed_enabled_lookup=lambda _pid: False,
+    )
+    qtbot.addWidget(tab)
+
+    # 1. 源 A 切换分支期间，目标 (url, dev) 也被锁定，重复添加同 URL+dev 被拦截
+    tab._start_switch_source_ref(src_a, "dev")
+    target_dev_id = make_repo_id(src_a.url, "dev")
+    assert src_a.id in tab._busy_sources
+    assert target_dev_id in tab._busy_sources
+    count_before = len(started_threads)
+    tab._start_sync_source(src_a.url, "dev")
+    assert len(started_threads) == count_before
+
+    # 2. 另一个源 B 同步失败不得清空源 A 的忙标记
+    tab._busy_sources.add(src_b.id)
+    tab._on_source_failed(src_b.id, f"{src_b.url}@main", "boom")
+    assert src_a.id in tab._busy_sources
+    assert target_dev_id in tab._busy_sources
+    assert src_b.id not in tab._busy_sources
+    assert len(warnings) == 1
+
+    # 释放源 A 切换忙态
+    tab._on_source_switch_failed(src_a.id, "switch fail")
+    assert src_a.id not in tab._busy_sources
+    assert target_dev_id not in tab._busy_sources
+    warnings.clear()
+
+    # 3. 检查更新期间源进入忙态（分支下拉与操作按钮禁用），完成后恢复
+    tab._on_check_all_updates()
+    assert src_a.id in tab._checking_source_ids
+    assert src_b.id in tab._checking_source_ids
+    combo_a = tab._sources_table.cellWidget(0, 1)
+    actions_a = tab._sources_table.cellWidget(0, 4)
+    assert not combo_a.isEnabled()
+    assert all(not btn.isEnabled() for btn in actions_a.findChildren(QPushButton))
+    tab._on_updates_checked(2, 0, "")
+    assert not tab._checking_source_ids
+    combo_a = tab._sources_table.cellWidget(0, 1)
+    assert combo_a.isEnabled()
+
+    # 4. 分支确认框模态期间到达的刷表与失败告警延后派发，取消时不触发已销毁 combo 的 RuntimeError
+    def _fake_modal_exec(_box):
+        tab._on_updates_checked(2, 0, "")
+        tab._on_source_failed(src_b.id, f"{src_b.url}@main", "modal err")
+        QApplication.processEvents()
+        return QMessageBox.StandardButton.Cancel
+
+    monkeypatch.setattr(git_tab_mod, "exec_styled_message_box", _fake_modal_exec)
+    combo_a.set_branches(("dev", "main"))
+    combo_a.setCurrentIndex(combo_a.findData("dev"))
+    tab._on_branch_selected(src_a, combo_a)
+    # 模态期间未嵌套弹窗
+    assert warnings == []
+    qtbot.waitUntil(lambda: len(warnings) == 1, timeout=3000)
+    assert tab._sources_table.cellWidget(0, 1).currentData() == "main"
+
+
+def test_check_git_source_update_does_not_resurrect_removed_or_switched_source(tmp_path: Path, monkeypatch):
+    store_root = tmp_path / "store"
+    rec = GitSourceRecord(
+        id=make_repo_id("https://github.com/user/demo", "main"),
+        url="https://github.com/user/demo",
+        ref="main",
+        last_commit="1" * 40,
+        remote_commit="1" * 40,
+    )
+    git_source._upsert_git_source(rec, root=store_root)
+
+    def _ls_and_remove(*_args, **_kwargs):
+        remove_git_source(rec.id, root=store_root)
+        return "2" * 40
+
+    monkeypatch.setattr(git_source, "ls_remote_commit", _ls_and_remove)
+    updated = check_git_source_update(rec.id, root=store_root)
+    assert updated.remote_commit == "2" * 40
+    assert list_git_sources(root=store_root) == ()

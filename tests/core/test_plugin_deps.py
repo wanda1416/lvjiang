@@ -740,3 +740,201 @@ def test_url_log_sanitizers_redact_userinfo():
         == "fatal: unable to access 'https://example.com/repo/': 403"
     )
     assert deps.redact_url_credentials("no url here") == "no url here"
+
+
+def test_local_wheel_conflict_falls_back_to_remote_index(tmp_path: Path) -> None:
+    whl_local = _build_wheel_bytes(
+        "pkg-a",
+        "1.0.0",
+        requires_dist=("numpy<2.0",),
+        files={"pkg_a/__init__.py": b"VER = 1\n"},
+    )
+    whl_remote = _build_wheel_bytes(
+        "pkg-a",
+        "2.0.0",
+        requires_dist=("numpy>=1.26",),
+        files={"pkg_a/__init__.py": b"VER = 2\n"},
+    )
+
+    plugin_dir = _write_plugin(tmp_path, "local_fallback", requirements="pkg-a>=1.0\n")
+    wheel_dir = plugin_dir / "wheels"
+    wheel_dir.mkdir()
+    (wheel_dir / "pkg_a-1.0.0-py3-none-any.whl").write_bytes(whl_local)
+
+    def fake_fetch(url: str, **_kwargs: Any) -> bytes:
+        if url.endswith("/pkg-a/"):
+            return json.dumps({
+                "files": [
+                    {
+                        "filename": "pkg_a-2.0.0-py3-none-any.whl",
+                        "url": "https://pypi.org/files/pkg_a-2.0.0-py3-none-any.whl",
+                        "hashes": {"sha256": _sha256(whl_remote)},
+                    }
+                ]
+            }).encode("utf-8")
+        if url.endswith("pkg_a-2.0.0-py3-none-any.whl"):
+            return whl_remote
+        raise AssertionError(f"unexpected url: {url}")
+
+    vendor_dir = tmp_path / "slot" / "_vendor"
+    res = deps.install_plugin_requirements(
+        plugin_dir,
+        vendor_dir,
+        wheel_dir=wheel_dir,
+        cache_dir=tmp_path / "cache",
+        host_dists={"numpy": Version("2.1.0")},
+        supported_tags=[Tag("py3", "none", "any")],
+        fetch=fake_fetch,
+    )
+    assert res.installed == {"pkg-a": "2.0.0"}
+    assert res.skipped_host == ("numpy",)
+    assert (vendor_dir / "pkg_a" / "__init__.py").read_text(encoding="utf-8") == "VER = 2\n"
+
+
+def test_host_and_prebundled_packages_expand_extras(tmp_path: Path) -> None:
+    whl_host = _build_wheel_bytes(
+        "host-http",
+        "1.0.0",
+        requires_dist=('extra-h2>=1.0; extra == "http2"',),
+        files={"host_http/__init__.py": b"HOST = 1\n"},
+    )
+    whl_h2 = _build_wheel_bytes(
+        "extra-h2",
+        "1.2.0",
+        files={"extra_h2/__init__.py": b"H2 = 1\n"},
+    )
+    whl_pre_extra = _build_wheel_bytes(
+        "pre-extra",
+        "1.1.0",
+        files={"pre_extra/__init__.py": b"FAST = 1\n"},
+    )
+
+    def fake_fetch(url: str, **_kwargs: Any) -> bytes:
+        if url.endswith("/host-http/"):
+            return json.dumps({
+                "files": [{
+                    "filename": "host_http-1.0.0-py3-none-any.whl",
+                    "url": "https://pypi.org/files/host_http-1.0.0-py3-none-any.whl",
+                    "hashes": {"sha256": _sha256(whl_host)},
+                }]
+            }).encode("utf-8")
+        if url.endswith("host_http-1.0.0-py3-none-any.whl"):
+            return whl_host
+        if url.endswith("/extra-h2/"):
+            return json.dumps({
+                "files": [{
+                    "filename": "extra_h2-1.2.0-py3-none-any.whl",
+                    "url": "https://pypi.org/files/extra_h2-1.2.0-py3-none-any.whl",
+                    "hashes": {"sha256": _sha256(whl_h2)},
+                }]
+            }).encode("utf-8")
+        if url.endswith("extra_h2-1.2.0-py3-none-any.whl"):
+            return whl_h2
+        if url.endswith("/pre-extra/"):
+            return json.dumps({
+                "files": [{
+                    "filename": "pre_extra-1.1.0-py3-none-any.whl",
+                    "url": "https://pypi.org/files/pre_extra-1.1.0-py3-none-any.whl",
+                    "hashes": {"sha256": _sha256(whl_pre_extra)},
+                }]
+            }).encode("utf-8")
+        if url.endswith("pre_extra-1.1.0-py3-none-any.whl"):
+            return whl_pre_extra
+        raise AssertionError(f"unexpected url: {url}")
+
+    plugin_dir = _write_plugin(
+        tmp_path,
+        "extras_demo",
+        requirements="host-http[http2]>=1.0\npre-pkg[fast]>=1.0\n",
+    )
+    vendor_dir = tmp_path / "slot" / "_vendor"
+    (vendor_dir / "pre_pkg").mkdir(parents=True)
+    (vendor_dir / "pre_pkg" / "__init__.py").write_text("PRE = 1\n", encoding="utf-8")
+    dist_info = vendor_dir / "pre_pkg-1.0.0.dist-info"
+    dist_info.mkdir()
+    (dist_info / "METADATA").write_text(
+        'Metadata-Version: 2.1\nName: pre-pkg\nVersion: 1.0.0\nRequires-Dist: pre-extra>=1.0; extra == "fast"\n',
+        encoding="utf-8",
+    )
+
+    res = deps.install_plugin_requirements(
+        plugin_dir,
+        vendor_dir,
+        cache_dir=tmp_path / "cache",
+        host_dists={"host-http": Version("1.0.0")},
+        supported_tags=[Tag("py3", "none", "any")],
+        fetch=fake_fetch,
+    )
+    assert res.skipped_host == ("host-http",)
+    assert res.skipped_prebundled == ("pre-pkg",)
+    assert res.installed == {"extra-h2": "1.2.0", "pre-extra": "1.1.0"}
+    assert not (vendor_dir / "host_http").exists()
+    assert (vendor_dir / "extra_h2" / "__init__.py").is_file()
+    assert (vendor_dir / "pre_extra" / "__init__.py").is_file()
+
+
+def test_solver_ignores_prereleases_unless_explicitly_requested(tmp_path: Path) -> None:
+    whl_stable = _build_wheel_bytes("demo-pkg", "1.2.0", files={"demo_pkg/__init__.py": b"V = '1.2.0'\n"})
+    whl_rc = _build_wheel_bytes("demo-pkg", "1.3.0rc1", files={"demo_pkg/__init__.py": b"V = '1.3.0rc1'\n"})
+
+    def fake_fetch(url: str, **_kwargs: Any) -> bytes:
+        if url.endswith("/demo-pkg/"):
+            return json.dumps({
+                "files": [
+                    {
+                        "filename": "demo_pkg-1.3.0rc1-py3-none-any.whl",
+                        "url": "https://pypi.org/files/demo_pkg-1.3.0rc1-py3-none-any.whl",
+                        "hashes": {"sha256": _sha256(whl_rc)},
+                    },
+                    {
+                        "filename": "demo_pkg-1.2.0-py3-none-any.whl",
+                        "url": "https://pypi.org/files/demo_pkg-1.2.0-py3-none-any.whl",
+                        "hashes": {"sha256": _sha256(whl_stable)},
+                    },
+                ]
+            }).encode("utf-8")
+        if url.endswith("demo_pkg-1.2.0-py3-none-any.whl"):
+            return whl_stable
+        if url.endswith("demo_pkg-1.3.0rc1-py3-none-any.whl"):
+            return whl_rc
+        raise AssertionError(f"unexpected url: {url}")
+
+    # 1. 远端索引：未声明预发布时应选正式版 1.2.0
+    p_stable = _write_plugin(tmp_path, "pre_off", requirements="demo-pkg>=1.0\n")
+    res_stable = deps.install_plugin_requirements(
+        p_stable,
+        tmp_path / "v_stable",
+        cache_dir=tmp_path / "cache",
+        host_dists={},
+        supported_tags=[Tag("py3", "none", "any")],
+        fetch=fake_fetch,
+    )
+    assert res_stable.installed == {"demo-pkg": "1.2.0"}
+
+    # 2. 远端索引：约束显式包含预发布时应选 1.3.0rc1
+    p_rc = _write_plugin(tmp_path, "pre_on", requirements="demo-pkg>=1.0rc1\n")
+    res_rc = deps.install_plugin_requirements(
+        p_rc,
+        tmp_path / "v_rc",
+        cache_dir=tmp_path / "cache",
+        host_dists={},
+        supported_tags=[Tag("py3", "none", "any")],
+        fetch=fake_fetch,
+    )
+    assert res_rc.installed == {"demo-pkg": "1.3.0rc1"}
+
+    # 3. 本地 wheels/ 同样遵循不默认选预发布
+    p_local = _write_plugin(tmp_path, "pre_local", requirements="demo-pkg>=1.0\n")
+    wdir = p_local / "wheels"
+    wdir.mkdir()
+    (wdir / "demo_pkg-1.2.0-py3-none-any.whl").write_bytes(whl_stable)
+    (wdir / "demo_pkg-1.3.0rc1-py3-none-any.whl").write_bytes(whl_rc)
+    res_local = deps.install_plugin_requirements(
+        p_local,
+        tmp_path / "v_local",
+        wheel_dir=wdir,
+        host_dists={},
+        supported_tags=[Tag("py3", "none", "any")],
+        fetch=lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("should not fetch")),
+    )
+    assert res_local.installed == {"demo-pkg": "1.2.0"}

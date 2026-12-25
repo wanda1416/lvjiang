@@ -15,10 +15,12 @@ import os
 import secrets
 import shutil
 import tempfile
+import threading
 import time
 import urllib.request
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -67,6 +69,14 @@ from .manifest import (
 
 STATE_FILENAME = "state.json"
 STATE_SCHEMA_VERSION = 1
+_STATE_LOCK = threading.RLock()
+
+
+@contextmanager
+def store_state_lock() -> Iterator[None]:
+    """保护受管插件 ``state.json`` 读-改-写原子性的进程内可重入锁。"""
+    with _STATE_LOCK:
+        yield
 
 
 @dataclass(frozen=True)
@@ -233,32 +243,33 @@ def get_managed_record(plugin_id: str, *, root: Path | None = None) -> ManagedPl
 def cleanup_pending_gc(*, root: Path | None = None) -> int:
     """启动前清理历史遗留的版本目录（Windows 解除 .pyd 锁定后删除）。"""
     target_root = default_store_root(root)
-    state = load_store_state(target_root)
-    pending: list[str] = list(state.get("pending_gc") or [])
     installed_base = (target_root / "installed").resolve()
     removed = 0
 
-    if pending:
-        remaining: list[str] = []
-        for rel in pending:
-            candidate = (installed_base / rel).resolve()
-            if not candidate.is_relative_to(installed_base) or candidate == installed_base:
-                continue
-            if not candidate.exists():
-                removed += 1
-                continue
-            try:
-                shutil.rmtree(candidate)
-                removed += 1
-            except OSError:
-                remaining.append(rel)
+    with store_state_lock():
+        state = load_store_state(target_root)
+        pending: list[str] = list(state.get("pending_gc") or [])
+        if pending:
+            remaining: list[str] = []
+            for rel in pending:
+                candidate = (installed_base / rel).resolve()
+                if not candidate.is_relative_to(installed_base) or candidate == installed_base:
+                    continue
+                if not candidate.exists():
+                    removed += 1
+                    continue
+                try:
+                    shutil.rmtree(candidate)
+                    removed += 1
+                except OSError:
+                    remaining.append(rel)
 
-        if len(remaining) != len(pending):
-            state["pending_gc"] = remaining
-            try:
-                save_store_state(state, target_root)
-            except OSError as exc:
-                logger.debug("[plugin-store] 更新 pending_gc 状态失败: {}", exc)
+            if len(remaining) != len(pending):
+                state["pending_gc"] = remaining
+                try:
+                    save_store_state(state, target_root)
+                except OSError as exc:
+                    logger.debug("[plugin-store] 更新 pending_gc 状态失败: {}", exc)
 
     # 额外清扫上次强杀/异常退出遗留的暂存目录（.<id>-*）
     if installed_base.is_dir():
@@ -322,26 +333,27 @@ def install_plugin_zip(
         finally:
             shutil.rmtree(staging, ignore_errors=True)
 
-    state = load_store_state(target_root)
-    prev = state["installed"].get(manifest.id)
-    if isinstance(prev, dict):
-        prev_active = str(prev.get("active") or "").strip()
-        if prev_active and prev_active != slot_name:
-            gc_rel = f"{manifest.id}/{prev_active}"
-            if gc_rel not in state["pending_gc"]:
-                state["pending_gc"].append(gc_rel)
-
     resolved_tier = (tier or manifest.tier or "public").strip().lower()
     installed_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    state["installed"][manifest.id] = {
-        "active": slot_name,
-        "version": manifest.version,
-        "abi": manifest.abi,
-        "tier": resolved_tier,
-        "sha256": sha,
-        "installed_at": installed_at,
-    }
-    save_store_state(state, target_root)
+    with store_state_lock():
+        state = load_store_state(target_root)
+        prev = state["installed"].get(manifest.id)
+        if isinstance(prev, dict):
+            prev_active = str(prev.get("active") or "").strip()
+            if prev_active and prev_active != slot_name:
+                gc_rel = f"{manifest.id}/{prev_active}"
+                if gc_rel not in state["pending_gc"]:
+                    state["pending_gc"].append(gc_rel)
+
+        state["installed"][manifest.id] = {
+            "active": slot_name,
+            "version": manifest.version,
+            "abi": manifest.abi,
+            "tier": resolved_tier,
+            "sha256": sha,
+            "installed_at": installed_at,
+        }
+        save_store_state(state, target_root)
 
     return ManagedPluginRecord(
         id=manifest.id,
@@ -555,15 +567,6 @@ def install_plugin_dir(
         shutil.rmtree(staging, ignore_errors=True)
 
     has_vendor_dir = (slot_dir / vendor_rel).is_dir()
-    state = load_store_state(target_root)
-    prev = state["installed"].get(manifest.id)
-    if isinstance(prev, dict):
-        prev_active = str(prev.get("active") or "").strip()
-        if prev_active and prev_active != slot_name:
-            gc_rel = f"{manifest.id}/{prev_active}"
-            if gc_rel not in state["pending_gc"]:
-                state["pending_gc"].append(gc_rel)
-
     resolved_tier = (manifest.tier or "public").strip().lower()
     installed_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     entry: dict[str, Any] = {
@@ -589,8 +592,17 @@ def install_plugin_dir(
         entry["requirements_sha256"] = deps_fingerprint
     if deps_abi:
         entry["deps_abi"] = deps_abi
-    state["installed"][manifest.id] = entry
-    save_store_state(state, target_root)
+    with store_state_lock():
+        state = load_store_state(target_root)
+        prev = state["installed"].get(manifest.id)
+        if isinstance(prev, dict):
+            prev_active = str(prev.get("active") or "").strip()
+            if prev_active and prev_active != slot_name:
+                gc_rel = f"{manifest.id}/{prev_active}"
+                if gc_rel not in state["pending_gc"]:
+                    state["pending_gc"].append(gc_rel)
+        state["installed"][manifest.id] = entry
+        save_store_state(state, target_root)
     logger.info(
         "[plugin-store] 插件 {} v{} 已安装到槽位 {}（origin={}, vendor={}）",
         manifest.id,
@@ -623,23 +635,24 @@ def install_plugin_dir(
 def uninstall_managed_plugin(plugin_id: str, *, root: Path | None = None) -> bool:
     """卸载受管插件：移除激活指针并将旧目录加入 ``pending_gc``（可立即删则立即删）。"""
     target_root = default_store_root(root)
-    state = load_store_state(target_root)
-    prev = state["installed"].pop(plugin_id, None)
-    if not isinstance(prev, dict):
-        return False
+    with store_state_lock():
+        state = load_store_state(target_root)
+        prev = state["installed"].pop(plugin_id, None)
+        if not isinstance(prev, dict):
+            return False
 
-    prev_active = str(prev.get("active") or "").strip()
-    if prev_active:
-        old_dir = target_root / "installed" / plugin_id / prev_active
-        try:
-            if old_dir.exists():
-                shutil.rmtree(old_dir)
-        except OSError:
-            gc_rel = f"{plugin_id}/{prev_active}"
-            if gc_rel not in state["pending_gc"]:
-                state["pending_gc"].append(gc_rel)
+        prev_active = str(prev.get("active") or "").strip()
+        if prev_active:
+            old_dir = target_root / "installed" / plugin_id / prev_active
+            try:
+                if old_dir.exists():
+                    shutil.rmtree(old_dir)
+            except OSError:
+                gc_rel = f"{plugin_id}/{prev_active}"
+                if gc_rel not in state["pending_gc"]:
+                    state["pending_gc"].append(gc_rel)
 
-    save_store_state(state, target_root)
+        save_store_state(state, target_root)
     return True
 
 

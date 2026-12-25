@@ -771,7 +771,10 @@ class MenuOpsMixin(_MainWindowMixinBase):
             self._refresh_my_feedback_menu(remaining)
             try:
                 from ..users.account_dialog import account_holder
-                account_holder().set_user_feedback_unread(remaining)
+                account_holder().set_user_feedback_unread(
+                    remaining,
+                    receipt_unread=dialog.remaining_receipt_unread(),
+                )
             except Exception:  # noqa: BLE001 — 独立单测未初始化账户服务时允许跳过回写
                 pass
 

@@ -187,6 +187,23 @@ class MyFeedbackDialog(QDialog):
             return None
         return sum(max(0, int(v)) for v in self._unread_by_id.values())
 
+    def remaining_receipt_unread(self) -> int | None:
+        """返回列表加载后本机回执对应的剩余未读回复数；未完成加载时返回 None。"""
+        if not self._list_loaded:
+            return None
+        receipt_ids = {
+            str(item.get("id") or "")
+            for item in feedback_receipts.load_receipts()
+            if item.get("id")
+        }
+        if not receipt_ids:
+            return 0
+        return sum(
+            max(0, int(count))
+            for fid, count in self._unread_by_id.items()
+            if fid in receipt_ids
+        )
+
     def _format_list_label(self, item: dict, unread_n: int) -> str:
         fid = str(item.get("id") or "")
         title = str(item.get("title") or "")

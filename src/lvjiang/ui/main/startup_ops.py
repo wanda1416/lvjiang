@@ -166,29 +166,55 @@ class StartupOpsMixin:
         from ...core.feedback import client as feedback_client
         from ...core.feedback import receipts as feedback_receipts
 
+        start_gen: int | None = None
+        try:
+            from ..users.account_dialog import account_holder
+            start_gen = account_holder()._user_feedback_generation
+        except Exception:  # noqa: BLE001 — 独立单测未初始化账户服务时允许跳过
+            pass
+
         def fetch_unread():
+            receipts = feedback_receipts.receipt_payloads()
+            receipt_ids = {str(r["id"]) for r in receipts if r.get("id")}
+            has_token = bool(feedback_client.cached_access_token())
             data = feedback_client.unread_my_feedback(
-                receipts=feedback_receipts.receipt_payloads(),
+                receipts=receipts,
             )
-            return data if isinstance(data, dict) else {"count": 0, "items": []}
+            return (
+                data if isinstance(data, dict) else {"count": 0, "items": []},
+                receipt_ids,
+                has_token,
+            )
 
         def continue_chain():
             self._start_telemetry_report_on_startup()
 
-        def on_finished(data):
+        def on_finished(payload):
             try:
                 if self._startup_chain_closed():
                     return
-                count = int((data or {}).get("count") or 0)
-                if count > 0:
+                if isinstance(payload, tuple) and len(payload) == 3:
+                    data, receipt_ids, has_token = payload
+                else:
+                    data, receipt_ids, has_token = payload, set(), False
+                from ..users.account_dialog import _split_feedback_unread
+                total, receipt_unread = _split_feedback_unread(
+                    data, receipt_ids, has_token=has_token,
+                )
+                if total > 0 or receipt_unread > 0:
+                    refresh = getattr(self, "_refresh_my_feedback_menu", None)
                     try:
                         from ..users.account_dialog import account_holder
-                        account_holder().set_receipt_feedback_unread(count)
-                    except Exception:  # noqa: BLE001 — 独立单测未初始化账户服务时允许跳过
-                        pass
-                    refresh = getattr(self, "_refresh_my_feedback_menu", None)
-                    if callable(refresh):
-                        refresh(count)
+                        effective = account_holder().apply_startup_feedback_unread(
+                            total,
+                            receipt_unread=receipt_unread,
+                            generation=start_gen,
+                        )
+                        if callable(refresh):
+                            refresh(effective)
+                    except Exception:  # noqa: BLE001 — 独立单测未初始化账户服务时回落直接使用启动计数
+                        if callable(refresh):
+                            refresh(total)
             finally:
                 continue_chain()
 

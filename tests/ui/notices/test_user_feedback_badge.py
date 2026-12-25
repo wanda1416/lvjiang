@@ -188,3 +188,99 @@ def test_my_feedback_dialog_tracks_remaining_unread_on_mark_read(qtbot, monkeypa
     assert mark_calls == [("F-1", "", ["r-1", "r-2"])]
     assert "未读" not in dialog._list.item(0).text()
     assert "未读" in dialog._list.item(1).text()
+
+
+def test_startup_feedback_check_does_not_downgrade_synced_unread(qtbot, monkeypatch):
+    from lvjiang.core.feedback import client as feedback_client
+    from lvjiang.core.feedback import receipts as feedback_receipts
+    from lvjiang.core.telemetry import consent
+    from lvjiang.ui.main.menu_ops import MenuOpsMixin
+    from lvjiang.ui.main.startup_ops import StartupOpsMixin
+
+    _, holder = _make_holder(monkeypatch)
+    monkeypatch.setattr(consent, "is_offline_mode", lambda: False)
+    monkeypatch.setattr(feedback_client, "cached_access_token", lambda: "")
+    monkeypatch.setattr(feedback_receipts, "receipt_payloads", lambda: [{"id": "F-r", "ticket": "t"}])
+    monkeypatch.setattr(feedback_receipts, "load_receipts", lambda: [{"id": "F-r", "ticket": "t"}])
+    monkeypatch.setattr(
+        feedback_client,
+        "unread_my_feedback",
+        lambda **_kwargs: {"count": 2, "items": [{"id": "F-r", "unread_replies": 2}]},
+    )
+
+    class _DummyWindow(MenuOpsMixin, StartupOpsMixin, QMainWindow):
+        def __init__(self):
+            super().__init__()
+            self._shutting_down = False
+            self._my_feedback_unread = 0
+            self._setup_menu()
+
+        def _run_startup_task(self, fn, *, key, on_success=None, on_error=None, dedup_key=None):
+            res = fn()
+            if on_success is not None:
+                on_success(res)
+
+        def _start_telemetry_report_on_startup(self):
+            pass
+
+        def __getattr__(self, name: str):
+            if name.startswith(("_open_", "_on_", "_show_", "_check_", "_select_", "_request_", "_export_")):
+                return lambda *_args, **_kwargs: None
+            raise AttributeError(name)
+
+    win = _DummyWindow()
+    qtbot.addWidget(win)
+    win.show()
+
+    # 同步先于启动反馈检查完成，已把未读写入 5
+    holder._finished("sync", True, _sync_report(admin_new=0, admin_urgent=0, user_unread=5))
+    assert holder.user_feedback_unread == 5
+    assert "5" in win._user_feedback_button.text()
+    assert "5" in win._my_feedback_action.text()
+
+    # 启动检查随后以更小的 2 回调：不得把胶囊或菜单改回 2
+    win._start_feedback_inbox_check_on_startup()
+    assert holder.user_feedback_unread == 5
+    assert "5" in win._user_feedback_button.text()
+    assert "5" in win._my_feedback_action.text()
+
+
+def test_receipt_unread_survives_logout_and_clears_when_only_account_unread_read(qtbot, monkeypatch):
+    from lvjiang.core.feedback import client as feedback_client
+    from lvjiang.core.feedback import receipts as feedback_receipts
+    from lvjiang.core.sync import initial as sync_initial
+
+    account_dialog, holder = _make_holder(monkeypatch)
+    holder.session.access_token = "tok"
+
+    # 场景 A：本机有已读回执，但本次未读仅来自账号工单；跨端已读后下一轮 sync(0) 必须能清零
+    monkeypatch.setattr(feedback_receipts, "load_receipts", lambda: [{"id": "F-read", "ticket": "t"}])
+    monkeypatch.setattr(feedback_receipts, "receipt_payloads", lambda: [{"id": "F-read", "ticket": "t"}])
+    monkeypatch.setattr(
+        feedback_client,
+        "unread_my_feedback",
+        lambda **_kwargs: {"count": 2, "items": [{"id": "F-acct", "unread_replies": 2}]},
+    )
+    holder.refresh_user_feedback_async()
+    qtbot.waitUntil(lambda: holder.user_feedback_unread == 2, timeout=3000)
+    assert holder._receipt_feedback_unread == 0
+    holder._finished("sync", True, _sync_report(admin_new=0, admin_urgent=0, user_unread=0))
+    assert holder.user_feedback_unread == 0
+
+    # 场景 B：登出保留匿名回执未读，同账号已建同步重登后立即刷新未读而不等 60 秒节拍
+    holder.set_receipt_feedback_unread(1)
+    holder._finished("sync", True, _sync_report(admin_new=0, admin_urgent=0, user_unread=2))
+    assert holder.user_feedback_unread == 2
+
+    holder.apply(None)
+    assert holder._receipt_feedback_unread == 1
+    assert holder.user_feedback_unread == 1
+
+    monkeypatch.setattr(sync_initial, "sync_established", lambda: True)
+    monkeypatch.setattr(account_dialog, "sync_paused", lambda: False)
+    holder._startup_sync_done = True
+    refresh_calls: list[bool] = []
+    monkeypatch.setattr(holder, "refresh_user_feedback_async", lambda: refresh_calls.append(True))
+
+    holder.apply({"account": {"login": "dual", "display_name": "双身份"}, "instance_id": "inst-1"})
+    qtbot.waitUntil(lambda: len(refresh_calls) == 1, timeout=3000)

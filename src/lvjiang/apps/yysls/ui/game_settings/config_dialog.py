@@ -3,6 +3,8 @@
 独立窗口，管理装备配置、词条配置与流派配置。
 """
 
+from datetime import datetime
+
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (
     QDialog,
@@ -17,6 +19,7 @@ from .....core.config.resolver import get_resolver
 from .....i18n import tr, tr_label
 from .....ui.config_origin import layer_style, origin_tooltip
 from .....ui.widgets.button_styles import apply_dialog_button_box_style
+from .....ui.widgets.layout_helpers import set_status_tone
 from ...core.config import get_game_config
 from ...core.config.game_config_files import GAME_CONFIG_FILES
 from .config_tab import GameConfigTab
@@ -72,9 +75,11 @@ class GameConfigDialog(QDialog):
         self._version_title = QLabel(tr_label('游戏配置版本'))
         self._version_value = QLabel()
         self._version_value.setObjectName("game_config_version")
+        self._save_status = QLabel()
         bottom.addWidget(self._version_title)
         bottom.addWidget(self._version_value)
         bottom.addStretch(1)
+        bottom.addWidget(self._save_status)
         bottom.addWidget(self._buttons)
         self._layout.addLayout(bottom)
         self._refresh_version_info()
@@ -112,6 +117,7 @@ class GameConfigDialog(QDialog):
 
     def _mark_dirty(self) -> None:
         self._dirty = True
+        self._save_status.clear()
         self._save_button.setEnabled(True)
         self._discard_button.setEnabled(True)
 
@@ -129,7 +135,14 @@ class GameConfigDialog(QDialog):
         self._dirty = False
         self._save_button.setEnabled(False)
         self._discard_button.setEnabled(False)
+        self._tab.on_saved()
         self._refresh_version_info()
+        set_status_tone(
+            self._save_status,
+            tr("已保存（{time}）").format(
+                time=datetime.now().strftime("%H:%M:%S")),
+            tone="success",
+        )
 
     def _discard_changes(self) -> None:
         if not self._dirty:
@@ -154,6 +167,7 @@ class GameConfigDialog(QDialog):
         self._layout.replaceWidget(old_tab, self._tab)
         old_tab.deleteLater()
         self._dirty = False
+        self._save_status.clear()
         self._save_button.setEnabled(False)
         self._discard_button.setEnabled(False)
         self._refresh_version_info()

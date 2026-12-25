@@ -15,13 +15,14 @@
 from datetime import date, datetime
 
 from loguru import logger
-from PyQt6.QtCore import QDate, Qt
+from PyQt6.QtCore import QDate, QEvent, Qt
 from PyQt6.QtWidgets import (
     QDateEdit,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPushButton,
     QSpinBox,
     QTableWidget,
@@ -103,7 +104,7 @@ class SeasonConfigPanel(QWidget):
         self._table.setColumnWidth(_NUMBER_COL, 70)
         self._table.verticalHeader().setVisible(False)
         self._table.setMinimumHeight(140)
-        layout.addWidget(self._table)
+        layout.addWidget(self._table, 1)
 
         # 底部按钮
         btn_row = QHBoxLayout()
@@ -132,7 +133,6 @@ class SeasonConfigPanel(QWidget):
         self._status_label = QLabel("")
         btn_row.addWidget(self._status_label)
         layout.addLayout(btn_row)
-        layout.addStretch()
 
         # 表格选中变化时更新移动按钮状态
         self._table.itemSelectionChanged.connect(self._update_move_buttons)
@@ -237,6 +237,28 @@ class SeasonConfigPanel(QWidget):
         min_chengyin_combo.currentIndexChanged.connect(lambda _v: self._apply())
         self._table.setCellWidget(row, _MIN_CHENGYIN_COL, min_chengyin_combo)
 
+        for widget in (
+            number_spin, name_edit, start_date_edit, end_date_edit,
+            first_half_edit, level_combo, gongjue_level_combo,
+            min_chengyin_combo,
+        ):
+            widget.installEventFilter(self)
+
+    def eventFilter(self, obj, event) -> bool:
+        """点击或聚焦行内任意控件时，同步选中所在行以激活删除/上下移。"""
+        if (
+            event is not None
+            and event.type() in (QEvent.Type.FocusIn, QEvent.Type.MouseButtonPress)
+            and isinstance(obj, QWidget)
+        ):
+            viewport = self._table.viewport()
+            if viewport is not None:
+                pos = obj.mapTo(viewport, obj.rect().center())
+                row = self._table.indexAt(pos).row()
+                if row >= 0 and self._table.currentRow() != row:
+                    self._table.selectRow(row)
+        return super().eventFilter(obj, event)
+
     # ── 行增删移动 ──
 
     def _on_add_row(self):
@@ -258,6 +280,19 @@ class SeasonConfigPanel(QWidget):
         if row < 0:
             self._set_status(tr("请先选中要删除的赛季行"), True)
             return
+        name_edit = self._table.cellWidget(row, _NAME_COL)
+        name_val = (
+            name_edit.text().strip()
+            if isinstance(name_edit, QLineEdit) else "")
+        if name_val:
+            reply = QMessageBox.question(
+                self, tr("确认删除"),
+                tr("确定要删除赛季「{name}」吗？").format(name=name_val),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if reply != QMessageBox.StandardButton.Yes:
+                return
         self._table.removeRow(row)
         self._refresh_seq_numbers()
         self._update_move_buttons()
@@ -467,7 +502,8 @@ class SeasonConfigPanel(QWidget):
         data["season_configs"] = self._configs_raw()
         if self._on_changed is not None:
             self._on_changed()
-            self._set_status("有未保存的更改", False)
+            set_status_tone(
+                self._status_label, tr("有未保存的更改"), tone="warning")
             return
         try:
             manager.save(data)
@@ -478,6 +514,10 @@ class SeasonConfigPanel(QWidget):
         now = datetime.now().strftime("%H:%M:%S")
         self._set_status(f"已保存并生效（{now}）", False)
 
+    def clear_status(self) -> None:
+        """清空页内状态提示。"""
+        self._status_label.clear()
+
     def _set_status(self, text: str, is_error: bool):
         """更新状态标签"""
         set_status_tone(
@@ -487,6 +527,9 @@ class SeasonConfigPanel(QWidget):
     def refresh_level_combos(self):
         """刷新所有行的装备等级下拉列表（等级配置变更后调用）"""
         for row in range(self._table.rowCount()):
-            combo = self._table.cellWidget(row, _EQUIP_LEVEL_COL)
-            if isinstance(combo, LevelCombo):
-                combo.refresh()
+            for col in (
+                _EQUIP_LEVEL_COL, _GONGJUE_LEVEL_COL, _MIN_CHENGYIN_COL,
+            ):
+                combo = self._table.cellWidget(row, col)
+                if isinstance(combo, LevelCombo):
+                    combo.refresh()

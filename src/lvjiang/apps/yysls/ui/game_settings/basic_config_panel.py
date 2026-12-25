@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import (
     QDoubleSpinBox,
     QFormLayout,
     QGroupBox,
+    QHBoxLayout,
     QLabel,
     QSpinBox,
     QVBoxLayout,
@@ -58,8 +59,20 @@ class BasicConfigPanel(QWidget):
         layout.setContentsMargins(8, 8, 8, 8)
         layout.addWidget(QLabel(
             "<b>" + tr("基础配置") + "</b><br>"
-            + tr("配置跨等级、跨装备类型共用的游戏规则。")
+            + tr("配置跨等级、跨装备类型共用的游戏规则（菜单快捷键仅本机窗口内生效）。")
         ))
+
+        def _with_hint(widget: QWidget, hint_text: str) -> QWidget:
+            row = QWidget()
+            h = QHBoxLayout(row)
+            h.setContentsMargins(0, 0, 0, 0)
+            h.setSpacing(10)
+            h.addWidget(widget)
+            hint = QLabel(hint_text)
+            hint.setStyleSheet("color: palette(mid);")
+            hint.setWordWrap(True)
+            h.addWidget(hint, 1)
+            return row
 
         box = QGroupBox(tr("装备养成"))
         form = QFormLayout(box)
@@ -71,7 +84,13 @@ class BasicConfigPanel(QWidget):
         self._cooldown_days.setToolTip(tr(
             "扫描装备发生转律后的冷却天数"))
         self._cooldown_days.valueChanged.connect(self._apply)
-        form.addRow(tr_label('装备重置冷却时间'), self._cooldown_days)
+        form.addRow(
+            tr_label('装备重置冷却时间'),
+            _with_hint(
+                self._cooldown_days,
+                tr("扫描装备在备战方案记录转律后，按该天数计算冷却到期时间"),
+            ),
+        )
         self._reset_min_wait = QSpinBox()
         self._reset_min_wait.setRange(0, 60)
         self._reset_min_wait.setSuffix(tr(" 秒"))
@@ -81,12 +100,24 @@ class BasicConfigPanel(QWidget):
             "程序在此之后还会再等一次页面刷新再点二次确认，避免弹窗没出现就被点空。"
             "填 0 表示不做这段额外等待。"))
         self._reset_min_wait.valueChanged.connect(self._apply)
-        form.addRow(tr_label('重置二次确认时间'), self._reset_min_wait)
+        form.addRow(
+            tr_label('重置二次确认时间'),
+            _with_hint(
+                self._reset_min_wait,
+                tr("两次确认之间最短等待（新版默认 3 秒，填 0 跳过额外等待）"),
+            ),
+        )
         self._cooldown_carryover = QCheckBox(tr("冷却到期后累计一次"))
         self._cooldown_carryover.setToolTip(tr(
             "逾期时间会抵扣下一轮冷却，最多保留一次可重置次数"))
         self._cooldown_carryover.toggled.connect(self._apply)
-        form.addRow(tr_label('重置冷却逾期进度'), self._cooldown_carryover)
+        form.addRow(
+            tr_label('重置冷却逾期进度'),
+            _with_hint(
+                self._cooldown_carryover,
+                tr("逾期时间抵扣下一轮冷却，最多保留一次可重置次数"),
+            ),
+        )
         self._stone_percent = QDoubleSpinBox()
         self._stone_percent.setRange(0.1, 100.0)
         self._stone_percent.setDecimals(1)
@@ -97,7 +128,13 @@ class BasicConfigPanel(QWidget):
             "一次传律只提升一条词条，增量是该词条在当前等级普通满值的这个百分比。"
             "装备「养成」里按它估算承音喂满还需要几个传律石。"))
         self._stone_percent.valueChanged.connect(self._apply)
-        form.addRow(tr_label('装备培养单次提升'), self._stone_percent)
+        form.addRow(
+            tr_label('装备培养单次提升'),
+            _with_hint(
+                self._stone_percent,
+                tr("每次传律按当前等级普通满值的该百分比提升，用于估算传律石消耗"),
+            ),
+        )
         layout.addWidget(box)
         layout.addWidget(self._build_hotkey_box())
 
@@ -235,3 +272,39 @@ class BasicConfigPanel(QWidget):
         # 只落盘与默认值不同的项，配置里不堆满当前默认键位。
         return {item_id: value for item_id, value in values.items()
                 if value != _default_shortcut(item_id)}
+
+    def validate(self) -> str | None:
+        """保存前校验快捷键是否冲突或越界。"""
+        from .....core.config.menu_shortcuts import (
+            ZONE_PLUGIN_MENU,
+            validate_menu_shortcuts,
+        )
+        from ..menus import SHORTCUT_ITEMS
+
+        values: dict[str, str] = {}
+        for entry in SHORTCUT_ITEMS:
+            combo = self._shortcut_combos.get(entry.item_id)
+            if combo is None:
+                continue
+            index = combo.currentIndex()
+            values[entry.item_id] = "" if index <= 0 else str(
+                combo.currentText() or "")
+        problems = validate_menu_shortcuts(values, owner=ZONE_PLUGIN_MENU)
+        if problems:
+            msg = tr("快捷键不可用：") + problems[0]
+            set_status_tone(self._status_label, msg, tone="danger")
+            return msg
+        return None
+
+    def on_saved(self) -> None:
+        """对话框保存后清空状态文案并即时应用菜单快捷键。"""
+        self._status_label.clear()
+        shortcuts = self._collect_shortcuts()
+        if shortcuts is None:
+            return
+        try:
+            from ..menus import apply_shortcuts
+
+            apply_shortcuts(shortcuts)
+        except Exception as exc:  # noqa: BLE001 - 应用失败不影响保存结果
+            logger.warning(f"插件菜单快捷键应用失败: {exc}")

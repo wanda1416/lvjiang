@@ -9,6 +9,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QFormLayout,
     QGroupBox,
+    QHBoxLayout,
     QLabel,
     QSpinBox,
     QVBoxLayout,
@@ -17,13 +18,13 @@ from PyQt6.QtWidgets import (
 
 from .....i18n import tr
 
-# 参数定义：(key, label, min, max, suffix)
+# 参数定义：(key, label, min, max, suffix, hint)
 _PARAM_DEFS = [
-    ("name_font_size", tr("装备名字号"), 10, 20, "px"),
-    ("level_font_size", tr("等级字号"), 9, 18, "px"),
-    ("affix_font_size", tr("词条字号"), 8, 16, "px"),
-    ("card_min_height", tr("卡片高度"), 80, 300, "px"),
-    ("grid_columns", tr("网格列数"), 2, 8, ""),
+    ("name_font_size", tr("装备名字号"), 10, 20, "px", tr("范围 10~20 px")),
+    ("level_font_size", tr("等级字号"), 9, 18, "px", tr("范围 9~18 px")),
+    ("affix_font_size", tr("词条字号"), 8, 16, "px", tr("范围 8~16 px")),
+    ("card_min_height", tr("卡片高度"), 80, 300, "px", tr("范围 80~300 px")),
+    ("grid_columns", tr("网格列数"), 2, 8, "", tr("范围 2~8 列")),
 ]
 
 
@@ -44,8 +45,8 @@ class EquipDisplayPanel(QWidget):
         layout.setContentsMargins(8, 8, 8, 8)
 
         layout.addWidget(QLabel(
-            "<b>" + tr("装备展示设置") + "</b>\n"
-            + tr("调整「其他装备」Tab 中卡片的外观参数，保存后刷新即生效。")
+            "<b>" + tr("装备展示设置") + "</b><br>"
+            + tr("调整「其他装备」Tab 中卡片的外观参数，保存后刷新即生效（本页设置仅本机生效，不影响游戏配置版本）。")
         ))
 
         # 参数组
@@ -53,14 +54,22 @@ class EquipDisplayPanel(QWidget):
         form = QFormLayout(box)
         form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
 
-        for key, label, lo, hi, suffix in _PARAM_DEFS:
+        for key, label, lo, hi, suffix, hint_text in _PARAM_DEFS:
             spin = QSpinBox()
             spin.setRange(lo, hi)
             spin.setSuffix(suffix)
             spin.setMinimumWidth(140)
             self._spinboxes[key] = spin
             spin.valueChanged.connect(self._changed)
-            form.addRow(label + ":", spin)
+            row = QWidget()
+            h = QHBoxLayout(row)
+            h.setContentsMargins(0, 0, 0, 0)
+            h.setSpacing(10)
+            h.addWidget(spin)
+            hint = QLabel(hint_text)
+            hint.setStyleSheet("color: palette(mid);")
+            h.addWidget(hint, 1)
+            form.addRow(label + ":", row)
 
         layout.addWidget(box)
 

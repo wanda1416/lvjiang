@@ -9,9 +9,11 @@ from __future__ import annotations
 from loguru import logger
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
+    QAbstractItemView,
     QHBoxLayout,
     QInputDialog,
     QLabel,
+    QLineEdit,
     QMessageBox,
     QPushButton,
     QSplitter,
@@ -61,6 +63,11 @@ class MartialArtPanel(QWidget):
         configure_navigation_list(self._list, minimum_width=200)
         self._list.currentTextChanged.connect(self._on_selected)
         self._list.order_changed.connect(self._on_order_changed)
+        self._search_edit = QLineEdit()
+        self._search_edit.setPlaceholderText(tr("搜索武学…"))
+        self._search_edit.setClearButtonEnabled(True)
+        self._search_edit.textChanged.connect(self._filter_list)
+        left_layout.addWidget(self._search_edit)
         left_layout.addWidget(self._list)
 
         btns = QHBoxLayout()
@@ -132,11 +139,24 @@ class MartialArtPanel(QWidget):
         except Exception as exc:  # noqa: BLE001
             logger.error(f"保存配置失败: {exc}")
 
+    def _weapon_types(self) -> list[str]:
+        """武器类型候选；在对话框共享数据时优先读取内存编辑态。"""
+        if self._external_data:
+            raw = self._data.get("weapon_types") or []
+            return [
+                str(t["name"]) for t in raw
+                if isinstance(t, dict) and t.get("name")
+            ]
+        return get_game_config().get_weapon_types()
+
+    def refresh_from_data(self) -> None:
+        """从共享数据刷新武器候选，保持当前选中项且不标脏。"""
+        self._reload()
+
     def _reload(self) -> None:
-        gc = get_game_config()
         self._loading = True
         self._combo_weapon.clear()
-        self._combo_weapon.addItems(gc.get_weapon_types())
+        self._combo_weapon.addItems(self._weapon_types())
         current = self._list.currentItem()
         keep = current.text() if current else ""
         self._list.clear()
@@ -146,8 +166,33 @@ class MartialArtPanel(QWidget):
             items = self._list.findItems(keep, Qt.MatchFlag.MatchExactly)
             if items:
                 self._list.setCurrentItem(items[0])
-        elif self._list.count():
+                self._filter_list(self._search_edit.text())
+                return
+        if self._list.count():
             self._list.setCurrentRow(0)
+        self._filter_list(self._search_edit.text())
+
+    def _filter_list(self, text: str) -> None:
+        """按武学名 / 武器 / 属性过滤列表，过滤中禁用拖动排序。"""
+        query = text.strip().lower()
+        if self._list.is_reorderable():
+            self._list.setDragDropMode(
+                QAbstractItemView.DragDropMode.NoDragDrop
+                if query else QAbstractItemView.DragDropMode.InternalMove)
+        for row in range(self._list.count()):
+            item = self._list.item(row)
+            if item is None:
+                continue
+            name = item.text()
+            cfg = self._entry(name)
+            haystack = (
+                name,
+                str(cfg.get("weapon") or ""),
+                str(cfg.get("attr") or ""),
+            )
+            item.setHidden(
+                bool(query) and not any(query in part.lower() for part in haystack)
+            )
 
     def _on_order_changed(self) -> None:
         """拖动后按当前行序重写武学键序，保持选中项（用户模式无入口）。"""
@@ -222,6 +267,14 @@ class MartialArtPanel(QWidget):
                 self, tr("无法删除"),
                 tr("以下流派或玩法仍在使用该武学：{schools}").format(
                     schools="、".join(used)))
+            return
+        reply = QMessageBox.question(
+            self, tr("确认删除"),
+            tr("确定要删除武学「{name}」吗？").format(name=name),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if reply != QMessageBox.StandardButton.Yes:
             return
         entries = self._data.get("martial_arts")
         if isinstance(entries, dict):

@@ -25,6 +25,7 @@ from loguru import logger
 from PyQt6.QtCore import QLocale, Qt
 from PyQt6.QtGui import QDoubleValidator
 from PyQt6.QtWidgets import (
+    QAbstractItemView,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -105,16 +106,22 @@ class SchoolPanel(QWidget):
 
         self._school_list = DragOrderListWidget()
         configure_navigation_list(self._school_list, minimum_width=200)
+        self._school_list.setToolTip(tr("双击流派可重命名"))
         self._school_list.currentRowChanged.connect(self._on_school_changed)
         self._school_list.itemChanged.connect(self._on_item_renamed)
         self._school_list.order_changed.connect(self._on_order_changed)
+        self._search_edit = QLineEdit()
+        self._search_edit.setPlaceholderText(tr("搜索流派…"))
+        self._search_edit.setClearButtonEnabled(True)
+        self._search_edit.textChanged.connect(self._filter_list)
+        left_layout.addWidget(self._search_edit)
         left_layout.addWidget(self._school_list)
 
         btn_layout = QHBoxLayout()
-        self._btn_add = QPushButton(tr("添加"))
+        self._btn_add = QPushButton("+" + tr("流派"))
         self._btn_add.clicked.connect(self._on_add_school)
         btn_layout.addWidget(self._btn_add)
-        self._btn_del = QPushButton(tr("删除"))
+        self._btn_del = QPushButton("-" + tr("流派"))
         self._btn_del.clicked.connect(self._on_del_school)
         btn_layout.addWidget(self._btn_del)
         apply_button_style(self._btn_add)
@@ -391,6 +398,31 @@ class SchoolPanel(QWidget):
             self._on_school_changed(row)
         else:
             self._on_school_changed(-1)
+        self._filter_list(self._search_edit.text())
+
+    def _filter_list(self, text: str) -> None:
+        """按流派名 / 属性 / 主副武学过滤列表，过滤中禁用拖动排序。"""
+        query = text.strip().lower()
+        if self._school_list.is_reorderable():
+            self._school_list.setDragDropMode(
+                QAbstractItemView.DragDropMode.NoDragDrop
+                if query else QAbstractItemView.DragDropMode.InternalMove)
+        schools = self._schools()
+        for row in range(self._school_list.count()):
+            item = self._school_list.item(row)
+            if item is None:
+                continue
+            name = item.text()
+            cfg = schools.get(name) or {}
+            haystack = (
+                name,
+                str(cfg.get("attr") or ""),
+                str((cfg.get("main") or {}).get("martial_art") or ""),
+                str((cfg.get("sub") or {}).get("martial_art") or ""),
+            )
+            item.setHidden(
+                bool(query) and not any(query in part.lower() for part in haystack)
+            )
 
     def _on_order_changed(self) -> None:
         """拖动后按当前行序重写流派键序，保持选中项（用户模式无入口）。"""

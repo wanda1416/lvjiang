@@ -29,11 +29,13 @@ from PyQt6.QtWidgets import (
     QInputDialog,
     QLabel,
     QLayout,
+    QLineEdit,
     QListWidget,
     QMessageBox,
     QPushButton,
     QRadioButton,
     QScrollArea,
+    QSizePolicy,
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
@@ -192,8 +194,14 @@ class AffixCapsPanel(QWidget):
 
         self._affix_list = QListWidget()
         configure_navigation_list(self._affix_list, minimum_width=200)
+        self._affix_list.setToolTip(tr("双击词组可重命名"))
         self._affix_list.currentRowChanged.connect(self._on_affix_changed)
         self._affix_list.itemDoubleClicked.connect(self._rename_affix)
+        self._search_edit = QLineEdit()
+        self._search_edit.setPlaceholderText(tr("搜索词组或词条…"))
+        self._search_edit.setClearButtonEnabled(True)
+        self._search_edit.textChanged.connect(self._filter_affixes)
+        left_layout.addWidget(self._search_edit)
         left_layout.addWidget(self._affix_list)
 
         # 添加/删除词组按钮
@@ -242,15 +250,27 @@ class AffixCapsPanel(QWidget):
         level_layout = QVBoxLayout(level_page)
         level_layout.setContentsMargins(0, 0, 0, 0)
 
-        # ── 词组分类（单选：普通词组 / 定音词组）──
-        pool_frame = QFrame()
-        pool_frame.setObjectName("poolFrame")
-        pool_frame.setStyleSheet(
-            "QFrame#poolFrame { background-color: palette(alternate-base); border-radius: 4px; padding: 4px; }"
+        # ── 词组元属性紧凑卡片（分类 / 单位 / 同名叠加 / 分组 / 词条部位）──
+        meta_frame = QFrame()
+        meta_frame.setObjectName("affixMetaFrame")
+        meta_frame.setSizePolicy(
+            QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        meta_frame.setStyleSheet(
+            "QFrame#affixMetaFrame { background-color: palette(alternate-base); "
+            "border-radius: 4px; padding: 4px; }"
         )
-        pool_layout = QHBoxLayout(pool_frame)
-        pool_layout.setContentsMargins(8, 4, 8, 4)
-        pool_layout.addWidget(QLabel(tr("词组分类")))
+        meta_outer = QVBoxLayout(meta_frame)
+        meta_outer.setContentsMargins(8, 6, 8, 6)
+        meta_outer.setSpacing(6)
+        meta_grid = QGridLayout()
+        meta_grid.setContentsMargins(0, 0, 0, 0)
+        meta_grid.setHorizontalSpacing(16)
+        meta_grid.setVerticalSpacing(6)
+
+        # (0, 0) 词组分类
+        pool_cell = QHBoxLayout()
+        pool_cell.setContentsMargins(0, 0, 0, 0)
+        pool_cell.addWidget(QLabel(tr("词组分类")))
         self._radio_pool_normal = QRadioButton(tr("普通词组"))
         self._radio_pool_dingyin = QRadioButton(tr("定音词组"))
         self._pool_group = QButtonGroup(self)
@@ -258,36 +278,26 @@ class AffixCapsPanel(QWidget):
         self._pool_group.addButton(self._radio_pool_dingyin)
         self._radio_pool_normal.setChecked(True)
         self._radio_pool_normal.toggled.connect(self._on_pool_changed)
-        pool_layout.addWidget(self._radio_pool_normal)
-        pool_layout.addWidget(self._radio_pool_dingyin)
-        pool_layout.addStretch()
-        base_layout.addWidget(pool_frame)
+        pool_cell.addWidget(self._radio_pool_normal)
+        pool_cell.addWidget(self._radio_pool_dingyin)
+        pool_cell.addStretch()
+        meta_grid.addLayout(pool_cell, 0, 0)
 
-        # ── 词组单位（下拉：空 / %）──
-        unit_frame = QFrame()
-        unit_frame.setObjectName("unitFrame")
-        unit_frame.setStyleSheet(
-            "QFrame#unitFrame { background-color: palette(alternate-base); border-radius: 4px; padding: 4px; }"
-        )
-        unit_layout = QHBoxLayout(unit_frame)
-        unit_layout.setContentsMargins(8, 4, 8, 4)
-        unit_layout.addWidget(QLabel(tr("词组单位")))
+        # (0, 1) 词组单位
+        unit_cell = QHBoxLayout()
+        unit_cell.setContentsMargins(0, 0, 0, 0)
+        unit_cell.addWidget(QLabel(tr("词组单位")))
         self._unit_combo = AutoWidthComboBox()
         self._unit_combo.addItems(["", "%"])
         self._unit_combo.currentTextChanged.connect(self._on_unit_combo_changed)
-        unit_layout.addWidget(self._unit_combo)
-        unit_layout.addStretch()
-        base_layout.addWidget(unit_frame)
+        unit_cell.addWidget(self._unit_combo)
+        unit_cell.addStretch()
+        meta_grid.addLayout(unit_cell, 0, 1)
 
-        # ── 同名叠加（单选：累加 / 取最大值）──
-        stack_frame = QFrame()
-        stack_frame.setObjectName("stackFrame")
-        stack_frame.setStyleSheet(
-            "QFrame#stackFrame { background-color: palette(alternate-base); border-radius: 4px; padding: 4px; }"
-        )
-        stack_layout = QHBoxLayout(stack_frame)
-        stack_layout.setContentsMargins(8, 4, 8, 4)
-        stack_layout.addWidget(QLabel(tr("同名叠加")))
+        # (1, 0) 同名叠加
+        stack_cell = QHBoxLayout()
+        stack_cell.setContentsMargins(0, 0, 0, 0)
+        stack_cell.addWidget(QLabel(tr("同名叠加")))
         self._radio_stack_sum = QRadioButton(tr("累加"))
         self._radio_stack_max = QRadioButton(tr("取最大值"))
         self._radio_stack_max.setToolTip(tr(
@@ -298,20 +308,15 @@ class AffixCapsPanel(QWidget):
         self._stack_group.addButton(self._radio_stack_max)
         self._radio_stack_sum.setChecked(True)
         self._radio_stack_sum.toggled.connect(self._on_stack_changed)
-        stack_layout.addWidget(self._radio_stack_sum)
-        stack_layout.addWidget(self._radio_stack_max)
-        stack_layout.addStretch()
-        base_layout.addWidget(stack_frame)
+        stack_cell.addWidget(self._radio_stack_sum)
+        stack_cell.addWidget(self._radio_stack_max)
+        stack_cell.addStretch()
+        meta_grid.addLayout(stack_cell, 1, 0)
 
-        # ── 词条分组（单选：不分组 / 分组）──
-        group_frame = QFrame()
-        group_frame.setObjectName("groupFrame")
-        group_frame.setStyleSheet(
-            "QFrame#groupFrame { background-color: palette(alternate-base); border-radius: 4px; padding: 4px; }"
-        )
-        group_mode_layout = QHBoxLayout(group_frame)
-        group_mode_layout.setContentsMargins(8, 4, 8, 4)
-        group_mode_layout.addWidget(QLabel(tr("词条分组")))
+        # (1, 1) 词条分组
+        group_cell = QHBoxLayout()
+        group_cell.setContentsMargins(0, 0, 0, 0)
+        group_cell.addWidget(QLabel(tr("词条分组")))
         self._radio_group_off = QRadioButton(tr("不分组"))
         self._radio_group_on = QRadioButton(tr("分组"))
         self._group_mode_group = QButtonGroup(self)
@@ -319,19 +324,19 @@ class AffixCapsPanel(QWidget):
         self._group_mode_group.addButton(self._radio_group_on)
         self._radio_group_off.setChecked(True)
         self._radio_group_off.toggled.connect(self._on_group_mode_changed)
-        group_mode_layout.addWidget(self._radio_group_off)
-        group_mode_layout.addWidget(self._radio_group_on)
-        group_mode_layout.addStretch()
-        base_layout.addWidget(group_frame)
+        group_cell.addWidget(self._radio_group_off)
+        group_cell.addWidget(self._radio_group_on)
+        group_cell.addStretch()
+        meta_grid.addLayout(group_cell, 1, 1)
 
-        # ── 词条部位（分类级，整组生效）──
-        self._cat_parts_frame = QFrame()
-        self._cat_parts_frame.setObjectName("catPartsFrame")
-        self._cat_parts_frame.setStyleSheet(
-            "QFrame#catPartsFrame { background-color: palette(alternate-base); border-radius: 4px; padding: 4px; }"
-        )
+        meta_grid.setColumnStretch(0, 1)
+        meta_grid.setColumnStretch(1, 1)
+        meta_outer.addLayout(meta_grid)
+
+        # 词条部位（分类级，仅定音词组可见，隐藏时不占高度）
+        self._cat_parts_frame = QWidget()
         cat_parts_layout = QHBoxLayout(self._cat_parts_frame)
-        cat_parts_layout.setContentsMargins(8, 4, 8, 4)
+        cat_parts_layout.setContentsMargins(0, 0, 0, 0)
         cat_parts_layout.addWidget(QLabel(tr("词条部位")))
         self._cat_parts_btn = QPushButton(tr("全部"))
         self._cat_parts_btn.setMinimumWidth(130)
@@ -340,7 +345,8 @@ class AffixCapsPanel(QWidget):
         cat_parts_layout.addWidget(self._cat_parts_btn)
         cat_parts_layout.addStretch()
         self._cat_parts_frame.setVisible(False)
-        base_layout.addWidget(self._cat_parts_frame)
+        meta_outer.addWidget(self._cat_parts_frame)
+        base_layout.addWidget(meta_frame)
 
         # ── 词条名称区域 ──
         self._alias_frame = QFrame()
@@ -497,6 +503,32 @@ class AffixCapsPanel(QWidget):
 
         if self._affix_list.count() > 0:
             self._affix_list.setCurrentRow(0)
+        self._filter_affixes(self._search_edit.text())
+
+    def _filter_affixes(self, text: str) -> None:
+        """按词组名或组内任意词条别名过滤左侧词组列表。"""
+        query = text.strip().lower()
+        affix_caps = self._data.get("affix_caps") or {}
+        for row in range(self._affix_list.count()):
+            item = self._affix_list.item(row)
+            if item is None:
+                continue
+            name = item.text()
+            if not query or query in name.lower():
+                item.setHidden(False)
+                continue
+            raw_aliases = (affix_caps.get(name) or {}).get("_aliases")
+            if isinstance(raw_aliases, dict):
+                aliases = [
+                    str(a) for group in raw_aliases.values()
+                    if isinstance(group, list) for a in group
+                ]
+            elif isinstance(raw_aliases, list):
+                aliases = [str(a) for a in raw_aliases]
+            else:
+                aliases = []
+            matched = any(query in alias.lower() for alias in aliases)
+            item.setHidden(not matched)
 
     def _on_affix_changed(self, row: int):
         """切换词组时更新表格、别名与删除按钮可用性"""

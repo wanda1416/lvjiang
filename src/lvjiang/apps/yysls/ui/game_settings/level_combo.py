@@ -63,15 +63,20 @@ class LevelCombo(AutoWidthComboBox):
     def refresh(self):
         """外部调用：等级配置变更后刷新列表"""
         current = self.get_level()
-        self._refresh_items()
-        # 尽量恢复之前的选中值
-        if current is not None:
-            idx = self.findData(int(current))
-            if idx >= 0:
-                self.setCurrentIndex(idx)
-            elif self.count() > 0:
-                # 原等级已不存在，回退到首项
-                self.setCurrentIndex(0)
+        was_blocked = self.signalsBlocked()
+        self.blockSignals(True)
+        try:
+            self._refresh_items()
+            # 尽量恢复之前的选中值
+            if current is not None:
+                idx = self.findData(int(current))
+                if idx >= 0:
+                    self.setCurrentIndex(idx)
+                elif self.count() > 0:
+                    # 原等级已不存在，回退到首项
+                    self.setCurrentIndex(0)
+        finally:
+            self.blockSignals(was_blocked)
 
     def get_level(self) -> int | None:
         """获取当前选中的等级值

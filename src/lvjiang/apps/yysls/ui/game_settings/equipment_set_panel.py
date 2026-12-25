@@ -63,7 +63,7 @@ class EquipmentSetEditor(QFrame):
         header.addWidget(self._btn_add)
         self._btn_delete = QPushButton(tr("删除套装"))
         self._btn_delete.clicked.connect(self._on_delete)
-        apply_button_style(self._btn_delete)
+        apply_button_style(self._btn_delete, variant="danger")
         header.addWidget(self._btn_delete)
         layout.addLayout(header)
 

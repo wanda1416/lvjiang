@@ -21,7 +21,7 @@ import copy
 from datetime import datetime
 
 from loguru import logger
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QEvent, Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -30,6 +30,7 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QMessageBox,
     QPushButton,
     QSpinBox,
     QStackedWidget,
@@ -254,16 +255,16 @@ class LevelConfigPanel(QWidget):
         self._table.horizontalHeader().setSectionResizeMode(
             _SEQ_COL, QHeaderView.ResizeMode.Fixed)
         self._table.setColumnWidth(_SEQ_COL, 32)
-        # 布尔能力列按内容自适应
+        # 布尔能力列与操作列按内容自适应
         for col in (
             _RESET_COL, _CHENGYIN_COL, _RETRANSFER_COL,
-            _CHENGYIN_RETRANSFER_COL,
+            _CHENGYIN_RETRANSFER_COL, _RESET_NO_REFUND_COL, _STONE_RULE_COL,
         ):
             self._table.horizontalHeader().setSectionResizeMode(
                 col, QHeaderView.ResizeMode.ResizeToContents)
         self._table.verticalHeader().setVisible(False)
         self._table.setMinimumHeight(140)
-        layout.addWidget(self._table)
+        layout.addWidget(self._table, 1)
 
         # 底部按钮
         btn_row = QHBoxLayout()
@@ -292,7 +293,6 @@ class LevelConfigPanel(QWidget):
         self._status_label = QLabel("")
         btn_row.addWidget(self._status_label)
         layout.addLayout(btn_row)
-        layout.addStretch()
 
         # 表格选中变化时更新移动按钮状态
         self._table.itemSelectionChanged.connect(self._update_move_buttons)
@@ -431,6 +431,29 @@ class LevelConfigPanel(QWidget):
             self._edit_stone_rules(button))
         self._table.setCellWidget(row, _STONE_RULE_COL, stone_btn)
 
+        for widget in (
+            level_spin, reset_widget, reset_cb, chengyin_widget, chengyin_cb,
+            retransfer_widget, retransfer_cb, cy_retransfer_widget,
+            cy_retransfer_cb, material_spin, judge_spin, buff_spin,
+            reset_no_refund_widget, reset_no_refund_cb, stone_btn,
+        ):
+            widget.installEventFilter(self)
+
+    def eventFilter(self, obj, event) -> bool:
+        """点击或聚焦行内任意控件时，同步选中所在行以激活删除/上下移。"""
+        if (
+            event is not None
+            and event.type() in (QEvent.Type.FocusIn, QEvent.Type.MouseButtonPress)
+            and isinstance(obj, QWidget)
+        ):
+            viewport = self._table.viewport()
+            if viewport is not None:
+                pos = obj.mapTo(viewport, obj.rect().center())
+                row = self._table.indexAt(pos).row()
+                if row >= 0 and self._table.currentRow() != row:
+                    self._table.selectRow(row)
+        return super().eventFilter(obj, event)
+
     def _edit_stone_rules(self, button: QPushButton) -> None:
         row = self._table.indexAt(button.pos()).row()
         if row < 0:
@@ -462,6 +485,18 @@ class LevelConfigPanel(QWidget):
         if row < 0:
             self._set_status(tr("请先选中要删除的配置行"), True)
             return
+        level_spin = self._table.cellWidget(row, _LEVEL_COL)
+        level_val = (
+            level_spin.value() if isinstance(level_spin, QSpinBox) else 0)
+        if level_val > 0:
+            reply = QMessageBox.question(
+                self, tr("确认删除"),
+                tr("确定要删除等级 {level} 的配置吗？").format(level=level_val),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if reply != QMessageBox.StandardButton.Yes:
+                return
         self._table.removeRow(row)
         self._refresh_seq_numbers()
         self._update_move_buttons()
@@ -645,6 +680,24 @@ class LevelConfigPanel(QWidget):
             result.append(filtered)
         return result
 
+    def validate(self) -> str | None:
+        """保存前校验：装备等级不可为空或重复。"""
+        seen: set[int] = set()
+        for row in range(self._table.rowCount()):
+            level_spin = self._table.cellWidget(row, _LEVEL_COL)
+            level_val = (
+                level_spin.value() if isinstance(level_spin, QSpinBox) else 0)
+            if level_val <= 0:
+                return tr("第 {row} 行装备等级不能为空").format(row=row + 1)
+            if level_val in seen:
+                return tr("装备等级 {level} 重复").format(level=level_val)
+            seen.add(level_val)
+        return None
+
+    def clear_status(self) -> None:
+        """清空页内状态提示。"""
+        self._status_label.clear()
+
     def _apply(self):
         if self._loading:
             return
@@ -653,7 +706,8 @@ class LevelConfigPanel(QWidget):
         data["level_configs"] = self._configs_raw()
         if self._on_changed is not None:
             self._on_changed()
-            self._set_status("有未保存的更改", False)
+            set_status_tone(
+                self._status_label, tr("有未保存的更改"), tone="warning")
             return
         try:
             manager.save(data)

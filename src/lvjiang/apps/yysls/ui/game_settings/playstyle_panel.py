@@ -12,6 +12,7 @@ from __future__ import annotations
 from loguru import logger
 from PyQt6.QtCore import QSize, Qt
 from PyQt6.QtWidgets import (
+    QAbstractItemView,
     QComboBox,
     QFrame,
     QGridLayout,
@@ -153,6 +154,11 @@ class PlaystylePanel(QWidget):
         configure_navigation_list(self._list, minimum_width=200)
         self._list.currentTextChanged.connect(self._on_selected)
         self._list.order_changed.connect(self._on_order_changed)
+        self._search_edit = QLineEdit()
+        self._search_edit.setPlaceholderText(tr("搜索玩法或关键字…"))
+        self._search_edit.setClearButtonEnabled(True)
+        self._search_edit.textChanged.connect(self._filter_list)
+        left_layout.addWidget(self._search_edit)
         left_layout.addWidget(self._list)
 
         row = QHBoxLayout()
@@ -363,6 +369,10 @@ class PlaystylePanel(QWidget):
         raw = (self._data.get("martial_arts") or {}).get(name)
         return raw if isinstance(raw, dict) else {}
 
+    def refresh_from_data(self) -> None:
+        """从共享数据刷新流派与武学候选，保持当前选中项且不标脏。"""
+        self._reload()
+
     def _reload(self) -> None:
         gc = get_game_config()
         self._loading = True
@@ -372,7 +382,11 @@ class PlaystylePanel(QWidget):
             combo.addItems(arts)
         self._combo_school.clear()
         self._combo_school.addItem(tr("自定义"), _CUSTOM_SCHOOL)
-        for school in gc.get_schools():
+        schools = (
+            list((self._data.get("schools") or {}).keys())
+            if self._external_data else gc.get_schools()
+        )
+        for school in schools:
             self._combo_school.addItem(school, school)
         self._combo_attr.clear()
         self._combo_attr.addItems([_GENERIC, "鸣金", "裂石", "破竹", "牵丝"])
@@ -390,9 +404,30 @@ class PlaystylePanel(QWidget):
             found = self._list.findItems(keep, Qt.MatchFlag.MatchExactly)
             if found:
                 self._list.setCurrentItem(found[0])
+                self._filter_list(self._search_edit.text())
                 return
         if self._list.count():
             self._list.setCurrentRow(0)
+        self._filter_list(self._search_edit.text())
+
+    def _filter_list(self, text: str) -> None:
+        """按玩法名 / 绑定流派 / 匹配关键字过滤列表，过滤中禁用拖动排序。"""
+        query = text.strip().lower()
+        if self._list.is_reorderable():
+            self._list.setDragDropMode(
+                QAbstractItemView.DragDropMode.NoDragDrop
+                if query else QAbstractItemView.DragDropMode.InternalMove)
+        for row in range(self._list.count()):
+            item = self._list.item(row)
+            if item is None:
+                continue
+            name = item.text()
+            cfg = self._entry(name)
+            haystack = [name, str(cfg.get("school") or "")]
+            haystack.extend(str(kw) for kw in (cfg.get("match_keywords") or []))
+            item.setHidden(
+                bool(query) and not any(query in part.lower() for part in haystack)
+            )
 
     def _on_order_changed(self) -> None:
         """拖动后按当前行序重写玩法键序，保持选中项（用户模式无入口）。"""

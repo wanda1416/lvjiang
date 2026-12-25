@@ -1,7 +1,14 @@
 """基础属性规则面板（装备配置）
 
-管理装备基础属性规则（用于品阶推断）与武器类型注册表。
-左侧固定七个装备类型，右侧为属性跟随配置 + 基础属性说明 + 等级×品阶表格。
+管理装备基础属性规则（用于品阶推断）、武器类型注册表与套装/等阶名称。
+左侧固定九项导航（攻具/防具等阶与七个装备部位），右侧拆两个子 Tab：
+- 基础属性：
+  - 具体部位：装备名称结构提示 + 首词条 + 武器类型/名称或非武器名称，
+    整页顺序平铺，装不下时整页滚动。
+  - 攻具/防具：攻具套装定义 / 防具套装定义。
+- 等级属性：
+  - 具体部位：基础属性说明与属性跟随 + 等级×品阶数值表 + 添加/删除等级。
+  - 攻具/防具：装备名称结构提示 + 等阶名称表 + 添加/删除等级。
 属性跟随：勾选后该部位复用目标部位的数值（YAML 中记为 _follow），
 表格只读展示目标部位数据，避免重复配置（胫甲/腕甲跟随冠胄）。
 基础属性说明：部位数值对应的属性名由 YAML 的 _attr 声明，
@@ -22,15 +29,19 @@ from PyQt6.QtWidgets import (
     QHeaderView,
     QInputDialog,
     QLabel,
+    QLayout,
     QListWidget,
     QListWidgetItem,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QSizePolicy,
     QSpinBox,
     QSplitter,
+    QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -148,6 +159,8 @@ class _NameListEditor(QWidget):
     def __init__(self, title: str, parent=None):
         super().__init__(parent)
         self._loading = False
+        self.setSizePolicy(
+            QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
@@ -167,12 +180,21 @@ class _NameListEditor(QWidget):
 
         self._list = QListWidget()
         self._list.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
-        self._list.setMaximumHeight(110)
         self._list.setToolTip(tr("双击名称或按 F2 可编辑"))
         self._list.itemSelectionChanged.connect(self._refresh_remove_enabled)
         self._list.itemChanged.connect(self._on_item_changed)
         layout.addWidget(self._list)
+        self._fit_list_height()
         self._refresh_remove_enabled()
+
+    def _fit_list_height(self) -> None:
+        """按条目数贴合列表高度（2~6 行），避免少项留白。"""
+        count = self._list.count()
+        hint_h = self._list.sizeHintForRow(0) if count > 0 else 0
+        row_h = max(hint_h, self._list.fontMetrics().height() + 8, 22)
+        visible_rows = min(max(count, 2), 6)
+        self._list.setFixedHeight(
+            visible_rows * row_h + self._list.frameWidth() * 2 + 4)
 
     def values(self) -> list[str]:
         result: list[str] = []
@@ -189,6 +211,7 @@ class _NameListEditor(QWidget):
                 str(value).strip() for value in values if str(value).strip()):
             self._append_item(value)
         self._loading = False
+        self._fit_list_height()
         self._refresh_remove_enabled()
 
     def _append_item(self, value: str) -> QListWidgetItem:
@@ -214,6 +237,7 @@ class _NameListEditor(QWidget):
             self._list.setCurrentRow(existing.index(value))
             return
         self._append_item(value)
+        self._fit_list_height()
         self._list.setCurrentRow(self._list.count() - 1)
         self.changed.emit()
 
@@ -258,6 +282,7 @@ class _NameListEditor(QWidget):
             return
         for row in rows:
             self._list.takeItem(row)
+        self._fit_list_height()
         self._refresh_remove_enabled()
         self.changed.emit()
 
@@ -304,16 +329,38 @@ class BaseAttrPanel(QWidget):
 
         splitter.addWidget(left_widget)
 
-        # 右侧：属性跟随 + 表格 + 按钮
+        # 右侧：拆为「基础属性」和「等级属性」两个子 Tab
         right_widget = QWidget()
         right_layout = QVBoxLayout(right_widget)
         right_layout.setContentsMargins(0, 0, 0, 0)
+
+        self._sub_tabs = QTabWidget()
+
+        # ── 子 Tab 1：基础属性（具体部位整页滚动；攻具/防具展示套装定义）──
+        self._base_stack = QStackedWidget()
+
+        self._base_scroll = QScrollArea()
+        self._base_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._base_scroll.setWidgetResizable(True)
+        self._base_scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self._base_scroll.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        base_page = QWidget()
+        self._base_page = base_page
+        base_layout = QVBoxLayout(base_page)
+        base_layout.setContentsMargins(6, 6, 6, 6)
+        base_layout.setSpacing(8)
+        base_layout.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
+        self._base_scroll.setWidget(base_page)
 
         name_structure_hint = QLabel(tr(
             "装备名称结构：等阶名称 + 标准名称 | 部位名称"))
         name_structure_hint.setStyleSheet(
             "font-weight: 600; color: palette(highlight); padding: 2px 8px;")
-        right_layout.addWidget(name_structure_hint)
+        name_structure_hint.setSizePolicy(
+            QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        base_layout.addWidget(name_structure_hint)
 
         # 属性跟随控件（合入基础属性行，仅控制基础属性表格）
         self._check_follow = QCheckBox(tr("属性跟随"))
@@ -327,6 +374,8 @@ class BaseAttrPanel(QWidget):
         # ── 首词条（基础属性上方，每个部位可限定首词条候选）──
         self._first_affix_frame = QFrame()
         self._first_affix_frame.setObjectName("firstAffixFrame")
+        self._first_affix_frame.setSizePolicy(
+            QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         self._first_affix_frame.setStyleSheet(
             "QFrame#firstAffixFrame { background-color: palette(alternate-base); "
             "border-radius: 4px; padding: 4px; }"
@@ -358,43 +407,17 @@ class BaseAttrPanel(QWidget):
             2, QHeaderView.ResizeMode.ResizeToContents)
         self._first_affix_table.setEditTriggers(
             QTableWidget.EditTrigger.NoEditTriggers)
-        self._first_affix_table.setMaximumHeight(200)
+        self._first_affix_table.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         first_affix_layout.addWidget(self._first_affix_table)
         self._first_affix_frame.setVisible(False)
-        right_layout.addWidget(self._first_affix_frame)
-
-        # ── 等阶名称（用于名称校验和原始等级识别）──
-        self._series_frame = QFrame()
-        series_layout = QVBoxLayout(self._series_frame)
-        series_layout.setContentsMargins(8, 4, 8, 4)
-        series_hint = QLabel(tr(
-            "配置每个装备等级的等阶名称，用于校验装备名称并识别原始等级；"
-            "承音不改变等阶名称，无法匹配时原始等级为 0。"))
-        series_hint.setStyleSheet("color: palette(mid);")
-        series_layout.addWidget(series_hint)
-        self._series_table = QTableWidget()
-        self._series_table.setColumnCount(2)
-        self._series_table.setHorizontalHeaderLabels([tr("等级"), tr("等阶名称")])
-        self._series_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self._series_table.cellChanged.connect(self._on_series_changed)
-        series_layout.addWidget(self._series_table)
-        self._btn_add_series_level = QPushButton(tr("添加等级"))
-        self._btn_add_series_level.clicked.connect(self._add_series_level)
-        apply_button_style(self._btn_add_series_level)
-        series_layout.addWidget(self._btn_add_series_level, alignment=Qt.AlignmentFlag.AlignRight)
-        self._series_frame.setVisible(False)
-        right_layout.addWidget(self._series_frame)
-
-        # 攻具/防具套装与各自的等阶名称属于同一配置页，不再
-        # 单独占用一个一级 Tab。
-        self._equipment_set_editor = EquipmentSetEditor(
-            self, data=self._data, on_changed=self._save_data)
-        self._equipment_set_editor.setVisible(False)
-        right_layout.addWidget(self._equipment_set_editor)
+        base_layout.addWidget(self._first_affix_frame)
 
         # ── 武器类型（仅主武器部位；维护 weapon_types 注册表）──
         self._weapon_frame = QFrame()
         self._weapon_frame.setObjectName("weaponFrame")
+        self._weapon_frame.setSizePolicy(
+            QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         # 用 objectName 限定，避免样式级联到 QListWidget（其继承自 QFrame）
         self._weapon_frame.setStyleSheet(
             "QFrame#weaponFrame { background-color: palette(alternate-base); "
@@ -420,7 +443,6 @@ class BaseAttrPanel(QWidget):
         weapon_layout.addLayout(weapon_header)
 
         self._weapon_list = QListWidget()
-        self._weapon_list.setMaximumHeight(300)
         self._weapon_list.currentRowChanged.connect(self._on_weapon_selected)
         weapon_layout.addWidget(self._weapon_list)
 
@@ -438,15 +460,22 @@ class BaseAttrPanel(QWidget):
         self._weapon_part_names = _NameListEditor(tr("部位名称"))
         self._weapon_standard_names.changed.connect(self._on_weapon_names_changed)
         self._weapon_part_names.changed.connect(self._on_weapon_names_changed)
-        weapon_name_layout.addWidget(self._weapon_standard_names, 1)
-        weapon_name_layout.addWidget(self._weapon_part_names, 1)
+        weapon_name_layout.addWidget(
+            self._weapon_standard_names, 1, Qt.AlignmentFlag.AlignTop)
+        weapon_name_layout.addWidget(
+            self._weapon_part_names, 1, Qt.AlignmentFlag.AlignTop)
         weapon_layout.addLayout(weapon_name_layout)
 
         self._weapon_frame.setVisible(False)
-        right_layout.addWidget(self._weapon_frame)
+        base_layout.addWidget(self._weapon_frame)
 
         # 非武器装备的标准名称与部位名称。
         self._part_name_frame = QFrame()
+        self._part_name_frame.setObjectName("partNameFrame")
+        self._part_name_frame.setStyleSheet(
+            "QFrame#partNameFrame { background-color: palette(alternate-base); "
+            "border-radius: 4px; padding: 4px; }"
+        )
         # 非武器页没有武器列表等上方内容，若保持默认 Preferred，QVBoxLayout
         # 会把剩余高度分给这个短表单，造成名称列表上下出现大片空白。
         self._part_name_frame.setSizePolicy(
@@ -457,15 +486,40 @@ class BaseAttrPanel(QWidget):
         self._part_part_names = _NameListEditor(tr("部位名称"))
         self._part_standard_names.changed.connect(self._on_part_names_changed)
         self._part_part_names.changed.connect(self._on_part_names_changed)
-        part_name_layout.addWidget(self._part_standard_names, 1)
-        part_name_layout.addWidget(self._part_part_names, 1)
+        part_name_layout.addWidget(
+            self._part_standard_names, 1, Qt.AlignmentFlag.AlignTop)
+        part_name_layout.addWidget(
+            self._part_part_names, 1, Qt.AlignmentFlag.AlignTop)
         self._part_name_frame.setVisible(False)
-        right_layout.addWidget(self._part_name_frame)
+        base_layout.addWidget(self._part_name_frame)
+
+        # 尾 stretch：内容严格贴顶排列，多余高度全部沉到底部，不拉大卡片与标题间距
+        base_layout.addStretch(1)
+
+        self._base_stack.addWidget(self._base_scroll)
+
+        # 攻具/防具套装与各自的等阶名称属于同一配置页，不再
+        # 单独占用一个一级 Tab。
+        self._equipment_set_editor = EquipmentSetEditor(
+            self, data=self._data, on_changed=self._save_data)
+        self._base_stack.addWidget(self._equipment_set_editor)
+
+        # ── 子 Tab 2：等级属性（具体部位数值表；攻具/防具等阶名称表）──
+        self._level_stack = QStackedWidget()
+
+        self._part_level_page = QWidget()
+        level_layout = QVBoxLayout(self._part_level_page)
+        level_layout.setContentsMargins(6, 6, 6, 6)
+        level_layout.setSpacing(6)
 
         # ── 基础属性说明 + 属性跟随（仅控制基础属性表格）──
         self._attr_frame = QFrame()
+        self._attr_frame.setObjectName("attrFrame")
+        self._attr_frame.setSizePolicy(
+            QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         self._attr_frame.setStyleSheet(
-            "QFrame { background-color: palette(alternate-base); border-radius: 4px; padding: 4px; }"
+            "QFrame#attrFrame { background-color: palette(alternate-base); "
+            "border-radius: 4px; padding: 4px; }"
         )
         attr_layout = QHBoxLayout(self._attr_frame)
         attr_layout.setContentsMargins(8, 4, 8, 4)
@@ -475,12 +529,13 @@ class BaseAttrPanel(QWidget):
         attr_layout.addWidget(self._check_follow)
         attr_layout.addWidget(self._combo_follow)
         attr_layout.addWidget(self._follow_hint)
-        right_layout.addWidget(self._attr_frame)
+        level_layout.addWidget(self._attr_frame)
 
         self._table = QTableWidget()
         self._table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self._table.setMinimumHeight(140)
         self._table.cellChanged.connect(self._on_cell_changed)
-        right_layout.addWidget(self._table)
+        level_layout.addWidget(self._table, 1)
 
         # 底部按钮
         btn_layout = QHBoxLayout()
@@ -489,9 +544,60 @@ class BaseAttrPanel(QWidget):
         self._btn_add_level = QPushButton(tr("添加等级"))
         self._btn_add_level.clicked.connect(self._add_level)
         btn_layout.addWidget(self._btn_add_level)
-        apply_button_style(self._btn_add_level)
 
-        right_layout.addLayout(btn_layout)
+        self._btn_del_level = QPushButton(tr("删除等级"))
+        self._btn_del_level.clicked.connect(self._del_level)
+        btn_layout.addWidget(self._btn_del_level)
+        apply_button_style(self._btn_add_level)
+        apply_button_style(self._btn_del_level, variant="danger")
+
+        level_layout.addLayout(btn_layout)
+        self._level_stack.addWidget(self._part_level_page)
+
+        # ── 等阶名称（用于名称校验和原始等级识别）──
+        self._series_frame = QFrame()
+        series_layout = QVBoxLayout(self._series_frame)
+        series_layout.setContentsMargins(6, 6, 6, 6)
+        series_layout.setSpacing(6)
+        series_name_hint = QLabel(tr(
+            "装备名称结构：等阶名称 + 标准名称 | 部位名称"))
+        series_name_hint.setStyleSheet(
+            "font-weight: 600; color: palette(highlight); padding: 2px 8px;")
+        series_name_hint.setSizePolicy(
+            QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        series_layout.addWidget(series_name_hint)
+        series_hint = QLabel(tr(
+            "配置每个装备等级的等阶名称，用于校验装备名称并识别原始等级；"
+            "承音不改变等阶名称，无法匹配时原始等级为 0。"))
+        series_hint.setStyleSheet("color: palette(mid);")
+        series_hint.setWordWrap(True)
+        series_hint.setSizePolicy(
+            QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        series_layout.addWidget(series_hint)
+        self._series_table = QTableWidget()
+        self._series_table.setColumnCount(2)
+        self._series_table.setHorizontalHeaderLabels([tr("等级"), tr("等阶名称")])
+        self._series_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self._series_table.setMinimumHeight(140)
+        self._series_table.cellChanged.connect(self._on_series_changed)
+        series_layout.addWidget(self._series_table, 1)
+        series_btn_layout = QHBoxLayout()
+        series_btn_layout.addStretch()
+        self._btn_add_series_level = QPushButton(tr("添加等级"))
+        self._btn_add_series_level.clicked.connect(self._add_series_level)
+        series_btn_layout.addWidget(self._btn_add_series_level)
+        self._btn_del_series_level = QPushButton(tr("删除等级"))
+        self._btn_del_series_level.clicked.connect(self._del_series_level)
+        series_btn_layout.addWidget(self._btn_del_series_level)
+        apply_button_style(self._btn_add_series_level)
+        apply_button_style(self._btn_del_series_level, variant="danger")
+        series_layout.addLayout(series_btn_layout)
+        self._level_stack.addWidget(self._series_frame)
+
+        self._sub_tabs.addTab(self._base_stack, tr("基础属性"))
+        self._sub_tabs.addTab(self._level_stack, tr("等级属性"))
+        right_layout.addWidget(self._sub_tabs)
+
         splitter.addWidget(right_widget)
 
         splitter.setChildrenCollapsible(False)
@@ -531,17 +637,20 @@ class BaseAttrPanel(QWidget):
         self._current_series = key if kind == "series" else None
         self._current_part = key if kind == "part" else None
         is_series = self._current_series is not None
-        self._series_frame.setVisible(is_series)
-        self._equipment_set_editor.setVisible(is_series)
-        for widget in (
-            self._first_affix_frame, self._weapon_frame, self._part_name_frame,
-            self._attr_frame, self._table, self._btn_add_level,
-        ):
-            widget.setVisible(not is_series)
         if is_series:
+            self._base_stack.setCurrentWidget(self._equipment_set_editor)
+            self._level_stack.setCurrentWidget(self._series_frame)
             self._refresh_series_table()
             self._equipment_set_editor.set_series(self._current_series)
             return
+
+        self._base_stack.setCurrentWidget(self._base_scroll)
+        self._level_stack.setCurrentWidget(self._part_level_page)
+        for widget in (
+            self._first_affix_frame, self._attr_frame,
+            self._table, self._btn_add_level, self._btn_del_level,
+        ):
+            widget.setVisible(True)
 
         self._refresh_follow_controls()
         self._refresh_first_affixes()
@@ -598,6 +707,46 @@ class BaseAttrPanel(QWidget):
             self._current_series] = values
         self._save_data()
 
+    def _del_series_level(self):
+        """删除当前选中的等阶等级"""
+        if not self._current_series:
+            return
+        row = self._series_table.currentRow()
+        if row < 0:
+            QMessageBox.information(
+                self, tr("提示"), tr("请先选择要删除的等级"))
+            return
+        combo = self._series_table.cellWidget(row, 0)
+        if not isinstance(combo, LevelCombo):
+            return
+        level = combo.get_level()
+        if level is None:
+            self._series_table.removeRow(row)
+            return
+
+        reply = QMessageBox.question(
+            self, tr("确认删除"),
+            tr("确定要删除等级 {level} 吗？").format(level=level),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+
+        series = (self._data.get("equipment_name_series") or {}).get(
+            self._current_series)
+        removed = False
+        if isinstance(series, dict):
+            for key in (level, str(level)):
+                if key in series:
+                    del series[key]
+                    removed = True
+        if removed:
+            self._refresh_series_table()
+            self._save_data()
+        else:
+            self._series_table.removeRow(row)
+
     # ── 武器类型（weapon_types 注册表）──────────────────
 
     def _weapon_types(self) -> list[str]:
@@ -637,7 +786,17 @@ class BaseAttrPanel(QWidget):
             affix = t.get("wuxue_affix", "")
             display = f"{name}（{affix}）" if affix else name
             self._weapon_list.addItem(display)
+        self._fit_weapon_list_height()
         self._refresh_wuxue_combo()
+
+    def _fit_weapon_list_height(self) -> None:
+        """按武器数量贴合列表高度，避免少项留白或过多压扁。"""
+        count = self._weapon_list.count()
+        hint_h = self._weapon_list.sizeHintForRow(0) if count > 0 else 0
+        row_h = max(hint_h, self._weapon_list.fontMetrics().height() + 8, 22)
+        visible_rows = min(max(count, 3), 14)
+        self._weapon_list.setFixedHeight(
+            visible_rows * row_h + self._weapon_list.frameWidth() * 2 + 4)
 
     def _refresh_wuxue_combo(self):
         """刷新武学增效下拉框（跟随当前选中的武器）"""
@@ -844,6 +1003,23 @@ class BaseAttrPanel(QWidget):
                     self._first_affix_table.setCellWidget(row, col, combo)
         finally:
             self._loading_first_affixes = False
+        self._fit_first_affix_table_height()
+
+    def _fit_first_affix_table_height(self) -> None:
+        """按首词条实际行数定高，消除局部滚动与卡片内空白。"""
+        self._first_affix_table.resizeRowsToContents()
+        header = self._first_affix_table.horizontalHeader()
+        header_h = max(header.height(), header.sizeHint().height(), 24)
+        row_count = self._first_affix_table.rowCount()
+        if row_count == 0:
+            rows_h = 32
+        else:
+            rows_h = sum(
+                max(self._first_affix_table.rowHeight(r), 30)
+                for r in range(row_count)
+            )
+        self._first_affix_table.setFixedHeight(
+            header_h + rows_h + self._first_affix_table.frameWidth() * 2 + 2)
 
     def _on_first_affix_level_changed(self, _index: int):
         if self._loading_first_affixes:
@@ -980,6 +1156,7 @@ class BaseAttrPanel(QWidget):
             else:
                 self._follow_hint.setText("")
         self._btn_add_level.setEnabled(not following)
+        self._btn_del_level.setEnabled(not following)
         self._saving = False
 
     def _on_follow_toggled(self, checked: bool):
@@ -1168,6 +1345,46 @@ class BaseAttrPanel(QWidget):
                 self._table.setItem(row, col, QTableWidgetItem(""))
         self._saving = False
 
+    def _del_level(self):
+        """删除当前选中的等级"""
+        if not self._current_part:
+            return
+        if self._follow_target(self._current_part):
+            return
+        row = self._table.currentRow()
+        if row < 0:
+            QMessageBox.information(
+                self, tr("提示"), tr("请先选择要删除的等级"))
+            return
+        level_combo = self._table.cellWidget(row, 0)
+        if not isinstance(level_combo, LevelCombo):
+            return
+        level = level_combo.get_level()
+        if level is None:
+            self._table.removeRow(row)
+            return
+
+        reply = QMessageBox.question(
+            self, tr("确认删除"),
+            tr("确定要删除等级 {level} 吗？").format(level=level),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+
+        part_data = self._part_data(self._current_part)
+        removed = False
+        for key in (level, str(level)):
+            if key in part_data:
+                del part_data[key]
+                removed = True
+        if removed:
+            self._refresh_table()
+            self._save_data()
+        else:
+            self._table.removeRow(row)
+
     def _sync_table_to_data(self):
         """将表格数据同步回 _data（保留 _attr/_range 等元信息）"""
         if not self._current_part:
@@ -1248,5 +1465,14 @@ class BaseAttrPanel(QWidget):
         """刷新表格中的等级下拉列表（等级配置变更后调用）"""
         for row in range(self._table.rowCount()):
             combo = self._table.cellWidget(row, 0)
+            if isinstance(combo, LevelCombo):
+                combo.refresh()
+        for row in range(self._first_affix_table.rowCount()):
+            for col in (1, 2):
+                combo = self._first_affix_table.cellWidget(row, col)
+                if isinstance(combo, LevelCombo):
+                    combo.refresh()
+        for row in range(self._series_table.rowCount()):
+            combo = self._series_table.cellWidget(row, 0)
             if isinstance(combo, LevelCombo):
                 combo.refresh()

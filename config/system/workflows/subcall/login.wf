@@ -27,6 +27,8 @@
 #   search_account_down          — 向下翻找目标账号（1=已点击 / 0=未找到）
 #   scroll_user_list_to_top      — 把账号列表滚回顶部（1=已到顶 / 0=达上限）
 #   select_role                  — 选角色并进入游戏主页，返回批量结果字典
+#   should_force_online          — 判断指定账号是否刚被本机强杀（1=允许顶下线 / 0=按原策略）
+#   clear_forced_offline         — 清除强杀离线记录字段
 #   wait_until_role_offline      — 处理「其他角色在线」弹窗（0=可登录 / 1=放弃）
 #   login_to_main_page           — 等登录加载完成并回主页（更新提示返回 2）
 #   claim_zhanling_reward        — 检测战令领奖入口，有则领取（无返回值）
@@ -71,9 +73,11 @@ def prepare_user($username, $batch_state, $skip_online_role, $online_role_max_wa
             if env("desktop") and not $tail
                 return {"status": "failed", "message": "用户未配置账号尾号", "state": $batch_state}
             end
+            eval $prev_account = ""
+            if has_key($batch_state, "account") -> eval $prev_account = $batch_state.account
             call $in_login_page = ensure_login_page_by_restart(
                 "yyslscn", $tail, $account, $batch_state, $max_roll_account,
-                $login_target)
+                $login_target, $prev_account)
         else
             screenshot from last
             eval pause("当前不在登录页，请切换到登录页后点击继续。本次目标："
@@ -126,14 +130,18 @@ end
 #   $batch_state      — PC 分支成功后写入 account、清空 role、page_state=1
 #   $max_roll_account — 账号列表单轮滚动步数上限
 #   $login_target     — 人工提示文案（账号 + 角色）
+#   $killed_account   — 强杀前确认正在运行中的来源账号（未知时传 ""）
 # 前置：调用方已确认当前既不在登录主页也不在启动页，且目标账号资料已校验齐全。
 # 后置：1=已回到登录主页（PC 端并登录了目标账号）；0=失败，现场停在中断处。
 # 返回：1=成功；0=失败。
 #
 # 登录页背景动画常驻，不等稳定帧；启动页用游戏 logo 识别。
 # 账号已在 PC 分支选定，prepare_user 随后会直接选择角色，不再重复切换账号。
-def ensure_login_page_by_restart($app_id, $tail, $account, $batch_state, $max_roll_account, $login_target)
+def ensure_login_page_by_restart($app_id, $tail, $account, $batch_state, $max_roll_account, $login_target, $killed_account)
     if app_is_running($app_id)
+        if $killed_account
+            eval $batch_state.forced_offline_account = $killed_account
+        end
         app stop $app_id
     end
     app start $app_id timeout 30
@@ -148,6 +156,9 @@ def ensure_login_page_by_restart($app_id, $tail, $account, $batch_state, $max_ro
         # 账号已经在本分支选定，prepare_user 随后会直接选择角色，不再重复切换账号。
         call $in_login_page = leave_startup_page()
         if not $in_login_page -> return 0
+        if has_key($batch_state, "forced_offline_account") and $batch_state.forced_offline_account != $account
+            call clear_forced_offline($batch_state)
+        end
         eval $batch_state.account = $account
         eval $batch_state.role = ""
         eval $batch_state.page_state = 1
@@ -506,6 +517,9 @@ def switch_account($tail, $account, $batch_state, $max_roll_account, $login_targ
         return 0
     end
     # 非重启账号切换登录后直接回到登录主页，不经过启动页。
+    if has_key($batch_state, "forced_offline_account") and $batch_state.forced_offline_account != $account
+        call clear_forced_offline($batch_state)
+    end
     eval $batch_state.account = $account
     eval $batch_state.role = ""
     eval $batch_state.page_state = 1
@@ -676,8 +690,27 @@ end
 # 后置：success=已在游戏主页；skipped=角色在线，已复位回登录页状态；
 #       failed=已越过角色选择进入游戏，或无法进入角色列表。
 # 返回：{"status": "success"|"skipped"|"failed", "message": str, "state": $batch_state}
+def clear_forced_offline($batch_state)
+    eval del_key($batch_state, "forced_offline_account")
+end
+
+def should_force_online($batch_state, $account)
+    if not $account -> return 0
+    if not has_key($batch_state, "forced_offline_account") -> return 0
+    if $batch_state.forced_offline_account != $account -> return 0
+    return 1
+end
+
 def select_role($role_index, $role, $batch_state, $skip_online_role, $online_role_max_wait)
-    call $result = select_role_with_policy($role_index, $role, $batch_state, $skip_online_role, $online_role_max_wait, false)
+    eval $force_online = false
+    if has_key($batch_state, "account")
+        call $should_force = should_force_online($batch_state, $batch_state.account)
+        if $should_force
+            log info "目标账号刚由本机强杀重启，本次选角允许确认顶下线"
+            eval $force_online = true
+        end
+    end
+    call $result = select_role_with_policy($role_index, $role, $batch_state, $skip_online_role, $online_role_max_wait, $force_online)
     return $result
 end
 
@@ -769,6 +802,9 @@ def select_role_with_policy($role_index, $role, $batch_state, $skip_online_role,
         end
         eval $batch_state.page_state = 2
         eval $batch_state.role = $role
+        if $force_online
+            call clear_forced_offline($batch_state)
+        end
         wait @step_interval
         return {"status": "success", "message": "", "state": $batch_state}
     end

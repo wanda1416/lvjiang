@@ -76,6 +76,7 @@ eval $batch_state.page_state = 2
 if $batch_recover_username
     eval $batch_state.role = user_get($batch_recover_username, "role")
 end
+call clear_forced_offline($batch_state)
 return {
     "status": "success",
     "message": "已重新登录至游戏主页，可继续本条目剩余任务",
@@ -145,9 +146,31 @@ def recover_to_login_page($username, $candidates, $max_roll_account, $batch_stat
     eval $login_target = "账号 " + $account + "（尾号 " + $tail + "）"
     log info "异常恢复：记录重启前页面现场"
     screenshot from last
+    eval $state_account = ""
+    if has_key($batch_state, "account") -> eval $state_account = $batch_state.account
+    eval $user_account = ""
+    if $username -> eval $user_account = user_get($username, "account")
+    eval $killed_account = ""
+    eval $clear_stale_account = 0
+    if $state_account and $user_account and $state_account != $user_account
+        if has_key($batch_state, "page_state") and $batch_state.page_state == 1
+            # 上一用户已正常退回登录页（page_state=1），当前离开登录页说明本轮 prepare_item
+            # 已切换到 $user_account 并进入加载/游戏后中断；强制下线目标应是 $user_account，
+            # 且 Android 重启后需清空陈旧的 batch_state.account，避免后续跳过切号。
+            eval $killed_account = $user_account
+            eval $clear_stale_account = 1
+        else
+            eval $killed_account = $state_account
+        end
+    else if $state_account
+        eval $killed_account = $state_account
+    end
     call $in_login = ensure_login_page_by_restart(
         "yyslscn", $tail, $account, $batch_state, $max_roll_account,
-        $login_target)
+        $login_target, $killed_account)
+    if $in_login and $clear_stale_account and env("android")
+        eval $batch_state.account = ""
+    end
     return $in_login
 end
 

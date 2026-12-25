@@ -21,8 +21,12 @@ if $stop_app
     app stop "yyslscn" timeout 15
     eval $batch_state.page_state = 0
 else
-    call exit_to_login()
-    eval $batch_state.page_state = 1
+    if has_key($batch_state, "page_state") and $batch_state.page_state == 1
+        log "已在登录主页，跳过退出登录"
+    else
+        call exit_to_login()
+        eval $batch_state.page_state = 1
+    end
 end
 
 eval $batch_state.role = ""

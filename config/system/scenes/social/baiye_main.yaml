@@ -1,4 +1,4 @@
-content_version: 3
+content_version: 4
 key: baiye_main
 name: 百业
 views:
@@ -11,6 +11,10 @@ views:
 - key: reward
   name: 领奖结果
   same_layer: false
+- key: bounty_reward
+  name: 宝树嘉奖池
+  kind: modal
+  owner: /base
 - key: activity_detail
   name: 活动详情
   same_layer: false
@@ -122,6 +126,18 @@ regions:
   is_text: true
   is_clickable: true
   view: reward
+- key: bounty_title
+  name: 宝树嘉奖池标题
+  type: attr
+  is_text: true
+  is_clickable: false
+  view: bounty_reward
+- key: bounty_confirm
+  name: 确认宝树发奖
+  type: func
+  is_text: true
+  is_clickable: true
+  view: bounty_reward
 - key: weekly_dividend_label
   name: 每周分红标签
   type: attr

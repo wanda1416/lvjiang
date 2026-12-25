@@ -1,5 +1,5 @@
 {
-  "content_version": 4,
+  "content_version": 5,
   "regions": [
     {
       "key": "back",
@@ -105,6 +105,20 @@
       "y_ratio": 0.9041666666666667,
       "w_ratio": 0.1875,
       "h_ratio": 0.08055555555555556
+    },
+    {
+      "key": "bounty_title",
+      "x_ratio": 0.4,
+      "y_ratio": 0.17,
+      "w_ratio": 0.2,
+      "h_ratio": 0.1
+    },
+    {
+      "key": "bounty_confirm",
+      "x_ratio": 0.84,
+      "y_ratio": 0.88,
+      "w_ratio": 0.155,
+      "h_ratio": 0.09
     },
     {
       "key": "weekly_dividend_label",

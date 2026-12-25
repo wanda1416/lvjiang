@@ -1,5 +1,5 @@
 {
-  "content_version": 4,
+  "content_version": 5,
   "regions": [
     {
       "key": "back",
@@ -109,6 +109,14 @@
       "w_ratio": 0.07864583333333333,
       "h_ratio": 0.03981481481481482,
       "activation_key": "SPACE"
+    },
+    {
+      "key": "bounty_title",
+      "disabled": true
+    },
+    {
+      "key": "bounty_confirm",
+      "disabled": true
     },
     {
       "key": "weekly_dividend_label",

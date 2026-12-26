@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from lvjiang.apps.yysls.core.linger.catalog import load_catalog
-from lvjiang.apps.yysls.core.linger.models import (
+from lvjiang.apps.yysls_linger.core.linger.catalog import load_catalog
+from lvjiang.apps.yysls_linger.core.linger.models import (
     LingerCatalog,
     build_catalog,
     catalog_from_doc,
@@ -20,7 +20,7 @@ from lvjiang.apps.yysls.core.linger.models import (
 )
 from lvjiang.core.config.resolver import ConfigResolver
 
-SYSTEM_DIR = Path(__file__).resolve().parents[4] / "config" / "system"
+SYSTEM_DIR = Path(__file__).resolve().parents[3] / "config" / "system"
 
 
 def _resolver(tmp_path: Path) -> ConfigResolver:

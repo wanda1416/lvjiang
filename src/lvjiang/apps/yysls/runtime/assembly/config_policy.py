@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from .....runtime.plugins.registrar import ConfigPolicyRegistrar
 from ...core.config.game_config_files import GAME_CONFIG_FILES
-from ...core.linger.catalog import LINGER_FILE
 from ...core.loadout.builds import GEAR_SETS_DIR
 
 
@@ -26,7 +25,6 @@ def register(cfg: ConfigPolicyRegistrar) -> None:
         "level_configs": "level",
         "season_configs": "season_number",
     })
-    cfg.registry_list(LINGER_FILE, ("*.items",), identity={"*.items": "id"})
 
     for game_config_file in GAME_CONFIG_FILES:
         cfg.versioned_file(game_config_file)
@@ -34,6 +32,5 @@ def register(cfg: ConfigPolicyRegistrar) -> None:
     cfg.versioned_dir(GEAR_SETS_DIR, "*.yaml", depth=1)
     cfg.versioned_dir("yysls/tuning_rules", "*.yaml", depth=1)
     cfg.versioned_dir("yysls/base_groups", "*.yaml", depth=1)
-    cfg.versioned_file(LINGER_FILE)
     cfg.versioned_dir("yysls/graduation", "*.json", depth=2)
     cfg.versioned_dir("yysls/base_attributes", "*.yaml", depth=1)

@@ -2,22 +2,56 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sqlite3
 from collections.abc import Callable, Iterable
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from loguru import logger
+
 from .....core.db import Database, Migration, Schema
+from .....core.paths import plugin_session_dir, session_directory
 from .models import (
     RESET_ANOMALIES,
     TuningEquipmentResult,
     TuningRunSummary,
 )
 
+_DB_NAME = "tuning_history.db"
+_SQLITE_SIDECARS = ("-wal", "-shm", "-journal")
+
+
+def migrate_legacy_tuning_history_db(session_dir: Path | None = None) -> Path:
+    """将旧版 ``config/session/tuning_history.db`` 幂等迁移到 ``yysls/tuning_history.db``。
+
+    迁移规则：
+    - 若目标 ``yysls/tuning_history.db`` 已存在，不做覆盖，直接返回目标路径；
+    - 若旧库 ``tuning_history.db`` 不存在，直接返回目标路径（不创建空目录或空库）；
+    - 若旧库存在且目标不存在，则创建 ``yysls/`` 目录，将主库及同目录
+      ``-wal`` / ``-shm`` / ``-journal`` 伴随文件一并迁移。
+    """
+    base = Path(session_dir) if session_dir is not None else session_directory()
+    legacy = base / _DB_NAME
+    target = base / "yysls" / _DB_NAME
+    if target.exists() or not legacy.is_file():
+        return target
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(legacy), str(target))
+    for suffix in _SQLITE_SIDECARS:
+        legacy_sidecar = base / f"{_DB_NAME}{suffix}"
+        target_sidecar = target.parent / f"{_DB_NAME}{suffix}"
+        if legacy_sidecar.is_file() and not target_sidecar.exists():
+            shutil.move(str(legacy_sidecar), str(target_sidecar))
+    logger.info(f"[yysls] 已将旧调律历史库迁移至 {target}")
+    return target
+
 
 def default_db_path() -> Path:
-    from .....core.paths import session_directory
-    return session_directory() / "tuning_history.db"
+    """返回调律历史数据库默认路径（``config/session/yysls/tuning_history.db``）。"""
+    migrate_legacy_tuning_history_db()
+    return plugin_session_dir("yysls") / _DB_NAME
 
 
 def _json(value) -> str:

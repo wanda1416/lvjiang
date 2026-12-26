@@ -50,6 +50,7 @@ from ...core.combat.affix_rules import normal_affix_candidates
 from ...core.combat.combat_attrs import apply_hypothetical_caps
 from ...core.combat.equipment_sets import LEFT_SET_SLOTS
 from ...core.config import get_game_config
+from ...core.config.dynamic_affixes import dynamic_affix_map
 from ...core.config.equipment_slots import SLOT_SPECS
 from ...core.graduation.context import PlanScoringContext, gongjue_attrs
 from ...core.graduation.scoring import LoadoutScorer
@@ -69,7 +70,6 @@ from ...core.loadout.builds import (
     new_build_id,
 )
 from ...core.tuning_rules import get_tuning_rule_manager
-from ...core.tuning_rules.models import dynamic_affix_map
 
 PRIORITY_LABELS = {"required": "强制要求", "optimal": "最佳要求", "recommended": "推荐要求"}
 # 仅改变此表的展示顺序，不改变全局装备槽位或分配引擎。

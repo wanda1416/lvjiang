@@ -1395,7 +1395,7 @@ class AffixCapsPanel(QWidget):
         return [str(n).strip() for n in names if str(n or "").strip()]
 
     def _pick_upgrade_sources(self, row: int):
-        from ..tune_settings.affix_picker import AffixSelectSortDialog
+        from ..affix_picker import AffixSelectSortDialog
         rules = self._upgrade_rules_raw()
         if row >= len(rules):
             return

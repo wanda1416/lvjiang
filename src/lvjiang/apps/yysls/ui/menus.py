@@ -1,6 +1,8 @@
 """燕云菜单 —— 通过 AppHooks menu_builders 注入通用 MainWindow 的菜单栏。
 
-「燕云」菜单：游戏配置（F5）、调律配置（F6，内含调律验证入口）、属性配置、袅袅之音。
+「燕云」菜单：游戏配置（F5）、调律配置（F6，内含调律验证入口）、属性配置。
+附属插件（如 yysls_linger / yysls_story）通过 ``require_plugin_menu`` 追加子项，
+需要支持基础配置页快捷键时可调用 :func:`register_menu_shortcut`。
 """
 from __future__ import annotations
 
@@ -29,33 +31,10 @@ def build_menu(host, menubar) -> None:
         dialog = AttrConfigDialog(parent=host)
         dialog.exec()
 
-    def _open_linger():
-        """清单是随手翻看的记录页：首次打开时创建，之后复用同一实例。"""
-        from .linger import LingerDialog
-
-        state = (
-            host.plugin_state("yysls")
-            if callable(getattr(host, "plugin_state", None))
-            else None
-        )
-        dialog = state.get("linger_dialog") if state is not None else getattr(host, "_linger_dialog", None)
-        if dialog is None:
-            dialog = LingerDialog(host)
-            if state is not None:
-                state["linger_dialog"] = dialog
-            else:
-                host._linger_dialog = dialog
-        else:
-            dialog.reload()
-        dialog.show()
-        dialog.raise_()
-        dialog.activateWindow()
-
     entries = [
         ("game_config", tr("游戏配置"), _open_game_config),
         ("tuning_rules", tr("调律配置"), _open_tuning_rules),
         ("attr_config", tr("属性配置"), _open_attr_config),
-        ("linger", tr("袅袅之音"), _open_linger),
     ]
 
     actions: dict[str, QAction] = {}
@@ -64,23 +43,40 @@ def build_menu(host, menubar) -> None:
         action.triggered.connect(handler)
         menu.addAction(action)
         actions[item_id] = action
+    _reset_shortcuts()
     ACTIONS.clear()
     ACTIONS.update(actions)
     apply_shortcuts(shortcuts_from_config())
 
 
-#: 插件菜单的键位清单：区间 ``F5–F7``（插件段）与 ``Alt+字母``。
-SHORTCUT_ITEMS: tuple[MenuItem, ...] = (
+#: 燕云核心菜单项；附属插件可通过 :func:`register_menu_shortcut` 追加到 ``SHORTCUT_ITEMS``。
+_BASE_SHORTCUT_ITEMS: tuple[MenuItem, ...] = (
     MenuItem("game_config", ZONE_PLUGIN_MENU, "F5", group="燕云", label="游戏配置"),
     MenuItem("tuning_rules", ZONE_PLUGIN_MENU, "F6", group="燕云", label="调律配置"),
     MenuItem("attr_config", ZONE_PLUGIN_MENU, "", group="燕云", label="属性配置"),
-    MenuItem("linger", ZONE_PLUGIN_MENU, "", group="燕云", label="袅袅之音"),
 )
 
-_ITEMS = {entry.item_id: entry for entry in SHORTCUT_ITEMS}
-#: 当前窗口的插件菜单动作；由 build_menu 填充，供基础配置页保存后即时应用。
+#: 插件菜单的键位清单：区间 ``F5–F7``（插件段）与 ``Alt+字母``。
+SHORTCUT_ITEMS: list[MenuItem] = list(_BASE_SHORTCUT_ITEMS)
+
+_ITEMS: dict[str, MenuItem] = {entry.item_id: entry for entry in SHORTCUT_ITEMS}
+#: 当前窗口的插件菜单动作；由 build_menu 及附属插件填充，供基础配置页保存后即时应用。
 ACTIONS: dict[str, QAction] = {}
 
+
+def _reset_shortcuts() -> None:
+    SHORTCUT_ITEMS[:] = list(_BASE_SHORTCUT_ITEMS)
+    _ITEMS.clear()
+    _ITEMS.update({entry.item_id: entry for entry in SHORTCUT_ITEMS})
+
+
+def register_menu_shortcut(item: MenuItem, action: QAction) -> None:
+    """供挂载到「燕云」菜单的附属插件登记可配置快捷键并立即应用。"""
+    if item.item_id not in _ITEMS:
+        SHORTCUT_ITEMS.append(item)
+    _ITEMS[item.item_id] = item
+    ACTIONS[item.item_id] = action
+    apply_shortcuts(shortcuts_from_config())
 
 def resolved(item_id: str, overrides: dict[str, str]) -> str:
     spec = _ITEMS[item_id]

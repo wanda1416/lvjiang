@@ -136,7 +136,7 @@ def get_transmute_pool(self: GameConfigManager, school: str) -> list[str]:
     pool = cfg.get("transmute_pool") if cfg else None
     if not isinstance(pool, list):
         return []
-    from ..tuning_rules.models import (
+    from .dynamic_affixes import (
         DYNAMIC_AFFIXES,
         dynamic_affix_map,
         expand_affix_names,

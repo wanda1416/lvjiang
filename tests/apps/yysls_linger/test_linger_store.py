@@ -8,14 +8,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from lvjiang.apps.yysls.core.linger.models import (
+from lvjiang.apps.yysls_linger.core.linger.models import (
     ItemSlot,
     LingerItem,
     LingerState,
     build_catalog,
     region_from_doc,
 )
-from lvjiang.apps.yysls.core.linger.store import LingerStore
+from lvjiang.apps.yysls_linger.core.linger.store import LingerStore
 
 
 def test_set_done_writes_document_shape(tmp_path: Path) -> None:
@@ -90,7 +90,7 @@ def test_state_keeps_keys_missing_from_catalog() -> None:
 
 def test_document_channel_syncs_record_as_linger_kind(tmp_path: Path) -> None:
     """登记后的 kind 必须真的被文档通道认出来：云端键是 (用户名, linger)。"""
-    from lvjiang.apps.yysls.runtime.assembly import (
+    from lvjiang.apps.yysls_linger.runtime.assembly import (
         sync_documents as documents,  # noqa: F401  导入即注册 kind
     )
     from lvjiang.core.sync.engine import iter_local_documents

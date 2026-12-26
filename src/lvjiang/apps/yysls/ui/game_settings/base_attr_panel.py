@@ -1055,7 +1055,7 @@ class BaseAttrPanel(QWidget):
             if part_name in mgr.get_affix_parts(name)
         ]
 
-        from ..tune_settings.affix_picker import AffixSelectSortDialog
+        from ..affix_picker import AffixSelectSortDialog
         dlg = AffixSelectSortDialog(
             candidates, [name for name, _range in self._first],
             tr("选择首词条"), self, flat=True,

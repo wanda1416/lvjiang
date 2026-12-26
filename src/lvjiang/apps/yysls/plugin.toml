@@ -6,7 +6,7 @@ plugin_api = 2
 environments = ["desktop", "headless", "ondevice"]
 
 [entrypoints]
-# 引用 Python 常量（GAME_CONFIG_FILES / LINGER_FILE / GEAR_SETS_DIR），保留逃生舱
+# 引用 Python 常量（GAME_CONFIG_FILES / GEAR_SETS_DIR），保留逃生舱
 config_policy = ".runtime.assembly.config_policy:register"
 
 [core]
@@ -43,6 +43,7 @@ session_files = [".runtime.assembly.offline:offline_session_files"]
 channels = [".runtime.assembly.history_channels:history_channels"]
 
 [core.lifecycle]
+on_startup = [".runtime.assembly.lifecycle:startup"]
 on_config_reload = [".runtime.assembly.lifecycle:reload_configuration"]
 
 [ui]

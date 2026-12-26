@@ -51,7 +51,7 @@ def histories(tmp_path, monkeypatch):
     report.parent.mkdir(parents=True)
     report.write_text("批次报告", encoding="utf-8")
     batch.finish(status="completed", report_path=report)
-    tuning = TuningHistoryRepository(phone / "config/session/tuning_history.db")
+    tuning = TuningHistoryRepository(phone / "config/session/yysls/tuning_history.db")
     doc = phone / "logs/tuning/report.md"
     doc.parent.mkdir(parents=True)
     doc.write_text("调律说明", encoding="utf-8")
@@ -88,7 +88,7 @@ def test_roundtrip_keeps_details_and_paths_without_repeating_telemetry(histories
     assert records[0].batch_run_id == batch.batch_run_id
     assert (pc / records[0].log_path).read_text(encoding="utf-8") == "手机日志\n"
     assert json.loads((pc / records[0].result_path).read_text(encoding="utf-8")) == {"结果": 1}
-    with closing(sqlite3.connect(pc / "config/session/tuning_history.db")) as conn:
+    with closing(sqlite3.connect(pc / "config/session/yysls/tuning_history.db")) as conn:
         assert conn.execute("SELECT sequence_id, rounds FROM tuning_equipment").fetchall() == [(1, 2)]
         assert conn.execute("SELECT COUNT(*) FROM telemetry_deliveries").fetchone()[0] == 0
         assert conn.execute("SELECT markdown_path FROM tuning_runs").fetchone()[0] == "logs/tuning/report.md"
@@ -107,7 +107,7 @@ def test_unfinished_batch_waits_and_conflicting_category_does_not_block_others(h
     assert outcome["imported"]["yysls.tuning"] == 2
     batch.finish(status="completed")
     export_history(phone, archive, ["tasks", "yysls.tuning"])
-    with closing(sqlite3.connect(pc / "config/session/tuning_history.db")) as conn, conn:
+    with closing(sqlite3.connect(pc / "config/session/yysls/tuning_history.db")) as conn, conn:
         conn.execute("UPDATE tuning_runs SET stop_reason='PC 保留'")
     outcome = import_history(pc, archive, ["tasks", "yysls.tuning"])
     assert outcome["imported"]["tasks"] == 2

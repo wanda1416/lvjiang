@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 
 from ..affix_cap import affix_cap_value
 from ..combat.affix_rules import normal_affix_candidates
+from ..config.dynamic_affixes import DYNAMIC_AFFIXES, dynamic_affix_map
 from ..config.equipment_slots import SLOT_SPECS
 from ..equip_validator import (
     MAX_ATTRIBUTE_AFFIXES,
@@ -14,7 +15,6 @@ from ..equip_validator import (
     _categories,
     validate_combination_dict,
 )
-from ..tuning_rules.models import DYNAMIC_AFFIXES, dynamic_affix_map
 
 
 @dataclass

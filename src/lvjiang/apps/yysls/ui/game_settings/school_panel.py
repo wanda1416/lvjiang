@@ -66,8 +66,8 @@ from lvjiang.ui.widgets.layout_helpers import (
 )
 
 from .....i18n import tr, tr_label
+from ..affix_picker import AffixSelectSortDialog
 from ..domain_labels import domain_label
-from ..tune_settings.affix_picker import AffixSelectSortDialog
 from .factory_guard import READONLY_HINT, deletable, factory_dict_keys
 from .level_combo import LevelCombo
 from .order_list import DragOrderListWidget, reorder_mapping
@@ -635,7 +635,7 @@ class SchoolPanel(QWidget):
         if not school:
             return
         from ...core.config import get_game_config
-        from ...core.tuning_rules.models import DYNAMIC_AFFIXES, dynamic_affix_map
+        from ...core.config.dynamic_affixes import DYNAMIC_AFFIXES, dynamic_affix_map
 
         gc = get_game_config()
         aliases = dynamic_affix_map(str((self._schools().get(school) or {}).get("attr") or ""))

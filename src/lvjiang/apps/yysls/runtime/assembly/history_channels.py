@@ -7,7 +7,7 @@ def history_channels() -> tuple[HistoryChannel, ...]:
     finished = ("status != 'running' AND finished_at != '' AND "
                 "((target_id='ondevice' AND target_kind='android') OR "
                 "(target_id='' AND markdown_path LIKE :root_prefix))")
-    return (HistoryChannel("yysls.tuning", "调律历史", "tuning_history.db", TuningHistoryRepository, (
+    return (HistoryChannel("yysls.tuning", "调律历史", "yysls/tuning_history.db", TuningHistoryRepository, (
         HistoryTable("tuning_runs", ("run_id",), finished, ("markdown_path",)),
         HistoryTable("tuning_equipment", ("run_id", "sequence_id"),
                      f"run_id IN (SELECT run_id FROM tuning_runs WHERE {finished})", omitted=("id",)),

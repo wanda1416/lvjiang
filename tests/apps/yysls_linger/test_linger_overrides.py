@@ -12,8 +12,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from lvjiang.apps.yysls.core.linger import overrides as ov
-from lvjiang.apps.yysls.core.linger.models import catalog_from_doc
+from lvjiang.apps.yysls_linger.core.linger import overrides as ov
+from lvjiang.apps.yysls_linger.core.linger.models import catalog_from_doc
 from lvjiang.core.config.resolver import ConfigResolver
 
 BASE_DOC = {

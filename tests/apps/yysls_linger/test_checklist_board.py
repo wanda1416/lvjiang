@@ -1,10 +1,10 @@
 """清单板身份：袅袅之音的落点不变，另一块板不能串用它的开关和同步策略。"""
 from __future__ import annotations
 
-from lvjiang.apps.yysls.core.checklist.board import ChecklistBoard
-from lvjiang.apps.yysls.core.linger import booking
-from lvjiang.apps.yysls.core.linger.board import LINGER_BOARD
-from lvjiang.apps.yysls.core.linger.store import LingerStore
+from lvjiang.apps.yysls_linger.core.checklist.board import ChecklistBoard
+from lvjiang.apps.yysls_linger.core.linger import booking
+from lvjiang.apps.yysls_linger.core.linger.board import LINGER_BOARD
+from lvjiang.apps.yysls_linger.core.linger.store import LingerStore
 
 
 def test_linger_board_keeps_published_identity() -> None:

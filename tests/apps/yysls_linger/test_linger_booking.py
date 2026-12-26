@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from lvjiang.apps.yysls.core.linger import booking
+from lvjiang.apps.yysls_linger.core.linger import booking
 
 
 class _FakeInterfaceStore:

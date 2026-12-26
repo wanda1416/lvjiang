@@ -82,6 +82,7 @@ class LingerSyncModelDialog(QDialog):
             for value, label in target_choices(booking.MODEL_QUOTA)
         ]
         chosen = set(ov.read_target_candidates())
+        self._last_toggled: str = ""
         self._checkboxes: dict[str, QCheckBox] = {}
 
         content = QWidget()
@@ -135,14 +136,14 @@ class LingerSyncModelDialog(QDialog):
         box = self._checkboxes.get(value)
         if box is not None and box.isChecked():
             self._last_toggled = value
-        elif getattr(self, "_last_toggled", "") == value:
+        elif self._last_toggled == value:
             self._last_toggled = ""
         ov.set_target_candidates(self._current_candidates(),
                                  ov.read_default_target())
         self._refresh_default()
 
     def _set_default_from_selection(self) -> None:
-        value = getattr(self, "_last_toggled", "")
+        value = self._last_toggled
         box = self._checkboxes.get(value) if value else None
         if not value or box is None or not box.isChecked():
             return
@@ -153,7 +154,7 @@ class LingerSyncModelDialog(QDialog):
         current = ov.read_default_target()
         self.default_edit.setText(
             tr("不同步") if current == NO_SYNC_TARGET else current)
-        last = getattr(self, "_last_toggled", "")
+        last = self._last_toggled
         box = self._checkboxes.get(last) if last else None
         self.use_default_button.setEnabled(
             bool(last) and box is not None and box.isChecked() and last != current)

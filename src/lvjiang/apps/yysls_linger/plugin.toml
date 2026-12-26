@@ -1,0 +1,17 @@
+schema_version = 2
+id = "yysls_linger"
+name = "袅袅之音"
+version = "1.0.0"
+plugin_api = 2
+requires = ["yysls"]
+environments = ["desktop", "headless", "ondevice"]
+
+[entrypoints]
+# 引用 Python 常量 LINGER_FILE（保持 config/system/yysls/lingering.yaml 既发契约）
+config_policy = ".runtime.assembly.config_policy:register"
+
+[core]
+sync_document_modules = [".runtime.assembly.sync_documents"]
+
+[ui]
+menu_builders = [".ui.menu:build_menu"]

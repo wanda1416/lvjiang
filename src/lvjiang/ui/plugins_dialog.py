@@ -9,6 +9,7 @@ from __future__ import annotations
 import threading
 
 from loguru import logger
+from PyQt6 import sip
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QCloseEvent, QResizeEvent, QShowEvent
 from PyQt6.QtWidgets import (
@@ -495,9 +496,11 @@ class PluginManagerDialog(QDialog):
             try:
                 offers = fetch_remote_catalog()
             except Exception as exc:  # noqa: BLE001
-                self._catalog_failed.emit(str(exc))
+                if not sip.isdeleted(self):
+                    self._catalog_failed.emit(str(exc))
                 return
-            self._catalog_loaded.emit(offers)
+            if not sip.isdeleted(self):
+                self._catalog_loaded.emit(offers)
 
         threading.Thread(target=_worker, daemon=True, name="plugin-catalog-fetch").start()
 
@@ -633,9 +636,11 @@ class PluginManagerDialog(QDialog):
             try:
                 rec = download_and_install_plugin(offer)
             except Exception as exc:  # noqa: BLE001
-                self._install_failed.emit(offer.id, str(exc))
+                if not sip.isdeleted(self):
+                    self._install_failed.emit(offer.id, str(exc))
                 return
-            self._install_finished.emit(rec.id, rec.version)
+            if not sip.isdeleted(self):
+                self._install_finished.emit(rec.id, rec.version)
 
         threading.Thread(target=_worker, daemon=True, name=f"plugin-install-{offer.id}").start()
 

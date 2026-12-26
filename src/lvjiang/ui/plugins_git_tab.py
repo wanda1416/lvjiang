@@ -493,22 +493,30 @@ class ThirdPartyPluginsTab(QWidget):
 
             managed = get_managed_record(plugin.id)
             installed_info = installed_map.get(plugin.id)
+            same_git_source = (
+                managed is not None
+                and managed.origin == "git"
+                and (not managed.git_url or managed.git_url == src.url)
+            )
             can_update = is_git_plugin_update_available(
                 managed,
                 source_commit=target_commit,
                 remote_version=plugin.version,
                 source_ref=src.ref,
+                source_url=src.url,
             )
 
             if plugin.id in self._builtins:
                 local_text = tr("与内置插件冲突")
             elif not plugin.compatible:
                 local_text = tr("不兼容")
-            elif managed is not None and managed.origin == "git":
+            elif same_git_source and managed is not None:
                 if can_update:
                     local_text = tr("已安装 v{ver}（可更新）").format(ver=managed.version)
                 else:
                     local_text = tr("已安装 v{ver}").format(ver=managed.version)
+            elif managed is not None and managed.origin == "git":
+                local_text = tr("已由其他 Git 仓库安装 v{ver}").format(ver=managed.version)
             elif managed is not None:
                 local_text = tr("已由插件中心安装 v{ver}").format(ver=managed.version)
             elif installed_info is not None:
@@ -544,7 +552,7 @@ class ThirdPartyPluginsTab(QWidget):
                 btn.setEnabled(False)
                 btn.setToolTip(plugin.incompatibility_reason)
                 actions_layout.addWidget(btn)
-            elif managed is not None and managed.origin == "git":
+            elif same_git_source:
                 if can_update:
                     upd_btn = QPushButton(tr("更新"), actions)
                     apply_button_style(upd_btn, variant="action")
@@ -568,8 +576,13 @@ class ThirdPartyPluginsTab(QWidget):
                 if not can_access:
                     inst_btn.setToolTip(tr("此仓库需要系统 Git 才能拉取或更新"))
                 inst_btn.clicked.connect(
-                    lambda _=False, sid=src.id, pid=plugin.id, exists_store=(managed is not None): (
-                        self._confirm_and_install(sid, pid, overwrite_store=exists_store)
+                    lambda _=False, sid=src.id, pid=plugin.id, exists_store=(managed is not None and managed.origin != "git"), exists_other_git=(managed is not None and managed.origin == "git"): (
+                        self._confirm_and_install(
+                            sid,
+                            pid,
+                            overwrite_store=exists_store,
+                            overwrite_other_git=exists_other_git,
+                        )
                     )
                 )
                 actions_layout.addWidget(inst_btn)
@@ -607,9 +620,11 @@ class ThirdPartyPluginsTab(QWidget):
             try:
                 rec = add_or_refresh_git_source(url, ref)
             except Exception as exc:  # noqa: BLE001
-                self._source_failed.emit(target_id, key, str(exc))
+                if not sip.isdeleted(self):
+                    self._source_failed.emit(target_id, key, str(exc))
                 return
-            self._source_synced.emit(rec)
+            if not sip.isdeleted(self):
+                self._source_synced.emit(rec)
 
         threading.Thread(target=_worker, daemon=True, name="plugin-git-sync").start()
 
@@ -672,9 +687,11 @@ class ThirdPartyPluginsTab(QWidget):
             try:
                 branches = list_git_remote_branches(url)
             except Exception as exc:  # noqa: BLE001
-                self._branches_loaded.emit(url, (), str(exc))
+                if not sip.isdeleted(self):
+                    self._branches_loaded.emit(url, (), str(exc))
                 return
-            self._branches_loaded.emit(url, tuple(branches), "")
+            if not sip.isdeleted(self):
+                self._branches_loaded.emit(url, tuple(branches), "")
 
         threading.Thread(target=_worker, daemon=True, name="plugin-git-branches").start()
 
@@ -773,9 +790,11 @@ class ThirdPartyPluginsTab(QWidget):
             try:
                 rec = switch_git_source_ref(source.id, new_ref)
             except Exception as exc:  # noqa: BLE001
-                self._source_switch_failed.emit(source.id, str(exc))
+                if not sip.isdeleted(self):
+                    self._source_switch_failed.emit(source.id, str(exc))
                 return
-            self._source_switched.emit(source.id, rec)
+            if not sip.isdeleted(self):
+                self._source_switched.emit(source.id, rec)
 
         threading.Thread(
             target=_worker, daemon=True, name="plugin-git-switch-ref"
@@ -849,7 +868,8 @@ class ThirdPartyPluginsTab(QWidget):
                         updated_count += 1
                 except Exception as exc:  # noqa: BLE001
                     failed_msgs.append(str(exc))
-            self._updates_checked.emit(len(source_ids), updated_count, "；".join(failed_msgs[:2]))
+            if not sip.isdeleted(self):
+                self._updates_checked.emit(len(source_ids), updated_count, "；".join(failed_msgs[:2]))
 
         threading.Thread(target=_worker, daemon=True, name="plugin-git-check-updates").start()
 
@@ -905,16 +925,19 @@ class ThirdPartyPluginsTab(QWidget):
         source_id: str,
         plugin_id: str,
         *,
-        overwrite_store: bool,
+        overwrite_store: bool = False,
+        overwrite_other_git: bool = False,
     ) -> None:
-        if overwrite_store:
+        if overwrite_store or overwrite_other_git:
+            detail = (
+                tr("插件「{pid}」当前已通过插件中心安装。\n\n是否使用此第三方 Git 仓库中的版本覆盖它？")
+                if overwrite_store
+                else tr("插件「{pid}」当前已由其他 Git 仓库安装。\n\n是否改用此仓库中的版本覆盖它？")
+            )
             box = QMessageBox(
                 QMessageBox.Icon.Warning,
                 tr("覆盖已安装插件"),
-                tr(
-                    "插件「{pid}」当前已通过插件中心安装。\n\n"
-                    "是否使用此第三方 Git 仓库中的版本覆盖它？"
-                ).format(pid=plugin_id),
+                detail.format(pid=plugin_id),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
                 self,
             )
@@ -951,12 +974,18 @@ class ThirdPartyPluginsTab(QWidget):
                     source_id,
                     plugin_id,
                     refresh=refresh,
-                    on_progress=lambda msg: self._install_progress.emit(plugin_id, msg),
+                    on_progress=lambda msg: (
+                        self._install_progress.emit(plugin_id, msg)
+                        if not sip.isdeleted(self)
+                        else None
+                    ),
                 )
             except Exception as exc:  # noqa: BLE001
-                self._install_failed.emit(plugin_id, str(exc))
+                if not sip.isdeleted(self):
+                    self._install_failed.emit(plugin_id, str(exc))
                 return
-            self._install_done.emit(rec.id, rec.version, was_managed)
+            if not sip.isdeleted(self):
+                self._install_done.emit(rec.id, rec.version, was_managed)
 
         threading.Thread(target=_worker, daemon=True, name=f"plugin-git-install-{plugin_id}").start()
 

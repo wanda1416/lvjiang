@@ -362,7 +362,7 @@ def _apply_session(target: Path, staged: Path, files: dict[str, str], *,
         if relative.parts[2] in {"session.json", "interface.json", "batch.json",
                                  "workflow.json", "users"}:
             continue
-        if relative.name in history_names:
+        if PurePosixPath(*relative.parts[2:]).as_posix() in history_names:
             continue                      # 历史不属于参数快照
         source = staged.joinpath(*relative.parts[1:])
         destination = target.joinpath(*relative.parts[1:])

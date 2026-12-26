@@ -254,8 +254,16 @@ def cleanup_pending_gc(*, root: Path | None = None) -> int:
         state = load_store_state(target_root)
         pending: list[str] = list(state.get("pending_gc") or [])
         if pending:
+            installed = state.get("installed") or {}
+            active_rels = {
+                f"{pid}/{entry['active']}"
+                for pid, entry in installed.items()
+                if isinstance(entry, dict) and entry.get("active")
+            }
             remaining: list[str] = []
             for rel in pending:
+                if rel in active_rels:
+                    continue
                 candidate = (installed_base / rel).resolve()
                 if not candidate.is_relative_to(installed_base) or candidate == installed_base:
                     continue
@@ -348,6 +356,10 @@ def install_plugin_zip(
                 gc_rel = f"{manifest.id}/{prev_active}"
                 if gc_rel not in state["pending_gc"]:
                     state["pending_gc"].append(gc_rel)
+
+        active_rel = f"{manifest.id}/{slot_name}"
+        if active_rel in state["pending_gc"]:
+            state["pending_gc"] = [rel for rel in state["pending_gc"] if rel != active_rel]
 
         state["installed"][manifest.id] = {
             "active": slot_name,
@@ -605,6 +617,9 @@ def install_plugin_dir(
                 gc_rel = f"{manifest.id}/{prev_active}"
                 if gc_rel not in state["pending_gc"]:
                     state["pending_gc"].append(gc_rel)
+        active_rel = f"{manifest.id}/{slot_name}"
+        if active_rel in state["pending_gc"]:
+            state["pending_gc"] = [rel for rel in state["pending_gc"] if rel != active_rel]
         state["installed"][manifest.id] = entry
         save_store_state(state, target_root)
     logger.info(
@@ -1001,9 +1016,12 @@ def is_offer_update_available(
     """判断插件中心远端条目相对本地受管记录是否存在可更新版本（支持 Git commit 对比）。"""
     if record is None:
         return False
-    if offer.git_url and offer.git_commit and record.git_commit:
-        if offer.git_commit != record.git_commit:
-            return True
-        if offer.git_ref != record.git_ref:
-            return True
+    if offer.git_url:
+        if record.origin == "git" and record.git_url and record.git_url != offer.git_url:
+            return False
+        if (not record.git_url or record.git_url == offer.git_url) and offer.git_commit and record.git_commit:
+            if offer.git_commit != record.git_commit:
+                return True
+            if offer.git_ref != record.git_ref:
+                return True
     return is_update_available(record.version, offer.version)

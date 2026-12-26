@@ -481,7 +481,7 @@ def main():
     if len(sys.argv) > 1:
         source = Path(sys.argv[1])
     else:
-        source = repo_root / 'config' / 'session' / 'tuning_history.db'
+        source = repo_root / 'config' / 'session' / 'yysls' / 'tuning_history.db'
 
     if not source.exists():
         print(f"错误：数据源不存在：{source}", file=sys.stderr)

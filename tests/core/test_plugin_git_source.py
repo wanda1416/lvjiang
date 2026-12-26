@@ -1258,3 +1258,71 @@ def test_check_git_source_update_does_not_resurrect_removed_or_switched_source(t
     updated = check_git_source_update(rec.id, root=store_root)
     assert updated.remote_commit == "2" * 40
     assert list_git_sources(root=store_root) == ()
+
+
+def test_cross_repo_same_plugin_id_does_not_claim_update_in_git_tab(qtbot, tmp_path: Path, monkeypatch):
+    from PyQt6.QtWidgets import QPushButton
+
+    from lvjiang.runtime.plugins.git_source import (
+        GitDiscoveredPlugin,
+        is_git_plugin_update_available,
+    )
+    from lvjiang.runtime.plugins.store import ManagedPluginRecord
+    from lvjiang.ui import plugins_git_tab as git_tab_mod
+
+    src_a = GitSourceRecord(
+        id=make_repo_id("https://github.com/user-a/plugins", "main"),
+        url="https://github.com/user-a/plugins",
+        ref="main",
+        last_commit="a" * 40,
+        remote_commit="a" * 40,
+        plugins=(
+            GitDiscoveredPlugin(
+                id="demo_p", name="Demo", version="1.0.0", summary="", subpath="demo_p"
+            ),
+        ),
+    )
+    src_b = GitSourceRecord(
+        id=make_repo_id("https://github.com/user-b/plugins", "main"),
+        url="https://github.com/user-b/plugins",
+        ref="main",
+        last_commit="b" * 40,
+        remote_commit="b" * 40,
+        plugins=(
+            GitDiscoveredPlugin(
+                id="demo_p", name="Demo", version="1.0.0", summary="", subpath="demo_p"
+            ),
+        ),
+    )
+    managed_a = ManagedPluginRecord(
+        id="demo_p",
+        active="1.0.0-aaa",
+        version="1.0.0",
+        abi="py3-none-any",
+        tier="public",
+        sha256="aaa",
+        installed_at="",
+        directory=tmp_path,
+        origin="git",
+        git_url=src_a.url,
+        git_ref="main",
+        git_commit="a" * 40,
+    )
+    assert is_git_plugin_update_available(
+        managed_a, source_commit="b" * 40, remote_version="1.0.0", source_ref="main", source_url=src_b.url
+    ) is False
+
+    monkeypatch.setattr(git_tab_mod, "list_git_sources", lambda: (src_a, src_b))
+    monkeypatch.setattr(git_tab_mod, "is_git_available", lambda: True)
+    monkeypatch.setattr(git_tab_mod, "get_managed_record", lambda pid: managed_a if pid == "demo_p" else None)
+
+    tab = git_tab_mod.ThirdPartyPluginsTab(
+        installed_lookup=lambda: {},
+        managed_enabled_lookup=lambda _pid: True,
+    )
+    qtbot.addWidget(tab)
+
+    assert "已安装" in tab._plugins_table.item(0, 4).text()
+    assert "其他 Git 仓库" in tab._plugins_table.item(1, 4).text()
+    btns_b = [b.text() for b in tab._plugins_table.cellWidget(1, 5).findChildren(QPushButton)]
+    assert btns_b == ["安装"]

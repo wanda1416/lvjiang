@@ -698,3 +698,46 @@ def test_bundle_rejects_plan_with_desktop_layout_or_missing_reference_space(bund
         build_offline_bundle(source, tmp_path / "bad_layout.zip", username="tester", plan_id="bad-layout")
     with pytest.raises(ValueError, match="图库不存在"):
         build_offline_bundle(source, tmp_path / "bad_space.zip", username="tester", plan_id="bad-space")
+
+
+def test_downstream_preserves_subpath_history_db(bundle, tmp_path, monkeypatch):
+    """子路径形式的历史库（如 task_history/task_history.db）不得被离线包覆盖。"""
+    import hashlib
+
+    from lvjiang.core.history.transfer import HistoryChannel
+
+    _, archive = bundle
+    monkeypatch.setattr(
+        "lvjiang.core.history.transfer.history_channels",
+        lambda: {"tasks": HistoryChannel("tasks", "任务历史", "task_history/task_history.db", object, ())},
+    )
+
+    phone = tmp_path / "phone"
+    phone_db = phone / "config/session/task_history/task_history.db"
+    phone_db.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(phone_db)) as conn:
+        conn.execute("CREATE TABLE marker (v TEXT)")
+        conn.execute("INSERT INTO marker VALUES ('phone')")
+        conn.commit()
+
+    bundle_db = tmp_path / "bundle_th.db"
+    with closing(sqlite3.connect(bundle_db)) as conn:
+        conn.execute("CREATE TABLE marker (v TEXT)")
+        conn.execute("INSERT INTO marker VALUES ('bundle')")
+        conn.commit()
+    bundle_bytes = bundle_db.read_bytes()
+
+    tampered = tmp_path / "tampered_bundle.zip"
+    with zipfile.ZipFile(archive) as src_zf, zipfile.ZipFile(tampered, "w") as dst_zf:
+        manifest = json.loads(src_zf.read("manifest.json"))
+        for item in src_zf.infolist():
+            if item.filename != "manifest.json":
+                dst_zf.writestr(item.filename, src_zf.read(item.filename))
+        rel_name = "config/session/task_history/task_history.db"
+        dst_zf.writestr(rel_name, bundle_bytes)
+        manifest["files"][rel_name] = hashlib.sha256(bundle_bytes).hexdigest()
+        dst_zf.writestr("manifest.json", json.dumps(manifest))
+
+    install_offline_bundle(tampered, phone, preserve_task_params=False)
+    with closing(sqlite3.connect(phone_db)) as conn:
+        assert conn.execute("SELECT v FROM marker").fetchall() == [("phone",)]

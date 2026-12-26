@@ -1177,11 +1177,14 @@ def is_git_plugin_update_available(
     source_commit: str,
     remote_version: str,
     source_ref: str | None = None,
+    source_url: str | None = None,
 ) -> bool:
     """判断已安装的 Git 插件是否有可更新版本（commit/分支变化或版本号升高）。"""
     if record is None:
         return False
     if record.origin == "git":
+        if source_url and record.git_url and record.git_url != source_url:
+            return False
         if source_commit and record.git_commit and source_commit != record.git_commit:
             return True
         if source_ref is not None and record.git_ref != source_ref:

@@ -1,8 +1,6 @@
 """任务历史插件运行期装配：生命周期钩子、仓储注册与历史回传通道。"""
 from __future__ import annotations
 
-from loguru import logger
-
 from lvjiang.core.history.daily import (
     register_task_history_backend,
     unregister_task_history_backend,
@@ -18,10 +16,7 @@ from ..core.repository import (
 
 def on_startup() -> None:
     """迁移旧 ``daily_history.db`` 并向宿主挂载执行历史持久化后端。"""
-    try:
-        migrate_legacy_history_db()
-    except Exception as exc:  # noqa: BLE001
-        logger.warning(f"[task_history] 旧任务历史库迁移失败，将继续启动: {exc}")
+    migrate_legacy_history_db()
     register_task_history_backend(TaskHistoryRepository, default_db_path)
 
 

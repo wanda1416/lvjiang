@@ -253,3 +253,66 @@ def test_loader_entitlement_gate_and_vendor_sys_path_mount(tmp_path, monkeypatch
         for mod_name in list(sys.modules):
             if mod_name in {"fake_vendor_mod", "lvjiang.apps.vendored_pro", "lvjiang.apps.vendored_pro.plugin"}:
                 sys.modules.pop(mod_name, None)
+
+
+def test_rollback_clears_pending_gc_and_cleanup_skips_active_slot(tmp_path):
+    from lvjiang.runtime.plugins.store import (
+        cleanup_pending_gc,
+        get_managed_record,
+        load_store_state,
+    )
+
+    zip_v1 = _make_zip("roll_p", version="1.0.0")
+    zip_v2 = _make_zip("roll_p", version="1.1.0")
+    rec1 = install_plugin_zip(zip_v1, root=tmp_path)
+    install_plugin_zip(zip_v2, root=tmp_path)
+    rec3 = install_plugin_zip(zip_v1, root=tmp_path)
+
+    state = load_store_state(tmp_path)
+    assert f"roll_p/{rec1.active}" not in state.get("pending_gc", [])
+    # 即使状态里残留了当前激活槽位，cleanup_pending_gc 也不得误删它
+    state["pending_gc"].append(f"roll_p/{rec3.active}")
+    (tmp_path / "state.json").write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    cleanup_pending_gc(root=tmp_path)
+    assert rec3.directory.is_dir()
+    current = get_managed_record("roll_p", root=tmp_path)
+    assert current is not None and current.active == rec3.active
+
+
+def test_is_offer_update_available_ignores_different_git_repo(tmp_path):
+    from lvjiang.runtime.plugins.store import (
+        ManagedPluginRecord,
+        RemotePluginOffer,
+        is_offer_update_available,
+    )
+
+    rec = ManagedPluginRecord(
+        id="demo_p",
+        active="1.0.0-aaa",
+        version="1.0.0",
+        abi="py3-none-any",
+        tier="public",
+        sha256="aaa",
+        installed_at="",
+        directory=tmp_path,
+        origin="git",
+        git_url="https://github.com/fork/plugins",
+        git_ref="main",
+        git_commit="111111111111",
+    )
+    other_repo_offer = RemotePluginOffer(
+        id="demo_p",
+        name="Demo",
+        summary="",
+        tier="public",
+        version="1.0.0",
+        abi="py3-none-any",
+        url="https://github.com/official/plugins",
+        sha256="",
+        size_bytes=0,
+        git_url="https://github.com/official/plugins",
+        git_ref="main",
+        git_commit="222222222222",
+    )
+    assert is_offer_update_available(rec, other_repo_offer) is False

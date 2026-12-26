@@ -26,6 +26,7 @@ _SQLITE_SIDECARS = ("-wal", "-shm", "-journal")
 
 def default_db_path() -> Path:
     """返回任务历史数据库默认路径（``config/session/task_history/task_history.db``）。"""
+    migrate_legacy_history_db()
     return plugin_session_dir("task_history") / _DB_NAME
 
 

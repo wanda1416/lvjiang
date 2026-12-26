@@ -12,7 +12,6 @@ from lvjiang.apps.yysls.core.combat.combat_attrs import aggregate_equipment_attr
 from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.core.equip_parser.models import Affix, EquipmentData
 from lvjiang.apps.yysls.core.equip_validator import validate_combination_dict
-from lvjiang.apps.yysls_tuning.core.evaluator.rule_judge import GenericTuningJudge
 from lvjiang.apps.yysls.core.loadout.transmute import (
     TARGET_NAME_KEY,
     TARGET_VALUE_KEY,
@@ -22,8 +21,15 @@ from lvjiang.apps.yysls.core.loadout.transmute import (
     validate_saved_target,
     with_transmuted_affix,
 )
-from lvjiang.apps.yysls_tuning.core.tuning_rules import dynamic_affix_map, parse_tuning_rule
-from lvjiang.apps.yysls_tuning.core.tuning_rules.models import Condition, expand_affix_names
+from lvjiang.apps.yysls_tuning.core.evaluator.rule_judge import GenericTuningJudge
+from lvjiang.apps.yysls_tuning.core.tuning_rules import (
+    dynamic_affix_map,
+    parse_tuning_rule,
+)
+from lvjiang.apps.yysls_tuning.core.tuning_rules.models import (
+    Condition,
+    expand_affix_names,
+)
 
 ROOT = Path(__file__).parents[4]
 RULES = ROOT / "config/system/yysls/tuning_rules"

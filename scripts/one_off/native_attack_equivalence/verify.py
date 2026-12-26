@@ -21,14 +21,17 @@ from lvjiang.apps.yysls.core.combat.affix_rules import normal_affix_candidates
 from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.core.equip_parser.models import Affix, EquipmentData
 from lvjiang.apps.yysls.core.equip_validator import validate_combination_dict
-from lvjiang.apps.yysls.core.evaluator.base import JudgeResult
-from lvjiang.apps.yysls.core.evaluator.rule_judge import GenericTuningJudge
 from lvjiang.apps.yysls.core.loadout.transmute import (
     transmute_pool_union,
     transmute_targets,
 )
-from lvjiang.apps.yysls.core.tuning_rules import dynamic_affix_map, parse_tuning_rule
-from lvjiang.apps.yysls.core.tuning_rules.models import expand_affix_names
+from lvjiang.apps.yysls_tuning.core.evaluator.base import JudgeResult
+from lvjiang.apps.yysls_tuning.core.evaluator.rule_judge import GenericTuningJudge
+from lvjiang.apps.yysls_tuning.core.tuning_rules import (
+    dynamic_affix_map,
+    parse_tuning_rule,
+)
+from lvjiang.apps.yysls_tuning.core.tuning_rules.models import expand_affix_names
 
 ROOT = Path(__file__).parents[3]
 FIXTURES = Path(__file__).parent / "fixtures"

@@ -119,7 +119,7 @@ def measure_table_column_widths(table: QTableWidget) -> list[int]:
     for col in range(col_count):
         width = 0
         if header is not None:
-            width = max(width, header.sectionSizeFromContents(col).width())
+            width = max(width, header.sectionSizeHint(col))
         item_hint = table.sizeHintForColumn(col)
         if item_hint > 0:
             width = max(width, item_hint)

@@ -24,6 +24,14 @@ class TimelineUnsupported(RuntimeError):
     """
 
 
+
+class InputTransportError(RuntimeError):
+    """输入或设备连接传输层错误基类（平台无关）。
+
+    具体平台实现（如 Android 代理传输异常、ADB 连接异常）继承此类，
+    供通用工作流引擎在不依赖具体平台实现的前提下识别传输中断。
+    """
+
 class InputBackendKind(str, Enum):
     """输入后端的稳定身份；通用层不得通过具体实现类判断运行模式。"""
 

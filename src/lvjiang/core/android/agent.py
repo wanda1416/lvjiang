@@ -34,7 +34,7 @@ from loguru import logger
 
 from ...core.config import InputSimConfig
 from ..config.models import AndroidRecoveryConfig
-from ..input.base import InputBackend, InputBackendKind
+from ..input.base import InputBackend, InputBackendKind, InputTransportError
 from ..input.capture_base import A11yScreenshotThrottle, CaptureBackend
 from ..input.gesture_cancel import (
     is_gesture_cancelled_code,
@@ -65,7 +65,7 @@ class AgentError(RuntimeError):
     """代理通道错误基类"""
 
 
-class AgentTransportError(AgentError):
+class AgentTransportError(AgentError, InputTransportError):
     """socket 层失败（断线、超时、协议错位）——已尝试重连仍失败"""
 
     def __init__(self, message: str, *, request_sent: bool = False):

@@ -39,13 +39,13 @@ from lvjiang.apps.yysls.core.graduation.scoring import LoadoutScorer
 
 @pytest.fixture(autouse=True)
 def _register_tuning_rating_provider():
-    from lvjiang.apps.yysls_tuning.core.evaluator.rating_provider import (
-        register_default_rating_provider,
-    )
     from lvjiang.apps.yysls.core.graduation.rating_hook import (
         get_rating_provider,
         register_rating_provider,
         unregister_rating_provider,
+    )
+    from lvjiang.apps.yysls_tuning.core.evaluator.rating_provider import (
+        register_default_rating_provider,
     )
 
     previous = get_rating_provider()
@@ -246,10 +246,10 @@ class TestMultiRuleRating:
         围着一堆一词条装备打转——那些装备现在一点用都没有。
         """
         from lvjiang.apps.yysls.core.equip_parser import EquipmentData
-        from lvjiang.apps.yysls_tuning.core.evaluator import get_tuning_judge
         from lvjiang.apps.yysls.core.graduation.combo_rules import (
             judge_best_rating,
         )
+        from lvjiang.apps.yysls_tuning.core.evaluator import get_tuning_judge
 
         blank = {
             "type": "环", "quality": "gold",

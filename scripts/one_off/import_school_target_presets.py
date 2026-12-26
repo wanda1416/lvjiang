@@ -24,7 +24,7 @@ from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.core.config.equipment_slots import SLOT_SPECS
 from lvjiang.apps.yysls.core.loadout.affix_distribution import distribute_affixes
 from lvjiang.apps.yysls.core.loadout.builds import BuildDefinition, BuildRepository
-from lvjiang.apps.yysls.core.tuning_rules.models import dynamic_affix_map
+from lvjiang.apps.yysls_tuning.core.tuning_rules.models import dynamic_affix_map
 from lvjiang.core.config.resolver import get_resolver
 
 #: 简称 → 项目词条显示名（与 `affixes.yaml` 的 `_aliases` 对齐）。

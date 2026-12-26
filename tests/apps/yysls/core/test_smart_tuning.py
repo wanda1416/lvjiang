@@ -849,8 +849,8 @@ def test_no_transmute_pool_means_no_transmute_branch(monkeypatch):
 
 def test_evaluator_uses_injected_state_and_rules_without_touching_storage(monkeypatch):
     """备战方案快照与规则表由调用方注入时，评估器不读仓储、不问规则管理器。"""
-    from lvjiang.apps.yysls_tuning.core.graduation import smart_tuning as module
     from lvjiang.apps.yysls.core.loadout import LoadoutState
+    from lvjiang.apps.yysls_tuning.core.graduation import smart_tuning as module
 
     def _boom(*_args, **_kwargs):
         raise AssertionError("不应读取备战方案仓储")
@@ -904,11 +904,11 @@ def test_pvp_plans_are_filtered_out_with_a_visible_reason(monkeypatch):
     incomplete，正好同时证明「PVP 被挡在门外」和「PVE 照常走完整条管线」，
     不必为此搭出整套评分上下文。
     """
-    from lvjiang.apps.yysls_tuning.core.graduation import smart_tuning as module
     from lvjiang.apps.yysls.core.loadout.models import (
         COMBAT_TYPE_PVE,
         COMBAT_TYPE_PVP,
     )
+    from lvjiang.apps.yysls_tuning.core.graduation import smart_tuning as module
 
     evaluator = _bare_evaluator()
     evaluator._plan_infos = []

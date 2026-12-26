@@ -449,7 +449,9 @@ class TestPatternDefaultRating:
     def _make_judge(pattern_default: str | None):
         from typing import Any
 
-        from lvjiang.apps.yysls_tuning.core.evaluator.rule_judge import GenericTuningJudge
+        from lvjiang.apps.yysls_tuning.core.evaluator.rule_judge import (
+            GenericTuningJudge,
+        )
         from lvjiang.apps.yysls_tuning.core.tuning_rules import parse_tuning_rule
         data: dict[str, Any] = {
             "key": "t1",
@@ -495,7 +497,9 @@ class TestPatternDefaultRating:
 class TestCommonConditionsJudge:
     @staticmethod
     def _make_judge(common: dict | None, config: dict | None = None):
-        from lvjiang.apps.yysls_tuning.core.evaluator.rule_judge import GenericTuningJudge
+        from lvjiang.apps.yysls_tuning.core.evaluator.rule_judge import (
+            GenericTuningJudge,
+        )
         from lvjiang.apps.yysls_tuning.core.tuning_rules import parse_tuning_rule
         data = {
             "key": "t1",
@@ -563,7 +567,9 @@ class TestPlaystyleBoundSwitch:
     def _make_judge(playstyle_switch: str | None = None,
                     common: dict | None = None,
                     config: dict | None = None):
-        from lvjiang.apps.yysls_tuning.core.evaluator.rule_judge import GenericTuningJudge
+        from lvjiang.apps.yysls_tuning.core.evaluator.rule_judge import (
+            GenericTuningJudge,
+        )
         from lvjiang.apps.yysls_tuning.core.tuning_rules import parse_tuning_rule
         ps_data = {
             "main": {"weapon": "剑", "damage": "剑武学增伤"},
@@ -625,7 +631,9 @@ class TestPlaystyleBoundSwitch:
 
     def test_non_weapon_best_playstyle_wins(self):
         """多个玩法展开同一非武器部位时，取最优评级"""
-        from lvjiang.apps.yysls_tuning.core.evaluator.rule_judge import GenericTuningJudge
+        from lvjiang.apps.yysls_tuning.core.evaluator.rule_judge import (
+            GenericTuningJudge,
+        )
         from lvjiang.apps.yysls_tuning.core.tuning_rules import parse_tuning_rule
         data = {
             "key": "t1",

@@ -244,7 +244,9 @@ class TestLiteralSpecificAttr:
 
     @staticmethod
     def _make_judge(pool_symbol: str):
-        from lvjiang.apps.yysls_tuning.core.evaluator.rule_judge import GenericTuningJudge
+        from lvjiang.apps.yysls_tuning.core.evaluator.rule_judge import (
+            GenericTuningJudge,
+        )
         from lvjiang.apps.yysls_tuning.core.tuning_rules import parse_tuning_rule
         data = {
             "key": "t1",

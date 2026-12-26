@@ -8,7 +8,9 @@ from lvjiang.apps.yysls_tuning.core.tuning_history.models import (
     TuningEquipmentResult,
     TuningRunSummary,
 )
-from lvjiang.apps.yysls_tuning.core.tuning_history.repository import TuningHistoryRepository
+from lvjiang.apps.yysls_tuning.core.tuning_history.repository import (
+    TuningHistoryRepository,
+)
 from lvjiang.apps.yysls_tuning.runtime.assembly.telemetry_source import SOURCE
 from lvjiang.core.config.session import reset_session_store
 from lvjiang.core.telemetry import consent

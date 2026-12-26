@@ -510,7 +510,9 @@ def test_second_confirm_recovers_after_the_user_intervenes():
 
 
 def test_declining_reset_confirmation_ends_run_without_touching_unknown_page():
-    from lvjiang.apps.yysls_tuning.workflows.implementations.tuning.state import TuningRunState
+    from lvjiang.apps.yysls_tuning.workflows.implementations.tuning.state import (
+        TuningRunState,
+    )
 
     wf = _reset_wf()
     wf.run_state = TuningRunState()

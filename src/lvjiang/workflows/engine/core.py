@@ -24,7 +24,7 @@ from ...core.config import (
     parse_android_apps,
 )
 from ...core.config.resolver import get_resolver, get_root_resolver
-from ...core.input.base import InputBackend, InputBackendKind
+from ...core.input.base import InputBackend, InputBackendKind, InputTransportError
 from ...core.input.capture_base import CaptureBackend
 from ...core.input.trace import InputTrace, InputTraceError, load_input_trace
 from ...core.layout.key_validation import validate_key_name
@@ -1663,10 +1663,7 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
         """
         if not self._stop_check():
             return False
-        return any(
-            cls.__name__ in {"AgentTransportError", "AdbConnectionError"}
-            for cls in type(exc).__mro__
-        )
+        return isinstance(exc, InputTransportError)
 
     # ─── 语句执行 ──────────────────────────────────────────
 

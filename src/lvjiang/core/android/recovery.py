@@ -8,11 +8,13 @@ from typing import TYPE_CHECKING, Callable
 
 from loguru import logger
 
+from ..input.base import InputTransportError
+
 if TYPE_CHECKING:
     from .device import AdbDevice
 
 
-class AdbConnectionError(RuntimeError):
+class AdbConnectionError(InputTransportError):
     """恢复被停止，或没有人工恢复入口。"""
 
 

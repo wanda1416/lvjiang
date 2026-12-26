@@ -19,13 +19,13 @@ from lvjiang.apps.yysls.core.combat.combat_attrs import (
 )
 from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.core.equip_parser.models import Affix, EquipmentData
-from lvjiang.apps.yysls_tuning.core.evaluator.registry import get_tuning_judge
 from lvjiang.apps.yysls.core.graduation import (
     _fold_all_qs_bonus,
     get_graduation_calculator,
 )
 from lvjiang.apps.yysls.core.graduation.optimal_combo import search_optimal_combo
 from lvjiang.apps.yysls.core.graduation.scoring import LoadoutScorer
+from lvjiang.apps.yysls_tuning.core.evaluator.registry import get_tuning_judge
 from lvjiang.apps.yysls_tuning.core.graduation.smart_tuning import SmartTuningEvaluator
 
 _RULES_DIR = Path(__file__).parents[4] / "config/system/yysls/tuning_rules"

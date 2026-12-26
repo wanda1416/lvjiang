@@ -9,7 +9,7 @@
 
 | 契约 | 入口 |
 |------|------|
-| 契约 A：插件装配 | [02-manifest-and-hooks.md](../../90-plugins/02-manifest-and-hooks.md) |
+| 契约 A：插件装配 | [02-manifest-and-hooks.md](../../90-plugins/02-manifest-and-hooks.md)（仅源码检出） |
 
 ## 子区索引
 

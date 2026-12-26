@@ -6,7 +6,9 @@ review 时一眼能在 diff 里看见。嵌套列表（initial_affixes / rolls�
 """
 from __future__ import annotations
 
-from lvjiang.apps.yysls_tuning.runtime.assembly.telemetry_schemas import TUNING_SESSION_SCHEMA
+from lvjiang.apps.yysls_tuning.runtime.assembly.telemetry_schemas import (
+    TUNING_SESSION_SCHEMA,
+)
 from lvjiang.core.telemetry.schema import FieldSpec, ListSpec
 
 _EXPECTED_FIELDS = frozenset({

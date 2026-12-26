@@ -8,7 +8,9 @@ from lvjiang.apps.yysls_tuning.core.tuning_history.models import (
     RESULT_RECYCLED,
     RESULT_RESET,
 )
-from lvjiang.apps.yysls_tuning.core.tuning_history.projector import TuningResultProjector
+from lvjiang.apps.yysls_tuning.core.tuning_history.projector import (
+    TuningResultProjector,
+)
 
 
 def _projector_after_successful_reset():

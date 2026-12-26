@@ -17,7 +17,7 @@ from pathlib import Path
 
 from loguru import logger
 
-from ...constants import SESSION_CONFIG_DIR, USERS_DIR
+from ... import constants
 from ..account.service import load_profile, mutate_profile
 from .client import SyncError, post
 
@@ -73,10 +73,11 @@ def clear_local_sync_state() -> None:
 
 def _backup_target() -> Path:
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    target = SESSION_CONFIG_DIR / f"_backup-initialsync-{stamp}"
+    session_dir = constants.SESSION_CONFIG_DIR
+    target = session_dir / f"_backup-initialsync-{stamp}"
     suffix = 1
     while target.exists():
-        target = SESSION_CONFIG_DIR / f"_backup-initialsync-{stamp}-{suffix}"
+        target = session_dir / f"_backup-initialsync-{stamp}-{suffix}"
         suffix += 1
     return target
 
@@ -85,9 +86,10 @@ def _session_document_sources() -> list[Path]:
     """注册的账户级同步文档（如 yysl/play_styles.json）的本地路径。"""
     import lvjiang.core.sync.registry as registry
 
+    session_dir = constants.SESSION_CONFIG_DIR
     sources: list[Path] = []
     for spec in registry.session_documents().values():
-        path = SESSION_CONFIG_DIR / spec.rel_path
+        path = session_dir / spec.rel_path
         if path.is_file():
             sources.append(path)
     return sources
@@ -98,8 +100,10 @@ def backup_local_profile_data() -> Path | None:
     同步文档移入备份目录；移完重建空的 ``users/``，profile.db / profile.yaml
     与文档由后续拉取重建。目标与文档都不存在时返回 None（不做空备份）。
     """
-    sources = [Path(USERS_DIR), SESSION_CONFIG_DIR / "profile.db",
-               SESSION_CONFIG_DIR / "profile.yaml"]
+    session_dir = constants.SESSION_CONFIG_DIR
+    users_dir = Path(constants.USERS_DIR)
+    sources = [users_dir, session_dir / "profile.db",
+               session_dir / "profile.yaml"]
     session_docs = _session_document_sources()
     if not any(source.exists() for source in sources) and not session_docs:
         return None
@@ -110,7 +114,7 @@ def backup_local_profile_data() -> Path | None:
         if source.exists():
             pairs.append((source, target / source.name))
     for source in session_docs:
-        relative = source.relative_to(SESSION_CONFIG_DIR)
+        relative = source.relative_to(session_dir)
         pairs.append((source, target / relative))
     try:
         for source, destination in pairs:
@@ -137,7 +141,7 @@ def backup_local_profile_data() -> Path | None:
                 shutil.move(str(destination), str(source))
         shutil.rmtree(target, ignore_errors=True)
         raise
-    Path(USERS_DIR).mkdir(parents=True, exist_ok=True)
+    users_dir.mkdir(parents=True, exist_ok=True)
     return target
 
 
@@ -148,7 +152,7 @@ def _copy_config_files(backup: Path) -> None:
     """session.json / interface.json 只复制，不剪走。还原时整文件覆盖。"""
     backup.mkdir(parents=True, exist_ok=True)
     for name in _CONFIG_COPIES:
-        source = SESSION_CONFIG_DIR / name
+        source = constants.SESSION_CONFIG_DIR / name
         if source.is_file():
             shutil.copy2(source, backup / name)
 
@@ -197,15 +201,16 @@ def _restore_into_place(backup: Path) -> None:
     """先删掉本次拉取留下的半成品，再把备份移回。users/ 不能叠在一起。"""
     import lvjiang.core.sync.registry as registry
 
-    users = Path(USERS_DIR)
+    session_dir = constants.SESSION_CONFIG_DIR
+    users = Path(constants.USERS_DIR)
     if users.exists():
         shutil.rmtree(users)
-    database = SESSION_CONFIG_DIR / "profile.db"
+    database = session_dir / "profile.db"
     for suffix in ("", "-wal", "-shm"):
         _unlink_file(Path(str(database) + suffix))
-    _unlink_file(SESSION_CONFIG_DIR / "profile.yaml")
+    _unlink_file(session_dir / "profile.yaml")
     for spec in registry.session_documents().values():
-        _unlink_file(SESSION_CONFIG_DIR / spec.rel_path)
+        _unlink_file(session_dir / spec.rel_path)
 
     backed_users = backup / "users"
     if backed_users.exists():
@@ -215,18 +220,18 @@ def _restore_into_place(backup: Path) -> None:
     for name in ("profile.db", "profile.yaml"):
         source = backup / name
         if source.exists():
-            shutil.move(str(source), str(SESSION_CONFIG_DIR / name))
+            shutil.move(str(source), str(session_dir / name))
     for spec in registry.session_documents().values():
         source = backup / spec.rel_path
         if not source.is_file():
             continue
-        destination = SESSION_CONFIG_DIR / spec.rel_path
+        destination = session_dir / spec.rel_path
         destination.parent.mkdir(parents=True, exist_ok=True)
         _unlink_file(destination)
         shutil.move(str(source), str(destination))
     for name in _CONFIG_COPIES:
         source = backup / name
-        destination = SESSION_CONFIG_DIR / name
+        destination = session_dir / name
         if source.is_file():
             shutil.copy2(source, destination)
         else:

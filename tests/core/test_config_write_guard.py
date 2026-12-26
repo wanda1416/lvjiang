@@ -130,3 +130,72 @@ finally:
 
     assert result.returncode == 0, result.stderr
     assert not target.exists()
+
+
+def test_guard_blocks_sqlite_connect_and_file_uri(tmp_path):
+    protected = tmp_path / "workspace" / "config"
+    target = protected / "session" / "task_history" / "task_history.db"
+
+    res_plain = _run_guard_script(
+        protected,
+        target,
+        "import sqlite3; sqlite3.connect(target).close()",
+    )
+    assert res_plain.returncode != 0
+    assert "测试禁止修改项目真实配置目录" in res_plain.stderr
+    assert not target.exists()
+
+    uri = target.as_uri() + "?mode=rwc"
+    res_uri = _run_guard_script(
+        protected,
+        target,
+        f"import sqlite3; sqlite3.connect({uri!r}, uri=True).close()",
+    )
+    assert res_uri.returncode != 0
+    assert "测试禁止修改项目真实配置目录" in res_uri.stderr
+    assert not target.exists()
+
+
+def test_constants_derived_paths_cascade_and_rollback(tmp_path, monkeypatch):
+    """修改上级路径常量时下级路径自动级联，且 monkeypatch undo 后不钉死旧值。"""
+    from lvjiang import constants
+    from lvjiang.core.layout import screenshots
+    from lvjiang.core.profile import repository, schema
+
+    # 当前 pytest 默认已隔离：所有 session 派生路径都在 tmp_path 内，绝不指向真实 config/session
+    real_config = Path(__file__).parents[2] / "config"
+    for candidate in (
+        constants.SESSION_CONFIG_DIR,
+        constants.SESSION_PATH,
+        constants.USERS_DIR,
+        constants.AVATARS_DIR,
+        schema._PROFILE_PATH,
+        repository._DB_PATH,
+        screenshots.SCREENSHOTS_DIR,
+    ):
+        assert not candidate.resolve(strict=False).is_relative_to(real_config.resolve(strict=False))
+
+    # 嵌套 monkeypatch 级联验证
+    custom_session = tmp_path / "nested_session"
+    with pytest.MonkeyPatch.context() as inner:
+        inner.setattr(constants, "SESSION_CONFIG_DIR", custom_session)
+        assert constants.SESSION_PATH == custom_session / "session.json"
+        assert constants.BATCH_CONFIG_PATH == custom_session / "batch.json"
+        assert constants.WORKFLOW_CONFIG_PATH == custom_session / "workflow.json"
+        assert constants.USERS_DIR == custom_session / "users"
+        assert constants.AVATARS_DIR == custom_session / "avatars"
+        assert screenshots.SCREENSHOTS_DIR == custom_session / "screenshots"
+
+    # undo 后干净回到外层隔离目录，不钉死 custom_session
+    assert constants.USERS_DIR == constants.SESSION_CONFIG_DIR / "users"
+    assert constants.USERS_DIR != custom_session / "users"
+
+    # 改 PROJECT_ROOT 时，未单独覆写的 DATA_DIR/CAPTURE_DIR/VIDEO_DIR/PICTURE_DIR 同步级联
+    custom_root = tmp_path / "alt_root"
+    with pytest.MonkeyPatch.context() as root_patch:
+        root_patch.setattr(constants, "PROJECT_ROOT", custom_root)
+        assert constants.DATA_DIR == custom_root / "data"
+        assert constants.CAPTURE_DIR == custom_root / "data" / "capture"
+        assert constants.VIDEO_DIR == custom_root / "data" / "capture" / "video"
+        assert constants.PICTURE_DIR == custom_root / "data" / "capture" / "picture"
+    assert constants.DATA_DIR != custom_root / "data"

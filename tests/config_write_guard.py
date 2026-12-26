@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 
 class ProjectConfigWriteBlocked(RuntimeError):
@@ -77,12 +78,35 @@ def _open_is_write(mode, flags) -> bool:
     return isinstance(flags, int) and bool(flags & _WRITE_FLAGS)
 
 
+def _sqlite_target_path(value) -> Path | None:
+    """解析 sqlite3.connect 的目标路径（兼容普通路径与 ``file:...`` URI）。"""
+    if isinstance(value, int) or value is None:
+        return None
+    try:
+        raw = os.fsdecode(value)
+    except TypeError:
+        return None
+    if raw == ":memory:" or not raw:
+        return None
+    if raw.startswith("file:"):
+        parsed = urlparse(raw)
+        uri_path = unquote(parsed.path)
+        if not uri_path or uri_path == ":memory:":
+            return None
+        # Windows URI ``file:///C:/foo`` -> ``C:/foo``
+        if os.name == "nt" and len(uri_path) >= 3 and uri_path[0] == "/" and uri_path[2] == ":":
+            uri_path = uri_path[1:]
+        return _as_path(uri_path)
+    return _as_path(raw)
+
+
 def _blocked(event: str, path_value, protected_root: Path, dir_fd=None) -> None:
     path = _as_path(path_value, dir_fd)
     raise ProjectConfigWriteBlocked(
         "测试禁止修改项目真实配置目录："
         f"event={event}, path={path}, protected_root={protected_root}。"
-        "请将配置路径 monkeypatch 到 tmp_path。"
+        "请将配置路径 monkeypatch 到 tmp_path（如 constants.SESSION_CONFIG_DIR / "
+        "constants.PROJECT_ROOT），独立脚本请先设置环境变量 LVJIANG_ROOT。"
     )
 
 
@@ -102,10 +126,11 @@ def install_project_config_write_guard(config_root: Path) -> None:
             return
 
         # sqlite 默认连接可创建数据库、journal 与 WAL；无法从 connect 事件
-        # 判断后续是否只读，因此真实 config 下的数据库连接一律禁止。
+        # 判断后续是否只读，因此真实 config 下的数据库连接一律禁止（含 file: URI）。
         if event == "sqlite3.connect" and args:
-            if _inside(args[0], protected_root):
-                _blocked(event, args[0], protected_root)
+            sqlite_path = _sqlite_target_path(args[0])
+            if sqlite_path is not None and _inside(sqlite_path, protected_root):
+                _blocked(event, sqlite_path, protected_root)
             return
 
         indexes = _MUTATING_EVENTS.get(event)

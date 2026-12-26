@@ -37,11 +37,7 @@ def _isolate(monkeypatch, tmp_path):
     session = tmp_path / "session"
     session.mkdir()
     monkeypatch.setattr(constants, "SESSION_CONFIG_DIR", session)
-    monkeypatch.setattr(constants, "SESSION_PATH", session / "session.json")
-    monkeypatch.setattr(constants, "USERS_DIR", session / "users")
-    # account.json 的路径由 account.service 每次动态从 constants 取，不必再单独打桩
-    monkeypatch.setattr(initial, "SESSION_CONFIG_DIR", session)
-    monkeypatch.setattr(initial, "USERS_DIR", session / "users")
+    # 下级路径（SESSION_PATH / USERS_DIR / account.json 等）均动态级联派生
     reset_session_store()
     return session
 

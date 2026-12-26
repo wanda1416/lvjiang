@@ -316,17 +316,11 @@ def _isolate_session_store(tmp_path, tmp_path_factory, monkeypatch):
     monkeypatch.setitem(CONFIG_SUBDIRECTORIES, "local", tmp_path_factory.mktemp("runtime-local"))
     get_resolver().clear_read_cache()
     get_resolver().reset_edit_baselines()
+    # constants.SESSION_CONFIG_DIR 的下级路径（SESSION_PATH / BATCH_CONFIG_PATH /
+    # WORKFLOW_CONFIG_PATH / USERS_DIR / AVATARS_DIR）均动态级联派生，patch 父节点
+    # 即可整体隔离，不会再遗漏 users/avatars 等子目录。
     monkeypatch.setattr(constants, "SESSION_CONFIG_DIR", tmp_path / "session")
     monkeypatch.setattr(constants, "OUTPUT_DIR", tmp_path / "logs" / "output")
-    monkeypatch.setattr(
-        constants, "SESSION_PATH", tmp_path / "session" / "session.json",
-    )
-    monkeypatch.setattr(
-        constants, "BATCH_CONFIG_PATH", tmp_path / "session" / "batch.json",
-    )
-    monkeypatch.setattr(
-        constants, "WORKFLOW_CONFIG_PATH", tmp_path / "session" / "workflow.json",
-    )
     reset_session_store()
     _reload_plugin_configuration()
     yield

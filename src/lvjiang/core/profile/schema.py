@@ -20,14 +20,17 @@ profile.yaml 结构：
 
 from __future__ import annotations
 
+import sys
+import types
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
-from typing import Any
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from loguru import logger
 
-from lvjiang.constants import SESSION_CONFIG_DIR
 from lvjiang.core.config import load_yaml, save_yaml
+from lvjiang.core.paths import session_directory
 
 from ...i18n import tr
 from .models import (
@@ -40,9 +43,17 @@ from .models import (
 )
 from .periods import get_profile_period
 
-# 配置文件路径（用户级数据，位于 session 目录）
-_PROFILE_PATH = SESSION_CONFIG_DIR / "profile.yaml"
+# 配置文件路径（用户级数据，位于 session 目录）；未覆写时动态跟随 session_directory()
+if TYPE_CHECKING:
+    _PROFILE_PATH: Path
 
+_PROFILE_PATH_OVERRIDE: Path | None = None
+
+
+def _profile_path() -> Path:
+    if _PROFILE_PATH_OVERRIDE is not None:
+        return _PROFILE_PATH_OVERRIDE
+    return session_directory() / "profile.yaml"
 # 全局单例。_stat 是上次读入时的 (mtime_ns, size)；文件变了就重新读。
 _config: ProfileSchema | None = None
 _stat: tuple[int, int] | None = None
@@ -140,12 +151,12 @@ def _load_config() -> ProfileSchema:
     文件不存在时返回空配置（正常首次运行）。
     文件存在但加载失败或格式无效时抛出异常。
     """
-    if not _PROFILE_PATH.exists():
-        logger.info(f"profile.yaml 不存在: {_PROFILE_PATH}")
+    profile_path = _profile_path()
+    if not profile_path.exists():
+        logger.info(f"profile.yaml 不存在: {profile_path}")
         return ProfileSchema()
 
-    data = load_yaml(_PROFILE_PATH)  # 加载失败直接抛异常
-
+    data = load_yaml(profile_path)  # 加载失败直接抛异常
     # 检测旧格式
     if "fields" in data or "groups" in data:
         raise ValueError(tr("profile.yaml 为旧格式（含 fields/groups），请手动更新为新格式"))
@@ -231,7 +242,7 @@ def _validate_sync_targets(keys_by_model: dict[str, list[KeyDef]]) -> None:
 def _remember_stat() -> None:
     global _stat
     try:
-        stat = _PROFILE_PATH.stat()
+        stat = _profile_path().stat()
     except OSError:
         _stat = _MISSING_STAT
         return
@@ -242,7 +253,7 @@ def _stat_matches() -> bool:
     if _config is None or _stat is None:
         return False
     try:
-        stat = _PROFILE_PATH.stat()
+        stat = _profile_path().stat()
     except OSError:
         return _stat == _MISSING_STAT
     return _stat == (stat.st_mtime_ns, stat.st_size)
@@ -321,12 +332,13 @@ def save_profile_config(schema: ProfileSchema) -> None:
         preserved = _carry_over_preserved(schema)
         preserved._rebuild_index()
         data = preserved.to_dict()
-        with interprocess_lock(_PROFILE_PATH, suffix="profile"):
-            _PROFILE_PATH.parent.mkdir(parents=True, exist_ok=True)
-            save_yaml(_PROFILE_PATH, data)
+        profile_path = _profile_path()
+        with interprocess_lock(profile_path, suffix="profile"):
+            profile_path.parent.mkdir(parents=True, exist_ok=True)
+            save_yaml(profile_path, data)
         _config = preserved
         _remember_stat()
-        logger.info(f"已保存 profile.yaml: {_PROFILE_PATH}")
+        logger.info(f"已保存 profile.yaml: {profile_path}")
     except Exception as e:
         logger.error(f"保存 profile.yaml 失败: {e}")
         raise
@@ -358,7 +370,7 @@ def edit_profile_config():
     @contextmanager
     def _edit():
         global _config
-        with profile_lock, interprocess_lock(_PROFILE_PATH, suffix="profile"):
+        with profile_lock, interprocess_lock(_profile_path(), suffix="profile"):
             _config = _load_config()
             _remember_stat()
             edit = _ProfileEdit(_config)
@@ -388,3 +400,25 @@ def _restore_singleton() -> None:
         _config = None
         _stat = None
         logger.warning("回读 profile.yaml 失败，已丢弃内存中的定义单例")
+
+
+class _SchemaModule(types.ModuleType):
+    @property
+    def _PROFILE_PATH(self) -> Path:
+        return _profile_path()
+
+    @_PROFILE_PATH.setter
+    def _PROFILE_PATH(self, value: Path) -> None:
+        global _PROFILE_PATH_OVERRIDE
+        if value == session_directory() / "profile.yaml":
+            _PROFILE_PATH_OVERRIDE = None
+        else:
+            _PROFILE_PATH_OVERRIDE = value
+
+    @_PROFILE_PATH.deleter
+    def _PROFILE_PATH(self) -> None:
+        global _PROFILE_PATH_OVERRIDE
+        _PROFILE_PATH_OVERRIDE = None
+
+
+sys.modules[__name__].__class__ = _SchemaModule

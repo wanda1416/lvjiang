@@ -16,12 +16,14 @@
 from __future__ import annotations
 
 import sqlite3
+import sys
 import threading
+import types
 from pathlib import Path
-
-from lvjiang.constants import SESSION_CONFIG_DIR
+from typing import TYPE_CHECKING
 
 from ..db import Database, Migration, Schema
+from ..paths import session_directory
 from .author import author_stamp
 from .entries import EntriesMixin
 from .history_query import HistoryQuery
@@ -35,9 +37,17 @@ from .rows import Entry, HistoryRow, PendingOp
 from .sync_log import SyncLogMixin
 from .transactions import current_transaction
 
-# 数据库路径
-_DB_PATH = SESSION_CONFIG_DIR / "profile.db"
+# 数据库路径；未覆写时动态跟随 session_directory()
+if TYPE_CHECKING:
+    _DB_PATH: Path
 
+_DB_PATH_OVERRIDE: Path | None = None
+
+
+def _db_path() -> Path:
+    if _DB_PATH_OVERRIDE is not None:
+        return _DB_PATH_OVERRIDE
+    return session_directory() / "profile.db"
 #: 兼容别名：跨模块导入点与测试补丁（``snapshot_sync.repository._author_stamp``）
 #: 仍按下划线名取作者标记；实现见 :mod:`.author`。
 _author_stamp = author_stamp
@@ -136,7 +146,7 @@ def get_profile_db() -> ProfileDB:
     if _db is None:
         with _db_lock:
             if _db is None:
-                _db = ProfileDB(_DB_PATH)
+                _db = ProfileDB(_db_path())
     return _db
 
 
@@ -394,6 +404,23 @@ def db_cleanup_history(days: int = 90) -> int:
     return get_profile_db().cleanup_history(days)
 
 
+class _RepositoryModule(types.ModuleType):
+    @property
+    def _DB_PATH(self) -> Path:
+        return _db_path()
+
+    @_DB_PATH.setter
+    def _DB_PATH(self, value: Path) -> None:
+        global _DB_PATH_OVERRIDE
+        if value == session_directory() / "profile.db":
+            _DB_PATH_OVERRIDE = None
+        else:
+            _DB_PATH_OVERRIDE = value
+
+    @_DB_PATH.deleter
+    def _DB_PATH(self) -> None:
+        global _DB_PATH_OVERRIDE
+        _DB_PATH_OVERRIDE = None
 
 
-
+sys.modules[__name__].__class__ = _RepositoryModule

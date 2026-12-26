@@ -379,3 +379,108 @@ def test_architecture_gate_matchers() -> None:
         "        c = getattr(self, k, None)\n"
     )
     assert _count_three_arg_getattr_self(getattr_tree) == 1
+
+    path_sample = (
+        "from lvjiang.constants import SESSION_CONFIG_DIR\n"
+        "def f(d=SESSION_CONFIG_DIR):\n"
+        "    return constants.SESSION_PATH.parent / 'a.db'\n"
+    )
+    path_hits = _find_static_mutable_path_violations(sample_file, path_sample)
+    assert any("顶层值拷贝导入" in h for h in path_hits)
+    assert any("函数默认参数" in h for h in path_hits)
+    assert any("SESSION_PATH.parent" in h for h in path_hits)
+
+
+_MUTABLE_PATH_CONSTANTS: frozenset[str] = frozenset({
+    "CONFIG_DIR",
+    "SESSION_CONFIG_DIR",
+    "SESSION_PATH",
+    "BATCH_CONFIG_PATH",
+    "WORKFLOW_CONFIG_PATH",
+    "USERS_DIR",
+    "AVATARS_DIR",
+    "OUTPUT_DIR",
+    "DATA_DIR",
+    "CAPTURE_DIR",
+    "VIDEO_DIR",
+    "PICTURE_DIR",
+})
+
+
+def _find_static_mutable_path_violations(path: Path, source: str | None = None) -> list[str]:
+    tree = parsed(path) if source is None else ast.parse(source, filename=str(path))
+    assert tree is not None, f"语法错误：{path}"
+    rel = path.relative_to(REPO_ROOT).as_posix()
+    violations: list[str] = []
+
+    def _scan_top_level(stmts: list[ast.stmt]) -> None:
+        for stmt in stmts:
+            if isinstance(stmt, ast.If):
+                if "TYPE_CHECKING" in ast.unparse(stmt.test):
+                    continue
+                _scan_top_level(stmt.body)
+                _scan_top_level(stmt.orelse)
+            elif isinstance(stmt, ast.ImportFrom):
+                base = _resolve_import_from(path, stmt)
+                if base == "lvjiang.constants":
+                    bad = [a.name for a in stmt.names if a.name in _MUTABLE_PATH_CONSTANTS]
+                    if bad:
+                        violations.append(
+                            f"{rel}:{stmt.lineno} 顶层值拷贝导入可变路径常量 {', '.join(bad)}"
+                            "（请改用 core.paths.session_directory()/plugin_session_dir() "
+                            "或调用点读取 constants.<ATTR>）"
+                        )
+
+    _scan_top_level(tree.body)
+
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            defaults = list(node.args.defaults) + [
+                d for d in node.args.kw_defaults if d is not None
+            ]
+            for default in defaults:
+                for sub in ast.walk(default):
+                    if isinstance(sub, ast.Name) and sub.id in _MUTABLE_PATH_CONSTANTS:
+                        violations.append(
+                            f"{rel}:{node.lineno} 函数默认参数固化了可变路径常量 {sub.id}"
+                            "（请改为 Path | None = None 并在函数体内动态解析）"
+                        )
+                    elif (
+                        isinstance(sub, ast.Attribute)
+                        and sub.attr in _MUTABLE_PATH_CONSTANTS
+                        and isinstance(sub.value, ast.Name)
+                        and sub.value.id == "constants"
+                    ):
+                        violations.append(
+                            f"{rel}:{node.lineno} 函数默认参数固化了 constants.{sub.attr}"
+                            "（请改为 Path | None = None 并在函数体内动态解析）"
+                        )
+        elif (
+            isinstance(node, ast.Attribute)
+            and node.attr == "parent"
+            and (
+                (isinstance(node.value, ast.Name) and node.value.id == "SESSION_PATH")
+                or (
+                    isinstance(node.value, ast.Attribute)
+                    and node.value.attr == "SESSION_PATH"
+                )
+            )
+        ):
+            violations.append(
+                f"{rel}:{node.lineno} 禁止使用 SESSION_PATH.parent 拼路径"
+                "（请改用 core.paths.session_directory() 或 plugin_session_dir()）"
+            )
+
+    return violations
+
+
+def test_no_static_mutable_path_binding() -> None:
+    """禁止在源码顶层或函数默认参数中静态绑定可变路径常量，防止路径树分裂。"""
+    offenders: list[str] = []
+    for path in source_files():
+        if PACKAGE_ROOT not in path.parents:
+            continue
+        if path == PACKAGE_ROOT / "constants.py":
+            continue
+        offenders.extend(_find_static_mutable_path_violations(path))
+    assert not offenders, "检测到静态可变路径绑定违规:\n" + "\n".join(offenders)

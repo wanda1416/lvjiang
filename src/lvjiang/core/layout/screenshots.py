@@ -3,32 +3,43 @@
 import json
 import re
 import shutil
+import sys
+import types
 import uuid
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 from loguru import logger
 
-from ...constants import SESSION_CONFIG_DIR
+from ..paths import session_directory
 from .config import (
     validate_layout_key,
 )
 
 # ─── 路径常量 ────────────────────────────────────────────
 
-# 布局截图属于运行态产出，落 session 层
-SCREENSHOTS_DIR = SESSION_CONFIG_DIR / "screenshots"
+# 布局截图属于运行态产出，落 session 层；未覆写时动态跟随 session_directory()
+if TYPE_CHECKING:
+    SCREENSHOTS_DIR: Path
+
+_SCREENSHOTS_DIR_OVERRIDE: Path | None = None
 _scoped_screenshots_dir: ContextVar[Path | None] = ContextVar(
     "scoped_screenshots_dir", default=None,
 )
 
 
+def _default_screenshots_dir() -> Path:
+    if _SCREENSHOTS_DIR_OVERRIDE is not None:
+        return _SCREENSHOTS_DIR_OVERRIDE
+    return session_directory() / "screenshots"
+
+
 def get_screenshots_root() -> Path:
     """当前上下文的截图根目录（未进入任务包作用域时返回全局 SCREENSHOTS_DIR）。"""
-    return _scoped_screenshots_dir.get() or SCREENSHOTS_DIR
-
+    return _scoped_screenshots_dir.get() or _default_screenshots_dir()
 
 def set_scoped_screenshots_dir(path: Path | None):
     return _scoped_screenshots_dir.set(path)
@@ -423,3 +434,25 @@ def reindex_scene_screenshots(
         set_active_screenshot_index(layout_name, scene_key, view, new_index)
     elif cur == new_index:
         set_active_screenshot_index(layout_name, scene_key, view, old_index)
+
+
+class _ScreenshotsModule(types.ModuleType):
+    @property
+    def SCREENSHOTS_DIR(self) -> Path:
+        return _default_screenshots_dir()
+
+    @SCREENSHOTS_DIR.setter
+    def SCREENSHOTS_DIR(self, value: Path) -> None:
+        global _SCREENSHOTS_DIR_OVERRIDE
+        if value == session_directory() / "screenshots":
+            _SCREENSHOTS_DIR_OVERRIDE = None
+        else:
+            _SCREENSHOTS_DIR_OVERRIDE = value
+
+    @SCREENSHOTS_DIR.deleter
+    def SCREENSHOTS_DIR(self) -> None:
+        global _SCREENSHOTS_DIR_OVERRIDE
+        _SCREENSHOTS_DIR_OVERRIDE = None
+
+
+sys.modules[__name__].__class__ = _ScreenshotsModule

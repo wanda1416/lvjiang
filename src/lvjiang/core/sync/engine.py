@@ -28,7 +28,7 @@ import lvjiang.core.sync.client as client
 import lvjiang.core.sync.dirty as dirty
 import lvjiang.core.sync.registry as registry
 
-from ...constants import SESSION_CONFIG_DIR, USERS_DIR
+from ... import constants
 from ..fs_util import atomic_write_bytes, locked_paths
 from .client import SyncConflict, SyncError, post
 from .round_state import cloud_state, invalidate, version
@@ -67,8 +67,8 @@ _CORE_SUFFIXES: tuple[tuple[str, str], ...] = (("notes", ".notes.json"),)
 _EXCLUDED_SUFFIXES: tuple[str, ...] = (".session.json",)
 
 
-def iter_local_documents(users_dir: Path = USERS_DIR,
-                         session_dir: Path = SESSION_CONFIG_DIR) -> list[LocalDocument]:
+def iter_local_documents(users_dir: Path | None = None,
+                         session_dir: Path | None = None) -> list[LocalDocument]:
     """枚举本机全部可同步文档：用户内容（notes 与插件 kind）+ 登记的账户级文档。
 
     用户级 kind 判定顺序：core 固有后缀（``.notes.json``）→ 排除项
@@ -76,6 +76,8 @@ def iter_local_documents(users_dir: Path = USERS_DIR,
     都不入文档通道（资料已入表，定义走 definition）。core 只认自己拥有的语义，
     不认识任何插件领域词汇。
     """
+    users_dir = constants.USERS_DIR if users_dir is None else users_dir
+    session_dir = constants.SESSION_CONFIG_DIR if session_dir is None else session_dir
     documents: list[LocalDocument] = []
     plugin_suffixes: list[tuple[str, str]] = sorted(
         registry.user_document_kinds().items(), key=lambda item: -len(item[1]))
@@ -431,8 +433,8 @@ def _reconcile_and_save(token: str, users_dir: Path, session_dir: Path,
         )
 
 
-def sync_documents(token: str, users_dir: Path = USERS_DIR,
-                   session_dir: Path = SESSION_CONFIG_DIR,
+def sync_documents(token: str, users_dir: Path | None = None,
+                   session_dir: Path | None = None,
                    on_progress=None, stop=None,
                    force_full: bool = False) -> SyncReport:
     """增量对账：远端 revision 水位 + 本地改动（标脏 ∪ 磁盘戳）。
@@ -440,6 +442,8 @@ def sync_documents(token: str, users_dir: Path = USERS_DIR,
     四种情况：都没变 → 空转；只远端变 → 拉增量；只本地变 → 推脏；都变 →
     全量 manifest + mtime 对比裁决。
     """
+    users_dir = constants.USERS_DIR if users_dir is None else users_dir
+    session_dir = constants.SESSION_CONFIG_DIR if session_dir is None else session_dir
     report = SyncReport()
     local_docs = iter_local_documents(users_dir, session_dir)
     # 首次运行（没有任何戳）时无法判断「谁改的」，交给 mtime 全量对比定胜负，

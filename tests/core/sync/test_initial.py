@@ -3,11 +3,11 @@ from __future__ import annotations
 
 
 def test_backup_moves_users_profile_db_and_yaml(monkeypatch, tmp_path):
+    from lvjiang import constants
     from lvjiang.core.sync import initial
 
     session = tmp_path / "session"
-    monkeypatch.setattr(initial, "SESSION_CONFIG_DIR", session)
-    monkeypatch.setattr(initial, "USERS_DIR", session / "users")
+    monkeypatch.setattr(constants, "SESSION_CONFIG_DIR", session)
 
     users = session / "users"
     users.mkdir(parents=True)
@@ -29,22 +29,22 @@ def test_backup_moves_users_profile_db_and_yaml(monkeypatch, tmp_path):
 
 
 def test_backup_noop_when_nothing_to_move(monkeypatch, tmp_path):
+    from lvjiang import constants
     from lvjiang.core.sync import initial
 
     session = tmp_path / "session"
-    monkeypatch.setattr(initial, "SESSION_CONFIG_DIR", session)
-    monkeypatch.setattr(initial, "USERS_DIR", session / "users")
+    monkeypatch.setattr(constants, "SESSION_CONFIG_DIR", session)
 
     assert initial.backup_local_profile_data() is None
     assert not session.exists() or not any(session.iterdir())
 
 
 def test_backup_moves_registered_session_documents(monkeypatch, tmp_path):
+    from lvjiang import constants
     from lvjiang.core.sync import initial, registry
 
     session = tmp_path / "session"
-    monkeypatch.setattr(initial, "SESSION_CONFIG_DIR", session)
-    monkeypatch.setattr(initial, "USERS_DIR", session / "users")
+    monkeypatch.setattr(constants, "SESSION_CONFIG_DIR", session)
 
     monkeypatch.setattr(registry, "_SESSION_DOCUMENTS", dict(registry._SESSION_DOCUMENTS))
     registry.register_session_document("acceptance", "acceptance/play_styles.json")

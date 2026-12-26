@@ -227,7 +227,9 @@ def default_db_path() -> Path:
     """返回任务历史数据库默认路径；由已加载的历史插件提供，未加载时回退到会话目录占位路径。"""
     if _DB_PATH_PROVIDER is not None:
         return _DB_PATH_PROVIDER()
-    return constants.SESSION_PATH.parent / "execution_history.db"
+    from ..paths import session_directory
+
+    return session_directory() / "execution_history.db"
 
 def get_task_history_repository(
     db_path: Path | str | None = None,

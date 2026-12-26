@@ -26,7 +26,7 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
 )
 
-from ...constants import PICTURE_DIR, VIDEO_DIR
+from ... import constants
 from ...i18n import tr
 
 
@@ -266,7 +266,7 @@ class CaptureOpsMixin:
         # 流式模式已确认，_capture 必为 AndroidStreamCapture
         fps = self._capture.max_fps
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-        path = VIDEO_DIR / f"recording_{ts}.mp4"
+        path = constants.VIDEO_DIR / f"recording_{ts}.mp4"
         recorder = ScreenRecorder(path, w, h, fps=fps)
         if not recorder.start():
             self.append_log(tr("[录屏] 启动失败（详见日志）"))
@@ -396,13 +396,13 @@ class CaptureOpsMixin:
         self._show_preview_image(img)
         import cv2
         try:
-            PICTURE_DIR.mkdir(parents=True, exist_ok=True)
+            picture_dir = constants.PICTURE_DIR
+            picture_dir.mkdir(parents=True, exist_ok=True)
             ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-            path = PICTURE_DIR / f"screenshot_{ts}.png"
+            path = picture_dir / f"screenshot_{ts}.png"
             i = 1
             while path.exists():
-                path = PICTURE_DIR / f"screenshot_{ts}_{i}.png"
-                i += 1
+                path = picture_dir / f"screenshot_{ts}_{i}.png"
             ok, buf = cv2.imencode(".png", img)
             if not ok:
                 self.append_log(tr("[截屏] PNG 编码失败"))

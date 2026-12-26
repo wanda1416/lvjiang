@@ -233,10 +233,16 @@
   并报告，删除范围由用户点名。不得把「构建产物」与「运行期数据」混在同一张清单里一起
   提议，也不得顺手清理用户没有点名的目录。
 - **Agent 自己跑自动化默认带 `--no-history`**：`python -m lvjiang run …` 会往
-  `config/session/daily_history.db` 写 `task_runs` / `batch_runs`，探针、试跑与调试脚本
+  `config/session/task_history/task_history.db` 写 `task_runs` / `batch_runs`，探针、试跑与调试脚本
   因此会混进用户的任务历史。除「复现用户报的问题必须留痕」或用户明确要求，一律加
   `--no-history`：它只跳过任务历史库，逐任务日志（`logs/daily/**`）与结果文件
   （`logs/output/**`）照常落盘，复盘看日志即可。跑完核对库里没有为本次探查新增行。
+- **独立验证脚本必须显式隔离 `LVJIANG_ROOT`，禁止污染 `config/session`**：`tests/config_write_guard.py`
+  只在 pytest 进程内生效；Agent 在 pytest 外执行一次性脚本、命令行探针或数据库迁移验证时，**必须**
+  先设置环境变量 `LVJIANG_ROOT=<临时目录>`（或在脚本最开头把 `constants.PROJECT_ROOT` / `SESSION_CONFIG_DIR`
+  指向临时目录），严禁在未隔离的情况下直接调用业务代码向工作区真实 `config/session/` 写入数据。
+  源码中亦禁止顶层值拷贝导入可变路径常量（已由 `tests/test_architecture_gate.py` 门禁守卫），统一通过
+  `core.paths.session_directory()` / `plugin_session_dir()` 或调用点读取 `constants.<ATTR>`。
 
 ## 三、提交基本原则
 

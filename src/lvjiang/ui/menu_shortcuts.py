@@ -25,7 +25,6 @@ CORE_MENU_ITEMS: tuple[MenuItem, ...] = (
     MenuItem("ocr", ZONE_CORE_MENU, "Alt+I", group="工具", label="图像识别"),
     MenuItem("batch_settings", ZONE_CORE_MENU, "Alt+B", group="工具", label="批量配置"),
     MenuItem("task_params", ZONE_CORE_MENU, "Alt+P", group="工具", label="任务参数"),
-    MenuItem("task_history", ZONE_CORE_MENU, "Alt+H", group="工具", label="任务历史"),
 )
 
 _ITEMS: dict[str, MenuItem] = {item.item_id: item for item in CORE_MENU_ITEMS}

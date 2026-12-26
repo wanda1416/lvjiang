@@ -30,23 +30,23 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from lvjiang.ui.widgets.combo_box import AutoWidthComboBox, ComboWidthMode
-
-from ..core.config import load_ui_page_state, update_ui_page_state
-from ..core.history.daily import (
+from lvjiang.core.config import load_ui_page_state, update_ui_page_state
+from lvjiang.core.history.daily import (
     BatchRunRecord,
-    TaskHistoryRepository,
     TaskRunRecord,
     resolve_history_path,
 )
-from ..i18n import tr, tr_label
-from .execution.history_viewer import HistoryViewer
-from .widgets.button_styles import (
+from lvjiang.i18n import tr, tr_label
+from lvjiang.ui.execution.history_viewer import HistoryViewer
+from lvjiang.ui.widgets.button_styles import (
     apply_button_style,
     apply_compact_button_style,
     fit_button_width,
 )
-from .widgets.layout_helpers import set_status_tone
+from lvjiang.ui.widgets.combo_box import AutoWidthComboBox, ComboWidthMode
+from lvjiang.ui.widgets.layout_helpers import set_status_tone
+
+from ..core.repository import TaskHistoryRepository
 
 _STATUS_LABELS = {
     "running": tr("进行中"), "completed": tr("已完成"),

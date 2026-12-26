@@ -216,11 +216,6 @@ class MenuOpsMixin(_MainWindowMixinBase):
             lambda: MenuOpsMixin._open_task_params(self))
         tools_menu.addAction(task_params)
 
-        daily_history = QAction(tr("任务历史"), self)
-        daily_history.triggered.connect(
-            lambda: MenuOpsMixin._open_task_history(self))
-        tools_menu.addAction(daily_history)
-
         diagnostics = QAction(tr("任务诊断"), self)
         diagnostics.triggered.connect(self._open_task_diagnostics)
         tools_menu.addAction(diagnostics)
@@ -236,7 +231,6 @@ class MenuOpsMixin(_MainWindowMixinBase):
             "ocr": ocr_action,
             "batch_settings": batch_settings,
             "task_params": task_params,
-            "task_history": daily_history,
         }
 
         # ── 插件菜单（一个插件一个菜单，插在帮助之前）──
@@ -589,17 +583,16 @@ class MenuOpsMixin(_MainWindowMixinBase):
         self._show_modeless_tool(
             "task_params", lambda: TaskParamsDialog(self))
 
+    def register_task_history_opener(self, opener) -> None:
+        """供 ``task_history`` 插件注册跨插件打开任务历史窗口的回调（能力 ``execution_history`` v1）。"""
+        self._task_history_opener = opener
+
     def _open_task_history(self, task_run_id: str = "") -> bool:
-        """打开日常与专用任务共用的历史查询窗口；可定位到指定任务记录。"""
-        from ..daily_history_dialog import DailyHistoryDialog
-        dialog = self._show_modeless_tool(
-            "task_history", lambda: DailyHistoryDialog(self))
-        if dialog is None:
+        """委托已注册的任务历史插件打开查询窗口；未加载插件时返回 ``False``。"""
+        opener = self._task_history_opener if hasattr(self, "_task_history_opener") else None
+        if not callable(opener):
             return False
-        locate = getattr(dialog, "focus_task_run", None)
-        if not task_run_id or not callable(locate):
-            return False
-        return bool(locate(task_run_id))
+        return bool(opener(task_run_id=task_run_id))
 
     def _open_scene_editor(self):
         from ..scene_editor import SceneEditorDialog

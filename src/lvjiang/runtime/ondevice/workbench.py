@@ -5,7 +5,11 @@ import json
 from dataclasses import asdict, is_dataclass
 from datetime import datetime
 
-from ...core.history.daily import TaskHistoryRepository, resolve_history_path
+from ...core.history.daily import (
+    TaskHistoryRepositoryProtocol,
+    get_task_history_repository,
+    resolve_history_path,
+)
 from . import task_runner
 
 SOURCE = "ondevice"
@@ -180,8 +184,10 @@ def profile_all_users(model: str = "", key: str = "") -> str:
         return _json({"ok": False, "message": str(exc)})
 
 
-def recover_interrupted(repository: TaskHistoryRepository) -> None:
+def recover_interrupted(repository: TaskHistoryRepositoryProtocol | None) -> None:
     """本进程尚未开始任务时，恢复上次独立执行遗留的 running 记录。"""
+    if repository is None:
+        return
     with task_runner.CONTROL_LOCK:
         if task_runner.is_running():
             return
@@ -192,7 +198,9 @@ def recover_interrupted(repository: TaskHistoryRepository) -> None:
 
 def task_history(run_id: str = "") -> str:
     try:
-        repository = TaskHistoryRepository()
+        repository = get_task_history_repository()
+        if repository is None:
+            return _json({"ok": False, "message": "任务历史插件未启用"})
         recover_interrupted(repository)
         records = repository.list_task_runs(source=SOURCE, limit=100)
         if not run_id:

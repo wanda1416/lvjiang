@@ -7,7 +7,7 @@
 ## 版本基线说明
 
 - **最低宿主基线：`0.16.2`**（`plugin_api = 2`）。不考虑 `0.16.0` 及以前旧机制（`0.16.0` 未完善、`0.16.1` 为临时过渡版），所有新老插件的通用挂载点统一以 **`0.16.2`** 为基准。
-- **当前开发预览版：`0.16.3`**。新增资产变更事件管线（`asset_mutation`）、配置层直写（`config_raw_write`）与「工具」菜单稳定标识（`tools_menu`）三项能力。
+- **当前开发预览版：`0.16.3`**。新增资产变更事件管线（`asset_mutation`）、配置层直写（`config_raw_write`）、「工具」菜单稳定标识（`tools_menu`）、动态菜单快捷键登记（`menu_shortcuts`）与可插拔执行历史后端（`execution_history`）五项能力。
 - **能力门禁原则**：凡使用 `0.16.3` 新增挂载点的插件，**必须**在 `plugin.toml` 中同时声明 `min_host_version = "0.16.3"` 与 `[required_capabilities]`，确保低版本宿主与插件中心索引在加载/安装前即精准拦截。
 
 ## 宿主能力与最低版本速查（`[required_capabilities]`）
@@ -27,6 +27,7 @@
 | `config_raw_write` | `1` | **`0.16.3`** | `ConfigResolver.resolve_layer_path()` / `write_raw_layer()` | 按层定位并安全直写 `system` / `local` 原始文件（供历史恢复等使用） |
 | `tools_menu` | `1` | **`0.16.3`** | `menubar` 上 `menuAction().data() == "tools"` 的宿主「工具」菜单 | 向宿主「工具」菜单追加跨语言稳定的工具入口 |
 | `menu_shortcuts` | `1` | **`0.16.3`** | `host.register_menu_action(...)` / `ui.menu_shortcuts.register_menu_item(...)` | 向宿主「设置 → 快捷键」登记插件菜单项默认键位与冲突校验 |
+| `execution_history` | `1` | **`0.16.3`** | `core.history.daily.register_task_history_backend(...)` / `host.register_task_history_opener(...)` | 挂载单任务/批量执行历史 SQLite 仓储、耗时估算后端与跨插件历史窗口打开器 |
 
 ## 全部挂载点总览（按装配阶段）
 

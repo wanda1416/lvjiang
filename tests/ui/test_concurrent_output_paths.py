@@ -4,8 +4,8 @@ from dataclasses import replace
 from datetime import datetime
 from types import SimpleNamespace
 
+from lvjiang.apps.task_history.core.repository import TaskHistoryRepository
 from lvjiang.core.history.daily import (
-    TaskHistoryRepository,
     TaskRunSession,
     resolve_history_path,
 )

@@ -60,15 +60,7 @@ def register_channel_factories_provider(
 
 
 def history_channels() -> dict[str, HistoryChannel]:
-    from .daily import TaskHistoryRepository
-
-    batches = "status != 'running' AND finished_at != '' AND target_id='ondevice' AND target_kind='android'"
-    tasks = ("source='ondevice' AND status != 'running' AND finished_at != '' "
-             f"AND (batch_run_id IS NULL OR batch_run_id='' OR batch_run_id IN (SELECT batch_run_id FROM batch_runs WHERE {batches}))")
-    channels = {"tasks": HistoryChannel("tasks", "任务历史", "daily_history.db", TaskHistoryRepository, (
-        HistoryTable("batch_runs", ("batch_run_id",), batches, ("report_path",)),
-        HistoryTable("task_runs", ("task_run_id",), tasks, ("result_path",)),
-    ))}
+    channels: dict[str, HistoryChannel] = {}
     for factory in _CHANNEL_FACTORIES_PROVIDER():
         for channel in factory():
             if channel.key in channels:

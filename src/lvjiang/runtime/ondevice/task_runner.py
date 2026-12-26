@@ -518,10 +518,12 @@ def _start_task(task_id: str, initial_variables: str = "", username: str = "") -
             get_interface_store().set_active("user", username)
     except Exception as exc:
         return json.dumps({"ok": False, "message": str(exc)}, ensure_ascii=False)
-    from ...core.history.daily import TaskHistoryRepository
+    from ...core.history.daily import get_task_history_repository
     from .workbench import recover_interrupted
     try:
-        recover_interrupted(TaskHistoryRepository())
+        repo = get_task_history_repository()
+        if repo is not None:
+            recover_interrupted(repo)
     except Exception as exc:
         return json.dumps({"ok": False, "message": f"任务历史暂不可用：{exc}"}, ensure_ascii=False)
     _STATE.begin(task_id, task["name"], selected_user)
@@ -727,8 +729,8 @@ def _run_in_thread(task: dict, variables: dict | None) -> None:
         if variables:
             params.update(variables)
 
-        assert history.repository is not None
-        history.repository.update_task_params(history.task_run_id, params)
+        if history.repository is not None:
+            history.repository.update_task_params(history.task_run_id, params)
         source = _build_source(task, engine)
         provides_progress = "progress" in (task.get("provides") or ())
         estimate = None

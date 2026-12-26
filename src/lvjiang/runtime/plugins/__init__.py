@@ -481,8 +481,10 @@ def set_plugin_host(host: PluginHost) -> PluginHost:
 
 def reset_plugin_host() -> None:
     """重置进程级插件宿主（测试用）。"""
-    _DEFAULT_HOST.reset()
+    from ...core.history.daily import unregister_task_history_backend
 
+    _DEFAULT_HOST.reset()
+    unregister_task_history_backend()
 
 def get_registered_app_ids() -> tuple[str, ...]:
     """返回已装配插件的稳定 ID，保持注册顺序。"""

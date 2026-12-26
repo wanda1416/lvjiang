@@ -7,7 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from lvjiang.core.history.daily import TaskHistoryRepository, TaskRunRecord
+from lvjiang.apps.task_history.core.repository import TaskHistoryRepository
+from lvjiang.core.history.daily import TaskRunRecord
 from lvjiang.workflows.analysis.program_check import check_progress_declarations
 from lvjiang.workflows.engine import WorkflowEngine
 from lvjiang.workflows.grammar.parser import parse_text
@@ -1099,7 +1100,7 @@ class TestActiveClockAndPauseExclusion:
         assert "（15.0s，总 1m 15s，暂停 1m 00s）" in md
 
     def test_daily_history_duration_cell_formatting(self) -> None:
-        from lvjiang.ui.daily_history_dialog import DailyHistoryDialog
+        from lvjiang.apps.task_history.ui.dialog import DailyHistoryDialog
 
         rec_paused = TaskRunRecord(
             task_run_id="r1", batch_run_id="", username="u1", task_id="t1",

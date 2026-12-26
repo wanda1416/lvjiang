@@ -155,7 +155,8 @@ def test_profile_all_users_filters_single_key(monkeypatch):
 
 
 def test_recovery_only_marks_interrupted_ondevice_runs(tmp_path, monkeypatch):
-    from lvjiang.core.history.daily import TaskHistoryRepository, TaskRunSession
+    from lvjiang.apps.task_history.core.repository import TaskHistoryRepository
+    from lvjiang.core.history.daily import TaskRunSession
 
     repository = TaskHistoryRepository(tmp_path / "history.db")
     for source in ("single", "ondevice"):
@@ -166,7 +167,7 @@ def test_recovery_only_marks_interrupted_ondevice_runs(tmp_path, monkeypatch):
     assert repository.list_task_runs(source="single")[0].status == "running"
     recovered = repository.list_task_runs(source="ondevice")[0]
     assert recovered.status == "failed" and "结果待核对" in recovered.error_message
-    monkeypatch.setattr(workbench, "TaskHistoryRepository", lambda: repository)
+    monkeypatch.setattr(workbench, "get_task_history_repository", lambda: repository)
     assert len(json.loads(workbench.task_history())["records"]) == 1
     detail = json.loads(workbench.task_history(recovered.task_run_id))
     assert detail["ok"] and detail["record"]["username"] == "tester"
@@ -196,7 +197,8 @@ def test_notices_fall_back_to_cached_applicable_content(monkeypatch):
 def test_batch_task_detail_is_available_outside_recent_page(tmp_path, monkeypatch):
     from datetime import datetime, timedelta
 
-    from lvjiang.core.history.daily import TaskHistoryRepository, TaskRunSession
+    from lvjiang.apps.task_history.core.repository import TaskHistoryRepository
+    from lvjiang.core.history.daily import TaskRunSession
     repository = TaskHistoryRepository(tmp_path / "history.db")
     oldest = None
     for number in range(101):
@@ -204,7 +206,7 @@ def test_batch_task_detail_is_available_outside_recent_page(tmp_path, monkeypatc
         run.finish(status="completed")
         if number == 0:
             oldest = run.task_run_id
-    monkeypatch.setattr(workbench, "TaskHistoryRepository", lambda: repository)
+    monkeypatch.setattr(workbench, "get_task_history_repository", lambda: repository)
     monkeypatch.setattr(task_runner, "_STATE", task_runner._TaskState())
     assert len(json.loads(workbench.task_history())["records"]) == 100
     assert json.loads(workbench.task_history(oldest))["record"]["task_run_id"] == oldest

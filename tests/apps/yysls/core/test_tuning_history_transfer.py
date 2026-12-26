@@ -12,6 +12,7 @@ from datetime import datetime
 
 import pytest
 
+from lvjiang.apps.task_history.core.repository import TaskHistoryRepository
 from lvjiang.apps.yysls.core.tuning_history.models import (
     TuningEquipmentResult,
     TuningRunSummary,
@@ -19,7 +20,6 @@ from lvjiang.apps.yysls.core.tuning_history.models import (
 from lvjiang.apps.yysls.core.tuning_history.repository import TuningHistoryRepository
 from lvjiang.core.history.daily import (
     BatchRunSession,
-    TaskHistoryRepository,
     TaskRunSession,
 )
 from lvjiang.core.history.transfer import export_history, import_history
@@ -30,12 +30,12 @@ from tests.fake_plugin import use_plugin_host
 @pytest.fixture
 def histories(tmp_path, monkeypatch):
     host = use_plugin_host(monkeypatch, PluginHost())
-    plan = plan_plugins(["yysls"], explicit_specs=["yysls"], host=host)
+    plan = plan_plugins(["task_history", "yysls"], explicit_specs=["task_history", "yysls"], host=host)
     load_core_plugins(plan, host=host)
     phone = tmp_path / "phone"
     pc = tmp_path / "pc"
     monkeypatch.setattr("lvjiang.constants.PROJECT_ROOT", phone)
-    repo = TaskHistoryRepository(phone / "config/session/daily_history.db")
+    repo = TaskHistoryRepository(phone / "config/session/task_history/task_history.db")
     batch = BatchRunSession(config_name="手机批次", input_snapshot={}, repository=repo,
                             target_id="ondevice", target_kind="android")
     task = TaskRunSession(username="手机用户", task_id="daily", task_name="任务", task_scope="daily",
@@ -83,7 +83,7 @@ def test_roundtrip_keeps_details_and_paths_without_repeating_telemetry(histories
     again = import_history(pc, archive, selected)
     assert again["imported"] == {"tasks": 0, "yysls.tuning": 0}
     assert again["files"] == 0
-    records = TaskHistoryRepository(pc / "config/session/daily_history.db").list_task_runs()
+    records = TaskHistoryRepository(pc / "config/session/task_history/task_history.db").list_task_runs()
     assert [r.task_run_id for r in records] == [task.task_run_id]
     assert records[0].batch_run_id == batch.batch_run_id
     assert (pc / records[0].log_path).read_text(encoding="utf-8") == "手机日志\n"
@@ -99,7 +99,7 @@ def test_roundtrip_keeps_details_and_paths_without_repeating_telemetry(histories
 def test_unfinished_batch_waits_and_conflicting_category_does_not_block_others(histories, tmp_path):
     phone, pc, _, batch = histories
     archive = tmp_path / "history.zip"
-    with closing(sqlite3.connect(phone / "config/session/daily_history.db")) as conn, conn:
+    with closing(sqlite3.connect(phone / "config/session/task_history/task_history.db")) as conn, conn:
         conn.execute("UPDATE batch_runs SET status='running', finished_at='' WHERE batch_run_id=?", (batch.batch_run_id,))
     export_history(phone, archive, ["tasks", "yysls.tuning"])
     outcome = import_history(pc, archive, ["tasks", "yysls.tuning"])

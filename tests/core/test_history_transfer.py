@@ -8,9 +8,12 @@ from datetime import datetime
 
 import pytest
 
+from lvjiang.apps.task_history.core.repository import TaskHistoryRepository
+from lvjiang.apps.task_history.runtime.assembly import (
+    history_channels as task_history_channels,
+)
 from lvjiang.core.history.daily import (
     BatchRunSession,
-    TaskHistoryRepository,
     TaskRunSession,
 )
 from lvjiang.core.history.transfer import (
@@ -47,6 +50,12 @@ def _use_demo_plugin(monkeypatch):
     host = use_plugin_host(monkeypatch, PluginHost())
     register_fake_plugin(
         host,
+        plugin_id="task_history",
+        configure_core=lambda ctx: ctx.history.add_channels(task_history_channels),
+    )
+    register_fake_plugin(
+        host,
+        plugin_id="demo_app",
         configure_core=lambda ctx: ctx.history.add_channels(lambda: (DEMO_CHANNEL,)),
     )
 
@@ -57,7 +66,7 @@ def histories(tmp_path, monkeypatch):
     phone = tmp_path / "phone"
     pc = tmp_path / "pc"
     monkeypatch.setattr("lvjiang.constants.PROJECT_ROOT", phone)
-    repo = TaskHistoryRepository(phone / "config/session/daily_history.db")
+    repo = TaskHistoryRepository(phone / "config/session/task_history/task_history.db")
     batch = BatchRunSession(config_name="手机批次", input_snapshot={}, repository=repo,
                             target_id="ondevice", target_kind="android")
     task = TaskRunSession(username="手机用户", task_id="daily", task_name="任务", task_scope="daily",
@@ -101,7 +110,7 @@ def test_roundtrip_keeps_details_and_paths_of_plugin_channel(histories, tmp_path
     again = import_history(pc, archive, selected)
     assert again["imported"] == {"tasks": 0, DEMO: 0}
     assert again["files"] == 0
-    records = TaskHistoryRepository(pc / "config/session/daily_history.db").list_task_runs()
+    records = TaskHistoryRepository(pc / "config/session/task_history/task_history.db").list_task_runs()
     assert [r.task_run_id for r in records] == [task.task_run_id]
     assert records[0].batch_run_id == batch.batch_run_id
     assert records[0].active_duration_ms == records[0].duration_ms
@@ -120,7 +129,7 @@ def test_legacy_session_output_attachment_is_still_accepted(tmp_path, monkeypatc
     _use_demo_plugin(monkeypatch)
     phone = tmp_path / "phone"
     monkeypatch.setattr("lvjiang.constants.PROJECT_ROOT", phone)
-    repository = TaskHistoryRepository(phone / "config/session/daily_history.db")
+    repository = TaskHistoryRepository(phone / "config/session/task_history/task_history.db")
     task = TaskRunSession(username="手机用户", task_id="daily", task_name="旧任务",
                           task_scope="daily", params={}, source="ondevice",
                           repository=repository, started_at=datetime(2026, 1, 1),
@@ -145,11 +154,11 @@ def test_logs_are_independent_and_missing_files_are_reported(histories, tmp_path
     phone, pc, task, _ = histories
     archive = tmp_path / "logs.zip"
     # 单独执行在库中以 NULL 表示没有所属批次，不能被终态查询漏掉。
-    with closing(sqlite3.connect(phone / "config/session/daily_history.db")) as conn, conn:
+    with closing(sqlite3.connect(phone / "config/session/task_history/task_history.db")) as conn, conn:
         conn.execute("UPDATE task_runs SET batch_run_id=NULL WHERE task_run_id=?", (task.task_run_id,))
     export_history(phone, archive, ["logs"])
     assert import_history(pc, archive, ["logs"])["files"] == 1
-    assert not (pc / "config/session/daily_history.db").exists()
+    assert not (pc / "config/session/task_history/task_history.db").exists()
     task.log_path.unlink()
     export_history(phone, archive, ["tasks", "logs"])
     outcome = import_history(pc, archive, ["tasks", "logs"])
@@ -167,13 +176,13 @@ def test_same_path_different_content_never_overwrites_pc(histories, tmp_path):
     with pytest.raises(ValueError, match="同名附件"):
         import_history(pc, archive, ["tasks", "logs"])
     assert target.read_text(encoding="utf-8") == "PC 原内容"
-    assert not (pc / "config/session/daily_history.db").exists()
+    assert not (pc / "config/session/task_history/task_history.db").exists()
 
 
 def test_unfinished_batch_waits_and_conflicting_category_does_not_block_others(histories, tmp_path):
     phone, pc, _, batch = histories
     archive = tmp_path / "history.zip"
-    with closing(sqlite3.connect(phone / "config/session/daily_history.db")) as conn, conn:
+    with closing(sqlite3.connect(phone / "config/session/task_history/task_history.db")) as conn, conn:
         conn.execute("UPDATE batch_runs SET status='running', finished_at='' WHERE batch_run_id=?", (batch.batch_run_id,))
     export_history(phone, archive, ["tasks", DEMO])
     outcome = import_history(pc, archive, ["tasks", DEMO])
@@ -227,11 +236,11 @@ def test_rpc_retry_and_cancel_do_not_import_partial_history(histories, monkeypat
     agent = Agent()
     with pytest.raises(ConnectionError):
         pull_history(agent, pc, ["tasks"])
-    assert not (pc / "config/session/daily_history.db").exists()
+    assert not (pc / "config/session/task_history/task_history.db").exists()
     agent.fail_chunk = False
     with pytest.raises(RuntimeError, match="取消"):
         pull_history(agent, pc, ["tasks"], cancelled=lambda: True)
-    assert not (pc / "config/session/daily_history.db").exists()
+    assert not (pc / "config/session/task_history/task_history.db").exists()
     assert pull_history(agent, pc, ["tasks"])["imported"]["tasks"] == 2
     assert pull_history(agent, pc, ["tasks"])["imported"]["tasks"] == 0
     # 模拟上次进程崩溃遗留的暂存目录：下一次 begin 应一并清掉
@@ -253,7 +262,7 @@ def test_running_task_is_skipped_while_transfer_continues(histories, monkeypatch
     running = TaskRunSession(
         username="手机用户", task_id="daily", task_name="运行中任务", task_scope="daily",
         params={}, source="ondevice",
-        repository=TaskHistoryRepository(phone / "config/session/daily_history.db"),
+        repository=TaskHistoryRepository(phone / "config/session/task_history/task_history.db"),
         started_at=datetime(2026, 1, 2), target_id="ondevice", target_kind="android",
         log_root=phone / "logs/daily")
     monkeypatch.setattr("lvjiang.runtime.ondevice.plugins.ensure_loaded", lambda: None)
@@ -269,7 +278,7 @@ def test_running_task_is_skipped_while_transfer_continues(histories, monkeypatch
 
     outcome = pull_history(Agent(), pc, ["tasks"])
     assert outcome["imported"]["tasks"] == 2
-    records = TaskHistoryRepository(pc / "config/session/daily_history.db").list_task_runs()
+    records = TaskHistoryRepository(pc / "config/session/task_history/task_history.db").list_task_runs()
     assert [r.task_run_id for r in records] == [task.task_run_id]
     assert running.task_run_id not in {r.task_run_id for r in records}
 
@@ -292,11 +301,11 @@ def test_plugin_attachment_prefixes_are_declared_by_channels(tmp_path):
 
 
 def test_plugin_channels_come_from_registered_plugins(monkeypatch):
-    """历史类别 = 宿主 tasks + 已装配插件声明的类别；重复 key 直接拒绝。"""
+    """历史类别全部来自已装配插件声明的类别；重复 key 直接拒绝。"""
     from lvjiang.core.history.transfer import history_channels
 
     use_plugin_host(monkeypatch, PluginHost())
-    assert list(history_channels()) == ["tasks"]
+    assert list(history_channels()) == []
     _use_demo_plugin(monkeypatch)
     assert list(history_channels()) == ["tasks", DEMO]
     host = use_plugin_host(monkeypatch, PluginHost())

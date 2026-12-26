@@ -176,10 +176,11 @@ def test_device_result_uses_pc_output_tree_and_relative_history(tmp_path, monkey
     from datetime import datetime
     from types import SimpleNamespace
 
+    from lvjiang.apps.task_history.core.repository import TaskHistoryRepository
     from lvjiang.core.history import daily as daily_history
 
     started = datetime(2026, 1, 31, 23, 59, 58)
-    repository = daily_history.TaskHistoryRepository(tmp_path / "history.db")
+    repository = TaskHistoryRepository(tmp_path / "history.db")
     monkeypatch.setattr("lvjiang.constants.PROJECT_ROOT", tmp_path)
     monkeypatch.setattr("lvjiang.constants.OUTPUT_DIR", tmp_path / "logs/output")
     session_type = daily_history.TaskRunSession

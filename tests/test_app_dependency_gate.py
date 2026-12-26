@@ -121,6 +121,17 @@ def test_generic_layers_do_not_import_plugin_namespace():
     )
 
 
+#: 随平台基础发行版内置的通用能力插件：
+#: - 导入门禁与插件 ID 字面量门禁仍对其 100% 生效（通用层不得 import 也不得硬编码插件 ID）；
+#: - 仅豁免其通用中文显示名（如「脚本编辑」「任务历史」）出现在宿主日志/提示文本中，
+#:   并允许平台级集成测试直接验证其与宿主契约的协同。
+PLATFORM_BUILTIN_PLUGIN_IDS = frozenset({
+    "script_editor",
+    "mobile_device",
+    "task_history",
+})
+
+
 @lru_cache(maxsize=1)
 def _plugin_terms() -> frozenset[str]:
     """内置插件自己声明出来的概念：插件 ID、显示名、注册的代码工作流 ID。"""
@@ -131,7 +142,9 @@ def _plugin_terms() -> frozenset[str]:
         manifest = discover_manifest(app_id)
         if manifest is None:
             continue
-        terms.update(term for term in (app_id, manifest.id, manifest.name) if term)
+        terms.update(term for term in (app_id, manifest.id) if term)
+        if app_id not in PLATFORM_BUILTIN_PLUGIN_IDS and manifest.name:
+            terms.add(manifest.name)
         terms.update(wf_id for wf_id, _ in manifest.core.workflows)
     return frozenset(terms)
 
@@ -242,7 +255,10 @@ def _plugin_references_in_test(source: str, app_ids: tuple[str, ...]) -> list[tu
 def test_framework_tests_do_not_depend_on_concrete_plugins():
     from lvjiang.runtime.plugins import builtin_app_ids
 
-    app_ids = builtin_app_ids()
+    app_ids = tuple(
+        app_id for app_id in builtin_app_ids()
+        if app_id not in PLATFORM_BUILTIN_PLUGIN_IDS
+    )
     if not app_ids:
         pytest.skip("没有随包内置插件，测试层门禁无对象可查")
     plugin_dirs = _plugin_test_dirs(app_ids)

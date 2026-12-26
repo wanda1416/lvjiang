@@ -1,0 +1,23 @@
+schema_version = 2
+id = "task_history"
+name = "任务历史"
+summary = "单任务与批量执行历史持久化、历史耗时估算、历史回传与查询窗口"
+version = "1.0.0"
+plugin_api = 2
+min_host_version = "0.16.3"
+environments = ["desktop", "headless", "ondevice"]
+
+[required_capabilities]
+tools_menu = 1
+menu_shortcuts = 1
+execution_history = 1
+
+[core.history]
+channels = [".runtime.assembly:history_channels"]
+
+[core.lifecycle]
+on_startup = [".runtime.assembly:on_startup"]
+on_shutdown = [".runtime.assembly:on_shutdown"]
+
+[ui]
+menu_builders = [".ui.menus:build_menu"]

@@ -10,7 +10,7 @@ from uuid import uuid4
 from loguru import logger
 
 from ...core.config.users import SessionManager
-from ...core.history.daily import TaskHistoryRepository, resolve_history_path
+from ...core.history.daily import get_task_history_repository, resolve_history_path
 from ...errors import log_failure
 from ..batch.config import load_batch_config, validate_unit_workflows
 from ..batch.run import (
@@ -392,7 +392,9 @@ def _run(worker):
 def recover_interrupted_history() -> None:
     """收口上次进程异常中断遗留在历史库中的 ``running`` 批量/任务记录。"""
     from datetime import datetime
-    repo = TaskHistoryRepository()
+    repo = get_task_history_repository()
+    if repo is None:
+        return
     for record in repo.list_batch_runs(target_kind="android", status="running"):
         if record.target_id != "ondevice":
             continue
@@ -410,7 +412,9 @@ def history(run_id: str = "") -> str:
         try:
             if not task_runner.is_running():
                 _recover_interrupted()
-            repo = TaskHistoryRepository()
+            repo = get_task_history_repository()
+            if repo is None:
+                return _json({"ok": False, "message": "任务历史插件未启用"})
             records = [r for r in repo.list_batch_runs(target_kind="android", limit=100) if r.target_id == "ondevice"]
             if not run_id:
                 return _json({"ok": True, "records": [asdict(r) for r in records]})

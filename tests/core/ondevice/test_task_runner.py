@@ -67,6 +67,16 @@ def _clean_state(monkeypatch, tmp_path):
     monkeypatch.setattr(task_runner, "_PAUSE_GATE", task_runner._PauseGate())
     task_runner._PAUSE_GATE.set()
     monkeypatch.setattr("lvjiang.core.history.daily.default_log_root", lambda: tmp_path / "logs")
+    from lvjiang.apps.task_history.core.repository import (
+        TaskHistoryRepository,
+        default_db_path,
+    )
+    from lvjiang.core.history.daily import (
+        register_task_history_backend,
+        unregister_task_history_backend,
+    )
+
+    register_task_history_backend(TaskHistoryRepository, default_db_path)
     from lvjiang import constants
     from lvjiang.core.config.interface import get_interface_store
     from lvjiang.core.users.document import User, save_user_metadata
@@ -82,6 +92,7 @@ def _clean_state(monkeypatch, tmp_path):
         "lvjiang.runtime.ondevice.a11y.is_ready", lambda: True, raising=False
     )
     yield
+    unregister_task_history_backend()
     if task_runner.is_running():
         task_runner.stop_task()
     if task_runner._STATE._thread is not None:
@@ -341,7 +352,8 @@ def test_successful_run_reaches_done(monkeypatch):
     assert any("请核对游戏内结果" in line for line in status["logs"])
     assert status["elapsed"] >= 0
     task_runner._STATE._thread.join(2)
-    from lvjiang.core.history.daily import TaskHistoryRepository, resolve_history_path
+    from lvjiang.apps.task_history.core.repository import TaskHistoryRepository
+    from lvjiang.core.history.daily import resolve_history_path
     record = TaskHistoryRepository().list_task_runs(source="ondevice")[0]
     assert record.status == "completed" and record.username == "tester"
     assert json.loads(resolve_history_path(record.result_path).read_text(encoding="utf-8")) == {"a": 1, "b": 2}
@@ -359,7 +371,7 @@ def test_initial_variables_reach_engine(monkeypatch):
 
     assert engine.variables == {"部位": "武器"}
     task_runner._STATE._thread.join(2)
-    from lvjiang.core.history.daily import TaskHistoryRepository
+    from lvjiang.apps.task_history.core.repository import TaskHistoryRepository
     assert TaskHistoryRepository().list_task_runs(source="ondevice")[0].params == {"部位": "武器"}
 
 
@@ -472,7 +484,7 @@ def test_failure_is_captured_as_failed(monkeypatch):
     assert "boom" in status["message"]
     assert any("boom" in line for line in status["logs"])
     task_runner._STATE._thread.join(2)
-    from lvjiang.core.history.daily import TaskHistoryRepository
+    from lvjiang.apps.task_history.core.repository import TaskHistoryRepository
     record = TaskHistoryRepository().list_task_runs(source="ondevice")[0]
     assert record.status == "failed" and "boom" in record.error_message
 
@@ -496,7 +508,7 @@ def test_stop_marks_stopped(monkeypatch):
     assert _wait_until(lambda: _status()["state"] == task_runner.STATE_STOPPED)
     assert "长任务" in _status()["message"]
     task_runner._STATE._thread.join(2)
-    from lvjiang.core.history.daily import TaskHistoryRepository
+    from lvjiang.apps.task_history.core.repository import TaskHistoryRepository
     assert TaskHistoryRepository().list_task_runs(source="ondevice")[0].status == "stopped"
 
 

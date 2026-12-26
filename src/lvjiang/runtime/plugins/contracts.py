@@ -31,6 +31,7 @@ HOST_CAPABILITY_SPECS: dict[str, HostCapabilitySpec] = {
     "config_raw_write": HostCapabilitySpec("config_raw_write", 1, "0.16.3"),
     "tools_menu": HostCapabilitySpec("tools_menu", 1, "0.16.3"),
     "menu_shortcuts": HostCapabilitySpec("menu_shortcuts", 1, "0.16.3"),
+    "execution_history": HostCapabilitySpec("execution_history", 1, "0.16.3"),
 }
 
 #: 当前宿主默认能力版本映射，供清单兼容性校验与 ``ctx.supports(cap, min_version=...)`` 使用。

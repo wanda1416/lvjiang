@@ -4,10 +4,12 @@ from datetime import datetime
 
 from loguru import logger
 
-from lvjiang.core.history.daily import (
+from lvjiang.apps.task_history.core.repository import (
     CURRENT_SCHEMA_VERSION,
-    BatchRunSession,
     TaskHistoryRepository,
+)
+from lvjiang.core.history.daily import (
+    BatchRunSession,
     TaskRunSession,
 )
 

@@ -15,6 +15,8 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from lvjiang.apps.script_editor.ui.record_dialog import ScriptRecordDialog
+from lvjiang.apps.script_editor.ui.workbench import DebugPanel
 from lvjiang.core.access import acquire_user, authorize_held_user, user_execution
 from lvjiang.core.android.agent import AgentInput
 from lvjiang.runtime.batch.scheduler import BatchScheduler
@@ -29,8 +31,6 @@ from lvjiang.ui.main.execution_targets import (
 from lvjiang.ui.main.run_control import RunControlMixin
 from lvjiang.ui.main.window_ops import WindowOpsMixin
 from lvjiang.ui.scene_editor.script_ops import ScriptOpsMixin
-from lvjiang.apps.script_editor.ui.record_dialog import ScriptRecordDialog
-from lvjiang.apps.script_editor.ui.workbench import DebugPanel
 
 
 class _RunHost(QWidget, RunControlMixin, WindowOpsMixin):

@@ -132,7 +132,10 @@ def _recv_exact(sock: socket.socket, n: int) -> bytes:
     chunks: list[bytes] = []
     remaining = n
     while remaining > 0:
-        chunk = sock.recv(min(remaining, 1 << 20))
+        try:
+            chunk = sock.recv(min(remaining, 1 << 20))
+        except (ConnectionResetError, ConnectionAbortedError) as e:
+            raise AgentTransportError("连接被设备端关闭") from e
         if not chunk:
             raise AgentTransportError("连接被设备端关闭")
         chunks.append(chunk)
@@ -608,6 +611,8 @@ class AgentClient:
             return
         try:
             peek = sock.recv(1, socket.MSG_PEEK)
+        except (ConnectionResetError, ConnectionAbortedError) as e:
+            raise AgentTransportError(f"{op}: 连接被设备端关闭", request_sent=False) from e
         except OSError as e:
             raise AgentTransportError(f"{op}: {e}", request_sent=False) from e
         if peek == b"":
@@ -622,6 +627,8 @@ class AgentClient:
         payload = encode_request(op, **params)
         try:
             sock.sendall(payload)
+        except (ConnectionResetError, ConnectionAbortedError) as e:
+            raise AgentTransportError(f"{op}: 连接被设备端关闭", request_sent=False) from e
         except OSError as e:
             raise AgentTransportError(f"{op}: {e}", request_sent=False) from e
         try:

@@ -19,7 +19,6 @@ from lvjiang.core.config.resolver import LAYER_LOCAL, LAYER_SYSTEM, ConfigResolv
 from lvjiang.runtime.plugins.bundle import parse_plugin_index, select_plugin_release
 from lvjiang.runtime.plugins.contracts import (
     DEFAULT_HOST_CAPABILITY_VERSIONS,
-    PluginManifest,
 )
 from lvjiang.runtime.plugins.host import PluginHost
 from lvjiang.runtime.plugins.loader import load_core_plugins, plan_plugins

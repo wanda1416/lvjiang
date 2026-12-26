@@ -2,8 +2,8 @@
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from lvjiang.core.android import offline as transfer
 from lvjiang.apps.mobile_device.ui import offline
+from lvjiang.core.android import offline as transfer
 
 
 def test_sync_is_disabled_but_existing_task_controls_remain_available(qapp, monkeypatch):
@@ -100,7 +100,19 @@ def test_sync_scope_is_independent_of_remote_user_and_task_choices(qapp, monkeyp
 
 
 def test_history_choices_are_device_specific_and_independent_of_downstream(qapp, monkeypatch, tmp_path):
+    from lvjiang.apps.task_history.runtime.assembly import (
+        history_channels as task_history_channels,
+    )
     from lvjiang.core.config import interface
+    from lvjiang.runtime.plugins import PluginHost
+    from tests.fake_plugin import register_fake_plugin, use_plugin_host
+
+    host = use_plugin_host(monkeypatch, PluginHost())
+    register_fake_plugin(
+        host,
+        plugin_id="task_history",
+        configure_core=lambda ctx: ctx.history.add_channels(task_history_channels),
+    )
     interface.reset_interface_store()
     monkeypatch.setattr(offline, "has_feature", lambda _: False)
     monkeypatch.setattr(offline, "load_layout_entries", dict)

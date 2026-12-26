@@ -12,9 +12,9 @@ import threading
 from PyQt6 import sip
 from PyQt6.QtWidgets import QMainWindow
 
+from lvjiang.apps.mobile_device.ui import dialog as mobile_mod
 from lvjiang.core.updates import announcement as ann
 from lvjiang.ui.async_ops import active_worker_count
-from lvjiang.apps.mobile_device.ui import dialog as mobile_mod
 from lvjiang.ui.notices import about_dialog as about_mod
 from lvjiang.ui.notices import announcement_dialog as ann_mod
 from lvjiang.ui.notices import my_feedback_dialog as fb_mod

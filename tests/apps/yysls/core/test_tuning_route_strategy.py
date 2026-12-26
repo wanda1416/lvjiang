@@ -1029,3 +1029,32 @@ def test_auto_tuning_navigation_asks_confirm_instead_of_pause(monkeypatch):
     assert routes.enter_equip() is False
     assert routes.enter_tune_detail() is False
     assert interactions == ["confirm", "confirm"]
+
+
+def test_parse_stone_stock_and_cost():
+    assert TuningResetter.parse_stone_stock_and_cost("23/1") == (23, 1)
+    assert TuningResetter.parse_stone_stock_and_cost("0／2") == (0, 2)
+    assert TuningResetter.parse_stone_stock_and_cost("持有 5") == (5, None)
+    assert TuningResetter.parse_stone_stock("23/1") == 23
+
+
+def test_select_reset_stone_uses_parsed_denominator_cost():
+    """分母若读出大于 spec.cost 的消耗（如 3/4），应按实际分母 4 判定不足。"""
+    from lvjiang.apps.yysls.core.tuning_rules.models import TuneBehavior
+
+    wf = _reset_wf(
+        reset_zhuanlv_info="3/4",
+        checked_regions=("reset_zhuanlv_check",),
+    )
+    cfg = TuneBehavior(
+        reset_enabled=True,
+        reset_allow_chuanlv=False,
+        reset_allow_zhuanlv=True,
+        reset_zhuanlv_min_count=0,
+    )
+    resetter = TuningResetter(wf, DesktopTuningRouteStrategy(wf))
+    result = resetter.try_reset_tune(cfg, resets_used=0, why="测试分母消耗")
+    assert isinstance(result, tuple)
+    outcome, message = result
+    assert outcome == RESET_MATERIAL_SHORTAGE
+    assert "3<4" in message

@@ -393,7 +393,7 @@ class TuningResetter:
             info_text = wf.ocr_scene(wf.TUNE_SCENE, [spec.info_region]).get(
                 spec.info_region, ""
             ) or ""
-            held = self.parse_stone_stock(info_text)
+            held, parsed_cost = self.parse_stone_stock_and_cost(info_text)
             if held is None:
                 if allow_unreadable:
                     logger.info(
@@ -412,7 +412,8 @@ class TuningResetter:
                 reasons.append(f"{spec.label}数量未读出")
                 continue
 
-            required = max(spec.cost, min_keep)
+            cost = parsed_cost if (parsed_cost is not None and parsed_cost > 0) else spec.cost
+            required = max(cost, min_keep)
             if held < required:
                 logger.info(
                     "  {} 数量不足或触发保护线（持有 {} < 要求 {}），跳过",
@@ -444,11 +445,11 @@ class TuningResetter:
     def _verify_confirm_dialog_stone(
         self, expected: _ResetStoneSpec,
     ) -> tuple[str, str] | None:
-        """二次确认弹窗硬校验：确认弹窗文字消耗的重置石与预期一致。
+        """二次确认弹窗校验：主要拦截「缺少 / 前往获取」缺料弹窗。
 
-        仅当弹窗文字明确读出消耗物名称且与预期不符时立即点取消并中止，
-        杜绝因点击未生效而误耗转律石；若弹窗文字为空（例如弹出安全锁），
-        交由后续 scan_and_confirm 人工介入分支处理。
+        正常二次确认弹窗当前不含石名；若文本中出现石名且与预期不符，
+        仍做兜底取消并中止，防止误耗非预期重置石。若弹窗文字为空（例如
+        弹出安全锁），交由后续 scan_and_confirm 人工介入分支处理。
         """
         wf = self._wf
         label_text = wf.ocr_scene(wf.CONTROL_SCENE, ["label"]).get(
@@ -468,9 +469,6 @@ class TuningResetter:
                 RESET_MATERIAL_SHORTAGE,
                 tr("重置材料不足（弹窗提示缺少材料），已取消重置"),
             )
-        actual_key: str | None = None
-        if not label_text:
-            return None
         actual_key: str | None = None
         if "转律石" in label_text:
             actual_key = "zhuanlv"
@@ -503,12 +501,18 @@ class TuningResetter:
         )
         return None
     @staticmethod
-    def parse_stone_stock(text: str) -> int | None:
+    def parse_stone_stock_and_cost(text: str) -> tuple[int | None, int | None]:
         """解析新赛季重置石角标「持有/消耗」（如 '23/1'、'0/2'）；兼容旧「持有 N」。"""
-        match = re.search(r"(\d+)\s*[/／]\s*\d+", text)
+        match = re.search(r"(\d+)\s*[/／]\s*(\d+)", text)
         if match:
-            return int(match.group(1))
-        return TuningResetter.parse_material_count(text)
+            return int(match.group(1)), int(match.group(2))
+        return TuningResetter.parse_material_count(text), None
+
+    @staticmethod
+    def parse_stone_stock(text: str) -> int | None:
+        """解析新赛季重置石角标「持有/消耗」中的持有数量；兼容旧「持有 N」。"""
+        held, _cost = TuningResetter.parse_stone_stock_and_cost(text)
+        return held
 
     @staticmethod
     def parse_material_count(text: str) -> int | None:

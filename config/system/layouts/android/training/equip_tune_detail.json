@@ -1,5 +1,5 @@
 {
-  "content_version": 1,
+  "content_version": 2,
   "regions": [
     {
       "key": "back",
@@ -152,8 +152,8 @@
       "key": "reset_zhuanlv_info",
       "x_ratio": 0.718,
       "y_ratio": 0.715,
-      "w_ratio": 0.039,
-      "h_ratio": 0.038
+      "w_ratio": 0.045,
+      "h_ratio": 0.039
     },
     {
       "key": "reset_chuanlv_check",
@@ -166,8 +166,8 @@
       "key": "reset_chuanlv_info",
       "x_ratio": 0.835,
       "y_ratio": 0.715,
-      "w_ratio": 0.039,
-      "h_ratio": 0.038
+      "w_ratio": 0.045,
+      "h_ratio": 0.039
     }
   ],
   "panels": [

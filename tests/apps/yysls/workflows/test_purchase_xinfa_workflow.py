@@ -167,3 +167,74 @@ def test_weekly_stock_is_scanned_before_and_after_purchase_loop():
     assert len(sync_calls) == 2
     assert len(loops) == 1
     assert sum(isinstance(node, Break) for node in _walk(loops[0].body)) == 2
+
+
+@pytest.mark.parametrize(
+    ("cap", "bought", "expected_status"),
+    [
+        (680, 600, "success"),
+        (680, 680, "skipped"),
+        (720, 680, "success"),
+        (720, 720, "skipped"),
+        (0, 600, "success"),
+        (0, 680, "skipped"),
+    ],
+)
+def test_check_xinfa_batch_uses_profile_cap_with_680_fallback(
+    monkeypatch, cap, bought, expected_status,
+):
+    program = parse_file(_WORKFLOW)
+    engine = make_engine(run_env="desktop")
+    engine._procs = dict(program.procs)
+    engine._procs.update(parse_text(
+        'def declare_profiles($keys)\nreturn 0\nend\n',
+    ).procs)
+    monkeypatch.setitem(_FUNCTION_REGISTRY, "profile_cap", lambda key: cap)
+    monkeypatch.setitem(_FUNCTION_REGISTRY, "profile_get", lambda key: bought)
+
+    with pytest.raises(_ReturnSignal) as returned:
+        engine._exec_body(program.procs["check_xinfa_batch"].body)
+    assert returned.value.value["status"] == expected_status
+
+
+@pytest.mark.parametrize(("cap", "expected_total"), [(720, 720), (0, 680)])
+def test_purchase_xinfa_passes_resolved_cap_to_sync_weekly_remaining(
+    monkeypatch, cap, expected_total,
+):
+    program = parse_file(_WORKFLOW)
+    engine = make_engine(run_env="desktop")
+    engine.variables["open_bag_xinfa"] = False
+    engine._procs = dict(program.procs)
+    engine._procs.update(parse_file(wf_path("subcall/result_records")).procs)
+    seen_totals: list[int] = []
+    monkeypatch.setitem(
+        _FUNCTION_REGISTRY,
+        "_record_total",
+        lambda total: seen_totals.append(int(total)) or 0,
+    )
+    engine._procs.update(parse_text(
+        'def declare_profiles($keys)\nreturn 0\nend\n'
+        'def nav_main_to_menu()\nreturn 0\nend\n'
+        'def sync_weekly_remaining($raw, $key, $last, $total, $label, $source)\n'
+        'eval _record_total($total)\n'
+        'return 0\nend\n',
+    ).procs)
+    monkeypatch.setitem(_FUNCTION_REGISTRY, "profile_cap", lambda key: cap)
+    monkeypatch.setitem(_FUNCTION_REGISTRY, "profile_get", lambda key: 0)
+
+    def scan(node):
+        key = node.fields[0].value
+        engine.variables[node.target.name] = {
+            "peiyang": "培养",
+            "exchange": "置换",
+            "stock_of_week": {"stock_of_week": f"{expected_total}/{expected_total}"},
+        }.get(key, "")
+
+    monkeypatch.setattr(engine, "_exec_scan", scan)
+    monkeypatch.setattr(engine, "_exec_click", lambda node: None)
+    monkeypatch.setattr(engine, "_exec_wait", lambda node: None)
+
+    with pytest.raises(_ReturnSignal) as returned:
+        engine._exec_body(program.body)
+    assert returned.value.value == 0
+    assert seen_totals == [expected_total, expected_total]

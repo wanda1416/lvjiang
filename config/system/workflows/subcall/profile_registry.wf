@@ -70,7 +70,7 @@ def declare_profiles($keys)
             "model": "quota",
             "definition": {
                 "label": "心法心得本周",
-                "cap": 600,
+                "cap": 680,
                 "period": "week",
                 "reset_time": "05:00",
                 "increment_only": true,

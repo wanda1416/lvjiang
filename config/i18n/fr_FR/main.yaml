@@ -75,7 +75,6 @@
   "当前有 {count} 个工作流正在运行，关闭程序将停止任务并等待安全退出。\n确定要退出吗？": "{count} workflows sont en cours d'exécution ; fermer le programme les arrêtera et attendra une fermeture sûre.\nVoulez-vous vraiment quitter ?"
   "当前正在使用方案，如需手动调整请先切换为「自定义」": "Un profil de connexion est actif ; passez d'abord sur « Personnalisé » pour modifier manuellement"
   "当前目标": "Cible actuelle"
-  "律匠 - 通用视觉 RPA 引擎": "LvJiang - Moteur RPA visuel polyvalent"
   "扫描窗口": "Analyser les fenêtres"
   "扫描设备": "Analyser les appareils"
   "批量": "Lots"

@@ -317,6 +317,7 @@ class OptimalComboPage(QWidget):
 
     #: 搜索结果变化（完成或清空），供对话框写入按用户+方案隔离的缓存
     results_changed = pyqtSignal(list)
+    _has_rating_provider: bool = True
 
     def __init__(
         self,

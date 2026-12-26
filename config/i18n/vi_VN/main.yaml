@@ -75,7 +75,6 @@
   "当前有 {count} 个工作流正在运行，关闭程序将停止任务并等待安全退出。\n确定要退出吗？": "Hiện có {count} quy trình đang chạy; đóng chương trình sẽ dừng tác vụ và chờ thoát an toàn.\nBạn có chắc muốn thoát không?"
   "当前正在使用方案，如需手动调整请先切换为「自定义」": "Đang sử dụng cấu hình mẫu; để chỉnh thủ công vui lòng chuyển sang \"Tùy chỉnh\" trước"
   "当前目标": "Mục tiêu hiện tại"
-  "律匠 - 通用视觉 RPA 引擎": "LvJiang - Công cụ RPA thị giác đa năng"
   "扫描窗口": "Quét cửa sổ"
   "扫描设备": "Quét thiết bị"
   "批量": "Hàng loạt"

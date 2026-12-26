@@ -133,3 +133,5 @@ plugins_ui:
   "切换分支失败：{err}": "Chuyển nhánh thất bại: {err}"
   "已将仓库 {repo} 切换到分支「{branch}」（{sha}），发现 {count} 个插件。": "Đã chuyển kho {repo} sang nhánh \"{branch}\" ({sha}); tìm thấy {count} plugin."
   "额外 Python 依赖：{deps}": "Phụ thuộc Python bổ sung: {deps}"
+  "已由其他 Git 仓库安装 v{ver}": "Đã cài từ kho Git khác v{ver}"
+  "插件「{pid}」当前已由其他 Git 仓库安装。\n\n是否改用此仓库中的版本覆盖它？": "Plugin \"{pid}\" hiện đang được cài từ kho Git khác.\n\nGhi đè bằng phiên bản từ kho này?"

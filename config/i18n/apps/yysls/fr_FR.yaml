@@ -1399,7 +1399,6 @@ auto_strings:
   "当前阶段：等待下一件装备": "Étape actuelle : En attente de l'équipement suivant"
   "当前阶段：等待开始": "Étape actuelle : En attente du démarrage"
   "当前阶段：重置调律 — 重置完成，按新装备继续调律": "Étape actuelle : Réinitialisation — terminée, poursuite de l'accordage comme nouvel équipement"
-  "律匠 - 燕云十六声装备调律工具": "LvJiang - Outil d'accordage d'équipement Where Winds Meet"
   "御": "Défense"
   "徵": "Zhi"
   "必须同时绑定主武学和副武学": "L'art principal et l'art secondaire doivent tous deux être associés"
@@ -2710,3 +2709,4 @@ linger:
   "记录": "Enregistrement"
   "当前默认；右键勾选后点「设为默认」可切换": "Cochez puis utilisez « Définir par défaut »"
   "基础属性名称不能以 {prefix} 开头": "Le nom des attributs de base ne peut pas commencer par {prefix}"
+  "未安装燕云调律插件": "Le plugin d'accordage Where Winds Meet n'est pas installé"

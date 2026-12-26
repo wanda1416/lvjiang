@@ -1399,7 +1399,6 @@ auto_strings:
   "当前阶段：等待下一件装备": "Aktuelle Phase: Wartet auf nächste Ausrüstung"
   "当前阶段：等待开始": "Aktuelle Phase: Wartet auf Start"
   "当前阶段：重置调律 — 重置完成，按新装备继续调律": "Aktuelle Phase: Zurücksetzen — Zurücksetzung fertig, Abstimmung wird als neue Ausrüstung fortgesetzt"
-  "律匠 - 燕云十六声装备调律工具": "LvJiang - Where Winds Meet Ausrüstungs-Abstimmungstool"
   "御": "Abwehr"
   "徵": "Zhi"
   "必须同时绑定主武学和副武学": "Sowohl Haupt- als auch Neben-Kampfkunst müssen gebunden sein"
@@ -2710,3 +2709,4 @@ linger:
   "记录": "Eintrag"
   "当前默认；右键勾选后点「设为默认」可切换": "Erst markieren, dann „Als Standard festlegen“ nutzen"
   "基础属性名称不能以 {prefix} 开头": "Der Name der Basiswerte darf nicht mit {prefix} beginnen"
+  "未安装燕云调律插件": "Where Winds Meet Abstimmungs-Plugin ist nicht installiert"

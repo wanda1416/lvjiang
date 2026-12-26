@@ -17,7 +17,9 @@ from lvjiang.apps.yysls_tuning.core.tuning_history.models import (
     TuningEquipmentResult,
     TuningRunSummary,
 )
-from lvjiang.apps.yysls_tuning.core.tuning_history.repository import TuningHistoryRepository
+from lvjiang.apps.yysls_tuning.core.tuning_history.repository import (
+    TuningHistoryRepository,
+)
 from lvjiang.core.history.daily import (
     BatchRunSession,
     TaskRunSession,
@@ -30,7 +32,11 @@ from tests.fake_plugin import use_plugin_host
 @pytest.fixture
 def histories(tmp_path, monkeypatch):
     host = use_plugin_host(monkeypatch, PluginHost())
-    plan = plan_plugins(["task_history", "yysls"], explicit_specs=["task_history", "yysls"], host=host)
+    plan = plan_plugins(
+        ["task_history", "yysls", "yysls_tuning"],
+        explicit_specs=["task_history", "yysls", "yysls_tuning"],
+        host=host,
+    )
     load_core_plugins(plan, host=host)
     phone = tmp_path / "phone"
     pc = tmp_path / "pc"
@@ -135,7 +141,11 @@ def test_tuning_channel_declares_its_attachment_prefix(tmp_path):
 def test_plugin_manifest_exposes_tuning_history_channel():
     """插件通过 plugin.toml [core.history] 声明调律历史类别。"""
     host = PluginHost()
-    plan = plan_plugins(["yysls"], explicit_specs=["yysls"], host=host)
+    plan = plan_plugins(
+        ["yysls", "yysls_tuning"],
+        explicit_specs=["yysls", "yysls_tuning"],
+        host=host,
+    )
     load_core_plugins(plan, host=host)
     channels = [ch for factory in host.history_channel_factories() for ch in factory()]
     assert [channel.key for channel in channels] == ["yysls.tuning"]

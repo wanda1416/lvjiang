@@ -133,3 +133,5 @@ plugins_ui:
   "切换分支失败：{err}": "Branch switch failed: {err}"
   "已将仓库 {repo} 切换到分支「{branch}」（{sha}），发现 {count} 个插件。": "Switched repository {repo} to branch \"{branch}\" ({sha}); found {count} plugin(s)."
   "额外 Python 依赖：{deps}": "Extra Python dependencies: {deps}"
+  "已由其他 Git 仓库安装 v{ver}": "Installed from another Git repository v{ver}"
+  "插件「{pid}」当前已由其他 Git 仓库安装。\n\n是否改用此仓库中的版本覆盖它？": "Plugin \"{pid}\" is currently installed from another Git repository.\n\nOverwrite it with the version from this repository?"

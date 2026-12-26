@@ -496,7 +496,6 @@
   "当前有 {count} 个工作流正在运行，关闭程序将停止任务并等待安全退出。\n确定要退出吗？": "{count} workflows are running; closing will stop them and wait for a safe exit.\nAre you sure you want to quit?"
   "当前正在使用方案，如需手动调整请先切换为「自定义」": "A plan is in use; switch to \"Custom\" first to adjust these manually"
   "当前目标": "Current Target"
-  "律匠 - 通用视觉 RPA 引擎": "LvJiang - General-purpose Visual RPA Engine"
   "扫描窗口": "Scan Windows"
   "扫描设备": "Scan Devices"
   "批量": "Batch"

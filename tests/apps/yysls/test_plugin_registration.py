@@ -12,4 +12,4 @@ def test_builtin_app_does_not_include_optional_gather():
     assert manifest is not None
     workflow_ids = {wf_id for wf_id, _ in manifest.core.workflows}
     assert "auto_gather" not in workflow_ids
-    assert [tab.label for tab in manifest.ui.left_tabs] == ["调律"]
+    assert manifest.ui.left_tabs == ()

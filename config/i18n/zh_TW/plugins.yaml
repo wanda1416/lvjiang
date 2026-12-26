@@ -133,3 +133,5 @@ plugins_ui:
   "切换分支失败：{err}": "切換分支失敗：{err}"
   "已将仓库 {repo} 切换到分支「{branch}」（{sha}），发现 {count} 个插件。": "已將倉庫 {repo} 切換到分支「{branch}」（{sha}），發現 {count} 個外掛。"
   "额外 Python 依赖：{deps}": "額外 Python 依賴：{deps}"
+  "已由其他 Git 仓库安装 v{ver}": "已由其他 Git 倉庫安裝 v{ver}"
+  "插件「{pid}」当前已由其他 Git 仓库安装。\n\n是否改用此仓库中的版本覆盖它？": "外掛「{pid}」目前已由其他 Git 倉庫安裝。\n\n是否改用此倉庫中的版本覆蓋它？"

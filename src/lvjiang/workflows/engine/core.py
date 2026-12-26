@@ -1663,10 +1663,10 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
         """
         if not self._stop_check():
             return False
-        from ...core.android.agent import AgentTransportError
-        from ...core.android.device import AdbConnectionError
-
-        return isinstance(exc, (AgentTransportError, AdbConnectionError))
+        return any(
+            cls.__name__ in {"AgentTransportError", "AdbConnectionError"}
+            for cls in type(exc).__mro__
+        )
 
     # ─── 语句执行 ──────────────────────────────────────────
 

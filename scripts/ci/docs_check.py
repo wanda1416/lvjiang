@@ -47,7 +47,7 @@ SKIP_PREFIX = ("http://", "https://", "mailto:", "#")
 #: 编号顶层目录：其直接子目录与非 README 文件名必须以数字开头（NN- 或日期前缀），
 #: 50-releases 顶层例外允许版本号（v<数字>）排序。
 NUMBERED_TOP_DIRS = ("00-meta", "10-domain", "20-plans", "30-design", "40-reference",
-                     "50-releases", "60-guide", "70-agent", "80-history")
+                     "50-releases", "60-guide", "70-agent", "80-history", "90-plugins")
 VERSION_PREFIX = re.compile(r"^v\d")
 
 

@@ -59,7 +59,7 @@ list_docs/search_docs 可按 category 筛选，清单带标题、分类、路径
 源码、需求/开发文档、私人配置不会因正文引用而扩大读取范围。安装升级只清理
 四个官方文档子目录与旧 agent 目录，不清用户 local/session。
 
-发行文档收录范围的唯一来源见 [插件契约](../../../40-reference/03-contracts/01-plugin-assembly.md)。
+发行文档收录范围的唯一来源见 [插件契约](../../../90-plugins/02-manifest-and-hooks.md)。
 
 ## 生成结果与执行闭环
 

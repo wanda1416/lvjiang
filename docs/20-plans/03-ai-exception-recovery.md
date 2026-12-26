@@ -48,7 +48,7 @@
 - [AI 设置页与请求取消](../../src/lvjiang/ui/settings/ai.py)。
 - [截图后端](../../src/lvjiang/core/input/capture_base.py)、[输入后端](../../src/lvjiang/core/input/base.py)。
 - [运行上下文与目标占用](../../src/lvjiang/ui/main/execution_runs.py)。
-- [插件装配](../40-reference/03-contracts/01-plugin-assembly.md)。
+- [插件装配](../90-plugins/02-manifest-and-hooks.md)。
 
 ## 3. 恢复语义：不是一句“处理完毕”就续跑
 

@@ -17,7 +17,7 @@
   <img alt="License" src="https://img.shields.io/badge/License-PolyForm_Noncommercial_1.0.0-0099cc">
 </p>
 
-> 📖 **用户手册**：[快速开始](docs/60-guide/04-desktop/01-quick-start.md) | [目录](docs/60-guide/README.md)
+> 📖 **快速入口**：[快速开始](docs/60-guide/04-desktop/01-quick-start.md) | [用户手册](docs/60-guide/README.md) | [🧩 插件中心与挂载点速查](docs/90-plugins/README.md) | [插件开发指南](docs/90-plugins/01-development-guide.md)
 
 ---
 
@@ -56,6 +56,18 @@
 
 ---
 
+## 🧩 插件模式（Plugins 架构）
+
+律匠以 **「通用视觉 RPA 引擎 + 插件」** 为核心形态：宿主负责截图、OCR、输入、场景/布局、DSL 引擎、同步与通用 GUI，**不写死任何具体游戏或垂直工具逻辑**；所有业务能力均通过根目录的 `plugin.toml` 声明并按「配置策略 → 核心能力（零 Qt）→ 桌面 UI」三阶段挂载到 `PluginHost`。
+
+- **三级发现与按需加载**：支持内置插件（`src/lvjiang/apps/<name>/`）、外置默认目录与压缩包/受管槽位（`plugins/<name>/`、`<name>.zip`、`plugins/installed/`），以及任意本地路径显式挂载（`-reg name@path`）。
+- **图形化插件管理**：主窗口「插件管理」支持「已安装」「插件中心（Public / Member 分层）」与「第三方 Git 仓库（支持分支切换与静态扫描）」，新下载插件默认不启用，由用户勾选生效。
+- **清晰的版本与能力门禁**：统一以宿主 **`0.16.2`**（`plugin_api = 2`）作为插件基线；**`0.16.3`** 开发预览版新增配置/脚本双管线变更监听（`asset_mutation`）、配置层安全直写（`config_raw_write`）与「工具」菜单稳定标识（`tools_menu`），插件可通过 `min_host_version` 与 `[required_capabilities]` 声明强依赖。
+
+> 完整挂载点与最低宿主版本速查表、开发指南及分发规范见 **[`docs/90-plugins/`](docs/90-plugins/README.md)**（[开发指南](docs/90-plugins/01-development-guide.md) · [清单与挂载点契约](docs/90-plugins/02-manifest-and-hooks.md) · [分发与第三方 Git 源](docs/90-plugins/03-distribution-and-git.md)）。
+
+---
+
 ## 🧱 技术架构
 
 ```
@@ -82,12 +94,13 @@ PC 端或手机端执行操作
 | 匿名统计 | `src/lvjiang/core/telemetry/` | 匿名调律数据收集、字段白名单校验与传输 |
 | 国际化 | `src/lvjiang/i18n/`、`config/i18n/` | `tr()` 运行时翻译、12 种语言表与 Qt 标准对话框翻译装载 |
 | 界面 | `src/lvjiang/ui/` | PyQt6 通用主窗口、场景编辑器、识别测试、脚本工作台、批量、移动设备、账户与运行控制 |
-| 插件 | `src/lvjiang/apps/<name>/` | 游戏/场景专属插件（识别器、工作流、UI Tab） |
+| 插件宿主 | `src/lvjiang/runtime/plugins/` | `plugin.toml` 清单解析、版本与能力门禁（`0.16.2` 基线 / `0.16.3` 预览）、三阶段装配容器 `PluginHost` 与第三方 Git 源 |
+| 插件 | `src/lvjiang/apps/<name>/`、`plugins/<name>/` | 内置与外置插件（按 `plugin.toml` 挂载识别器、工作流、配置策略、变更钩子与 UI Tab/菜单） |
 | 燕云插件 | `src/lvjiang/apps/yysls/` | 装备管理、评分、调律、材料识别、毕业率、出装搭配、智能调律、专属 UI（config/ + core/ + workflows/ + sync/ + ui/） |
 | 燕云剧情插件 | `src/lvjiang/apps/yysls_story/` | 剧情选项文案库匹配、`story_*` 内置函数与文案编辑对话框（依赖 yysls，入口在「燕云」菜单） |
 | 设备端 | `src/lvjiang/runtime/ondevice/`、`android/` | 安卓独立执行端：无障碍截图/手势桥接、rapidocr 设备端适配、Kotlin 宿主工程 |
 
-更多细节见 [架构文档](docs/30-design/01-architecture/README.md) 与 [DSL 语法文档](docs/40-reference/02-dsl/README.md)。
+更多细节见 [插件中心](docs/90-plugins/README.md)、[架构文档](docs/30-design/01-architecture/README.md) 与 [DSL 语法文档](docs/40-reference/02-dsl/README.md)。
 
 ---
 
@@ -139,6 +152,10 @@ lvjiang/
 │   │   ├── builtins/          # 通用内置函数（算术 / 字符串 / 系统）
 │   │   └── implementations/   # 插件级工作流实现（背包遍历 / 调律）
 │   ├── i18n/                  # 国际化运行时
+│   ├── runtime/               # 运行期宿主与编排
+│   │   ├── plugins/           # 插件系统宿主：plugin.toml 解析、能力版本门禁、PluginHost、Git 源与分发索引
+│   │   ├── ondevice/          # 设备端运行桥接与离线包同步
+│   │   └── task_cli.py        # 命令行 list / exec 入口
 │   ├── ui/                    # PyQt6 通用图形界面
 │   │   ├── scene_editor/      # 场景编辑器（坐标标注 / 区域绘制）
 │   │   ├── reference/         # 参考图库管理 UI
@@ -153,8 +170,7 @@ lvjiang/
 │   │   ├── profile/           # 用户 / 档案 UI
 │   │   ├── ocr/               # 图像识别对话框与画布
 │   │   └── notices/           # 公告 / 更新 / 关于 / 反馈
-│   └── apps/                  # 插件注册表
-│       ├── base.py            # AppHooks 数据类
+│   └── apps/                  # 内置插件（各插件均以根目录 plugin.toml 声明挂载点）
 │       ├── yysls/             # 燕云十六声插件
 │           ├── config/        # 配置管理（manager / profile / 毕业率会话 / 玩法）
 │           ├── core/          # 核心业务逻辑
@@ -183,6 +199,7 @@ lvjiang/
 │               ├── tune_settings/ # 调律规则编辑面板
 │               └── tuning/        # 调律管理、实时总览与历史详情
 │   └── yysls_story/            # 燕云剧情插件（依赖 yysls：剧情文案库匹配 / 内置函数 / 编辑对话框）
+├── plugins/                   # 外置插件目录（独立检出 / .zip / installed/ 受管槽位，公开仓库不含）
 ├── android/                   # 安卓独立执行端（Kotlin + Chaquopy 宿主工程）
 ├── config/
 │   ├── system/                # 随版本发布的配置（在线配置与激活内容也安装到此）
@@ -367,6 +384,7 @@ python -m mypy
 |------|------|
 | [`PRIVACY.md`](PRIVACY.md) | 隐私说明：联网行为、账户同步、匿名调律数据收集发出什么/不发出什么 |
 | [`docs/`](docs/README.md) | 完整文档中心与按读者导航 |
+| [`docs/90-plugins/`](docs/90-plugins/README.md) | **插件中心**：宿主挂载点与最低支持版本速查（`0.16.2` / `0.16.3`）、开发指南、装配契约与分发/Git 源 |
 | [`docs/50-releases/`](docs/50-releases/README.md) | 发布记录与版本说明 |
 | [`docs/60-guide/`](docs/60-guide/README.md) | 用户指南：连接、配置、运行、毕业率与手机端 |
 | [`docs/70-agent/`](docs/70-agent/README.md) | 外部 Agent 接入、发现与业务操作契约 |

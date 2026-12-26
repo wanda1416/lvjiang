@@ -5,20 +5,20 @@ from unittest.mock import MagicMock, call
 
 from loguru import logger
 
-from lvjiang.apps.yysls.core.tuning_history.models import (
+from lvjiang.apps.yysls_tuning.core.tuning_history.models import (
     RESET_COOLDOWN,
     RESET_COUNT_UNREADABLE,
     RESET_FAILED,
     RESET_MATERIAL_SHORTAGE,
 )
-from lvjiang.apps.yysls.workflows.implementations.tuning.recycler import (
+from lvjiang.apps.yysls_tuning.workflows.implementations.tuning.recycler import (
     RecycleOutcome,
     TuningRecycler,
 )
-from lvjiang.apps.yysls.workflows.implementations.tuning.resetter import (
+from lvjiang.apps.yysls_tuning.workflows.implementations.tuning.resetter import (
     TuningResetter,
 )
-from lvjiang.apps.yysls.workflows.implementations.tuning.route_strategy import (
+from lvjiang.apps.yysls_tuning.workflows.implementations.tuning.route_strategy import (
     AndroidTuningRouteStrategy,
     DesktopTuningRouteStrategy,
 )
@@ -351,7 +351,7 @@ def test_desktop_reset_waits_minimum_then_refresh_before_second_confirm(
         lambda _scene, key: _checked_crop()
         if key == "reset_chuanlv_check" else _unchecked_crop())
     monkeypatch.setattr(
-        "lvjiang.apps.yysls.workflows.implementations.tuning.resetter"
+        "lvjiang.apps.yysls_tuning.workflows.implementations.tuning.resetter"
         ".get_game_config",
         lambda: SimpleNamespace(get_reset_min_wait_seconds=lambda: 3))
     routes = DesktopTuningRouteStrategy(wf)
@@ -510,7 +510,7 @@ def test_second_confirm_recovers_after_the_user_intervenes():
 
 
 def test_declining_reset_confirmation_ends_run_without_touching_unknown_page():
-    from lvjiang.apps.yysls.workflows.implementations.tuning.state import TuningRunState
+    from lvjiang.apps.yysls_tuning.workflows.implementations.tuning.state import TuningRunState
 
     wf = _reset_wf()
     wf.run_state = TuningRunState()
@@ -1040,7 +1040,7 @@ def test_parse_stone_stock_and_cost():
 
 def test_select_reset_stone_uses_parsed_denominator_cost():
     """分母若读出大于 spec.cost 的消耗（如 3/4），应按实际分母 4 判定不足。"""
-    from lvjiang.apps.yysls.core.tuning_rules.models import TuneBehavior
+    from lvjiang.apps.yysls_tuning.core.tuning_rules.models import TuneBehavior
 
     wf = _reset_wf(
         reset_zhuanlv_info="3/4",

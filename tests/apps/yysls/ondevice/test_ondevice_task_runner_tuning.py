@@ -20,7 +20,7 @@ from tests.core.ondevice.test_task_runner import (  # noqa: F401 - 共用夹具�
 
 
 def test_device_lists_tuning_without_exposing_other_dedicated_tasks(monkeypatch):
-    from lvjiang.apps.yysls.workflows.implementations.auto_tuning import (
+    from lvjiang.apps.yysls_tuning.workflows.implementations.auto_tuning import (
         AutoTuningWorkflow,
     )
     from lvjiang.workflows import discovery, implementations
@@ -45,7 +45,7 @@ def test_device_lists_tuning_without_exposing_other_dedicated_tasks(monkeypatch)
 
 def test_tuning_freezes_synced_user_config_instead_of_shared_config(monkeypatch):
     from lvjiang import constants
-    from lvjiang.apps.yysls.workflows.implementations.auto_tuning import (
+    from lvjiang.apps.yysls_tuning.workflows.implementations.auto_tuning import (
         AutoTuningWorkflow,
     )
     from lvjiang.core.config.wf_configs import set_wf_config

@@ -18,11 +18,11 @@ import pytest
 import lvjiang.apps.yysls.workflows.builtins.equipment  # noqa: F401
 from lvjiang.apps.yysls.core.config import LevelConfig
 from lvjiang.apps.yysls.core.equip_parser import Affix, EquipmentData
-from lvjiang.apps.yysls.core.graduation.smart_tuning import (
+from lvjiang.apps.yysls_tuning.core.graduation.smart_tuning import (
     SmartTuningResult,
     SmartTuningStatus,
 )
-from lvjiang.apps.yysls.core.tuning_rules import (
+from lvjiang.apps.yysls_tuning.core.tuning_rules import (
     BehaviorRule,
     MaterialSettings,
     ScanBehavior,
@@ -31,24 +31,24 @@ from lvjiang.apps.yysls.core.tuning_rules import (
     TuneBehavior,
     TuningGroup,
 )
-from lvjiang.apps.yysls.workflows.implementations import auto_tuning
-from lvjiang.apps.yysls.workflows.implementations.auto_tuning import (
+from lvjiang.apps.yysls_tuning.workflows.implementations import auto_tuning
+from lvjiang.apps.yysls_tuning.workflows.implementations.auto_tuning import (
     AutoTuningWorkflow,
 )
-from lvjiang.apps.yysls.workflows.implementations.bag_traversal import (
+from lvjiang.apps.yysls_tuning.workflows.implementations.bag_traversal import (
     PositionalTraversal,
     ScrollState,
 )
-from lvjiang.apps.yysls.workflows.implementations.tuning import (
+from lvjiang.apps.yysls_tuning.workflows.implementations.tuning import (
     TuningRecorder,
 )
-from lvjiang.apps.yysls.workflows.implementations.tuning import (
+from lvjiang.apps.yysls_tuning.workflows.implementations.tuning import (
     judge as tuning_judge,
 )
-from lvjiang.apps.yysls.workflows.implementations.tuning.navigator import (
+from lvjiang.apps.yysls_tuning.workflows.implementations.tuning.navigator import (
     TuningNavigator,
 )
-from lvjiang.apps.yysls.workflows.tuning_context import TuningRunContext
+from lvjiang.apps.yysls_tuning.workflows.tuning_context import TuningRunContext
 from lvjiang.core.config import load_user_config
 from lvjiang.core.layout.manager import load_layout_by_key
 from lvjiang.workflows.engine import WorkflowEngine
@@ -707,7 +707,7 @@ def test_tune_btn_not_ready_flow(patch_worth, monkeypatch):
 
 def test_below_min_level_ends_current_slot(monkeypatch):
     """有效装备等级低于门槛 → 标记当前部位结束，不走行为判定。"""
-    from lvjiang.apps.yysls.core.tuning_rules import ScanBehavior
+    from lvjiang.apps.yysls_tuning.core.tuning_rules import ScanBehavior
     base = TuningGroup(scan=ScanBehavior(min_level=120))
     wf = _wf_with(base)
     fp, outcome = wf._process_equipment_once(
@@ -1522,7 +1522,7 @@ def test_user_end_during_reset_keeps_unknown_page_untouched(monkeypatch):
 
 def test_full_recycle_batch_obeys_each_slot_stone_safety_line(monkeypatch):
     """批量添加前逐槽预计消耗；不会跨过原逐轮库存门槛。"""
-    from lvjiang.apps.yysls.workflows.implementations.tuning.stone_stock import (
+    from lvjiang.apps.yysls_tuning.workflows.implementations.tuning.stone_stock import (
         CachedStoneStock,
     )
 

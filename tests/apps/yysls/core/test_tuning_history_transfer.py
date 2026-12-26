@@ -13,11 +13,11 @@ from datetime import datetime
 import pytest
 
 from lvjiang.apps.task_history.core.repository import TaskHistoryRepository
-from lvjiang.apps.yysls.core.tuning_history.models import (
+from lvjiang.apps.yysls_tuning.core.tuning_history.models import (
     TuningEquipmentResult,
     TuningRunSummary,
 )
-from lvjiang.apps.yysls.core.tuning_history.repository import TuningHistoryRepository
+from lvjiang.apps.yysls_tuning.core.tuning_history.repository import TuningHistoryRepository
 from lvjiang.core.history.daily import (
     BatchRunSession,
     TaskRunSession,
@@ -116,7 +116,7 @@ def test_unfinished_batch_waits_and_conflicting_category_does_not_block_others(h
 
 def test_tuning_channel_declares_its_attachment_prefix(tmp_path):
     """宿主只认识自己的附件落点；调律报告目录由调律 HistoryChannel 自己声明。"""
-    from lvjiang.apps.yysls.runtime.assembly.history_channels import (
+    from lvjiang.apps.yysls_tuning.runtime.assembly.history_channels import (
         history_channels as tuning,
     )
     from lvjiang.core.history.transfer import _attachment, attachment_prefixes

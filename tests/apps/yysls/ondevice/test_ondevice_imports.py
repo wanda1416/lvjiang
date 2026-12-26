@@ -36,15 +36,15 @@ def test_yysls_ondevice_modules_import_without_pyqt6(tmp_path) -> None:
         init_i18n("zh_CN")
 
         from lvjiang.runtime.ondevice import plugins
-        from lvjiang.apps.yysls.runtime.ondevice import tuning_config
+        from lvjiang.apps.yysls_tuning.runtime.ondevice import tuning_config
         from lvjiang.apps.yysls.runtime.ondevice import loadout_view
         assert callable(loadout_view.plan_view)
         assert not __import__('json').loads(loadout_view.plan_view("missing", "missing"))["ok"]
 
-        plugins.configure_apps("yysls")
+        plugins.configure_apps("yysls,yysls_tuning")
         plugins.ensure_loaded()
         assert callable(tuning_config.get_tuning_config)
-        from lvjiang.apps.yysls.workflows.implementations.auto_tuning import AutoTuningWorkflow
+        from lvjiang.apps.yysls_tuning.workflows.implementations.auto_tuning import AutoTuningWorkflow
         import importlib
         adapter = importlib.import_module(AutoTuningWorkflow.DEVICE_SETTINGS_MODULE)
         assert callable(adapter.get_settings) and callable(adapter.save_settings)

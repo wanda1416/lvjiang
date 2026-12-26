@@ -629,7 +629,13 @@ class PlaystylePanel(QWidget):
 
     @staticmethod
     def _rules_referencing(name: str) -> list[str]:
-        from ...core.evaluator.registry import get_tuning_rules
+        from ...core.graduation.rating_hook import get_rating_provider
 
-        return sorted(rule.name for rule in get_tuning_rules().values()
-                      if name in rule.playstyles)
+        provider = get_rating_provider()
+        if provider is None:
+            return []
+        return sorted({
+            opt.rule_name
+            for opt in provider.list_options()
+            if opt.playstyle == name
+        })

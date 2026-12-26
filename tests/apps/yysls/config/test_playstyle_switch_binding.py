@@ -15,8 +15,8 @@ from __future__ import annotations
 import pytest
 
 from lvjiang.apps.yysls.core.equip_parser.models import Affix, EquipmentData
-from lvjiang.apps.yysls.core.evaluator.registry import get_tuning_judge
-from lvjiang.apps.yysls.core.tuning_rules.manager import get_tuning_rule_manager
+from lvjiang.apps.yysls_tuning.core.evaluator.registry import get_tuning_judge
+from lvjiang.apps.yysls_tuning.core.tuning_rules.manager import get_tuning_rule_manager
 
 
 def _helm(affix_names: list[str], level: int = 110) -> EquipmentData:

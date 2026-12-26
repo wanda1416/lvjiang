@@ -3,9 +3,9 @@
 
 from PyQt6.QtWidgets import QScrollArea
 
-from lvjiang.apps.yysls.ui.tuning.progress_hub import TuningProgressHub
-from lvjiang.apps.yysls.ui.tuning.progress_widget import TuningProgressWidget
-from lvjiang.apps.yysls.ui.tuning.result_store import (
+from lvjiang.apps.yysls_tuning.ui.tuning.progress_hub import TuningProgressHub
+from lvjiang.apps.yysls_tuning.ui.tuning.progress_widget import TuningProgressWidget
+from lvjiang.apps.yysls_tuning.ui.tuning.result_store import (
     RESET_COMPLETED,
     RESET_COOLDOWN,
     RESET_COUNT_UNREADABLE,
@@ -354,7 +354,7 @@ def test_round_prepared_abort_reaches_live_overview(qtbot):
 
 def test_unreadable_reset_count_reaches_the_equipment_card(qtbot):
     """识别异常必须一路走到装备卡片，并且和普通重置结果视觉上分开。"""
-    from lvjiang.apps.yysls.ui.tuning.result_card import (
+    from lvjiang.apps.yysls_tuning.ui.tuning.result_card import (
         TuningResultCard,
         _result_label,
     )

@@ -128,10 +128,10 @@ def test_yysls_gate_catches_known_shapes(tmp_path: Path) -> None:
         "from PyQt6.QtCore import QObject\n"
         "from lvjiang.apps.yysls.runtime.assembly import lifecycle\n"
         "import importlib\n"
-        "importlib.import_module('lvjiang.apps.yysls.ui.tuning')\n",
+        "importlib.import_module('lvjiang.apps.yysls_tuning.ui.tuning')\n",
         encoding="utf-8",
     )
     targets = _imported_targets(sample)
     assert "PyQt6.QtCore" in targets
     assert "lvjiang.apps.yysls.runtime.assembly.lifecycle" in targets
-    assert "lvjiang.apps.yysls.ui.tuning" in targets
+    assert "lvjiang.apps.yysls_tuning.ui.tuning" in targets

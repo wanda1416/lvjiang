@@ -1,11 +1,11 @@
 """扫描处理覆盖提示只对部位和品阶作静态结论。"""
 
-from lvjiang.apps.yysls.core.tuning_rules import (
+from lvjiang.apps.yysls_tuning.core.tuning_rules import (
     QUALITY_PARTS,
     BehaviorRule,
     FoodRule,
 )
-from lvjiang.apps.yysls.ui.tune_settings.rule_coverage import (
+from lvjiang.apps.yysls_tuning.ui.tune_settings.rule_coverage import (
     rule_quality_coverage,
 )
 

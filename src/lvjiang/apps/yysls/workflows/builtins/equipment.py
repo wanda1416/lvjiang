@@ -268,16 +268,18 @@ def _evaluate(equip_data: dict, *args) -> dict:
     if not isinstance(equip_data, dict) or not equip_data:
         return {"rating": tr("垃圾"), "skipped": True, "reasons": [tr("空数据")]}
 
-    from ...core.equip_parser.models import EquipmentData
-    from ...core.evaluator import get_tuning_judge
+    from ...core.graduation.rating_hook import get_rating_provider
 
-    # 判定器实例（缓存到模块级变量）
-    global _cached_judge
-    if _cached_judge is None:
-        _cached_judge = get_tuning_judge("huiyi_general")
-        logger.info(f"evaluate: 使用规则 '{_cached_judge.rule_name}'")
+    provider = get_rating_provider()
+    if provider is None:
+        return {"rating": tr("垃圾"), "skipped": True, "reasons": [tr("未安装燕云调律插件")]}
 
-    # dict → EquipmentData
-    equip = EquipmentData.from_dict(equip_data)
-    result = _cached_judge.judge(equip)
-    return result.to_dict()
+    result = provider.evaluate_candidate(
+        equip_data, "huiyi_general", "", with_legal_transmute=False,
+    )
+    return {
+        "rating": result.rating or tr("垃圾"),
+        "skipped": result.skipped,
+        "not_applicable": result.not_applicable,
+        "reasons": list(result.reasons),
+    }

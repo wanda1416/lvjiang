@@ -16,8 +16,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from lvjiang.apps.yysls.core.evaluator import get_tuning_rules
-from lvjiang.apps.yysls.core.tuning_rules import (
+from lvjiang.apps.yysls_tuning.core.evaluator import get_tuning_rules
+from lvjiang.apps.yysls_tuning.core.tuning_rules import (
     DYNAMIC_AFFIXES,
     MAX_TUNE_RESETS,
     QUALITY_PARTS,
@@ -115,8 +115,8 @@ from lvjiang.apps.yysls.core.config import (
 )
 from lvjiang.runtime.plugins.manifest import discover_manifest
 from lvjiang.apps.yysls.core.equip_parser.constants import infer_part
-from lvjiang.apps.yysls.core.evaluator.base import Rating
-from lvjiang.apps.yysls.core.tuning_rules import QUALITY_PARTS, parse_tuning_group
+from lvjiang.apps.yysls_tuning.core.evaluator.base import Rating
+from lvjiang.apps.yysls_tuning.core.tuning_rules import QUALITY_PARTS, parse_tuning_group
 
 assert EQUIP_PART_NAMES == ("武器", "环", "佩", "冠胄", "胸甲", "胫甲", "腕甲")
 assert QUALITY_PARTS == EQUIP_PART_NAMES
@@ -1053,7 +1053,7 @@ class TestBehaviorSettings:
             "武器", "gold", 95, junk, True)[0] == "skip"
 
     def test_tune_reset_policy_defaults_and_parsing(self):
-        from lvjiang.apps.yysls.core.tuning_rules.parsing import _parse_tune
+        from lvjiang.apps.yysls_tuning.core.tuning_rules.parsing import _parse_tune
 
         default_cfg = _parse_tune({}, "tune")
         assert default_cfg.reset_enabled is True

@@ -17,8 +17,8 @@ def test_yysls_internal_layer_boundaries() -> None:
         (
             yysls_root / "core" / "config",
             (
-                "lvjiang.apps.yysls.core.tuning_rules",
-                "lvjiang.apps.yysls.core.evaluator",
+                "lvjiang.apps.yysls_tuning.core.tuning_rules",
+                "lvjiang.apps.yysls_tuning.core.evaluator",
                 "lvjiang.apps.yysls.core.loadout",
                 "lvjiang.apps.yysls.core.graduation",
             ),
@@ -26,7 +26,7 @@ def test_yysls_internal_layer_boundaries() -> None:
         ),
         (
             yysls_root / "ui" / "game_settings",
-            ("lvjiang.apps.yysls.ui.tune_settings",),
+            ("lvjiang.apps.yysls_tuning.ui.tune_settings",),
             "yysls.ui.game_settings 不得反向依赖 yysls.ui.tune_settings（公共词条选择器请使用 yysls.ui.affix_picker）",
         ),
     )

@@ -165,7 +165,7 @@ def _buff_divisor() -> float:
 
 
 def test_smart_tuning_candidate_uses_max_stacking_with_incumbent(monkeypatch):
-    from lvjiang.apps.yysls.core.graduation.smart_tuning import (
+    from lvjiang.apps.yysls_tuning.core.graduation.smart_tuning import (
         SmartTuningEvaluator,
         _PlanContext,
     )

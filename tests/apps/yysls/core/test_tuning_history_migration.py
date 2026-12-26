@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from lvjiang.apps.yysls.core.tuning_history.models import TuningRunSummary
-from lvjiang.apps.yysls.core.tuning_history.repository import (
+from lvjiang.apps.yysls_tuning.core.tuning_history.models import TuningRunSummary
+from lvjiang.apps.yysls_tuning.core.tuning_history.repository import (
     TuningHistoryRepository,
     default_db_path,
     migrate_legacy_tuning_history_db,

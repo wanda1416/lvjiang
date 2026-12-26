@@ -8,11 +8,11 @@ DedupTraversal 用轮次脚本驱动：windows[i] = 第 i 次拖拽后窗口各�
 
 import pytest
 
-from lvjiang.apps.yysls.workflows.implementations import auto_tuning
-from lvjiang.apps.yysls.workflows.implementations.auto_tuning import (
+from lvjiang.apps.yysls_tuning.workflows.implementations import auto_tuning
+from lvjiang.apps.yysls_tuning.workflows.implementations.auto_tuning import (
     AutoTuningWorkflow,
 )
-from lvjiang.apps.yysls.workflows.implementations.bag_traversal import (
+from lvjiang.apps.yysls_tuning.workflows.implementations.bag_traversal import (
     DEFAULT_TRAVERSAL,
     TRAVERSALS,
     BagTraversal,

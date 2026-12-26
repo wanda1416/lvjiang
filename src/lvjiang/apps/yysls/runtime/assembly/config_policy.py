@@ -1,7 +1,6 @@
 """向 core.config 声明燕云配置文件的合并策略与版本化目录。
 
 core.config 是通用引擎模块，不认识游戏领域词汇。`weapon_types` 的条目身份、
-`yysls/tuning_rules/` 的加载与校验类型，都是纯燕云业务知识，不该写进
 `core/config/` 的常量表。
 
 由 `plugin.toml` 的 `entrypoints.config_policy` 在加载配置策略时调用
@@ -28,9 +27,6 @@ def register(cfg: ConfigPolicyRegistrar) -> None:
 
     for game_config_file in GAME_CONFIG_FILES:
         cfg.versioned_file(game_config_file)
-    cfg.versioned_file("yysls/tune_config.yaml")
     cfg.versioned_dir(GEAR_SETS_DIR, "*.yaml", depth=1)
-    cfg.versioned_dir("yysls/tuning_rules", "*.yaml", depth=1)
-    cfg.versioned_dir("yysls/base_groups", "*.yaml", depth=1)
     cfg.versioned_dir("yysls/graduation", "*.json", depth=2)
     cfg.versioned_dir("yysls/base_attributes", "*.yaml", depth=1)

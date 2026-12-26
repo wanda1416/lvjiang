@@ -25,7 +25,7 @@ from lvjiang.apps.yysls.core.graduation.optimal_combo import (
     search_optimal_combo,
 )
 from lvjiang.apps.yysls.core.graduation.scoring import BudgetExceeded, LoadoutScorer
-from lvjiang.apps.yysls.core.graduation.smart_tuning import _PlanContext, _rate
+from lvjiang.apps.yysls_tuning.core.graduation.smart_tuning import _PlanContext, _rate
 from lvjiang.apps.yysls.core.graduation.transmute_optimizer import (
     TransmuteSearchRequest,
     optimize_transmutes,

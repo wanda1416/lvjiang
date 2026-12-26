@@ -29,7 +29,9 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO_ROOT / "src"))
 
 from lvjiang.apps.yysls.core.config import get_game_config  # noqa: E402
-from lvjiang.apps.yysls.core.tuning_rules import telemetry_vocab as vocab  # noqa: E402
+from lvjiang.apps.yysls_tuning.core.tuning_rules import (  # noqa: E402
+    telemetry_vocab as vocab,
+)
 from lvjiang.core.json_files import formatted_json_bytes  # noqa: E402
 
 _OUT_PATH = _REPO_ROOT / "ops/stats-client/vocab/telemetry_vocab.json"

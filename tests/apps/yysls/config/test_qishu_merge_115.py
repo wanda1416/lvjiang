@@ -19,14 +19,14 @@ from lvjiang.apps.yysls.core.combat.combat_attrs import (
 )
 from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.core.equip_parser.models import Affix, EquipmentData
-from lvjiang.apps.yysls.core.evaluator.registry import get_tuning_judge
+from lvjiang.apps.yysls_tuning.core.evaluator.registry import get_tuning_judge
 from lvjiang.apps.yysls.core.graduation import (
     _fold_all_qs_bonus,
     get_graduation_calculator,
 )
 from lvjiang.apps.yysls.core.graduation.optimal_combo import search_optimal_combo
 from lvjiang.apps.yysls.core.graduation.scoring import LoadoutScorer
-from lvjiang.apps.yysls.core.graduation.smart_tuning import SmartTuningEvaluator
+from lvjiang.apps.yysls_tuning.core.graduation.smart_tuning import SmartTuningEvaluator
 
 _RULES_DIR = Path(__file__).parents[4] / "config/system/yysls/tuning_rules"
 
@@ -194,7 +194,7 @@ def test_smart_tuning_requires_the_level_appropriate_qishu_affix(gc):
 
 
 def test_judge_dialog_uses_level_appropriate_qishu_candidates(qtbot):
-    from lvjiang.apps.yysls.ui.loadout.equip.judge_dialog import EquipAffixEditor
+    from lvjiang.apps.yysls_tuning.ui.tune_settings.judge_dialog import EquipAffixEditor
 
     editor = EquipAffixEditor()
     qtbot.addWidget(editor)
@@ -223,7 +223,7 @@ def test_judge_dialog_offers_first_affixes_for_every_part(qtbot, part):
     （武器/环/冠胄/…）去查会一条都查不到，下拉整个变空、宫位选不了词条，
     而且七个部位一起哑掉——没有用例覆盖的话这种全面失效反而最容易漏。
     """
-    from lvjiang.apps.yysls.ui.loadout.equip.judge_dialog import (
+    from lvjiang.apps.yysls_tuning.ui.tune_settings.judge_dialog import (
         EquipAffixEditor,
     )
 
@@ -236,7 +236,7 @@ def test_judge_dialog_offers_first_affixes_for_every_part(qtbot, part):
 
 def test_judge_dialog_first_affixes_follow_the_level(qtbot):
     """115 不再首出的词条要从宫位候选里消失，低等阶仍然留着。"""
-    from lvjiang.apps.yysls.ui.loadout.equip.judge_dialog import (
+    from lvjiang.apps.yysls_tuning.ui.tune_settings.judge_dialog import (
         EquipAffixEditor,
     )
 

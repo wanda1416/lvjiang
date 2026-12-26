@@ -12,7 +12,7 @@
 """
 
 from lvjiang.apps.yysls.core.equip_parser.models import Affix, EquipmentData
-from lvjiang.apps.yysls.core.evaluator import Rating, get_tuning_judge
+from lvjiang.apps.yysls_tuning.core.evaluator import Rating, get_tuning_judge
 from tests.case_matrix import case_matrix
 
 

@@ -1,5 +1,5 @@
 from lvjiang.apps.yysls.core.config.tune_slots import DEFAULT_SLOTS
-from lvjiang.apps.yysls.core.tuning_rules.auto_tuning_config import (
+from lvjiang.apps.yysls_tuning.core.tuning_rules.auto_tuning_config import (
     default_auto_tuning_config,
     load_user_auto_tuning_config,
     save_user_auto_tuning_config,

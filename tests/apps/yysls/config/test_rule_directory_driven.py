@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from lvjiang.apps.yysls.core.tuning_rules import (
+from lvjiang.apps.yysls_tuning.core.tuning_rules import (
     RuleValidationError,
     TuningGroupManager,
     TuningRuleManager,
@@ -151,7 +151,7 @@ class TestLegacyDeclaration:
         rule_before = rule_path.read_bytes()
         messages = []
         monkeypatch.setattr(
-            "lvjiang.apps.yysls.core.tuning_rules.manager.logger.warning", messages.append)
+            "lvjiang.apps.yysls_tuning.core.tuning_rules.manager.logger.warning", messages.append)
 
         manager = TuningRuleManager(resolver=resolver)
 

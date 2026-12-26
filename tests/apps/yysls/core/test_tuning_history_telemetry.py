@@ -4,12 +4,12 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from lvjiang.apps.yysls.core.config import get_game_config
-from lvjiang.apps.yysls.core.tuning_history.models import (
+from lvjiang.apps.yysls_tuning.core.tuning_history.models import (
     TuningEquipmentResult,
     TuningRunSummary,
 )
-from lvjiang.apps.yysls.core.tuning_history.repository import TuningHistoryRepository
-from lvjiang.apps.yysls.runtime.assembly.telemetry_source import SOURCE
+from lvjiang.apps.yysls_tuning.core.tuning_history.repository import TuningHistoryRepository
+from lvjiang.apps.yysls_tuning.runtime.assembly.telemetry_source import SOURCE
 from lvjiang.core.config.session import reset_session_store
 from lvjiang.core.telemetry import consent
 
@@ -120,7 +120,7 @@ def test_projection_exception_stays_retryable(tmp_path, monkeypatch):
         raise RuntimeError("游戏配置暂时不可用")
 
     monkeypatch.setattr(
-        "lvjiang.apps.yysls.runtime.assembly.telemetry_source._project", boom)
+        "lvjiang.apps.yysls_tuning.runtime.assembly.telemetry_source._project", boom)
     assert SOURCE.collect(200) == ()
 
     # 仍是 unreported，只是记了一次尝试用于退避。
@@ -153,7 +153,7 @@ def test_schema_violation_is_rejected_permanently(tmp_path, monkeypatch):
     """_project 主动返回 None 才是"确定不合规"，重试多少次都一样，判死刑。"""
     repo, _equipment_id = _seed_one(tmp_path, monkeypatch)
     monkeypatch.setattr(
-        "lvjiang.apps.yysls.runtime.assembly.telemetry_source._project",
+        "lvjiang.apps.yysls_tuning.runtime.assembly.telemetry_source._project",
         lambda *_a, **_kw: None)
 
     assert SOURCE.collect(200) == ()

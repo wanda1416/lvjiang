@@ -20,12 +20,19 @@ def _json(data: dict) -> str:
     return json.dumps(data, ensure_ascii=False)
 
 
+_QUALITY_LABELS = {
+    "gold": "金色",
+    "purple": "紫色",
+    "blue": "蓝色",
+    "green": "绿色",
+    "white": "白色",
+}
+
+
 def _equipment(fingerprint: str, item: dict) -> dict:
     """展示字段由领域数据派生，不把内部结构交给 Android 解释。"""
     from ...core.config import get_game_config
     from ...core.equip_parser.models import EquipmentData
-    from ...core.tuning_rules.models import QUALITY_LABELS
-
     equip = EquipmentData.from_dict(item)
     sections: list[dict] = []
     base_items = []
@@ -49,8 +56,8 @@ def _equipment(fingerprint: str, item: dict) -> dict:
     if tuning:
         sections.append({"title": "定音", "items": tuning})
     metadata = [f"{equip.level}级" if equip.level else "等级未记录", equip.type or "部位未记录"]
-    if equip.quality in QUALITY_LABELS:
-        metadata.append(QUALITY_LABELS[equip.quality])
+    if equip.quality in _QUALITY_LABELS:
+        metadata.append(_QUALITY_LABELS[equip.quality])
     if equip.is_chengyin:
         metadata.append("承音")
     if item.get("equipment_set"):

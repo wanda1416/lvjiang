@@ -1,6 +1,6 @@
 """自动调律运行状态与报告职责分离的回归测试。"""
 
-from lvjiang.apps.yysls.workflows.implementations.tuning.state import (
+from lvjiang.apps.yysls_tuning.workflows.implementations.tuning.state import (
     EquipmentProcessingResult,
     EquipmentSession,
     SlotEffect,

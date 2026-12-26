@@ -16,14 +16,14 @@ from lvjiang.apps.yysls.core.graduation.smart_search import (
     get_strategy,
     passes,
 )
-from lvjiang.apps.yysls.core.graduation.smart_tuning import (
+from lvjiang.apps.yysls_tuning.core.graduation.smart_tuning import (
     SmartPlanResult,
     SmartTuningEvaluator,
     SmartTuningStatus,
     _PlanContext,
     _SelectedTarget,
 )
-from lvjiang.apps.yysls.core.tuning_rules import (
+from lvjiang.apps.yysls_tuning.core.tuning_rules import (
     SmartTuningConfig,
     SmartTuningEvaluation,
     parse_tuning_group,
@@ -59,7 +59,7 @@ def _bare_evaluator() -> SmartTuningEvaluator:
 def _patch_affix_rules(monkeypatch, candidates, *, legal=True):
     """候选/校验在智能调律与公共转律过滤链两处都被引用，需同时打桩。"""
     for module in (
-        "lvjiang.apps.yysls.core.graduation.smart_tuning",
+        "lvjiang.apps.yysls_tuning.core.graduation.smart_tuning",
         "lvjiang.apps.yysls.core.loadout.transmute",
     ):
         monkeypatch.setattr(
@@ -122,7 +122,7 @@ def test_empty_incoming_playstyles_match_rule_judge_all_semantics(monkeypatch):
         affix_pool=["最大外功攻击", "势", "会意率"],
     )
     monkeypatch.setattr(
-        "lvjiang.apps.yysls.core.graduation.smart_tuning.get_tuning_rule_manager",
+        "lvjiang.apps.yysls_tuning.core.graduation.smart_tuning.get_tuning_rule_manager",
         lambda: SimpleNamespace(get_rules=lambda: {"huiyi": rule}),
     )
     targets = evaluator._selected_targets({"huiyi": {"playstyles": []}})
@@ -236,7 +236,7 @@ def test_pause_blocking_time_does_not_consume_plan_budget(monkeypatch):
     evaluator._stop_check = lambda: (time.sleep(0.02) or False)
     evaluator._candidate_rate = lambda *_args: 2.0
     monkeypatch.setattr(
-        "lvjiang.apps.yysls.core.graduation.smart_tuning._MAX_PLAN_SECONDS",
+        "lvjiang.apps.yysls_tuning.core.graduation.smart_tuning._MAX_PLAN_SECONDS",
         0.005,
     )
     _patch_affix_rules(monkeypatch, ["A"])
@@ -261,7 +261,7 @@ def test_full_equipment_does_not_run_smart_graduation_search(monkeypatch):
 
     evaluator._strategy = Unexpected()
     monkeypatch.setattr(
-        "lvjiang.apps.yysls.core.graduation.smart_tuning.validate_combination_dict",
+        "lvjiang.apps.yysls_tuning.core.graduation.smart_tuning.validate_combination_dict",
         lambda _equip: [],
     )
     equipment = {
@@ -282,7 +282,7 @@ def test_full_equipment_does_not_run_smart_graduation_search(monkeypatch):
 def test_hypothetical_affix_uses_exact_chengyin_cap(monkeypatch):
     evaluator = _bare_evaluator()
     monkeypatch.setattr(
-        "lvjiang.apps.yysls.core.graduation.smart_tuning.validate_combination_dict",
+        "lvjiang.apps.yysls_tuning.core.graduation.smart_tuning.validate_combination_dict",
         lambda _equip: [],
     )
     result = evaluator._with_affixes(
@@ -849,7 +849,7 @@ def test_no_transmute_pool_means_no_transmute_branch(monkeypatch):
 
 def test_evaluator_uses_injected_state_and_rules_without_touching_storage(monkeypatch):
     """备战方案快照与规则表由调用方注入时，评估器不读仓储、不问规则管理器。"""
-    from lvjiang.apps.yysls.core.graduation import smart_tuning as module
+    from lvjiang.apps.yysls_tuning.core.graduation import smart_tuning as module
     from lvjiang.apps.yysls.core.loadout import LoadoutState
 
     def _boom(*_args, **_kwargs):
@@ -904,7 +904,7 @@ def test_pvp_plans_are_filtered_out_with_a_visible_reason(monkeypatch):
     incomplete，正好同时证明「PVP 被挡在门外」和「PVE 照常走完整条管线」，
     不必为此搭出整套评分上下文。
     """
-    from lvjiang.apps.yysls.core.graduation import smart_tuning as module
+    from lvjiang.apps.yysls_tuning.core.graduation import smart_tuning as module
     from lvjiang.apps.yysls.core.loadout.models import (
         COMBAT_TYPE_PVE,
         COMBAT_TYPE_PVP,

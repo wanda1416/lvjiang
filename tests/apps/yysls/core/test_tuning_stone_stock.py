@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from lvjiang.apps.yysls.core.config import LevelConfig, TuningStoneRule, get_game_config
 from lvjiang.apps.yysls.core.equip_parser import EquipmentData
-from lvjiang.apps.yysls.workflows.implementations.tuning.stone_stock import (
+from lvjiang.apps.yysls_tuning.workflows.implementations.tuning.stone_stock import (
     CachedStoneStock,
     EntryScanStoneStock,
 )
@@ -41,7 +41,7 @@ def test_system_105_gold_rule_uses_tenths():
 
 
 def test_cache_uses_target_affix_and_cumulative_refund(monkeypatch):
-    import lvjiang.apps.yysls.workflows.implementations.tuning.stone_stock as mod
+    import lvjiang.apps.yysls_tuning.workflows.implementations.tuning.stone_stock as mod
 
     manager = SimpleNamespace(level_config_for=lambda _level: _rule_level())
     monkeypatch.setattr(mod, "get_game_config", lambda: manager)
@@ -62,7 +62,7 @@ def test_cache_uses_target_affix_and_cumulative_refund(monkeypatch):
 
 
 def test_cached_stock_is_isolated_by_equipment_level(monkeypatch):
-    import lvjiang.apps.yysls.workflows.implementations.tuning.stone_stock as mod
+    import lvjiang.apps.yysls_tuning.workflows.implementations.tuning.stone_stock as mod
 
     manager = SimpleNamespace(level_config_for=lambda _level: _rule_level())
     monkeypatch.setattr(mod, "get_game_config", lambda: manager)
@@ -91,7 +91,7 @@ def test_cached_stock_is_isolated_by_equipment_level(monkeypatch):
 
 
 def test_refund_before_initial_scan_is_not_double_counted(monkeypatch):
-    import lvjiang.apps.yysls.workflows.implementations.tuning.stone_stock as mod
+    import lvjiang.apps.yysls_tuning.workflows.implementations.tuning.stone_stock as mod
 
     manager = SimpleNamespace(level_config_for=lambda _level: _rule_level())
     monkeypatch.setattr(mod, "get_game_config", lambda: manager)
@@ -120,7 +120,7 @@ def test_entry_scan_strategy_never_applies_deltas():
 
 
 def test_entry_scan_small_only_and_failed_scan_do_not_reuse_previous_stock():
-    from lvjiang.apps.yysls.workflows.implementations.tuning.executor import (
+    from lvjiang.apps.yysls_tuning.workflows.implementations.tuning.executor import (
         SMALL_STONE_LABEL,
         STONE_LABEL,
         TuningExecutor,

@@ -389,6 +389,7 @@ class AffixCapsPanel(QWidget):
         self._alias_group_tabs = QTabWidget()
         self._alias_group_tabs.setVisible(False)
         self._alias_group_tabs.tabBarDoubleClicked.connect(self._rename_group)
+        self._alias_group_tabs.currentChanged.connect(self._on_alias_group_tab_changed)
         alias_layout.addWidget(self._alias_group_tabs)
 
         base_layout.addWidget(self._alias_frame)
@@ -613,6 +614,27 @@ class AffixCapsPanel(QWidget):
             self._table.setItem(row, 2, chengyin_item)
 
         self._saving = False
+        self._sync_level_combo_exclusions()
+
+    def _used_levels(self, exclude_row: int | None = None) -> set[int]:
+        """收集当前表格中已占用的等级集合。"""
+        used: set[int] = set()
+        for r in range(self._table.rowCount()):
+            if exclude_row is not None and r == exclude_row:
+                continue
+            combo = self._table.cellWidget(r, 0)
+            if isinstance(combo, LevelCombo):
+                lv = combo.get_level()
+                if lv is not None:
+                    used.add(lv)
+        return used
+
+    def _sync_level_combo_exclusions(self) -> None:
+        """同步各行等级下拉框的排除列表，避免重复选择已有等级。"""
+        for r in range(self._table.rowCount()):
+            combo = self._table.cellWidget(r, 0)
+            if isinstance(combo, LevelCombo):
+                combo.set_excluded_levels(self._used_levels(exclude_row=r))
 
     def _on_cell_changed(self, row: int, col: int):
         """单元格改变时自动保存（等级、上限、承音列）"""
@@ -620,6 +642,8 @@ class AffixCapsPanel(QWidget):
             return
         if col not in (0, 1, 2):
             return
+        if col == 0:
+            self._sync_level_combo_exclusions()
         if col == 1:
             # 填完上限先给承音一个默认值；承音列已有值则不动
             self._fill_default_chengyin(row)
@@ -726,13 +750,21 @@ class AffixCapsPanel(QWidget):
         """添加新空行"""
         if not self._current_affix:
             return
+        used = self._used_levels()
+        from lvjiang.apps.yysls.core.config import get_game_config
+        configs = get_game_config().get_level_configs()
+        if configs and all(c.level in used for c in configs):
+            QMessageBox.information(
+                self, tr("提示"), tr("当前词组已添加全部可选等级")
+            )
+            return
 
-        # 插入空行，等级列用下拉选择
+        # 插入空行，等级列用下拉选择（排除已存在的等级）
         row = self._table.rowCount()
         self._table.insertRow(row)
 
         # 等级列用下拉选择（允许空，用户可选择）
-        level_combo = LevelCombo(allow_empty=True)
+        level_combo = LevelCombo(allow_empty=True, exclude_levels=used)
         level_combo.currentIndexChanged.connect(lambda _v, r=row: self._on_cell_changed(r, 0))
         self._table.setCellWidget(row, 0, level_combo)
 
@@ -759,6 +791,7 @@ class AffixCapsPanel(QWidget):
         if level is None:
             # 空行直接删除
             self._table.removeRow(row)
+            self._sync_level_combo_exclusions()
             return
 
         reply = QMessageBox.question(
@@ -778,6 +811,7 @@ class AffixCapsPanel(QWidget):
         else:
             # 空行直接删除
             self._table.removeRow(row)
+            self._sync_level_combo_exclusions()
 
     def _sync_table_to_data(self):
         """将表格数据同步回 _data"""
@@ -1123,46 +1157,92 @@ class AffixCapsPanel(QWidget):
             self._rebuild_group_tabs()
         else:
             aliases = self._get_aliases()
-            for alias in aliases:
-                self._alias_tags_layout.addWidget(self._create_alias_row(alias))
+            levels = self._load_sorted_levels()
+            self._alias_tags_widget.setUpdatesEnabled(False)
+            try:
+                for alias in aliases:
+                    self._alias_tags_layout.addWidget(
+                        self._create_alias_row(alias, levels=levels)
+                    )
 
-            # 无词条名时显示提示
-            if not aliases:
-                hint = QLabel(tr("（无词条名，点击 '+ 词条名' 添加）"))
-                hint.setStyleSheet("color: palette(mid); font-size: 12px;")
-                self._alias_tags_layout.addWidget(hint)
+                # 无词条名时显示提示
+                if not aliases:
+                    hint = QLabel(tr("（无词条名，点击 '+ 词条名' 添加）"))
+                    hint.setStyleSheet("color: palette(mid); font-size: 12px;")
+                    self._alias_tags_layout.addWidget(hint)
+            finally:
+                self._alias_tags_widget.setUpdatesEnabled(True)
+
+    @staticmethod
+    def _load_sorted_levels() -> list[int]:
+        from lvjiang.apps.yysls.core.config import get_game_config
+        return sorted(
+            [c.level for c in get_game_config().get_level_configs()],
+            reverse=True,
+        )
 
     def _rebuild_group_tabs(self):
-        """重建分组 Tab 页（保留当前选中组）"""
+        """重建分组 Tab 页（仅立即可见页同步构建，其余分组页切到时懒加载）。"""
         prev_index = self._alias_group_tabs.currentIndex()
         prev_name = self._alias_group_tabs.tabText(prev_index) if prev_index >= 0 else None
 
-        while self._alias_group_tabs.count():
-            page = self._alias_group_tabs.widget(0)
-            self._alias_group_tabs.removeTab(0)
-            page.deleteLater()
+        self._alias_group_tabs.blockSignals(True)
+        try:
+            while self._alias_group_tabs.count():
+                page = self._alias_group_tabs.widget(0)
+                self._alias_group_tabs.removeTab(0)
+                page.deleteLater()
 
-        for group_name, names in self._get_alias_groups().items():
-            page = QWidget()
+            for group_name in self._get_alias_groups().keys():
+                page = QWidget()
+                page.setProperty("_alias_group_populated", False)
+                self._alias_group_tabs.addTab(page, group_name)
+
+            target_idx = 0 if self._alias_group_tabs.count() > 0 else -1
+            if prev_name:
+                for i in range(self._alias_group_tabs.count()):
+                    if self._alias_group_tabs.tabText(i) == prev_name:
+                        target_idx = i
+                        break
+            if target_idx >= 0:
+                self._alias_group_tabs.setCurrentIndex(target_idx)
+        finally:
+            self._alias_group_tabs.blockSignals(False)
+
+        if self._alias_group_tabs.currentIndex() >= 0:
+            self._ensure_group_tab_populated(self._alias_group_tabs.currentIndex())
+
+    def _on_alias_group_tab_changed(self, index: int) -> None:
+        self._ensure_group_tab_populated(index)
+
+    def _ensure_group_tab_populated(self, index: int) -> None:
+        if index < 0 or not self._current_affix or not self._is_grouped():
+            return
+        page = self._alias_group_tabs.widget(index)
+        if page is None or page.property("_alias_group_populated"):
+            return
+        page.setProperty("_alias_group_populated", True)
+
+        group_name = self._alias_group_tabs.tabText(index)
+        names = self._get_alias_groups().get(group_name, [])
+        levels = self._load_sorted_levels()
+
+        page.setUpdatesEnabled(False)
+        try:
             rows = QVBoxLayout(page)
             rows.setContentsMargins(0, 0, 0, 0)
             rows.setSpacing(2)
             for alias in names:
-                rows.addWidget(self._create_alias_row(alias))
+                rows.addWidget(self._create_alias_row(alias, levels=levels))
             if not names:
                 hint = QLabel(tr("（无词条名，点击 '+ 词条名' 添加）"))
                 hint.setStyleSheet("color: palette(mid); font-size: 12px;")
                 rows.addWidget(hint)
             rows.addStretch()
-            self._alias_group_tabs.addTab(page, group_name)
+        finally:
+            page.setUpdatesEnabled(True)
 
-        if prev_name:
-            for i in range(self._alias_group_tabs.count()):
-                if self._alias_group_tabs.tabText(i) == prev_name:
-                    self._alias_group_tabs.setCurrentIndex(i)
-                    break
-
-    def _create_alias_row(self, alias: str) -> QWidget:
+    def _create_alias_row(self, alias: str, *, levels: list[int] | None = None) -> QWidget:
         """创建单行词条名控件（词条名双击重命名 + 归属下拉 + 部位按钮 + 删除）"""
         row = QWidget()
         row_layout = QHBoxLayout(row)
@@ -1229,7 +1309,7 @@ class AffixCapsPanel(QWidget):
             (0, level_range.from_level),
             (1, level_range.through_level),
         ):
-            combo = LevelCombo(allow_empty=True, empty_label=tr("不限"))
+            combo = LevelCombo(allow_empty=True, empty_label=tr("不限"), levels=levels)
             combo.setToolTip(
                 tr("生效起始等级") if index == 0 else tr("生效截止等级"))
             combo.set_level(value or None)

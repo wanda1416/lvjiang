@@ -11,6 +11,8 @@
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from PyQt6.QtWidgets import QWidget
 
 from lvjiang.apps.yysls.core.config import get_game_config
@@ -36,30 +38,51 @@ class LevelCombo(AutoWidthComboBox):
         allow_empty: bool = False,
         parent: QWidget | None = None,
         empty_label: str = "",
+        exclude_levels: set[int] | frozenset[int] | None = None,
+        levels: Sequence[int] | None = None,
     ):
         super().__init__(parent)
         self._allow_empty = allow_empty
         #: 空项的展示文案。留空是纯占位；生效等级范围这类「不配即开区间」的
         #: 场景需要写明「不限」，否则空白看起来像漏填。
         self._empty_label = empty_label
-        self._refresh_items()
+        self._exclude_levels: frozenset[int] = frozenset(
+            int(v) for v in (exclude_levels or ())
+        )
+        self._refresh_items(preloaded_levels=levels)
 
-    def _refresh_items(self):
+    def _refresh_items(self, preloaded_levels: Sequence[int] | None = None):
         """填充等级列表（降序）"""
         self.clear()
         if self._allow_empty:
             self.addItem(self._empty_label, None)
-        configs = get_game_config().get_level_configs()
-        levels = sorted([c.level for c in configs], reverse=True)
-        if not levels:
+        if preloaded_levels is None:
+            configs = get_game_config().get_level_configs()
+            all_levels = sorted([c.level for c in configs], reverse=True)
+        else:
+            all_levels = sorted([int(lv) for lv in preloaded_levels], reverse=True)
+        levels = [lv for lv in all_levels if lv not in self._exclude_levels]
+        if not all_levels:
             # 无等级配置时显示占位提示
             self.addItem(tr("（无等级配置）"), None)
+            self.setEnabled(False)
+        elif not levels:
+            self.addItem(tr("（无可选等级）"), None)
             self.setEnabled(False)
         else:
             self.setEnabled(True)
             for level in levels:
                 self.addItem(str(level), level)
 
+    def set_excluded_levels(
+        self, exclude_levels: set[int] | frozenset[int] | None
+    ) -> None:
+        """更新排除的等级集合并刷新下拉项。"""
+        new_excluded = frozenset(int(v) for v in (exclude_levels or ()))
+        if new_excluded == self._exclude_levels:
+            return
+        self._exclude_levels = new_excluded
+        self.refresh()
     def refresh(self):
         """外部调用：等级配置变更后刷新列表"""
         current = self.get_level()

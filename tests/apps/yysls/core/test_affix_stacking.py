@@ -255,3 +255,85 @@ def test_affix_caps_panel_chengyin_is_editable_config_value(qtbot) -> None:
     panel._table.setItem(row, 1, QTableWidgetItem("105.6"))
     assert panel._table.item(row, 2).text() == "99.3"
     assert data["affix_caps"]["外功攻击"][105] == {"cap": 105.6, "chengyin": 99.3}
+
+
+def test_affix_caps_panel_add_level_excludes_existing_levels(qtbot) -> None:
+    """添加等级时下拉框排除当前词组已存在的等级，已有行也排除其他行占用的等级。"""
+    from lvjiang.apps.yysls.ui.game_settings.affix_caps_panel import (
+        AffixCapsPanel,
+    )
+
+    data = {"affix_caps": {
+        "外功攻击": {
+            "_aliases": ["最大外功攻击"],
+            "115": {"cap": 139.6, "chengyin": 131.2},
+            "110": {"cap": 121.4, "chengyin": 114.2},
+        },
+    }}
+    panel = AffixCapsPanel(data=data, on_changed=lambda: None)
+    qtbot.addWidget(panel)
+    panel._affix_list.setCurrentRow(0)
+
+    def _combo_levels(row_idx: int) -> list[int]:
+        combo = panel._table.cellWidget(row_idx, 0)
+        return [
+            combo.itemData(i)
+            for i in range(combo.count())
+            if combo.itemData(i) is not None
+        ]
+
+    # 已有行保留自己的等级，但看不到另一行占用的等级
+    row0_levels = _combo_levels(0)
+    row1_levels = _combo_levels(1)
+    assert 115 in row0_levels and 110 not in row0_levels
+    assert 110 in row1_levels and 115 not in row1_levels
+
+    # 新增行下拉中不包含 115 和 110
+    panel._add_level()
+    new_row = panel._table.rowCount() - 1
+    new_levels = _combo_levels(new_row)
+    assert 115 not in new_levels
+    assert 110 not in new_levels
+    assert new_levels
+
+    # 新增行选中某个等级后，原行下拉同步排除该等级
+    chosen = new_levels[0]
+    panel._table.cellWidget(new_row, 0).set_level(chosen)
+    assert chosen not in _combo_levels(0)
+    assert chosen not in _combo_levels(1)
+    assert chosen in _combo_levels(new_row)
+
+
+def test_affix_caps_panel_grouped_aliases_lazy_populate_tabs(qtbot) -> None:
+    """分组词条页签按需懒加载：切换词组时只构建当前可见分组，切到其他分组再建。"""
+    from lvjiang.apps.yysls.ui.game_settings.affix_caps_panel import (
+        AffixCapsPanel,
+    )
+
+    data = {"affix_caps": {
+        "指定技能增效": {
+            "_pool": "dingyin",
+            "_group": True,
+            "_aliases": {
+                "组A": ["技能A1", "技能A2"],
+                "组B": ["技能B1", "技能B2"],
+                "组C": ["技能C1"],
+            },
+            "115": {"cap": 10.6},
+        },
+    }}
+    panel = AffixCapsPanel(data=data, on_changed=lambda: None)
+    qtbot.addWidget(panel)
+    panel._affix_list.setCurrentRow(0)
+
+    tabs = panel._alias_group_tabs
+    assert tabs.count() == 3
+    assert tabs.widget(0).property("_alias_group_populated") is True
+    assert tabs.widget(1).property("_alias_group_populated") is False
+    assert tabs.widget(2).property("_alias_group_populated") is False
+
+    # 切到组B才构建组B
+    tabs.setCurrentIndex(1)
+    assert tabs.widget(1).property("_alias_group_populated") is True
+    assert tabs.widget(2).property("_alias_group_populated") is False
+    assert "技能B1" in panel._alias_level_combos

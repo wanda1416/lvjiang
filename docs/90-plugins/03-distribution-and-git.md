@@ -12,7 +12,9 @@
 
 - **`.zip` 展开约定**：压缩包文件名主干即插件 ID，包内含 `<name>/__init__.py` 或直接平铺均可。加载器在导入前展开到同级目录并写入 `.from-archive` 摘要标记；摘要一致直接复用，压缩包更新则重新展开；没有标记的手放同名目录优先级高于 `.zip`。
 - **Public / Member 分层**：
-  - `tier = "public"`：明文 `.zip` 分发，任意用户可免激活下载、安装、启停。
+  - `tier = "public"`：明文分发，任意用户可免激活下载、安装、启停。支持两种来源：
+    1. `config/system/app.yaml` 中 `plugins.public_git_repos` 预置的官方公开 Git 仓库（默认 `ref = ""` 只读主分支，复用 `git_source.py` 的系统 `git` / 免 Git HTTPS 归档通道，push 主分支即随时更新，无需单独打包或会员密钥，且不写入第三方 `git_sources` 列表）；
+    2. 静态公开索引 `PLUGIN_PUBLIC_INDEX_URL` 的明文 `.zip`（若同一插件同时存在于官方公开 Git 仓库，以公开 Git 仓库为准）。
   - `tier = "member"`：AES-GCM 密文 `.bin` 分发，通过授权回执换取一次性解密密钥。
 - **索引兼容性与能力筛选（`runtime/plugins/bundle.py`）**：
   - 远端索引 `index.json` 的每个发行版本可携带 `plugin_api`、`min_host_version`、`max_host_version_exclusive`、`required_capabilities` 与 `abi`。

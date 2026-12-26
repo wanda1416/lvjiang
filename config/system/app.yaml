@@ -1,3 +1,7 @@
+plugins:
+  public_git_repos:
+  - url: https://github.com/wanda1416/yysls-plugins.git
+    ref: ''
 agents:
   server_name: 律匠(lvjiang)
   download_agent:

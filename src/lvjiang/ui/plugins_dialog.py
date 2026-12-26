@@ -45,7 +45,7 @@ from ..runtime.plugins.store import (
     download_and_install_plugin,
     fetch_remote_catalog,
     get_managed_record,
-    is_update_available,
+    is_offer_update_available,
     uninstall_managed_plugin,
 )
 from .plugins_git_tab import ThirdPartyPluginsTab
@@ -492,7 +492,7 @@ class PluginManagerDialog(QDialog):
             if managed is not None and managed.origin == "git":
                 local_text = tr("已由第三方 Git 安装 v{ver}").format(ver=managed.version)
             elif managed is not None:
-                if is_update_available(managed.version, offer.version):
+                if is_offer_update_available(managed, offer):
                     local_text = tr("已下载 v{ver}（可更新）").format(ver=managed.version)
                 else:
                     local_text = tr("已下载 v{ver}").format(ver=managed.version)
@@ -539,7 +539,7 @@ class PluginManagerDialog(QDialog):
                     uninst_btn.clicked.connect(lambda _=False, pid=offer.id: self._uninstall_plugin(pid))
                     actions_layout.addWidget(uninst_btn)
                 else:
-                    if is_update_available(managed.version, offer.version):
+                    if is_offer_update_available(managed, offer):
                         upd_btn = QPushButton(tr("更新"), actions_widget)
                         apply_button_style(upd_btn, variant="action")
                         upd_btn.clicked.connect(lambda _=False, o=offer: self._start_install(o))

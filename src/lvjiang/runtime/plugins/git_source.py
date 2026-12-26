@@ -1239,3 +1239,73 @@ def install_plugin_from_git_source(
         host_version=host_version,
         on_progress=on_progress,
     )
+
+
+def fetch_git_repo_plugins(
+    url: str,
+    ref: str = "",
+    *,
+    root: Path | None = None,
+    host_version: str | None = None,
+    timeout: float = 120.0,
+) -> tuple[str, str, str, tuple[GitDiscoveredPlugin, ...]]:
+    """拉取并静态扫描指定 Git 仓库（不写入第三方 ``git_sources``，供插件中心公开仓库源复用）。"""
+    norm_url, norm_ref = normalize_git_source(url, ref)
+    cache_dir, commit = sync_git_repo(norm_url, norm_ref, root=root, timeout=timeout)
+    plugins, _errors = scan_git_repo_plugins(cache_dir, host_version=host_version)
+    return norm_url, norm_ref, commit, plugins
+
+
+def install_plugin_from_git_repo(
+    url: str,
+    ref: str,
+    subpath: str,
+    plugin_id: str,
+    *,
+    root: Path | None = None,
+    origin: str = "store",
+    refresh: bool = True,
+    host_version: str | None = None,
+    timeout: float = 120.0,
+    on_progress: Callable[[str], None] | None = None,
+) -> ManagedPluginRecord:
+    """直接从指定 Git 仓库安装或更新目标插件（默认以 ``origin="store"`` 记入插件中心受管槽位）。"""
+    target_root = default_store_root(root)
+    norm_url, norm_ref = normalize_git_source(url, ref)
+    repo_id = make_repo_id(norm_url, norm_ref)
+    cache_dir = _git_repos_root(target_root) / repo_id
+
+    if refresh or not _has_repo_cache(cache_dir, repo_id=repo_id, root=target_root):
+        cache_dir, commit = sync_git_repo(norm_url, norm_ref, root=target_root, timeout=timeout)
+    else:
+        marker = _http_commit_marker_path(repo_id, root=target_root)
+        if marker.is_file():
+            commit = marker.read_text(encoding="utf-8").strip()
+        else:
+            commit = _run_git(["rev-parse", "HEAD"], cwd=cache_dir, root=target_root, timeout=15.0).stdout.strip()
+
+    plugins, _errors = scan_git_repo_plugins(cache_dir, host_version=host_version)
+    plugin = next((p for p in plugins if p.id == plugin_id), None)
+    if plugin is None:
+        raise GitSourceError(f"仓库中未找到插件 {plugin_id!r}")
+    if not plugin.compatible:
+        raise GitSourceError(plugin.incompatibility_reason or f"插件 {plugin_id!r} 与当前宿主不兼容")
+
+    effective_subpath = subpath or plugin.subpath
+    plugin_dir = cache_dir if effective_subpath in ("", ".") else (cache_dir / effective_subpath)
+    resolved_cache = cache_dir.resolve()
+    resolved_plugin = plugin_dir.resolve()
+    if not resolved_plugin.is_relative_to(resolved_cache):
+        raise GitSourceError(f"非法的插件子路径: {effective_subpath!r}")
+
+    return install_plugin_dir(
+        resolved_plugin,
+        root=target_root,
+        origin=origin,
+        git_url=norm_url,
+        git_ref=norm_ref,
+        git_subpath=effective_subpath,
+        git_commit=commit,
+        host_version=host_version,
+        on_progress=on_progress,
+    )

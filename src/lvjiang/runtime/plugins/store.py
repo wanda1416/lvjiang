@@ -19,7 +19,7 @@ import threading
 import time
 import urllib.request
 import zipfile
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
@@ -120,6 +120,10 @@ class RemotePluginOffer:
     min_host_version: str = ""
     max_host_version_exclusive: str = ""
     catalog_revision: int = 0
+    git_url: str = ""
+    git_ref: str = ""
+    git_subpath: str = ""
+    git_commit: str = ""
 
 
 def default_store_root(root: Path | None = None) -> Path:
@@ -660,11 +664,45 @@ def _default_fetch_bytes(url: str, *, max_bytes: int, timeout: float) -> bytes:
     return open_bytes(urllib.request.Request(url), timeout=timeout, max_bytes=max_bytes)
 
 
+def official_public_git_repos() -> tuple[tuple[str, str], ...]:
+    """从 ``app.yaml`` 的 ``plugins.public_git_repos`` 读取预置官方公开 Git 仓库列表。
+
+    ``ref`` 留空时默认只拉取远端主分支（HEAD），开发走 dev 分支不会污染线上用户。
+    """
+    from ...core.config.resolver import load_app_config
+
+    data = load_app_config()
+    plugins_cfg = data.get("plugins") if isinstance(data, dict) else None
+    raw_repos = plugins_cfg.get("public_git_repos") if isinstance(plugins_cfg, dict) else None
+    if not isinstance(raw_repos, list):
+        return ()
+
+    result: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for entry in raw_repos:
+        if isinstance(entry, str):
+            url, ref = entry.strip(), ""
+        elif isinstance(entry, dict):
+            url = str(entry.get("url") or "").strip()
+            ref = str(entry.get("ref") or "").strip()
+        else:
+            continue
+        if not url:
+            continue
+        pair = (url, ref)
+        if pair not in seen:
+            seen.add(pair)
+            result.append(pair)
+    return tuple(result)
+
+
 def fetch_remote_catalog(
     *,
     fetch: Callable[..., bytes] | None = None,
     public_url: str = PLUGIN_PUBLIC_INDEX_URL,
     member_url: str = PLUGIN_MEMBER_INDEX_URL,
+    public_git_repos: Sequence[tuple[str, str]] | None = None,
+    git_repo_fetcher: Callable[..., tuple[str, str, str, tuple[Any, ...]]] | None = None,
     host_version: str | None = None,
     plugin_api: int = PLUGIN_API_VERSION,
     environment: str = "desktop",
@@ -672,17 +710,70 @@ def fetch_remote_catalog(
     timeout: float = 10.0,
     root: Path | None = None,
 ) -> list[RemotePluginOffer]:
-    """拉取公开与会员插件远端目录，按宿主兼容规则筛选出最佳可下载版本。"""
+    """拉取公开（含 ``app.yaml`` 预置公开 Git 仓库）与会员插件远端目录，按宿主兼容规则筛选。"""
     fetcher = fetch or _default_fetch_bytes
     eff_host = _current_host_version() if host_version is None else host_version
     cache_dir = default_store_root(root) / "cache"
 
+    if public_git_repos is not None:
+        resolved_git_repos = tuple(public_git_repos)
+    elif fetch is None or git_repo_fetcher is not None:
+        resolved_git_repos = official_public_git_repos()
+    else:
+        resolved_git_repos = ()
+
     offers_by_id: dict[str, RemotePluginOffer] = {}
     errors: list[str] = []
+    attempted_sources = 0
+
+    if resolved_git_repos:
+        if git_repo_fetcher is None:
+            from .git_source import fetch_git_repo_plugins
+
+            repo_fetcher: Callable[..., tuple[str, str, str, tuple[Any, ...]]] = fetch_git_repo_plugins
+        else:
+            repo_fetcher = git_repo_fetcher
+        for repo_url, repo_ref in resolved_git_repos:
+            if not repo_url:
+                continue
+            attempted_sources += 1
+            try:
+                norm_url, norm_ref, commit, plugins = repo_fetcher(
+                    repo_url,
+                    repo_ref,
+                    root=root,
+                    host_version=eff_host,
+                    timeout=max(timeout, 30.0),
+                )
+            except Exception as exc:  # noqa: BLE001
+                errors.append(f"public_git({repo_url}): {exc}")
+                logger.debug("[plugin-store] 拉取官方公开 Git 仓库 {} 失败: {}", repo_url, exc)
+                continue
+
+            for item in plugins:
+                if not item.compatible:
+                    continue
+                offers_by_id[item.id] = RemotePluginOffer(
+                    id=item.id,
+                    name=item.name,
+                    summary=item.summary,
+                    tier="public",
+                    version=item.version,
+                    abi=item.abi,
+                    url=norm_url,
+                    sha256="",
+                    size_bytes=0,
+                    requires=tuple(item.requires),
+                    git_url=norm_url,
+                    git_ref=norm_ref,
+                    git_subpath=item.subpath,
+                    git_commit=commit,
+                )
 
     for channel, url in (("public", public_url), ("member", member_url)):
         if not url:
             continue
+        attempted_sources += 1
         try:
             raw = fetcher(url, max_bytes=512 * 1024, timeout=timeout)
             parsed = parse_plugin_index(json.loads(raw.decode("utf-8")), expected_tier=channel)
@@ -698,6 +789,8 @@ def fetch_remote_catalog(
 
         rev = int(parsed["catalog_revision"])
         for entry in parsed["plugins"]:
+            if channel == "public" and entry["id"] in offers_by_id:
+                continue
             selected = select_plugin_release(
                 entry,
                 host_version=eff_host,
@@ -726,11 +819,10 @@ def fetch_remote_catalog(
                 catalog_revision=rev,
             )
 
-    if not offers_by_id and len(errors) >= 2:
+    if not offers_by_id and attempted_sources > 0 and len(errors) >= attempted_sources:
         raise RuntimeError("无法连接插件目录：" + "；".join(errors))
 
     return sorted(offers_by_id.values(), key=lambda item: (item.tier != "public", item.id))
-
 
 def _authorize_member_plugin(
     offer: RemotePluginOffer,
@@ -821,6 +913,20 @@ def download_and_install_plugin(
     timeout: float = 30.0,
 ) -> ManagedPluginRecord:
     """下载、验签/解密并安装指定的远端插件版本。"""
+    if offer.git_url:
+        from .git_source import install_plugin_from_git_repo
+
+        return install_plugin_from_git_repo(
+            offer.git_url,
+            offer.git_ref,
+            offer.git_subpath,
+            offer.id,
+            root=root,
+            origin="store",
+            refresh=True,
+            timeout=max(timeout, 60.0),
+        )
+
     fetcher = fetch or _default_fetch_bytes
     if offer.tier == "public":
         raw_zip = fetcher(offer.url, max_bytes=MAX_PLUGIN_ARCHIVE_BYTES, timeout=timeout)
@@ -852,3 +958,18 @@ def is_update_available(installed_version: str, remote_version: str) -> bool:
         return Version(remote_version) > Version(installed_version or "0.0.0")
     except Exception:  # noqa: BLE001
         return remote_version != installed_version
+
+
+def is_offer_update_available(
+    record: ManagedPluginRecord | None,
+    offer: RemotePluginOffer,
+) -> bool:
+    """判断插件中心远端条目相对本地受管记录是否存在可更新版本（支持 Git commit 对比）。"""
+    if record is None:
+        return False
+    if offer.git_url and offer.git_commit and record.git_commit:
+        if offer.git_commit != record.git_commit:
+            return True
+        if offer.git_ref != record.git_ref:
+            return True
+    return is_update_available(record.version, offer.version)

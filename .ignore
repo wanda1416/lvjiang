@@ -1,0 +1,6 @@
+# 允许 rg / fd / IDE / Agent 搜索本地检出的子 Git 仓库源码。
+# 进入后各子仓自身的 .gitignore 仍继续生效（git_repos/、installed/、node_modules/、admin/site/ 等仍被忽略）。
+!/plugins/
+!/admin/
+!/server/
+!/config/local/

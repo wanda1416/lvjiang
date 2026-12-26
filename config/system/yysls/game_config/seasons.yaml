@@ -291,7 +291,45 @@ level_configs:
   judge_resistance: 218
   buff_resistance: 52
   reset_no_refund: false
-  tuning_stones: {}
+  tuning_stones:
+    gold:
+      recycle_refund:
+        1: 6.0
+        2: 10.8
+        3: 20.4
+        4: 39.6
+        5: 68.4
+      reset_refund:
+        1: 0.0
+        2: 3.0
+        3: 9.0
+        4: 21.0
+        5: 39.0
+      tune_cost:
+        1: 0.0
+        2: 6.0
+        3: 12.0
+        4: 24.0
+        5: 36.0
+    purple:
+      recycle_refund:
+        1: 3.0
+        2: 6.2
+        3: 14.2
+        4: 30.2
+        5: 54.2
+      reset_refund:
+        1: 0.0
+        2: 2.0
+        3: 7.0
+        4: 17.0
+        5: 32.0
+      tune_cost:
+        1: 0.0
+        2: 4.0
+        3: 10.0
+        4: 20.0
+        5: 30.0
 season_configs:
 - season_number: 1
   name: 蕤宾叠奏

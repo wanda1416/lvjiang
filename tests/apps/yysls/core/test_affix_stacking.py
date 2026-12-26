@@ -4,6 +4,8 @@ from __future__ import annotations
 import copy
 from types import SimpleNamespace
 
+import pytest
+
 from lvjiang.apps.yysls.core.combat.combat_attrs import (
     CombatAttributes,
     aggregate_equipment_attrs,
@@ -337,3 +339,14 @@ def test_affix_caps_panel_grouped_aliases_lazy_populate_tabs(qtbot) -> None:
     assert tabs.widget(1).property("_alias_group_populated") is True
     assert tabs.widget(2).property("_alias_group_populated") is False
     assert "技能B1" in panel._alias_level_combos
+
+
+def test_compute_gongjue_attrs_fallback_without_stat_bonuses_lookup() -> None:
+    """不传 stat_bonuses_lookup 时，回退路径按默认套装比例 × 词条上限计算且不抛错。"""
+    from lvjiang.apps.yysls.core.combat.combat_attrs import compute_gongjue_attrs
+
+    gc = get_game_config()
+    attrs = compute_gongjue_attrs("拂沙", 120, gc.get_affix_caps)
+    assert attrs.precision == pytest.approx(0.164 * 0.25)
+    assert attrs.crit_rate == pytest.approx(0.184 * 0.25)
+    assert attrs.intent_rate == 0.0

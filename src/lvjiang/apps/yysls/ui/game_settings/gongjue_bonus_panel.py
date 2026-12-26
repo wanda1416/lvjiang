@@ -186,6 +186,15 @@ class GongjueBonusEditor(QWidget):
         btn_layout.addWidget(self._btn_del)
         layout.addLayout(btn_layout)
 
+    def refresh_level_combos(self) -> None:
+        """等级配置变更后刷新预览等级下拉并重算预览。"""
+        self._loading = True
+        self._preview_level.refresh()
+        if self._preview_level.get_level() is None:
+            self._preview_level.set_level(self._latest_known_level())
+        self._loading = False
+        self._refresh_all_previews()
+
     def set_data(self, data: dict) -> None:
         """重新绑定共享配置字典并刷新表格。"""
         self._data = data

@@ -24,7 +24,7 @@ class GraduationContext:
     scheme: str
     base_attrs: CombatAttributes
     world_level: int
-    gongjue: str = ""  # 当前弓玦类型（"会意"/"精准"/"会心"/""）
+    gongjue: str = ""  # 当前弓玦类型（"会意"/"精准"/"会心"/"拂沙"/"照霜"/""）
 
 
 class CombatGraduationMixin(_CombatMixinBase):

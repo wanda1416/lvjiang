@@ -1497,3 +1497,4 @@ class BaseAttrPanel(QWidget):
             combo = self._series_table.cellWidget(row, 0)
             if isinstance(combo, LevelCombo):
                 combo.refresh()
+        self._gongjue_editor.refresh_level_combos()

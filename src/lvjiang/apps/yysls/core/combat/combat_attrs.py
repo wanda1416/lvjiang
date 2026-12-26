@@ -1297,7 +1297,6 @@ def compute_gongjue_attrs(
             logger.warning(f"弓玦属性计算：未找到 {affix_name} Lv{equip_level} 的词条上限")
             continue
         setattr(result, field_name, getattr(result, field_name) + bonus_pct / 100.0)
-        setattr(result, field_name, getattr(result, field_name) + pct / 100.0)
     return result
 
 def get_resistance_info(field_name: str) -> dict | None:

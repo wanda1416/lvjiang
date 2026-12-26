@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import importlib
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -17,6 +17,7 @@ from ...core.paths import (
 )
 from .contracts import (
     DEFAULT_HOST_CAPABILITIES,
+    DEFAULT_HOST_CAPABILITY_VERSIONS,
     ControlActionSpec,
     LoadedPlugin,
     PluginFailure,
@@ -43,6 +44,7 @@ class _PluginRecord:
     menu_builders: list[Callable[..., None]] = field(default_factory=list)
     theme_stylesheet_builders: list[Callable[..., str]] = field(default_factory=list)
     control_actions: dict[str, ControlActionSpec] = field(default_factory=dict)
+    asset_mutation_listeners: list[Callable[[Any], None]] = field(default_factory=list)
     workflows: dict[str, str] = field(default_factory=dict)
     builtin_modules: list[str] = field(default_factory=list)
     recognizer_classes: list[type] = field(default_factory=list)
@@ -73,9 +75,16 @@ class PluginHost:
     def __init__(
         self,
         *,
-        capabilities: frozenset[str] = DEFAULT_HOST_CAPABILITIES,
+        capabilities: frozenset[str] | Mapping[str, int] = DEFAULT_HOST_CAPABILITIES,
     ) -> None:
-        self._capabilities = capabilities
+        if isinstance(capabilities, Mapping):
+            self._capability_versions = {str(k): int(v) for k, v in capabilities.items()}
+        else:
+            self._capability_versions = {
+                str(cap): DEFAULT_HOST_CAPABILITY_VERSIONS.get(str(cap), 1)
+                for cap in capabilities
+            }
+        self._capabilities = frozenset(self._capability_versions)
         self._records: dict[str, _PluginRecord] = {}
         self._failures: list[PluginFailure] = []
         self._skipped: list[PluginSkipped] = []
@@ -84,9 +93,15 @@ class PluginHost:
     def capabilities(self) -> frozenset[str]:
         return self._capabilities
 
-    def supports(self, capability: str) -> bool:
-        return capability in self._capabilities
+    @property
+    def capability_versions(self) -> dict[str, int]:
+        return dict(self._capability_versions)
 
+    def capability_version(self, capability: str) -> int:
+        return self._capability_versions.get(capability, 0)
+
+    def supports(self, capability: str, min_version: int = 1) -> bool:
+        return self._capability_versions.get(capability, 0) >= min_version
     def plugin_data_dir(
         self,
         plugin_id: str,
@@ -119,13 +134,22 @@ class PluginHost:
 
     def reset(self) -> None:
         """清空所有已登记插件与失败记录（测试隔离用）。"""
+        from ...core.config.mutation_hooks import remove_mutation_listeners_by_owner
+
+        for rec in self._records.values():
+            if rec.asset_mutation_listeners:
+                remove_mutation_listeners_by_owner(rec.plugin.id)
         self._records.clear()
         self._failures.clear()
         self._skipped.clear()
 
     def unregister(self, plugin_id: str) -> bool:
-        return self._records.pop(plugin_id, None) is not None
+        removed = self._records.pop(plugin_id, None)
+        if removed is not None and removed.asset_mutation_listeners:
+            from ...core.config.mutation_hooks import remove_mutation_listeners_by_owner
 
+            remove_mutation_listeners_by_owner(removed.plugin.id)
+        return removed is not None
     def record_failure(
         self, plugin_id: str, spec: str, stage: str, error: str
     ) -> None:
@@ -399,6 +423,7 @@ class PluginHost:
             menu_builders=list(buffer.menu_builders),
             theme_stylesheet_builders=list(buffer.theme_stylesheet_builders),
             control_actions=dict(buffer.control_actions),
+            asset_mutation_listeners=list(buffer.asset_mutation_listeners),
             workflows=dict(buffer.workflows),
             builtin_modules=list(buffer.builtin_modules),
             recognizer_classes=list(buffer.recognizer_classes),
@@ -445,6 +470,16 @@ class PluginHost:
                 importlib.import_module(mod_path)
             except Exception:  # noqa: BLE001
                 logger.exception("[plugin] 配置策略模块加载失败: {}", mod_path)
+
+        if buffer.asset_mutation_listeners:
+            from ...core.config.mutation_hooks import (
+                add_mutation_listener,
+                remove_mutation_listeners_by_owner,
+            )
+
+            remove_mutation_listeners_by_owner(owner_label)
+            for listener in buffer.asset_mutation_listeners:
+                add_mutation_listener(listener, owner=owner_label)
 
         for callback in buffer.startup_callbacks:
             try:

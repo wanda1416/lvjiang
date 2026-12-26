@@ -485,12 +485,42 @@ class ConfigResolver:
             next_version = (versioning.read_version(target) or 0) + 1 if target.exists() else 1
             data = versioning.with_version(data, Path(rel_path).suffix, next_version)
 
+        from .mutation_hooks import (
+            ACTION_WRITE,
+            MAX_BEFORE_DATA_BYTES,
+            PIPELINE_CONFIG,
+            AssetMutationEvent,
+            emit_mutation,
+            has_mutation_listeners,
+        )
+
+        observe = has_mutation_listeners()
+        before_data: bytes | None = None
+        if observe and target.is_file():
+            try:
+                if target.stat().st_size <= MAX_BEFORE_DATA_BYTES:
+                    before_data = target.read_bytes()
+            except OSError:
+                before_data = None
         target.parent.mkdir(parents=True, exist_ok=True)
         if isinstance(data, bytes):
             atomic_write_bytes(target, data, prefix=".config_")
         else:
             atomic_write_text(target, data, prefix=".config_")
         self._notify(rel_path)
+        if observe:
+            actual_layer = LAYER_LOCAL if root == self.local_dir else LAYER_SYSTEM
+            raw_bytes = data if isinstance(data, bytes) else data.encode("utf-8")
+            emit_mutation(AssetMutationEvent(
+                pipeline=PIPELINE_CONFIG,
+                rel_path=rel_path,
+                layer=actual_layer,
+                action=ACTION_WRITE,
+                data=raw_bytes,
+                before_data=before_data,
+                origin="save",
+                resolver=self,
+            ))
         return target
 
     def _write_is_noop(self, rel_path: str, target: Path,
@@ -573,22 +603,63 @@ class ConfigResolver:
 
         ``layer`` 显式指定要删哪一层的文件（规则同 :meth:`write_entity`）。
         """
+        from .mutation_hooks import (
+            ACTION_DELETE,
+            MAX_BEFORE_DATA_BYTES,
+            PIPELINE_CONFIG,
+            AssetMutationEvent,
+            emit_mutation,
+            has_mutation_listeners,
+        )
+
+        observe = has_mutation_listeners()
+        deleted_layer: str | None = None
+        before_data: bytes | None = None
+
+        def _capture_before(path: Path) -> bytes | None:
+            if not observe:
+                return None
+            try:
+                if path.stat().st_size <= MAX_BEFORE_DATA_BYTES:
+                    return path.read_bytes()
+            except OSError:
+                return None
+            return None
+
         if layer is not None:
-            target = self._safe_path(self._layer_root(layer, self.system_dir), rel_path)
+            root = self._layer_root(layer, self.system_dir)
+            target = self._safe_path(root, rel_path)
             if not self.is_dev_mode():
                 self.ensure_entity_deletable(rel_path)
             if target.exists():
+                before_data = _capture_before(target)
                 target.unlink()
+                deleted_layer = LAYER_LOCAL if root == self.local_dir else LAYER_SYSTEM
         elif self.is_dev_mode():
             target = self._safe_path(self.system_dir, rel_path)
             if target.exists():
+                before_data = _capture_before(target)
                 target.unlink()
+                deleted_layer = LAYER_SYSTEM
         else:
             self.ensure_entity_deletable(rel_path)
             local = self._safe_path(self.local_dir, rel_path)
             if local.exists():
+                before_data = _capture_before(local)
                 local.unlink()
+                deleted_layer = LAYER_LOCAL
         self._notify(rel_path)
+        if observe and deleted_layer is not None:
+            emit_mutation(AssetMutationEvent(
+                pipeline=PIPELINE_CONFIG,
+                rel_path=rel_path,
+                layer=deleted_layer,
+                action=ACTION_DELETE,
+                data=None,
+                before_data=before_data,
+                origin="delete",
+                resolver=self,
+            ))
 
     @_configuration_write
     def revert_entity_to_system(self, rel_path: str) -> bool:
@@ -608,8 +679,36 @@ class ConfigResolver:
         local = self._safe_path(self.local_dir, rel_path)
         if not local.is_file():
             return False
+        from .mutation_hooks import (
+            ACTION_REVERT,
+            MAX_BEFORE_DATA_BYTES,
+            PIPELINE_CONFIG,
+            AssetMutationEvent,
+            emit_mutation,
+            has_mutation_listeners,
+        )
+
+        observe = has_mutation_listeners()
+        before_data: bytes | None = None
+        if observe:
+            try:
+                if local.stat().st_size <= MAX_BEFORE_DATA_BYTES:
+                    before_data = local.read_bytes()
+            except OSError:
+                before_data = None
         local.unlink()
         self._notify(rel_path)
+        if observe:
+            emit_mutation(AssetMutationEvent(
+                pipeline=PIPELINE_CONFIG,
+                rel_path=rel_path,
+                layer=LAYER_LOCAL,
+                action=ACTION_REVERT,
+                data=None,
+                before_data=before_data,
+                origin="revert",
+                resolver=self,
+            ))
         return True
 
     # ─── 聚合键值文件（键级 diff 深合并）──────────────────
@@ -703,13 +802,130 @@ class ConfigResolver:
                 if (overlay_path.exists()
                         and overlay_path.read_text(encoding="utf-8") == text):
                     return
+                from .mutation_hooks import (
+                    ACTION_WRITE,
+                    MAX_BEFORE_DATA_BYTES,
+                    PIPELINE_CONFIG,
+                    AssetMutationEvent,
+                    emit_mutation,
+                    has_mutation_listeners,
+                )
+
+                observe = has_mutation_listeners()
+                before_data: bytes | None = None
+                if observe and overlay_path.is_file():
+                    try:
+                        if overlay_path.stat().st_size <= MAX_BEFORE_DATA_BYTES:
+                            before_data = overlay_path.read_bytes()
+                    except OSError:
+                        before_data = None
                 overlay_path.parent.mkdir(parents=True, exist_ok=True)
                 atomic_write_text(overlay_path, text, prefix=".config_")
+                if observe:
+                    emit_mutation(AssetMutationEvent(
+                        pipeline=PIPELINE_CONFIG,
+                        rel_path=rel_path,
+                        layer=LAYER_LOCAL,
+                        action=ACTION_WRITE,
+                        data=text.encode("utf-8"),
+                        before_data=before_data,
+                        origin="save",
+                        resolver=self,
+                    ))
             elif overlay_path.exists():
+                from .mutation_hooks import (
+                    ACTION_REVERT,
+                    MAX_BEFORE_DATA_BYTES,
+                    PIPELINE_CONFIG,
+                    AssetMutationEvent,
+                    emit_mutation,
+                    has_mutation_listeners,
+                )
+
+                observe = has_mutation_listeners()
+                before_data = None
+                if observe and overlay_path.is_file():
+                    try:
+                        if overlay_path.stat().st_size <= MAX_BEFORE_DATA_BYTES:
+                            before_data = overlay_path.read_bytes()
+                    except OSError:
+                        before_data = None
                 overlay_path.unlink()
+                if observe:
+                    emit_mutation(AssetMutationEvent(
+                        pipeline=PIPELINE_CONFIG,
+                        rel_path=rel_path,
+                        layer=LAYER_LOCAL,
+                        action=ACTION_REVERT,
+                        data=None,
+                        before_data=before_data,
+                        origin="revert",
+                        resolver=self,
+                    ))
             else:
                 return  # 本来就没有覆盖层，也不需要建
         self._notify(rel_path)
+
+    def resolve_layer_path(self, rel_path: str, *, layer: str) -> Path:
+        """按指定层解析并校验安全的物理落盘路径（供插件/恢复投影复用）。"""
+        root = self._layer_root(layer, self.local_dir)
+        return self._safe_path(root, rel_path)
+
+    @_configuration_write
+    def write_raw_layer(
+        self,
+        rel_path: str,
+        content: bytes | str,
+        *,
+        layer: str,
+        emit: bool = False,
+        origin: str = "restore",
+    ) -> tuple[Path, bytes | None]:
+        """在配置写锁保护下将原始内容原子写入指定层，返回 ``(target, previous_bytes)``。
+
+        面向插件（如配置历史恢复）提供的受控写回原语：自动获取进程级与线程级配置锁、
+        拦截非开发模式写系统层，并在写盘后触发变更通知。
+        """
+        if layer == LAYER_SYSTEM and not self.is_dev_mode():
+            raise PermissionError("当前非开发模式，不允许写入系统层配置")
+        root = self._layer_root(layer, self.local_dir)
+        target = self._safe_path(root, rel_path)
+        previous: bytes | None = None
+        if target.is_file():
+            try:
+                previous = target.read_bytes()
+            except OSError:
+                previous = None
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(content, bytes):
+            atomic_write_bytes(target, content, prefix=".config_")
+            raw_bytes = content
+        else:
+            atomic_write_text(target, content, prefix=".config_")
+            raw_bytes = content.encode("utf-8")
+        self._notify(rel_path)
+        if emit:
+            from .mutation_hooks import (
+                ACTION_WRITE,
+                PIPELINE_CONFIG,
+                AssetMutationEvent,
+                emit_mutation,
+                has_mutation_listeners,
+            )
+
+            if has_mutation_listeners():
+                actual_layer = LAYER_LOCAL if root == self.local_dir else LAYER_SYSTEM
+                emit_mutation(AssetMutationEvent(
+                    pipeline=PIPELINE_CONFIG,
+                    rel_path=rel_path,
+                    layer=actual_layer,
+                    action=ACTION_WRITE,
+                    data=raw_bytes,
+                    before_data=previous,
+                    origin=origin,
+                    resolver=self,
+                ))
+        return target, previous
 
 
 class OverlayConfigResolver:

@@ -200,6 +200,8 @@ class MenuOpsMixin(_MainWindowMixinBase):
 
         # ── 工具 ──
         tools_menu = menubar.addMenu(tr("工具"))
+        if tools_menu is not None and tools_menu.menuAction() is not None:
+            tools_menu.menuAction().setData("tools")
 
         ocr_action = QAction(tr("图像识别"), self)
         ocr_action.triggered.connect(self._open_ocr_dialog)
@@ -226,7 +228,6 @@ class MenuOpsMixin(_MainWindowMixinBase):
         diagnostics = QAction(tr("任务诊断"), self)
         diagnostics.triggered.connect(self._open_task_diagnostics)
         tools_menu.addAction(diagnostics)
-
         mobile_device = QAction(tr("移动设备"), self)
         mobile_device.triggered.connect(
             lambda: MenuOpsMixin._open_mobile_device(self))

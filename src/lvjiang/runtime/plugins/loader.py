@@ -175,6 +175,8 @@ def apply_manifest_core(
             plugin_id=manifest.id,
             headless_supported=action.headless_supported,
         )
+    for cb_ref in decl.asset_mutation_listeners:
+        buffer.asset_mutation_listeners.append(_LazyCallable(cb_ref))
     for cb_ref in decl.on_startup:
         buffer.startup_callbacks.append(_LazyCallable(cb_ref))
     for cb_ref in decl.on_config_reload:
@@ -509,7 +511,10 @@ def plan_plugins(
                 manifest.id, spec, "已由用户配置停用", cause="disabled"
             )
             continue
-        incompat = check_manifest_compatibility(manifest)
+        incompat = check_manifest_compatibility(
+            manifest,
+            host_capabilities=target_host.capability_versions,
+        )
         if incompat is not None:
             _record_or_raise(
                 target_host,
@@ -656,7 +661,7 @@ def load_core_plugins(
             apply_manifest_core(item.manifest, buf)
             if item.manifest.entrypoints.core:
                 fn = _resolve_callable(item.manifest.entrypoints.core)
-                ctx = PluginContext(item.manifest.id, buf, target_host.capabilities)
+                ctx = PluginContext(item.manifest.id, buf, target_host.capability_versions)
                 fn(ctx)
 
             loaded = LoadedPlugin(

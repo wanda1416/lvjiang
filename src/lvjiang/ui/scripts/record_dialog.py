@@ -522,6 +522,26 @@ class ScriptRecordDialog(EscapeCloseConfirmationMixin, QDialog):
         try:
             text = self._with_script_traits(
                 self.text_edit.toPlainText(), path)
+            from ...core.config.mutation_hooks import (
+                ACTION_WRITE,
+                PIPELINE_SCRIPT,
+                AssetMutationEvent,
+                emit_mutation,
+                has_mutation_listeners,
+            )
+            from ...core.config.resolver import LAYER_LOCAL, LAYER_SYSTEM
+
+            resolver = get_resolver()
+            observe = has_mutation_listeners()
+            target_path = Path(path)
+            before_data: bytes | None = None
+            if observe and target_path.is_file():
+                try:
+                    before_data = target_path.read_bytes()
+                except OSError:
+                    before_data = None
+            saved_text = text
+            saved_path = target_path
             if self._pending_trace is not None:
                 from ...core.input.trace import (
                     TRACE_PLACEHOLDER,
@@ -536,17 +556,40 @@ class ScriptRecordDialog(EscapeCloseConfirmationMixin, QDialog):
                     path,
                     template,
                     self._pending_trace,
-                    workflows_root=get_resolver().local_dir / "workflows",
+                    workflows_root=resolver.local_dir / "workflows",
                 )
                 trace_ref = Path(
                     os.path.relpath(trace_path, wf_path.parent)
                 ).as_posix()
                 self._saved_trace_ref = trace_ref
                 self.text_edit.setPlainText(final_text.rstrip("\n"))
+                saved_text = final_text
+                saved_path = wf_path
                 logger.info(f"高精度录制已保存: {wf_path} + {trace_path}")
             else:
                 # 录制草稿同样是配置类文本，行尾固定 LF（见 .gitattributes 的 eol=lf）。
                 Path(path).write_text(text, encoding="utf-8", newline="\n")
+            if observe:
+                resolved_saved = saved_path.resolve()
+                for layer_name, root_dir in (
+                    (LAYER_LOCAL, resolver.local_dir),
+                    (LAYER_SYSTEM, resolver.system_dir),
+                ):
+                    try:
+                        rel_str = resolved_saved.relative_to(root_dir.resolve()).as_posix()
+                    except ValueError:
+                        continue
+                    emit_mutation(AssetMutationEvent(
+                        pipeline=PIPELINE_SCRIPT,
+                        rel_path=rel_str,
+                        layer=layer_name,
+                        action=ACTION_WRITE,
+                        data=saved_text.encode("utf-8"),
+                        before_data=before_data,
+                        origin="editor",
+                        resolver=resolver,
+                    ))
+                    break
             self._preserved = True
             logger.info(f"录制 DSL 已保存: {path}")
             self.lbl_status.setText(f"已保存: {path}")

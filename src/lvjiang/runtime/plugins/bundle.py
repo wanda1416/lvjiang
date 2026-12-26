@@ -15,12 +15,17 @@ import re
 import stat
 import sys
 import zipfile
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from packaging.version import InvalidVersion, Version
 
-from .contracts import PLUGIN_API_VERSION, PluginManifest
+from .contracts import (
+    DEFAULT_HOST_CAPABILITY_VERSIONS,
+    PLUGIN_API_VERSION,
+    PluginManifest,
+)
 from .manifest import MANIFEST_FILENAME, parse_manifest_toml
 
 PLUGIN_PUBLIC_INDEX_URL = "https://wanda1416.github.io/lvjiang/plugin/public/index.json"
@@ -237,11 +242,25 @@ def parse_plugin_index(
             if tier == "member" and not _KEY_ID_RE.fullmatch(key_id):
                 raise ValueError(f"会员插件 {pid!r} v{ver} 缺少合法 key_id")
 
+            raw_req_caps = rel.get("required_capabilities")
+            norm_req_caps: dict[str, int] = {}
+            if isinstance(raw_req_caps, list):
+                for item_cap in raw_req_caps:
+                    cname = str(item_cap or "").strip()
+                    if cname:
+                        norm_req_caps.setdefault(cname, 1)
+            elif isinstance(raw_req_caps, dict):
+                for cname, cver in raw_req_caps.items():
+                    cname_s = str(cname or "").strip()
+                    if cname_s and type(cver) is int and cver >= 1:
+                        norm_req_caps[cname_s] = cver
+
             norm_releases.append({
                 "version": ver,
                 "plugin_api": api,
                 "min_host_version": str(rel.get("min_host_version") or "").strip(),
                 "max_host_version_exclusive": str(rel.get("max_host_version_exclusive") or "").strip(),
+                "required_capabilities": norm_req_caps,
                 "abi": str(rel.get("abi") or "py3-none-any").strip() or "py3-none-any",
                 "key_id": key_id,
                 "url": url,
@@ -276,14 +295,21 @@ def select_plugin_release(
     plugin_api: int = PLUGIN_API_VERSION,
     environment: str = "desktop",
     current_abi: str | None = None,
+    host_capabilities: Mapping[str, int] | Iterable[str] | None = None,
 ) -> dict[str, Any] | None:
-    """从插件条目中选出兼容当前宿主版本、API 与 ABI 的最高版本发布。"""
+    """从插件条目中选出兼容当前宿主版本、API、ABI 与挂载点能力的最高版本发布。"""
     envs = plugin_entry.get("environments") or ()
     if envs and environment not in envs:
         return None
 
     check_host = bool(host_version and host_version != "0.0.0.dev0")
     parsed_host = Version(host_version) if check_host else None
+    if host_capabilities is None:
+        cap_versions = dict(DEFAULT_HOST_CAPABILITY_VERSIONS)
+    elif isinstance(host_capabilities, Mapping):
+        cap_versions = {str(k): int(v) for k, v in host_capabilities.items()}
+    else:
+        cap_versions = {str(k): 1 for k in host_capabilities}
 
     candidates: list[tuple[Version, dict[str, Any]]] = []
     for rel in plugin_entry.get("releases") or ():
@@ -302,12 +328,19 @@ def select_plugin_release(
                     continue
             except InvalidVersion:
                 continue
+        rel_req_caps = rel.get("required_capabilities") or {}
+        if isinstance(rel_req_caps, Mapping):
+            caps_ok = all(
+                cap_versions.get(str(cname), 0) >= int(cver)
+                for cname, cver in rel_req_caps.items()
+            )
+            if not caps_ok:
+                continue
         try:
             ver = Version(str(rel["version"]))
         except (KeyError, InvalidVersion):
             continue
         candidates.append((ver, rel))
-
     if not candidates:
         return None
     candidates.sort(key=lambda pair: pair[0], reverse=True)

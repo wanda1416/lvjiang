@@ -42,11 +42,15 @@ from ...core.telemetry.heartbeat import (
 )
 from .archive import materialize
 from .contracts import (
+    DEFAULT_HOST_CAPABILITIES,
+    DEFAULT_HOST_CAPABILITY_VERSIONS,
+    HOST_CAPABILITY_SPECS,
     PLUGIN_API_VERSION,
     ConfigPolicyDecl,
     ControlActionDecl,
     ControlActionSpec,
     CoreHooksDecl,
+    HostCapabilitySpec,
     InstalledPluginInfo,
     LoadedPlugin,
     PluginEntrypoints,
@@ -85,6 +89,9 @@ from .manifest import (
 from .registrar import ConfigPolicyRegistrar, PluginContext, PluginUIContext
 
 __all__ = [
+    "DEFAULT_HOST_CAPABILITIES",
+    "DEFAULT_HOST_CAPABILITY_VERSIONS",
+    "HOST_CAPABILITY_SPECS",
     "MANIFEST_FILENAME",
     "PLUGIN_API_VERSION",
     "ConfigPolicyDecl",
@@ -92,6 +99,7 @@ __all__ = [
     "ControlActionDecl",
     "ControlActionSpec",
     "CoreHooksDecl",
+    "HostCapabilitySpec",
     "InstalledPluginInfo",
     "LoadedPlugin",
     "PluginContext",

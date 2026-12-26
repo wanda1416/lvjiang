@@ -1176,9 +1176,23 @@ class ScriptEditorDialog(EscapeCloseConfirmationMixin, QDialog):
         if not text.endswith("\n"):
             text += "\n"
         if self._pending_trace is not None:
+            from ...core.config.mutation_hooks import (
+                ACTION_WRITE,
+                PIPELINE_SCRIPT,
+                AssetMutationEvent,
+                emit_mutation,
+                has_mutation_listeners,
+            )
             from ...core.input.trace import save_input_trace_bundle
             resolver = get_resolver()
             workflow_root = target_root / "workflows"
+            observe = has_mutation_listeners()
+            before_data: bytes | None = None
+            if observe and target.is_file():
+                try:
+                    before_data = target.read_bytes()
+                except OSError:
+                    before_data = None
             try:
                 path, trace_path, final_text = save_input_trace_bundle(
                     target, text, self._pending_trace,
@@ -1187,6 +1201,20 @@ class ScriptEditorDialog(EscapeCloseConfirmationMixin, QDialog):
             except Exception as e:  # noqa: BLE001
                 QMessageBox.warning(self, tr("保存失败"), str(e))
                 return
+            if observe:
+                actual_layer = (
+                    LAYER_LOCAL if target_root == resolver.local_dir else LAYER_SYSTEM
+                )
+                emit_mutation(AssetMutationEvent(
+                    pipeline=PIPELINE_SCRIPT,
+                    rel_path=wf_rel_path(rel),
+                    layer=actual_layer,
+                    action=ACTION_WRITE,
+                    data=final_text.encode("utf-8"),
+                    before_data=before_data,
+                    origin="editor",
+                    resolver=resolver,
+                ))
             logger.info(f"高精度脚本已写入: {path} + {trace_path}")
             text = final_text
             self.editor.blockSignals(True)

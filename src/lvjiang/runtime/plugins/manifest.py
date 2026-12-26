@@ -4,12 +4,15 @@ from __future__ import annotations
 import ast
 import importlib.resources
 import zipfile
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
 from packaging.version import InvalidVersion, Version
 
 from .contracts import (
+    DEFAULT_HOST_CAPABILITY_VERSIONS,
+    HOST_CAPABILITY_SPECS,
     PLUGIN_API_VERSION,
     ConfigPolicyDecl,
     ControlActionDecl,
@@ -427,6 +430,11 @@ def _parse_core_hooks(raw: Any, plugin_id: str) -> CoreHooksDecl:
         offline_static_session_files=offline_static_session_files,
         history_channels=history_channels,
         control_actions=tuple(control_actions),
+        asset_mutation_listeners=_ref_tuple(
+            raw.get("asset_mutation_listeners"),
+            plugin_id,
+            field_name="core.asset_mutation_listeners",
+        ),
         on_startup=_ref_tuple(raw_lifecycle.get("on_startup"), plugin_id, field_name="core.lifecycle.on_startup"),
         on_config_reload=_ref_tuple(
             raw_lifecycle.get("on_config_reload"), plugin_id, field_name="core.lifecycle.on_config_reload"
@@ -500,6 +508,32 @@ def _parse_ui_hooks(raw: Any, plugin_id: str) -> UIHooksDecl:
             raw_lifecycle.get("on_window_cleanup"), plugin_id, field_name="ui.lifecycle.on_window_cleanup"
         ),
     )
+
+
+def _parse_required_capabilities(raw: Any) -> tuple[tuple[str, int], ...]:
+    """解析 ``required_capabilities``：支持 ``["cap"]`` 与 ``{cap = 1}`` 两种写法。"""
+    if raw is None:
+        return ()
+    result: dict[str, int] = {}
+    if isinstance(raw, list):
+        for item in raw:
+            if not isinstance(item, str) or not item.strip():
+                raise ValueError(f"plugin.toml required_capabilities 列表项必须是非空字符串: {item!r}")
+            name = item.strip()
+            result.setdefault(name, 1)
+        return tuple(result.items())
+    if isinstance(raw, dict):
+        for key, value in raw.items():
+            name = str(key or "").strip()
+            if not name:
+                raise ValueError("plugin.toml required_capabilities 键名不能为空")
+            if type(value) is not int or value < 1:
+                raise ValueError(
+                    f"plugin.toml required_capabilities.{name} 版本必须是 >= 1 的整数: {value!r}"
+                )
+            result[name] = value
+        return tuple(result.items())
+    raise ValueError("plugin.toml required_capabilities 必须是字符串列表或表")
 
 
 def _parse_plugin_subdir(raw: Any, *, field_name: str) -> str | None:
@@ -576,6 +610,7 @@ def parse_manifest_toml(
         raise ValueError(f"plugin.toml 的 tier 必须是 'public' 或 'member': {tier!r}")
 
     required_features = _str_tuple(data.get("required_features"), field_name="required_features")
+    required_capabilities = _parse_required_capabilities(data.get("required_capabilities"))
     abi = str(data.get("abi") or "py3-none-any").strip() or "py3-none-any"
 
     config_policy = _parse_config_policy(data.get("config_policy"))
@@ -592,6 +627,7 @@ def parse_manifest_toml(
         summary=str(data.get("summary") or "").strip(),
         tier=tier,
         required_features=required_features,
+        required_capabilities=required_capabilities,
         abi=abi,
         vendor_dir=vendor_dir,
         wheel_dir=wheel_dir,
@@ -747,12 +783,23 @@ def _current_host_version() -> str:
         return ""
 
 
+def _normalize_host_capabilities(
+    host_capabilities: Mapping[str, int] | Iterable[str] | None,
+) -> dict[str, int]:
+    if host_capabilities is None:
+        return dict(DEFAULT_HOST_CAPABILITY_VERSIONS)
+    if isinstance(host_capabilities, Mapping):
+        return {str(k): int(v) for k, v in host_capabilities.items()}
+    return {str(k): 1 for k in host_capabilities}
+
+
 def check_manifest_compatibility(
     manifest: PluginManifest,
     *,
     host_version: str | None = None,
+    host_capabilities: Mapping[str, int] | Iterable[str] | None = None,
 ) -> str | None:
-    """检查插件清单与当前宿主 API / 版本的兼容性。不兼容时返回中文原因。"""
+    """检查插件清单与当前宿主 API / 版本 / 挂载点能力的兼容性。不兼容时返回中文原因。"""
     if manifest.plugin_api < 1 or manifest.plugin_api > PLUGIN_API_VERSION:
         return (
             f"插件 {manifest.id!r} 需要 plugin_api={manifest.plugin_api}，"
@@ -784,4 +831,21 @@ def check_manifest_compatibility(
                 f"插件 {manifest.id!r} 的 max_host_version_exclusive="
                 f"{manifest.max_host_version_exclusive!r} 无效"
             )
+
+    if manifest.required_capabilities:
+        cap_versions = _normalize_host_capabilities(host_capabilities)
+        for cap_name, req_ver in manifest.required_capabilities:
+            actual_ver = cap_versions.get(cap_name)
+            if actual_ver is None:
+                spec = HOST_CAPABILITY_SPECS.get(cap_name)
+                since_hint = f"（宿主 >= {spec.since_host}）" if spec else ""
+                return (
+                    f"插件 {manifest.id!r} 需要宿主挂载点 {cap_name!r} >= v{req_ver}"
+                    f"{since_hint}，当前宿主未提供"
+                )
+            if actual_ver < req_ver:
+                return (
+                    f"插件 {manifest.id!r} 需要宿主挂载点 {cap_name!r} >= v{req_ver}，"
+                    f"当前宿主仅提供 v{actual_ver}"
+                )
     return None

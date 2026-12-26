@@ -9,16 +9,36 @@ from typing import Any
 #: 当前宿主支持的最高插件 API 大版本。
 PLUGIN_API_VERSION = 2
 
+@dataclass(frozen=True)
+class HostCapabilitySpec:
+    """宿主对外暴露的挂载点/能力规格与版本声明。"""
+
+    name: str
+    version: int = 1
+    since_host: str = "0.16.2"
+
+
+#: 宿主能力注册表：记录每项挂载点能力的版本号与引入的宿主版本。
+HOST_CAPABILITY_SPECS: dict[str, HostCapabilitySpec] = {
+    "window_branding": HostCapabilitySpec("window_branding", 1, "0.16.2"),
+    "tab_id": HostCapabilitySpec("tab_id", 1, "0.16.2"),
+    "tab_order": HostCapabilitySpec("tab_order", 1, "0.16.2"),
+    "control_action_meta": HostCapabilitySpec("control_action_meta", 1, "0.16.2"),
+    "window_lifecycle": HostCapabilitySpec("window_lifecycle", 1, "0.16.2"),
+    "plugin_state": HostCapabilitySpec("plugin_state", 1, "0.16.2"),
+    "config_policy_registrar": HostCapabilitySpec("config_policy_registrar", 1, "0.16.2"),
+    "asset_mutation": HostCapabilitySpec("asset_mutation", 1, "0.16.3"),
+    "config_raw_write": HostCapabilitySpec("config_raw_write", 1, "0.16.3"),
+    "tools_menu": HostCapabilitySpec("tools_menu", 1, "0.16.3"),
+}
+
+#: 当前宿主默认能力版本映射，供清单兼容性校验与 ``ctx.supports(cap, min_version=...)`` 使用。
+DEFAULT_HOST_CAPABILITY_VERSIONS: dict[str, int] = {
+    name: spec.version for name, spec in HOST_CAPABILITY_SPECS.items()
+}
+
 #: 当前宿主默认能力集合，供插件通过 ``ctx.supports(cap)`` / ``ui.supports(cap)`` 探测。
-DEFAULT_HOST_CAPABILITIES: frozenset[str] = frozenset({
-    "window_branding",
-    "tab_id",
-    "tab_order",
-    "control_action_meta",
-    "window_lifecycle",
-    "plugin_state",
-    "config_policy_registrar",
-})
+DEFAULT_HOST_CAPABILITIES: frozenset[str] = frozenset(HOST_CAPABILITY_SPECS)
 
 
 @dataclass(frozen=True)
@@ -177,6 +197,7 @@ class CoreHooksDecl:
     offline_static_session_files: tuple[str, ...] = ()
     history_channels: tuple[str, ...] = ()
     control_actions: tuple[ControlActionDecl, ...] = ()
+    asset_mutation_listeners: tuple[str, ...] = ()
     on_startup: tuple[str, ...] = ()
     on_config_reload: tuple[str, ...] = ()
     on_shutdown: tuple[str, ...] = ()
@@ -232,6 +253,7 @@ class PluginManifest:
     summary: str = ""
     tier: str = "public"
     required_features: tuple[str, ...] = ()
+    required_capabilities: tuple[tuple[str, int], ...] = ()
     abi: str = "py3-none-any"
     vendor_dir: str | None = None
     wheel_dir: str | None = None

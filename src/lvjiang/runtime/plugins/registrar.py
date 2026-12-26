@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from .contracts import (
     DEFAULT_HOST_CAPABILITIES,
+    DEFAULT_HOST_CAPABILITY_VERSIONS,
     ControlActionSpec,
     TabContribution,
     TelemetryDisclosure,
@@ -99,6 +100,7 @@ class PluginContributionBuffer:
         default_factory=list
     )
     control_actions: dict[str, ControlActionSpec] = field(default_factory=dict)
+    asset_mutation_listeners: list[Callable[[Any], None]] = field(default_factory=list)
     startup_callbacks: list[Callable[[], None]] = field(default_factory=list)
     config_reload_callbacks: list[Callable[[], None]] = field(default_factory=list)
     shutdown_callbacks: list[Callable[[], None]] = field(default_factory=list)
@@ -236,6 +238,15 @@ class _ControlRegistrar:
         )
 
 
+class _MutationRegistrar:
+    def __init__(self, buffer: PluginContributionBuffer) -> None:
+        self._buffer = buffer
+
+    def on_change(self, listener: Callable[[Any], None]) -> None:
+        if listener not in self._buffer.asset_mutation_listeners:
+            self._buffer.asset_mutation_listeners.append(listener)
+
+
 class _LifecycleRegistrar:
     def __init__(self, buffer: PluginContributionBuffer) -> None:
         self._buffer = buffer
@@ -250,6 +261,19 @@ class _LifecycleRegistrar:
         self._buffer.shutdown_callbacks.append(callback)
 
 
+def _coerce_capability_versions(
+    capabilities: frozenset[str] | Mapping[str, int] | None,
+) -> dict[str, int]:
+    if capabilities is None:
+        return dict(DEFAULT_HOST_CAPABILITY_VERSIONS)
+    if isinstance(capabilities, Mapping):
+        return {str(k): int(v) for k, v in capabilities.items()}
+    return {
+        str(cap): DEFAULT_HOST_CAPABILITY_VERSIONS.get(str(cap), 1)
+        for cap in capabilities
+    }
+
+
 class PluginContext:
     """核心能力注册上下文（桌面 / 无头 / 设备端通用，零 Qt 依赖）。"""
 
@@ -257,11 +281,12 @@ class PluginContext:
         self,
         plugin_id: str,
         buffer: PluginContributionBuffer,
-        capabilities: frozenset[str] = DEFAULT_HOST_CAPABILITIES,
+        capabilities: frozenset[str] | Mapping[str, int] = DEFAULT_HOST_CAPABILITIES,
     ) -> None:
         self.plugin_id = plugin_id
         self._buffer = buffer
-        self._capabilities = capabilities
+        self._capability_versions = _coerce_capability_versions(capabilities)
+        self._capabilities = frozenset(self._capability_versions)
         self.workflows = _WorkflowRegistrar(buffer)
         self.builtins = _BuiltinRegistrar(buffer)
         self.recognizers = _RecognizerRegistrar(buffer)
@@ -271,11 +296,14 @@ class PluginContext:
         self.offline = _OfflineRegistrar(buffer)
         self.history = _HistoryRegistrar(buffer)
         self.control = _ControlRegistrar(buffer)
+        self.mutations = _MutationRegistrar(buffer)
         self.lifecycle = _LifecycleRegistrar(buffer)
 
-    def supports(self, capability: str) -> bool:
-        return capability in self._capabilities
+    def supports(self, capability: str, min_version: int = 1) -> bool:
+        return self._capability_versions.get(capability, 0) >= min_version
 
+    def capability_version(self, capability: str) -> int:
+        return self._capability_versions.get(capability, 0)
     def data_dir(
         self,
         *,
@@ -315,15 +343,18 @@ class PluginUIContext:
         self,
         plugin_id: str,
         buffer: PluginContributionBuffer,
-        capabilities: frozenset[str] = DEFAULT_HOST_CAPABILITIES,
+        capabilities: frozenset[str] | Mapping[str, int] = DEFAULT_HOST_CAPABILITIES,
     ) -> None:
         self.plugin_id = plugin_id
         self._buffer = buffer
-        self._capabilities = capabilities
+        self._capability_versions = _coerce_capability_versions(capabilities)
+        self._capabilities = frozenset(self._capability_versions)
 
-    def supports(self, capability: str) -> bool:
-        return capability in self._capabilities
+    def supports(self, capability: str, min_version: int = 1) -> bool:
+        return self._capability_versions.get(capability, 0) >= min_version
 
+    def capability_version(self, capability: str) -> int:
+        return self._capability_versions.get(capability, 0)
     def data_dir(
         self,
         *,

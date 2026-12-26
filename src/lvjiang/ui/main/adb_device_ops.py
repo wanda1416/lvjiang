@@ -11,7 +11,7 @@ from PyQt6.QtCore import QObject, QThread, QTimer, pyqtSignal
 
 from ...core.config import load_user_config
 from ...i18n import tr
-from ..mobile.device_scan import DeviceScanPanel
+from ..widgets.device_scan import DeviceScanPanel
 from ._host import _MainWindowMixinBase
 
 _SCAN_TASKS = frozenset({"scan", "wireless_scan", "local_scan"})

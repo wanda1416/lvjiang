@@ -36,9 +36,11 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from ...core.config.resolver import get_resolver
-from ...i18n import tr
-from ...workflows.builtins import (
+from lvjiang.core.config.resolver import get_resolver
+from lvjiang.i18n import tr
+from lvjiang.ui.widgets.button_styles import apply_compact_button_style
+from lvjiang.ui.widgets.theme import current_tokens
+from lvjiang.workflows.builtins import (
     FunctionMeta,
     capture_registrations,
     get_function,
@@ -47,9 +49,7 @@ from ...workflows.builtins import (
     signature_params,
     validate_function_meta,
 )
-from ...workflows.builtins.script_meta import scan_directory, script_problems
-from ..widgets.button_styles import apply_compact_button_style
-from ..widgets.theme import current_tokens
+from lvjiang.workflows.builtins.script_meta import scan_directory, script_problems
 
 
 @dataclass

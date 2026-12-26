@@ -59,7 +59,7 @@
 宿主能力在 `src/lvjiang/runtime/plugins/contracts.py` 的 `HOST_CAPABILITY_SPECS` 中统一登记：
 
 - **`0.16.2` 基线能力（`version = 1`）**：`window_branding`、`tab_id`、`tab_order`、`control_action_meta`、`window_lifecycle`、`plugin_state`、`config_policy_registrar`。
-- **`0.16.3` 预览新增能力（`version = 1`）**：`asset_mutation`、`config_raw_write`、`tools_menu`。
+- **`0.16.3` 预览新增能力（`version = 1`）**：`asset_mutation`、`config_raw_write`、`tools_menu`、`menu_shortcuts`。
 
 两种兼容策略并存：
 

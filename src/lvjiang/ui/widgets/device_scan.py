@@ -26,7 +26,7 @@ from ...core.android import (
     scan_and_connect_wireless,
 )
 from ...i18n import tr, tr_label
-from ..widgets.button_styles import apply_button_style, fit_button_width
+from .button_styles import apply_button_style, fit_button_width
 
 
 def run_device_discovery(

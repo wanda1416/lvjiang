@@ -1261,7 +1261,7 @@ class SettingsDialog(QDialog):
         菜单快捷键（失焦即失效，不抢游戏按键）。键位区间也分开——菜单用 F1~F4
         与 Alt+字母，全局热键用 F8~F12。
         """
-        from ..menu_shortcuts import CORE_MENU_ITEMS, resolved
+        from ..menu_shortcuts import all_menu_items, resolved
 
         tab = QWidget()
         vbox = QVBoxLayout(tab)
@@ -1370,7 +1370,7 @@ class SettingsDialog(QDialog):
 
         self._menu_shortcut_combos: dict[str, Any] = {}
         overrides = getattr(self._config, "menu_shortcuts", {}) or {}
-        for idx, entry in enumerate(CORE_MENU_ITEMS):
+        for idx, entry in enumerate(all_menu_items()):
             grid_row = menu_header_row + 1 + idx // cols
             col_group = idx % cols
             label_col, field_col = col_group * 3, col_group * 3 + 1
@@ -1445,11 +1445,11 @@ class SettingsDialog(QDialog):
         effective = current_shortcuts(collected)
         problems = validate_menu_shortcuts(effective, owner=ZONE_CORE_MENU)
         label_map = {item_id: item_id for item_id in effective}
-        from ..menu_shortcuts import CORE_MENU_ITEMS
+        from ..menu_shortcuts import all_menu_items
 
         label_map.update(
             {entry.item_id: f"{entry.group} · {entry.label}"
-             for entry in CORE_MENU_ITEMS})
+             for entry in all_menu_items()})
         merged = {f"菜单:{label_map[key]}": value
                   for key, value in effective.items()}
         for name, value in hotkeys.items():

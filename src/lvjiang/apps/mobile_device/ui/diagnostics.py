@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ...i18n import tr
+from lvjiang.i18n import tr
 
 #: PC 侧当前实现的协议版本。不匹配时必须说清该升哪一边，而不是只报"连不上"。
 _OK = "ok"

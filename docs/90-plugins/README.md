@@ -26,6 +26,7 @@
 | `asset_mutation` | `1` | **`0.16.3`** | `[core].asset_mutation_listeners` / `ctx.mutations.on_change(...)` | 订阅配置与脚本双管线写入/删除/还原后的 `AssetMutationEvent` |
 | `config_raw_write` | `1` | **`0.16.3`** | `ConfigResolver.resolve_layer_path()` / `write_raw_layer()` | 按层定位并安全直写 `system` / `local` 原始文件（供历史恢复等使用） |
 | `tools_menu` | `1` | **`0.16.3`** | `menubar` 上 `menuAction().data() == "tools"` 的宿主「工具」菜单 | 向宿主「工具」菜单追加跨语言稳定的工具入口 |
+| `menu_shortcuts` | `1` | **`0.16.3`** | `host.register_menu_action(...)` / `ui.menu_shortcuts.register_menu_item(...)` | 向宿主「设置 → 快捷键」登记插件菜单项默认键位与冲突校验 |
 
 ## 全部挂载点总览（按装配阶段）
 

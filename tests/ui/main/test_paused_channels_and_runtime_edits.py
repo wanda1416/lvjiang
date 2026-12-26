@@ -29,8 +29,8 @@ from lvjiang.ui.main.execution_targets import (
 from lvjiang.ui.main.run_control import RunControlMixin
 from lvjiang.ui.main.window_ops import WindowOpsMixin
 from lvjiang.ui.scene_editor.script_ops import ScriptOpsMixin
-from lvjiang.ui.scripts.record_dialog import ScriptRecordDialog
-from lvjiang.ui.scripts.workbench import DebugPanel
+from lvjiang.apps.script_editor.ui.record_dialog import ScriptRecordDialog
+from lvjiang.apps.script_editor.ui.workbench import DebugPanel
 
 
 class _RunHost(QWidget, RunControlMixin, WindowOpsMixin):

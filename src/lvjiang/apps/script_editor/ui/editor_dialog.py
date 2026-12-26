@@ -68,19 +68,20 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from ...core.config.resolver import LAYER_LOCAL, LAYER_SYSTEM, get_resolver
-from ...i18n import tr, tr_label
-from ...workflows.file_tree import (
+from lvjiang.core.config.resolver import LAYER_LOCAL, LAYER_SYSTEM, get_resolver
+from lvjiang.i18n import tr, tr_label
+from lvjiang.ui.widgets.button_styles import apply_button_style
+from lvjiang.ui.widgets.dialog_guards import EscapeCloseConfirmationMixin
+from lvjiang.ui.widgets.layout_helpers import set_status_tone
+from lvjiang.ui.widgets.theme import current_tokens, get_theme_manager
+from lvjiang.workflows.file_tree import (
     WORKFLOWS_DIR,
     WorkflowFile,
     list_directories,
     list_workflow_files,
 )
-from ...workflows.metadata import SCRIPT_ID_RE, metadata_error
-from ..widgets.button_styles import apply_button_style
-from ..widgets.dialog_guards import EscapeCloseConfirmationMixin
-from ..widgets.layout_helpers import set_status_tone
-from ..widgets.theme import current_tokens, get_theme_manager
+from lvjiang.workflows.metadata import SCRIPT_ID_RE, metadata_error
+
 from .wf_code_edit import WfCodeEdit
 
 # ─── 纯逻辑（可离线测试）────────────────────────────────
@@ -213,8 +214,8 @@ def check_syntax(text: str) -> list[str]:
     """
     from lark.exceptions import UnexpectedInput, VisitError
 
-    from ...workflows.engine.signals import WorkflowUserError
-    from ...workflows.grammar import parse_text
+    from lvjiang.workflows.engine.signals import WorkflowUserError
+    from lvjiang.workflows.grammar import parse_text
 
     try:
         parse_text(text)
@@ -244,8 +245,8 @@ def validate_with_layout(path: Path, layout, delay_params: dict | None) -> list[
     与真执行共用 WorkflowEngine._load_and_validate；硬件后端传 None，
     validate_only 不碰它们。
     """
-    from ...workflows.engine import WorkflowEngine
-    from ...workflows.engine.signals import WorkflowUserError
+    from lvjiang.workflows.engine import WorkflowEngine
+    from lvjiang.workflows.engine.signals import WorkflowUserError
 
     engine = WorkflowEngine(
         capture=None, ocr=None, input_ctrl=None,  # type: ignore[arg-type]
@@ -525,7 +526,7 @@ class ScriptEditorDialog(EscapeCloseConfirmationMixin, QDialog):
 
     def _reload_list(self, select_id: str | None = None):
         """重建目录树。``select_id`` 是 workflows 内相对路径（含 .wf）"""
-        from ...workflows.discovery import (
+        from lvjiang.workflows.discovery import (
             discover_scripts,
             invalidate_script_discovery_cache,
             last_discovery_problems,
@@ -1039,7 +1040,7 @@ class ScriptEditorDialog(EscapeCloseConfirmationMixin, QDialog):
 
     def _ask_script_id(self, title: str, default: str = "") -> str | None:
         """问一个 id，返回 workflows 内相对路径（含 .wf）；取消返回 None"""
-        from ..widgets.form_dialog import FormField, ask_form
+        from lvjiang.ui.widgets.form_dialog import FormField, ask_form
 
         parent = self._target_dir()
         hint = tr("保存到 workflows/{dir}").format(dir=f"{parent}/" if parent else "")
@@ -1061,7 +1062,7 @@ class ScriptEditorDialog(EscapeCloseConfirmationMixin, QDialog):
     def _on_new(self):
         if not self._confirm_discard():
             return
-        from ..widgets.form_dialog import FormField, ask_form
+        from lvjiang.ui.widgets.form_dialog import FormField, ask_form
 
         parent = self._target_dir()
         hint = tr("保存到 workflows/{dir}；显示名留空则用 id").format(
@@ -1176,14 +1177,14 @@ class ScriptEditorDialog(EscapeCloseConfirmationMixin, QDialog):
         if not text.endswith("\n"):
             text += "\n"
         if self._pending_trace is not None:
-            from ...core.config.mutation_hooks import (
+            from lvjiang.core.config.mutation_hooks import (
                 ACTION_WRITE,
                 PIPELINE_SCRIPT,
                 AssetMutationEvent,
                 emit_mutation,
                 has_mutation_listeners,
             )
-            from ...core.input.trace import save_input_trace_bundle
+            from lvjiang.core.input.trace import save_input_trace_bundle
             resolver = get_resolver()
             workflow_root = target_root / "workflows"
             observe = has_mutation_listeners()

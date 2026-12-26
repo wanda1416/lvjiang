@@ -37,10 +37,10 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from ...i18n import tr
-from ...workflows.runtime_source import EDITOR_RUN_REL
-from ..ocr.pick_canvas import PickCanvas
-from ..widgets.button_styles import apply_button_style
+from lvjiang.i18n import tr
+from lvjiang.ui.ocr.pick_canvas import PickCanvas
+from lvjiang.ui.widgets.button_styles import apply_button_style
+from lvjiang.workflows.runtime_source import EDITOR_RUN_REL
 
 
 def format_value(value) -> str:
@@ -331,7 +331,7 @@ class DebugPanel(QWidget):
         return None
 
     def _build_engine(self):
-        from ...runtime.execution import build_device_engine, resolve_window_offset
+        from lvjiang.runtime.execution import build_device_engine, resolve_window_offset
 
         main = self._main
         lm = main._layout_manager
@@ -361,7 +361,7 @@ class DebugPanel(QWidget):
         engine.session = main._session_manager.load(username)
         engine.run_username = username
         engine._save_callback = main._session_manager.save_fn(username, engine.session)
-        from ..main.run_worker import _UIHelper
+        from lvjiang.ui.main.run_worker import _UIHelper
         helper = _UIHelper(main, stop_check=lambda: self._stop_flag)
         self._ui_helper = helper
 
@@ -396,7 +396,7 @@ class DebugPanel(QWidget):
         if not text.strip():
             self.lbl_run.setText(tr("脚本为空"))
             return False
-        from ..main.run_control import WorkflowWorker
+        from lvjiang.ui.main.run_control import WorkflowWorker
 
         try:
             engine = self._build_engine()
@@ -423,7 +423,10 @@ class DebugPanel(QWidget):
         gate_getter = getattr(self._main, "_get_execution_gate", None)
         gate = gate_getter() if callable(gate_getter) else None
         if gate is not None:
-            from ...runtime.execution import ExecutionRequest, resolve_target_lock_key
+            from lvjiang.runtime.execution import (
+                ExecutionRequest,
+                resolve_target_lock_key,
+            )
             target = (
                 self._main._active_execution_target()
                 if hasattr(self._main, "_active_execution_target") else None
@@ -462,8 +465,8 @@ class DebugPanel(QWidget):
         def run():
             from contextlib import nullcontext
 
-            from ...core.access import authorize_held_user
-            from ...workflows.runtime_source import runtime_source
+            from lvjiang.core.access import authorize_held_user
+            from lvjiang.workflows.runtime_source import runtime_source
             gate_lease = self._gate_lease
             if gate_lease is not None and gate_lease.user_lease is not None:
                 scope = gate_lease.user_lease.authorized()

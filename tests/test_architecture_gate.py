@@ -37,7 +37,7 @@ THREE_ARG_GETATTR_SELF_RATCHET: dict[str, int] = {
     "ui/settings": 11,
     "ui/batch": 8,
     "ui/ocr": 8,
-    "ui/scripts": 8,
+    "apps/script_editor": 8,
     "ui/profile": 6,
     "workflows/base": 5,
     "core/android": 2,
@@ -48,7 +48,7 @@ THREE_ARG_GETATTR_SELF_RATCHET: dict[str, int] = {
     "core/scene": 1,
 }
 
-MAX_UNTYPED_APP_UI_COUNT = 24
+MAX_UNTYPED_APP_UI_COUNT = 30
 
 UNTYPED_CORE_UI_RATCHET: frozenset[str] = frozenset({
     "lvjiang.ui.batch.batch_execution",
@@ -84,12 +84,6 @@ UNTYPED_CORE_UI_RATCHET: frozenset[str] = frozenset({
     "lvjiang.ui.scene_editor.scene_view_dialog",
     "lvjiang.ui.scene_editor.screenshot_dialog",
     "lvjiang.ui.scene_editor.script_ops",
-    "lvjiang.ui.scripts.action_palette",
-    "lvjiang.ui.scripts.config_dialog",
-    "lvjiang.ui.scripts.editor_dialog",
-    "lvjiang.ui.scripts.record_dialog",
-    "lvjiang.ui.scripts.wf_code_edit",
-    "lvjiang.ui.scripts.workbench",
     "lvjiang.ui.settings.dialog",
     "lvjiang.ui.users.account_dialog",
     "lvjiang.ui.users.user_manager_dialog",

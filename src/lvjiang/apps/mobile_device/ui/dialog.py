@@ -32,10 +32,8 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from lvjiang.ui.widgets.combo_box import AutoWidthComboBox
-
-from ...core.android.agent import PROTOCOL_VERSION, connect_agent_diagnostic
-from ...core.android.apk_release import (
+from lvjiang.core.android.agent import PROTOCOL_VERSION, connect_agent_diagnostic
+from lvjiang.core.android.apk_release import (
     ApkDownloadError,
     ApkFile,
     apk_asset_name,
@@ -47,19 +45,21 @@ from ...core.android.apk_release import (
     find_local_apk,
     inspect_local_apk,
 )
-from ...core.android.apk_server import ApkLanServer, lan_addresses
-from ...core.android.device import AdbDevice, list_adb_devices
-from ...core.android.gesture_probe import (
+from lvjiang.core.android.apk_server import ApkLanServer, lan_addresses
+from lvjiang.core.android.device import AdbDevice, list_adb_devices
+from lvjiang.core.android.gesture_probe import (
     measure_round_trip,
     run_concurrent_probe,
     screen_size,
 )
-from ...core.updates.release import get_version
-from ...i18n import tr, tr_label
-from ..async_ops import AsyncTaskScope
-from ..widgets.button_styles import apply_button_style
-from ..widgets.theme import current_tokens
-from .device_scan import DeviceScanPanel, run_device_discovery
+from lvjiang.core.updates.release import get_version
+from lvjiang.i18n import tr, tr_label
+from lvjiang.ui.async_ops import AsyncTaskScope
+from lvjiang.ui.widgets.button_styles import apply_button_style
+from lvjiang.ui.widgets.combo_box import AutoWidthComboBox
+from lvjiang.ui.widgets.device_scan import DeviceScanPanel, run_device_discovery
+from lvjiang.ui.widgets.theme import current_tokens
+
 from .diagnostics import build_checks, build_report, capability_notes
 from .qr_widget import QrCodeWidget
 

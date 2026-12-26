@@ -13,8 +13,8 @@ from PyQt6.QtGui import (
 )
 from PyQt6.QtWidgets import QPlainTextEdit, QTextEdit
 
-from ...workflows.analysis.proc_location import ProcCallSite, index_proc_calls
-from ..widgets.theme import get_theme_manager
+from lvjiang.ui.widgets.theme import get_theme_manager
+from lvjiang.workflows.analysis.proc_location import ProcCallSite, index_proc_calls
 
 
 class WfCodeEdit(QPlainTextEdit):

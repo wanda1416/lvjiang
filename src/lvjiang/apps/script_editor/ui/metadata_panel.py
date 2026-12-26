@@ -26,15 +26,18 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from lvjiang.ui.widgets.combo_box import AutoWidthComboBox
-
-from ...core.config.resolver import load_available_envs
-from ...i18n import tr
-from ...workflows.metadata import CAPABILITIES, PROVIDED_CAPABILITIES, parse_metadata
-from ..widgets.button_styles import (
+from lvjiang.core.config.resolver import load_available_envs
+from lvjiang.i18n import tr
+from lvjiang.ui.widgets.button_styles import (
     apply_button_style,
     apply_compact_button_style,
     fit_button_width,
+)
+from lvjiang.ui.widgets.combo_box import AutoWidthComboBox
+from lvjiang.workflows.metadata import (
+    CAPABILITIES,
+    PROVIDED_CAPABILITIES,
+    parse_metadata,
 )
 
 

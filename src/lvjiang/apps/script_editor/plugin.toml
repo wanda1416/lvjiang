@@ -1,0 +1,15 @@
+schema_version = 2
+id = "script_editor"
+name = "脚本编辑"
+summary = "统一脚本工作台：.wf 脚本编辑、宏录制、单步调试与元数据管理"
+version = "1.0.0"
+plugin_api = 2
+min_host_version = "0.16.3"
+environments = ["desktop"]
+
+[required_capabilities]
+tools_menu = 1
+menu_shortcuts = 1
+
+[ui]
+menu_builders = [".ui.menus:build_menu"]

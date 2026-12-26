@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from lvjiang.core.android import offline as transfer
-from lvjiang.ui.mobile import offline
+from lvjiang.apps.mobile_device.ui import offline
 
 
 def test_sync_is_disabled_but_existing_task_controls_remain_available(qapp, monkeypatch):
@@ -44,7 +44,7 @@ def test_sync_is_disabled_but_existing_task_controls_remain_available(qapp, monk
 
 
 def test_mobile_dialog_opens_offline_tasks_before_application_install(qapp, monkeypatch):
-    from lvjiang.ui.mobile import dialog
+    from lvjiang.apps.mobile_device.ui import dialog
     monkeypatch.setattr(dialog, "list_adb_devices", lambda: [])
     monkeypatch.setattr(dialog, "lan_addresses", lambda: [])
     monkeypatch.setattr(dialog, "find_local_apk", lambda *_args: None)

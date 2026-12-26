@@ -214,6 +214,8 @@ class AutoFarmWorkflow(BaseWorkflow):
 |---|---|---|---|---|---|
 | `yysls` | `src/lvjiang/apps/yysls/` | 内置 | — | `0.16.2` | 燕云十六声装备解析、评分、自动调律、毕业率与专属 UI |
 | `yysls_story` | `src/lvjiang/apps/yysls_story/` | 内置 | `yysls` | `0.16.2` | 剧情选项文案库、`story_*` 内置函数与「燕云 → 自动剧情」对话框 |
+| `script_editor` | `src/lvjiang/apps/script_editor/` | 内置 | — | **`0.16.3`** | 统一脚本工作台、`.wf` 编辑器、宏录制与单步调试（「工具 → 脚本编辑」，`Alt+S`） |
+| `mobile_device` | `src/lvjiang/apps/mobile_device/` | 内置 | — | **`0.16.3`** | 安卓 APK 安装、离线配置下发、历史回传、设备体检与手势实测（「工具 → 移动设备」，`Alt+D`） |
 | `yysls_premium` | `plugins/yysls_premium/` | 外置 | `yysls` | `0.16.2` | 高级采集工作台、录制菜单与 `auto_gather` 工作流 |
 | `flow_schedule` | `plugins/flow_schedule/` | 外置 | — | `0.16.2` | 任务调度工作台、任务包化调度与调度投递路由 |
 | `yysls_quiz` | `plugins/yysls_quiz/` | 外置 | `yysls` | `0.16.2` | 安卓答题助手页签（截图 OCR + AI 作答） |

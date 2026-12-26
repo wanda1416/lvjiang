@@ -1,0 +1,15 @@
+schema_version = 2
+id = "mobile_device"
+name = "移动设备"
+summary = "移动设备工具：安卓 APK 安装、离线配置下发、历史回传、设备体检与手势实测"
+version = "1.0.0"
+plugin_api = 2
+min_host_version = "0.16.3"
+environments = ["desktop"]
+
+[required_capabilities]
+tools_menu = 1
+menu_shortcuts = 1
+
+[ui]
+menu_builders = [".ui.menus:build_menu"]

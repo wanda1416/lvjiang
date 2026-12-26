@@ -17,7 +17,7 @@ from lvjiang.core.input.timeline import (
     run_key_timeline,
     validate_timeline,
 )
-from lvjiang.ui.scripts.editor_dialog import check_syntax
+from lvjiang.apps.script_editor.ui.editor_dialog import check_syntax
 from lvjiang.workflows.grammar import parse_text
 
 

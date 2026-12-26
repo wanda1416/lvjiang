@@ -27,12 +27,11 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from lvjiang.i18n import tr
+from lvjiang.ui.widgets.button_styles import apply_button_style
 from lvjiang.ui.widgets.combo_box import AutoWidthComboBox
-
-from ...i18n import tr
-from ...workflows.analysis import action_catalog as cat
-from ..widgets.button_styles import apply_button_style
-from ..widgets.theme import current_tokens
+from lvjiang.ui.widgets.theme import current_tokens
+from lvjiang.workflows.analysis import action_catalog as cat
 
 
 @dataclass
@@ -49,8 +48,9 @@ class PaletteProviders:
 
 def default_providers(main_window, debug_panel=None) -> PaletteProviders:
     """从主窗口 / 调试面板组装真实数据源"""
-    from ...core.config.resolver import get_resolver
-    from ...core.scene import registry as sr
+    from lvjiang.core.config.resolver import get_resolver
+    from lvjiang.core.scene import registry as sr
+
     from .workbench import snippet_color, snippet_point, snippet_rect
 
     def scenes():

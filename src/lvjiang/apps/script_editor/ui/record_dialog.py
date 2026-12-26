@@ -29,9 +29,9 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
 )
 
-from ...core.config.resolver import get_resolver
-from ...i18n import tr, tr_label
-from ..widgets.dialog_guards import EscapeCloseConfirmationMixin
+from lvjiang.core.config.resolver import get_resolver
+from lvjiang.i18n import tr, tr_label
+from lvjiang.ui.widgets.dialog_guards import EscapeCloseConfirmationMixin
 
 _STYLE_IDLE = (
     "background-color: #607D8B; color: white; font-weight: bold; "
@@ -119,11 +119,11 @@ class ScriptRecordDialog(EscapeCloseConfirmationMixin, QDialog):
         """
         if self._f12_hotkey_listener is not None:
             return
-        from ...core.access import is_readonly
-        from ...core.platforms import DESKTOP_BACKEND_AVAILABLE
+        from lvjiang.core.access import is_readonly
+        from lvjiang.core.platforms import DESKTOP_BACKEND_AVAILABLE
         if is_readonly() or not DESKTOP_BACKEND_AVAILABLE:
             return
-        from ...core.platforms import hotkey_pynput_token, start_global_hotkeys
+        from lvjiang.core.platforms import hotkey_pynput_token, start_global_hotkeys
         try:
             self._f12_hotkey_listener = start_global_hotkeys({
                 hotkey_pynput_token(self._record_key): self.f12_pressed.emit,
@@ -155,7 +155,7 @@ class ScriptRecordDialog(EscapeCloseConfirmationMixin, QDialog):
         super().done(result)
 
     def keyPressEvent(self, event):  # type: ignore[override]
-        from ...core.access import is_readonly
+        from lvjiang.core.access import is_readonly
         if is_readonly():
             super().keyPressEvent(event)
             return
@@ -175,7 +175,7 @@ class ScriptRecordDialog(EscapeCloseConfirmationMixin, QDialog):
         record_key = self._record_key
 
         control_row = QHBoxLayout()
-        from ...core.access import is_readonly
+        from lvjiang.core.access import is_readonly
         hotkeys_enabled = not is_readonly()
         record_label = tr("● 录制脚本")
         if hotkeys_enabled:
@@ -329,13 +329,13 @@ class ScriptRecordDialog(EscapeCloseConfirmationMixin, QDialog):
             self.lbl_status.setText(tr("无法加载布局: {layout_name}").format(layout_name=layout_name))
             return
         if main._capture is None:
-            from ...core.desktop import DesktopCapture
+            from lvjiang.core.desktop import DesktopCapture
             main._capture = DesktopCapture()
         main._capture.set_capture_region(
             w["left"], w["top"], w["width"], w["height"])
-        from ...core.input.macro_recorder import MacroRecorder
+        from lvjiang.core.input.macro_recorder import MacroRecorder
         hk = main._user_config.hotkeys
-        from ...core.access import is_readonly
+        from lvjiang.core.access import is_readonly
         self._target_id = (
             self._editor_host.recording_target_id()
             if self._editor_host is not None else ""
@@ -344,7 +344,10 @@ class ScriptRecordDialog(EscapeCloseConfirmationMixin, QDialog):
         gate_getter = getattr(main, "_get_execution_gate", None)
         gate = gate_getter() if callable(gate_getter) else None
         if gate is not None:
-            from ...runtime.execution import ExecutionRequest, resolve_target_lock_key
+            from lvjiang.runtime.execution import (
+                ExecutionRequest,
+                resolve_target_lock_key,
+            )
             lock_key = resolve_target_lock_key(
                 "windows", "window", background_mode=False, window=w,
             )
@@ -444,7 +447,7 @@ class ScriptRecordDialog(EscapeCloseConfirmationMixin, QDialog):
         recording = self.is_recording
         has_text = bool(self.text_edit.toPlainText().strip())
         record_key = self._record_key
-        from ...core.access import is_readonly
+        from lvjiang.core.access import is_readonly
         if recording:
             label = tr("■ 停止录制")
             self.btn_record.setStyleSheet(_STYLE_RECORDING)
@@ -498,7 +501,7 @@ class ScriptRecordDialog(EscapeCloseConfirmationMixin, QDialog):
         未声明 ``runnable`` 的 .wf 不会被发现层注册——用户录完保存，脚本会
         静默地从日常列表里消失。这里按文件名补一份最小声明。
         """
-        from ...workflows.metadata import parse_metadata
+        from lvjiang.workflows.metadata import parse_metadata
         try:
             meta = parse_metadata(text)
         except Exception:  # noqa: BLE001 元数据有问题交给发现层告警
@@ -522,14 +525,14 @@ class ScriptRecordDialog(EscapeCloseConfirmationMixin, QDialog):
         try:
             text = self._with_script_traits(
                 self.text_edit.toPlainText(), path)
-            from ...core.config.mutation_hooks import (
+            from lvjiang.core.config.mutation_hooks import (
                 ACTION_WRITE,
                 PIPELINE_SCRIPT,
                 AssetMutationEvent,
                 emit_mutation,
                 has_mutation_listeners,
             )
-            from ...core.config.resolver import LAYER_LOCAL, LAYER_SYSTEM
+            from lvjiang.core.config.resolver import LAYER_LOCAL, LAYER_SYSTEM
 
             resolver = get_resolver()
             observe = has_mutation_listeners()
@@ -543,7 +546,7 @@ class ScriptRecordDialog(EscapeCloseConfirmationMixin, QDialog):
             saved_text = text
             saved_path = target_path
             if self._pending_trace is not None:
-                from ...core.input.trace import (
+                from lvjiang.core.input.trace import (
                     TRACE_PLACEHOLDER,
                     save_input_trace_bundle,
                 )

@@ -207,10 +207,6 @@ class MenuOpsMixin(_MainWindowMixinBase):
         ocr_action.triggered.connect(self._open_ocr_dialog)
         tools_menu.addAction(ocr_action)
 
-        script_editor = QAction(tr("脚本编辑"), self)
-        script_editor.triggered.connect(self._open_script_editor)
-        tools_menu.addAction(script_editor)
-
         batch_settings = QAction(tr("批量配置"), self)
         batch_settings.triggered.connect(self._open_batch_config)
         tools_menu.addAction(batch_settings)
@@ -228,10 +224,6 @@ class MenuOpsMixin(_MainWindowMixinBase):
         diagnostics = QAction(tr("任务诊断"), self)
         diagnostics.triggered.connect(self._open_task_diagnostics)
         tools_menu.addAction(diagnostics)
-        mobile_device = QAction(tr("移动设备"), self)
-        mobile_device.triggered.connect(
-            lambda: MenuOpsMixin._open_mobile_device(self))
-        tools_menu.addAction(mobile_device)
 
         # 键位只在 ui/menu_shortcuts 里定义一次：这里按稳定 id 登记动作，
         # 再按用户配置写回快捷键（默认值来自同一份清单）。
@@ -242,14 +234,10 @@ class MenuOpsMixin(_MainWindowMixinBase):
             "reference_mgr": reference_mgr,
             "map_mgr": map_mgr,
             "ocr": ocr_action,
-            "script_editor": script_editor,
             "batch_settings": batch_settings,
             "task_params": task_params,
             "task_history": daily_history,
-            "mobile_device": mobile_device,
         }
-        self._apply_menu_shortcuts(
-            getattr(getattr(self, "_user_config", None), "menu_shortcuts", {}) or {})
 
         # ── 插件菜单（一个插件一个菜单，插在帮助之前）──
         builders = get_plugin_host().menu_builders()
@@ -258,6 +246,11 @@ class MenuOpsMixin(_MainWindowMixinBase):
                 builder(self, menubar)
             except Exception:  # noqa: BLE001
                 logger.exception("menu builder 执行失败")
+
+        # 插件 menu_builders 可能通过 register_menu_action 登记快捷键条目，
+        # 统一在插件菜单构建完成后一次性应用用户覆盖与默认快捷键。
+        self._apply_menu_shortcuts(
+            getattr(getattr(self, "_user_config", None), "menu_shortcuts", {}) or {})
 
         # ── 帮助 ──
         help_menu = menubar.addMenu(tr("帮助"))
@@ -560,32 +553,35 @@ class MenuOpsMixin(_MainWindowMixinBase):
 
     # ─── 对话框 ──────────────────────────────────────────────
 
-    def _open_mobile_device(self) -> None:
-        """工具 → 移动设备。
+    def register_menu_action(
+        self,
+        item_id: str,
+        action: QAction,
+        *,
+        default_shortcut: str = "",
+        group: str = "工具",
+        label: str = "",
+    ) -> None:
+        """供插件登记可配置快捷键的宿主菜单动作（能力 ``menu_shortcuts`` v1）。"""
+        from ...core.config.menu_shortcuts import ZONE_CORE_MENU, MenuItem
+        from ..menu_shortcuts import register_menu_item
 
-        安卓的 APK、并发手势、设备端状态本来都在，只是没有入口；这里是那个入口。
-        非模态：用户要一边照着体检结论去手机上开权限，一边看结果。
-        """
-        from ..mobile import MobileDeviceDialog
-
-        self._show_modeless_tool(
-            "mobile_device", lambda: MobileDeviceDialog(self, self))
+        register_menu_item(
+            MenuItem(
+                item_id=item_id,
+                owner=ZONE_CORE_MENU,
+                default=default_shortcut,
+                group=group,
+                label=label or action.text(),
+            )
+        )
+        if hasattr(self, "_menu_actions") and isinstance(self._menu_actions, dict):
+            self._menu_actions[item_id] = action
 
     def _open_ocr_dialog(self):
         from ..ocr import OCRDialog
         dialog = OCRDialog(self, refresh_callback=self._refresh_capture)
         dialog.exec()
-
-    def _open_script_editor(self):
-        """打开统一脚本工作台；编辑、录制、元数据和配置都从这里进入。"""
-        from ..scripts import ScriptEditorDialog
-        self._show_modeless_tool(
-            "script_editor",
-            lambda: ScriptEditorDialog(self),
-            lambda dialog: (
-                self._on_refresh_workflows() if dialog.changed else None
-            ),
-        )
 
     def _open_task_params(self):
         """打开「全部用户 × 全部日常任务」的参数与跳过声明编辑器。"""

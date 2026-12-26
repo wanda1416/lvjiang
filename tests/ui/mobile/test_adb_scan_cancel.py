@@ -1,7 +1,7 @@
 """ADB 扫描取消状态机不阻塞 UI。"""
 
 from lvjiang.ui.main.window_ops import WindowOpsMixin, _WirelessScanDialog
-from lvjiang.ui.mobile.device_scan import DeviceScanPanel
+from lvjiang.ui.widgets.device_scan import DeviceScanPanel
 
 
 class _Button:

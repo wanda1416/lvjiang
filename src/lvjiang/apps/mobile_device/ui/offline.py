@@ -21,21 +21,24 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from ...constants import PROJECT_ROOT
-from ...core.android.agent import connect_agent_diagnostic
-from ...core.android.device import AdbDevice
-from ...core.android.history_transfer import pull_history
-from ...core.android.offline import require_offline_sync_access, sync_offline_bundle
-from ...core.config.interface import load_ui_page_state, update_ui_page_state
-from ...core.config.plans import android_plans, get_active_plan_id, load_plans
-from ...core.history.transfer import history_channels
-from ...core.layout.config import load_layout_entries
-from ...core.license import has_feature
-from ...i18n import tr
-from ...runtime.offline_bundle import build_offline_bundle
-from ..async_ops import AsyncTaskScope
-from ..widgets.button_styles import apply_button_style
-from ..widgets.combo_box import AutoWidthComboBox, ComboWidthMode
+from lvjiang.constants import PROJECT_ROOT
+from lvjiang.core.android.agent import connect_agent_diagnostic
+from lvjiang.core.android.device import AdbDevice
+from lvjiang.core.android.history_transfer import pull_history
+from lvjiang.core.android.offline import (
+    require_offline_sync_access,
+    sync_offline_bundle,
+)
+from lvjiang.core.config.interface import load_ui_page_state, update_ui_page_state
+from lvjiang.core.config.plans import android_plans, get_active_plan_id, load_plans
+from lvjiang.core.history.transfer import history_channels
+from lvjiang.core.layout.config import load_layout_entries
+from lvjiang.core.license import has_feature
+from lvjiang.i18n import tr
+from lvjiang.runtime.offline_bundle import build_offline_bundle
+from lvjiang.ui.async_ops import AsyncTaskScope
+from lvjiang.ui.widgets.button_styles import apply_button_style
+from lvjiang.ui.widgets.combo_box import AutoWidthComboBox, ComboWidthMode
 
 #: 本页可持久化的界面状态：按设备序列号记住上次的回传范围，存 interface.json。
 _UI_PAGE_KEY = "mobile_offline"
@@ -277,7 +280,7 @@ class OfflineControlPage(QWidget):
         manager = getattr(self._host, "user_manager", None)
         if manager is not None:
             return str(manager.get_active_user_name() or "")
-        from ...core.users.document import resolve_active_username
+        from lvjiang.core.users.document import resolve_active_username
         return str(resolve_active_username() or "")
 
     def _run(self, action: str) -> None:

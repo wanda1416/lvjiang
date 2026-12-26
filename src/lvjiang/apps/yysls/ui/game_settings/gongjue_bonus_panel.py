@@ -1,7 +1,7 @@
 """弓玦套装编辑器（隶属「装备配置」面板）
 
-只维护 equipment.yaml 中的 ``gongjue_sets``（套装名称、扫描关键词与词条满值比例），
-不登记任何等级数值；各等级实际加成统一按词条满值乘比例计算（中间等级取相邻两档均值）。
+只维护 equipment.yaml 中的 ``gongjue_sets``（套装名称、扫描关键词与词条满值倍率），
+不登记任何等级数值；各等级实际加成统一按词条满值乘倍率计算（中间等级取相邻两档均值）。
 """
 
 from __future__ import annotations
@@ -10,12 +10,11 @@ from collections.abc import Callable
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
-    QCheckBox,
+    QAbstractSpinBox,
     QDoubleSpinBox,
     QHBoxLayout,
     QHeaderView,
     QLabel,
-    QLineEdit,
     QMessageBox,
     QPushButton,
     QTableWidget,
@@ -32,6 +31,14 @@ from ...core.combat.combat_attrs import DEFAULT_GONGJUE_SETS, GONGJUE_AFFIX_TO_F
 from .level_combo import LevelCombo
 
 _GONGJUE_AFFIX_OPTIONS: tuple[str, ...] = tuple(GONGJUE_AFFIX_TO_FIELD.keys())
+
+_COL_NAME = 0
+_COL_KEYWORDS = 1
+_COL_AFFIX_1 = 2
+_COL_RATIO_1 = 3
+_COL_AFFIX_2 = 4
+_COL_RATIO_2 = 5
+_COL_PREVIEW = 6
 
 
 def _affix_cap_at(data: dict, affix: str, level: int) -> float | None:
@@ -59,110 +66,37 @@ def _affix_cap_at(data: dict, affix: str, level: int) -> float | None:
     return (caps[lower] + caps[upper]) / 2.0
 
 
-class _EffectsCell(QWidget):
-    """弓玦套装效果单元格：支持 1~2 条「词条 × 满值比例」配置。"""
+def _make_affix_combo(current: str, *, allow_empty: bool) -> AutoWidthComboBox:
+    combo = AutoWidthComboBox()
+    if allow_empty:
+        combo.addItem(tr("（无）"), "")
+    for name in _GONGJUE_AFFIX_OPTIONS:
+        combo.addItem(name, name)
+    idx = combo.findData(current)
+    if idx < 0 and current:
+        combo.addItem(current, current)
+        idx = combo.count() - 1
+    combo.setCurrentIndex(max(0, idx))
+    return combo
 
-    def __init__(self, effects: dict[str, float], on_change: Callable[[], None], parent=None):
-        super().__init__(parent)
-        self._on_change = on_change
-        self._loading = True
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(4, 3, 4, 3)
-        layout.setSpacing(3)
-
-        items = list(effects.items()) or [("会意率", 0.5)]
-        first_affix, first_ratio = items[0]
-        has_second = len(items) >= 2
-        second_affix, second_ratio = items[1] if has_second else ("会心率", 0.25)
-
-        row1 = QHBoxLayout()
-        row1.setContentsMargins(0, 0, 0, 0)
-        row1.setSpacing(4)
-        self._affix1 = self._make_affix_combo(first_affix)
-        self._ratio1 = self._make_ratio_spin(first_ratio)
-        self._dual_check = QCheckBox(tr("双属性"))
-        self._dual_check.setChecked(has_second)
-        self._dual_check.toggled.connect(self._on_dual_toggled)
-        row1.addWidget(self._affix1, 1)
-        row1.addWidget(QLabel("×"))
-        row1.addWidget(self._ratio1)
-        row1.addWidget(self._dual_check)
-        layout.addLayout(row1)
-
-        self._row2_widget = QWidget(self)
-        row2 = QHBoxLayout(self._row2_widget)
-        row2.setContentsMargins(0, 0, 0, 0)
-        row2.setSpacing(4)
-        self._affix2 = self._make_affix_combo(second_affix)
-        self._ratio2 = self._make_ratio_spin(second_ratio)
-        row2.addWidget(self._affix2, 1)
-        row2.addWidget(QLabel("×"))
-        row2.addWidget(self._ratio2)
-        self._row2_widget.setVisible(has_second)
-        layout.addWidget(self._row2_widget)
-
-        self._loading = False
-
-    def _make_affix_combo(self, current: str) -> AutoWidthComboBox:
-        combo = AutoWidthComboBox()
-        for name in _GONGJUE_AFFIX_OPTIONS:
-            combo.addItem(name, name)
-        idx = combo.findData(current)
-        if idx < 0:
-            combo.addItem(current, current)
-            idx = combo.count() - 1
-        combo.setCurrentIndex(idx)
-        combo.currentIndexChanged.connect(lambda _v: self._notify())
-        return combo
-
-    def _make_ratio_spin(self, value: float) -> QDoubleSpinBox:
-        sb = QDoubleSpinBox()
-        sb.setRange(0.05, 2.0)
-        sb.setDecimals(2)
-        sb.setSingleStep(0.05)
-        sb.setKeyboardTracking(False)
-        sb.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        sb.setToolTip(tr("对应等级词条满值的倍率（如 0.50 = 一半，0.25 = 四分之一）"))
-        sb.setValue(value)
-        sb.valueChanged.connect(lambda _v: self._notify())
-        return sb
-
-    def _on_dual_toggled(self, checked: bool) -> None:
-        self._row2_widget.setVisible(checked)
-        if not self._loading:
-            if checked and self._ratio1.value() == 0.5:
-                self._ratio1.blockSignals(True)
-                self._ratio1.setValue(0.25)
-                self._ratio1.blockSignals(False)
-                self._ratio2.blockSignals(True)
-                self._ratio2.setValue(0.25)
-                self._ratio2.blockSignals(False)
-            elif not checked and self._ratio1.value() == 0.25:
-                self._ratio1.blockSignals(True)
-                self._ratio1.setValue(0.5)
-                self._ratio1.blockSignals(False)
-            self._notify()
-
-    def _notify(self) -> None:
-        if not self._loading:
-            self._on_change()
-
-    def effect_pairs(self) -> list[tuple[str, float]]:
-        pairs = [
-            (str(self._affix1.currentData() or self._affix1.currentText()),
-             round(self._ratio1.value(), 4)),
-        ]
-        if self._dual_check.isChecked():
-            pairs.append((
-                str(self._affix2.currentData() or self._affix2.currentText()),
-                round(self._ratio2.value(), 4),
-            ))
-        return pairs
+def _make_ratio_spin(value: float, *, allow_zero: bool = False) -> QDoubleSpinBox:
+    sb = QDoubleSpinBox()
+    sb.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
+    sb.setRange(0.0 if allow_zero else 0.05, 2.0)
+    sb.setDecimals(2)
+    sb.setSingleStep(0.05)
+    sb.setKeyboardTracking(False)
+    sb.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    if allow_zero:
+        sb.setSpecialValueText(" ")
+    sb.setToolTip(tr("对应等级词条满值的倍率（0.50 = 一半，0.25 = 四分之一）"))
+    sb.setValue(value)
+    return sb
 
 
 class GongjueBonusEditor(QWidget):
-    """弓玦套装配置编辑器（只维护套装与满值比例，等级数值按词条上限自动计算）。"""
+    """弓玦套装配置编辑器（单行平铺表，无需逐级登记）。"""
 
     def __init__(
         self,
@@ -185,8 +119,8 @@ class GongjueBonusEditor(QWidget):
 
         top_bar = QHBoxLayout()
         hint = QLabel(tr(
-            "只维护弓玦套装名称、扫描关键词与满值倍率；"
-            "各等级加成按词条满值自动计算，中间等级取相邻两档均值，无需逐级登记。"
+            "配置弓玦套装名称、扫描关键词与满值倍率（词条 2 选「无」即为单属性）；"
+            "各等级加成按词条满值自动计算，中间等级取相邻两档均值。"
         ))
         hint.setStyleSheet("color: palette(mid);")
         hint.setWordWrap(True)
@@ -200,24 +134,37 @@ class GongjueBonusEditor(QWidget):
         top_bar.addWidget(self._preview_level)
         layout.addLayout(top_bar)
 
-        self._table = QTableWidget(0, 4)
+        self._table = QTableWidget(0, 7)
         self._table.setHorizontalHeaderLabels([
             tr("套装名称"),
-            tr("扫描关键词（逗号分隔）"),
-            tr("属性效果（词条 × 满值倍率）"),
-            tr("当前预览等级加成"),
+            tr("扫描关键词"),
+            tr("词条 1"),
+            tr("倍率 1"),
+            tr("词条 2"),
+            tr("倍率 2"),
+            tr("预览加成"),
         ])
+        self._table.setAlternatingRowColors(True)
+        self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         v_header = self._table.verticalHeader()
         if v_header is not None:
             v_header.setVisible(False)
+            v_header.setDefaultSectionSize(34)
         header = self._table.horizontalHeader()
         if header is not None:
-            header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-            header.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
-            header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-            header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
-        self._table.setColumnWidth(1, 150)
-        self._table.setMinimumHeight(220)
+            header.setSectionResizeMode(_COL_NAME, QHeaderView.ResizeMode.Interactive)
+            header.setSectionResizeMode(_COL_KEYWORDS, QHeaderView.ResizeMode.Interactive)
+            header.setSectionResizeMode(_COL_AFFIX_1, QHeaderView.ResizeMode.ResizeToContents)
+            header.setSectionResizeMode(_COL_RATIO_1, QHeaderView.ResizeMode.Fixed)
+            header.setSectionResizeMode(_COL_AFFIX_2, QHeaderView.ResizeMode.ResizeToContents)
+            header.setSectionResizeMode(_COL_RATIO_2, QHeaderView.ResizeMode.Fixed)
+            header.setSectionResizeMode(_COL_PREVIEW, QHeaderView.ResizeMode.Stretch)
+        self._table.setColumnWidth(_COL_NAME, 86)
+        self._table.setColumnWidth(_COL_KEYWORDS, 100)
+        self._table.setColumnWidth(_COL_RATIO_1, 64)
+        self._table.setColumnWidth(_COL_RATIO_2, 64)
+        self._table.setMinimumHeight(200)
+        self._table.itemChanged.connect(self._on_item_changed)
         layout.addWidget(self._table, 1)
 
         self._status_label = QLabel("")
@@ -267,13 +214,15 @@ class GongjueBonusEditor(QWidget):
             if not isinstance(entry, dict):
                 continue
             keywords = entry.get("keywords") or []
-            kw_list = [str(k).strip() for k in keywords if str(k).strip()] if isinstance(keywords, list) else []
+            kw_list = (
+                [str(k).strip() for k in keywords if str(k).strip()]
+                if isinstance(keywords, list) else []
+            )
             raw_effects = entry.get("effects") or {}
-            effects = {
-                str(k).strip(): float(v)
-                for k, v in raw_effects.items()
-                if str(k).strip()
-            } if isinstance(raw_effects, dict) else {}
+            effects = (
+                {str(k).strip(): float(v) for k, v in raw_effects.items() if str(k).strip()}
+                if isinstance(raw_effects, dict) else {}
+            )
             self._append_row(str(name), kw_list, effects)
 
         self._loading = False
@@ -284,59 +233,108 @@ class GongjueBonusEditor(QWidget):
         row = self._table.rowCount()
         self._table.insertRow(row)
 
-        name_edit = QLineEdit(name)
-        name_edit.setPlaceholderText(tr("如：拂沙"))
-        name_edit.editingFinished.connect(self._on_edited)
-        self._table.setCellWidget(row, 0, name_edit)
+        name_item = QTableWidgetItem(name)
+        name_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._table.setItem(row, _COL_NAME, name_item)
 
-        kw_edit = QLineEdit("、".join(keywords))
-        kw_edit.setPlaceholderText(tr("如：拂沙"))
-        kw_edit.editingFinished.connect(self._on_edited)
-        self._table.setCellWidget(row, 1, kw_edit)
+        kw_item = QTableWidgetItem("、".join(keywords))
+        kw_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._table.setItem(row, _COL_KEYWORDS, kw_item)
 
-        effects_cell = _EffectsCell(effects, self._on_edited, parent=self._table)
-        self._table.setCellWidget(row, 2, effects_cell)
+        items = list(effects.items()) or [("会意率", 0.5)]
+        affix1, ratio1 = items[0]
+        affix2, ratio2 = items[1] if len(items) >= 2 else ("", 0.0)
+
+        combo1 = _make_affix_combo(affix1, allow_empty=False)
+        spin1 = _make_ratio_spin(ratio1, allow_zero=False)
+        combo2 = _make_affix_combo(affix2, allow_empty=True)
+        spin2 = _make_ratio_spin(ratio2 if affix2 else 0.0, allow_zero=True)
+        spin2.setEnabled(bool(affix2))
+
+        combo1.currentIndexChanged.connect(lambda _v: self._on_widget_edited())
+        spin1.valueChanged.connect(lambda _v: self._on_widget_edited())
+        combo2.currentIndexChanged.connect(
+            lambda _v, c2=combo2, s1=spin1, s2=spin2: self._on_affix2_changed(c2, s1, s2)
+        )
+        spin2.valueChanged.connect(lambda _v: self._on_widget_edited())
+
+        self._table.setCellWidget(row, _COL_AFFIX_1, combo1)
+        self._table.setCellWidget(row, _COL_RATIO_1, spin1)
+        self._table.setCellWidget(row, _COL_AFFIX_2, combo2)
+        self._table.setCellWidget(row, _COL_RATIO_2, spin2)
 
         preview_item = QTableWidgetItem("")
         preview_item.setFlags(preview_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
         preview_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._table.setItem(row, 3, preview_item)
-
-        self._table.setRowHeight(row, 68 if len(effects) >= 2 else 42)
+        self._table.setItem(row, _COL_PREVIEW, preview_item)
         return row
 
+    def _on_affix2_changed(
+        self, combo2: AutoWidthComboBox, spin1: QDoubleSpinBox, spin2: QDoubleSpinBox,
+    ) -> None:
+        has_second = bool(combo2.currentData())
+        spin2.setEnabled(has_second)
+        if not self._loading:
+            spin1.blockSignals(True)
+            spin2.blockSignals(True)
+            if has_second:
+                if spin1.value() == 0.5:
+                    spin1.setValue(0.25)
+                if spin2.value() == 0.0:
+                    spin2.setValue(0.25)
+            else:
+                spin2.setValue(0.0)
+                if spin1.value() == 0.25:
+                    spin1.setValue(0.5)
+            spin1.blockSignals(False)
+            spin2.blockSignals(False)
+            self._on_widget_edited()
+
     def _row_data(self, row: int) -> tuple[str, list[str], list[tuple[str, float]]] | None:
-        name_edit = self._table.cellWidget(row, 0)
-        kw_edit = self._table.cellWidget(row, 1)
-        effects_cell = self._table.cellWidget(row, 2)
+        name_item = self._table.item(row, _COL_NAME)
+        kw_item = self._table.item(row, _COL_KEYWORDS)
+        combo1 = self._table.cellWidget(row, _COL_AFFIX_1)
+        spin1 = self._table.cellWidget(row, _COL_RATIO_1)
+        combo2 = self._table.cellWidget(row, _COL_AFFIX_2)
+        spin2 = self._table.cellWidget(row, _COL_RATIO_2)
         if not (
-            isinstance(name_edit, QLineEdit)
-            and isinstance(kw_edit, QLineEdit)
-            and isinstance(effects_cell, _EffectsCell)
+            name_item is not None
+            and kw_item is not None
+            and isinstance(combo1, AutoWidthComboBox)
+            and isinstance(spin1, QDoubleSpinBox)
+            and isinstance(combo2, AutoWidthComboBox)
+            and isinstance(spin2, QDoubleSpinBox)
         ):
             return None
-        name = name_edit.text().strip()
-        raw_kw = kw_edit.text().replace("，", ",").replace("、", ",")
+        name = name_item.text().strip()
+        raw_kw = kw_item.text().replace("，", ",").replace("、", ",")
         keywords = [part.strip() for part in raw_kw.split(",") if part.strip()]
-        return name, keywords, effects_cell.effect_pairs()
+        pairs = [
+            (str(combo1.currentData() or combo1.currentText()), round(spin1.value(), 4)),
+        ]
+        affix2 = str(combo2.currentData() or "").strip()
+        if affix2:
+            pairs.append((affix2, round(spin2.value(), 4)))
+        return name, keywords, pairs
 
     def _refresh_all_previews(self) -> None:
         level = self._preview_level.get_level() or self._latest_known_level()
+        self._loading = True
         for row in range(self._table.rowCount()):
             parsed = self._row_data(row)
-            item = self._table.item(row, 3)
+            item = self._table.item(row, _COL_PREVIEW)
             if parsed is None or item is None:
                 continue
             _name, _keywords, pairs = parsed
-            self._table.setRowHeight(row, 68 if len(pairs) >= 2 else 42)
             parts: list[str] = []
             for affix, ratio in pairs:
                 cap = _affix_cap_at(self._data, affix, level)
-                if cap is None:
+                if cap is None or ratio <= 0:
                     parts.append(f"{affix} —")
                 else:
                     parts.append(f"{affix} +{cap * ratio:.2f}%")
             item.setText("、".join(parts))
+        self._loading = False
 
     def validate(self) -> str | None:
         """校验套装名称唯一性与词条效果合法性。"""
@@ -354,6 +352,8 @@ class GongjueBonusEditor(QWidget):
             affixes = [affix for affix, _ratio in pairs]
             if len(affixes) != len(set(affixes)):
                 return tr("弓玦套装「{name}」包含重复词条").format(name=name)
+            if any(ratio <= 0 for _affix, ratio in pairs):
+                return tr("弓玦套装「{name}」倍率必须大于 0").format(name=name)
         return None
 
     def _update_status(self) -> str | None:
@@ -380,7 +380,12 @@ class GongjueBonusEditor(QWidget):
         if self._on_changed is not None:
             self._on_changed()
 
-    def _on_edited(self) -> None:
+    def _on_item_changed(self, item: QTableWidgetItem) -> None:
+        if self._loading or item.column() == _COL_PREVIEW:
+            return
+        self._sync_to_data()
+
+    def _on_widget_edited(self) -> None:
         if self._loading:
             return
         self._refresh_all_previews()
@@ -392,9 +397,9 @@ class GongjueBonusEditor(QWidget):
         self._loading = False
         self._refresh_all_previews()
         self._table.selectRow(row)
-        name_edit = self._table.cellWidget(row, 0)
-        if isinstance(name_edit, QLineEdit):
-            name_edit.setFocus()
+        item = self._table.item(row, _COL_NAME)
+        if item is not None:
+            self._table.editItem(item)
         self._update_status()
 
     def _on_del_row(self) -> None:

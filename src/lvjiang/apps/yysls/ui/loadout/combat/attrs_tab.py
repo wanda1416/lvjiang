@@ -1014,7 +1014,7 @@ class CombatAttrsTab(CombatCardsMixin, CombatGraduationMixin, CombatLayoutMixin,
         combat_attrs = (
             base_with_gongjue
             + equip_attrs
-            + talent_dim_delta(base_with_gongjue, equip_attrs, school)
+            + talent_dim_delta(base_with_gongjue, equip_attrs, school, level=world_level)
         )
         graduation_attrs = build_graduation_attrs(
             base_with_gongjue, equip_attrs, school, context=context)

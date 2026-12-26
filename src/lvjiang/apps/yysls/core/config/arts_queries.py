@@ -155,20 +155,57 @@ def get_all_transmute_pools(self: GameConfigManager) -> dict[str, list[str]]:
     return {school: self.get_transmute_pool(school)
             for school in self._schools}
 
-def get_talent_scaling(self: GameConfigManager, school: str) -> dict | None:
-    """武学天赋按五维缩放的系数：{"dim": "势", "max_outer": 139.4, ...}。
+_TALENT_DEFAULT_BASE_DIM = 566.0
 
-    ``base_dim`` 是计算表的「属性需求」分母（528）。没有配置该流派时返回 None，
-    调用方应保持「不调整」的行为。
+_TALENT_ATTR_TO_AFFIX: dict[str, tuple[str, bool]] = {
+    "min_outer": ("最小外功攻击", False),
+    "max_outer": ("最大外功攻击", False),
+    "crit_rate": ("会心率", True),
+    "intent_rate": ("会意率", True),
+    "precision": ("精准率", True),
+}
+
+
+def get_talent_scaling(
+    self: GameConfigManager,
+    school: str,
+    level: int | None = None,
+) -> dict | None:
+    """武学天赋按五维缩放的系数：{"dim": "势", "base_dim": 566.0, "max_outer": ..., ...}。
+
+    ``base_dim`` 是计算表的「属性需求」分母（默认 566）。各属性满值按
+    ``level``（未传时取当前赛季装备等级）从 ``affix_caps`` 动态读取一整条满值；
+    没有配置该流派时返回 None，调用方应保持「不调整」的行为。
     """
+    from .equipment_queries import _gongjue_affix_cap
+
     entry = (self._talent_scaling.get("schools") or {}).get(str(school or "").strip())
     if not isinstance(entry, dict) or not entry.get("dim"):
         return None
     try:
-        base_dim = float(self._talent_scaling.get("base_dim") or 528)
+        base_dim = float(self._talent_scaling.get("base_dim") or _TALENT_DEFAULT_BASE_DIM)
     except (TypeError, ValueError):
-        base_dim = 528.0
+        base_dim = _TALENT_DEFAULT_BASE_DIM
+    if base_dim <= 0:
+        base_dim = _TALENT_DEFAULT_BASE_DIM
+    effective_level = (
+        int(level) if (level is not None and int(level) > 0)
+        else self.current_equip_level()
+    )
     result: dict = {"dim": str(entry["dim"]).strip(), "base_dim": base_dim}
+    raw_attrs = entry.get("attrs")
+    if isinstance(raw_attrs, (list, tuple)):
+        for attr_key in raw_attrs:
+            key = str(attr_key).strip()
+            spec = _TALENT_ATTR_TO_AFFIX.get(key)
+            if spec is None or effective_level <= 0:
+                continue
+            affix_name, is_percent = spec
+            cap = _gongjue_affix_cap(self, affix_name, effective_level)
+            if cap is None:
+                continue
+            result[key] = cap / 100.0 if is_percent else cap
+        return result
     for key, value in entry.items():
         if key == "dim":
             continue
@@ -178,15 +215,18 @@ def get_talent_scaling(self: GameConfigManager, school: str) -> dict | None:
             continue
     return result
 
+
 def get_talent_scaling_raw(self: GameConfigManager) -> dict:
-    """武学天赋缩放配置原文：``{"base_dim": 528, "schools": {流派: {...}}}``。
+    """武学天赋缩放配置原文：``{"base_dim": 566, "schools": {流派: {"dim": ..., "attrs": [...]}}}``。
 
     网页端导出资产用；业务计算走 ``get_talent_scaling``。
     """
     try:
-        base_dim = float(self._talent_scaling.get("base_dim") or 528)
+        base_dim = float(self._talent_scaling.get("base_dim") or _TALENT_DEFAULT_BASE_DIM)
     except (TypeError, ValueError):
-        base_dim = 528.0
+        base_dim = _TALENT_DEFAULT_BASE_DIM
+    if base_dim <= 0:
+        base_dim = _TALENT_DEFAULT_BASE_DIM
     schools = {
         str(name): dict(entry)
         for name, entry in (self._talent_scaling.get("schools") or {}).items()

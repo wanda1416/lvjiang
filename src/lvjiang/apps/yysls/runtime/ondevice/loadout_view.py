@@ -179,7 +179,7 @@ def plan_view(username: str, plan_id: str, scheme: str = "", base_attribute: str
             base = CombatAttributes.from_dict(bases[plan.base_attribute]) + gongjue_attrs(
                 plan.gongjue, gc, world_level=level, gongjue_level=plan.gongjue_level)
             equip = fold_wuxiang_pen(equipment_attrs(projected, gc), attr_context.target_pen_field)
-            raw = base + equip + talent_dim_delta(base, equip, school)
+            raw = base + equip + talent_dim_delta(base, equip, school, level=level)
             effective = graduation_input(base, projected, school, gc, attr_context=attr_context)
             effective_items = {label: value for label, value, _ in effective.display_items()}
             combat = [{"label": label, "raw": format_value(value, unit),

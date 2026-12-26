@@ -437,3 +437,23 @@ class TestLevelRule:
         assert rule.infer_quality([90, 209]) == "purple"
         assert rule.infer_quality([100, 209]) is None   # 端点不成对
         assert rule.infer_quality(150) is None           # 标量不匹配区间
+
+
+    def test_talent_scaling_dynamic_affix_caps_and_new_school(self, mgr):
+        raw = mgr.get_talent_scaling_raw()
+        assert raw["base_dim"] == 566.0
+        assert "裂石·霄" in raw["schools"]
+        assert len(raw["schools"]) == 13
+
+        # 115 级与 120 级均取对应等级词条一整条满值（百分数除以 100）
+        s115 = mgr.get_talent_scaling("裂石·霄", level=115)
+        assert s115 is not None
+        assert s115["dim"] == "劲"
+        assert s115["base_dim"] == 566.0
+        assert s115["max_outer"] == pytest.approx(139.6)
+        assert s115["crit_rate"] == pytest.approx(0.162)
+
+        s120 = mgr.get_talent_scaling("裂石·霄", level=120)
+        assert s120 is not None
+        assert s120["max_outer"] == pytest.approx(160.4)
+        assert s120["crit_rate"] == pytest.approx(0.184)

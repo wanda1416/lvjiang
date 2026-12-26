@@ -88,3 +88,18 @@ def test_sources_raw_includes_talent_dim_delta_when_base_has_dims():
     assert summed.intent_rate == pytest.approx(report.raw.intent_rate)
     assert report.raw.max_outer == pytest.approx(report.effective.max_outer)
     assert any("武学天赋" in c.label for c in report.contributions)
+
+
+def test_talent_dim_delta_uses_level_caps_and_566_base_dim_for_lieshi_xiao():
+    from lvjiang.apps.yysls.core.combat.combat_attrs import talent_dim_delta
+
+    base = CombatAttributes(dim_jin=500.0)
+    equip = CombatAttributes(dim_jin=100.0)  # span = min(600, 566) - 500 = 66
+
+    d115 = talent_dim_delta(base, equip, "裂石·霄", level=115)
+    assert d115.max_outer == pytest.approx(139.6 * 66.0 / 566.0)
+    assert d115.crit_rate == pytest.approx(0.162 * 66.0 / 566.0)
+
+    d120 = talent_dim_delta(base, equip, "裂石·霄", level=120)
+    assert d120.max_outer == pytest.approx(160.4 * 66.0 / 566.0)
+    assert d120.crit_rate == pytest.approx(0.184 * 66.0 / 566.0)

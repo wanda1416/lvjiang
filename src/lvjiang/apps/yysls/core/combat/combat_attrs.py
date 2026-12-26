@@ -458,6 +458,8 @@ def talent_dim_delta(
     base_attrs: CombatAttributes,
     equipment_attrs: CombatAttributes,
     school: str,
+    *,
+    level: int | None = None,
 ) -> CombatAttributes:
     """装备带来的五维对「武学天赋」的增量。
 
@@ -467,7 +469,7 @@ def talent_dim_delta(
     """
     from ..config import get_game_config
 
-    scaling = get_game_config().get_talent_scaling(school)
+    scaling = get_game_config().get_talent_scaling(school, level=level)
     if not scaling:
         return CombatAttributes()
     field_name = DIM_FIELDS.get(str(scaling.get("dim") or "").strip())
@@ -476,7 +478,7 @@ def talent_dim_delta(
     base_value = getattr(base_attrs, field_name, 0.0)
     if base_value <= 0:
         return CombatAttributes()
-    base_dim = float(scaling.get("base_dim") or 0) or 528.0
+    base_dim = float(scaling.get("base_dim") or 0) or 566.0
     total_value = base_value + getattr(equipment_attrs, field_name, 0.0)
     span = min(total_value, base_dim) - min(base_value, base_dim)
     if span <= 0:
@@ -943,6 +945,7 @@ class GraduationAttrContext:
     judge_resistance: float
     buff_resistance: float
     target_pen_field: str | None
+    world_level: int = 0
 
     @classmethod
     def from_school(
@@ -966,6 +969,7 @@ class GraduationAttrContext:
             judge_resistance=judge_resistance,
             buff_resistance=buff_resistance,
             target_pen_field=WUXIANG_TO_ATTR_PEN.get(school_attr or ""),
+            world_level=level,
         )
 
 
@@ -1006,7 +1010,9 @@ def build_graduation_attrs(
     equipment_attrs = fold_wuxiang_pen(equipment_attrs, context.target_pen_field)
     result = base_attrs + equipment_attrs
     # 武学天赋依赖总五维：基础快照只固化了它自己那部分，装备再带来的五维补差额。
-    result = result + talent_dim_delta(base_attrs, equipment_attrs, school)
+    result = result + talent_dim_delta(
+        base_attrs, equipment_attrs, school, level=context.world_level or None
+    )
 
     for field_name in THREE_RATE_FIELDS:
         setattr(result, field_name, apply_three_rate_resistance(

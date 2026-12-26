@@ -99,7 +99,9 @@ def build_attribute_source_report(
     # 总值仍以评分内核为准，来源明细只是对它的解释。
     base_with_gongjue = base + gongjue
     folded = fold_wuxiang_pen(equipment_attrs(equipped, game_config), context.target_pen_field)
-    talent_delta = talent_dim_delta(base_with_gongjue, folded, school)
+    talent_delta = talent_dim_delta(
+        base_with_gongjue, folded, school, level=context.world_level or None
+    )
     if any(
         value for key, value in talent_delta.to_dict().items()
         if key != "extra_attrs"

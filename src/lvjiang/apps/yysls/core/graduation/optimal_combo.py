@@ -759,14 +759,16 @@ def search_optimal_combo(
 
     # 武学天赋五维增量（与 combat_attrs.talent_dim_delta 同口径）：
     # 基础快照含正目标五维且尚未触顶时，累加组合装备五维并在抗性折算前叠加差额。
-    talent_scaling = game_config.get_talent_scaling(calculator._school)
+    talent_scaling = game_config.get_talent_scaling(
+        calculator._school, level=graduation_context.world_level or None
+    )
     talent_dim_field = (
         DIM_FIELDS.get(str(talent_scaling.get("dim") or "").strip())
         if talent_scaling
         else None
     )
     talent_base_val = float(getattr(base_attrs, talent_dim_field, 0.0)) if talent_dim_field else 0.0
-    talent_base_dim = (float(talent_scaling.get("base_dim") or 0) or 528.0) if talent_scaling else 528.0
+    talent_base_dim = (float(talent_scaling.get("base_dim") or 0) or 566.0) if talent_scaling else 566.0
     talent_terms: list[tuple[int, float]] = []
     if talent_scaling and talent_dim_field and 0.0 < talent_base_val < talent_base_dim:
         for key, value in talent_scaling.items():

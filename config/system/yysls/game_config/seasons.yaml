@@ -1,4 +1,4 @@
-content_version: 2
+content_version: 3
 level_configs:
 - level: 91
   allow_reset: false
@@ -282,6 +282,16 @@ level_configs:
         3: 10.0
         4: 20.0
         5: 30.0
+- level: 120
+  allow_reset: true
+  allow_chengyin: true
+  allow_retransfer: true
+  allow_retransfer_after_chengyin: true
+  min_material_count: 2
+  judge_resistance: 218
+  buff_resistance: 52
+  reset_no_refund: false
+  tuning_stones: {}
 season_configs:
 - season_number: 1
   name: 蕤宾叠奏
@@ -298,4 +308,12 @@ season_configs:
   first_half_end_date: '2026-11-05'
   equip_level: 115
   gongjue_level: 115
+  min_chengyin_level: 105
+- season_number: 3
+  name: 黄钟发越
+  start_date: '2026-12-25'
+  end_date: '2027-03-19'
+  first_half_end_date: '2027-02-05'
+  equip_level: 120
+  gongjue_level: 120
   min_chengyin_level: 105

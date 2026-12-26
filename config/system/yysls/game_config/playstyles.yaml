@@ -1,4 +1,4 @@
-content_version: 6
+content_version: 8
 playstyles:
   无名:
     school: 鸣金·虹
@@ -232,3 +232,19 @@ playstyles:
     unit_requirement: 首领
     match_keywords:
     - 醉拳
+  裂石霄:
+    school: 裂石·霄
+    attr: 裂石
+    arts:
+    - 九衢龙见
+    - 苍江忽渺
+    all_skill_requirement: 需要
+    qishu_requirement: 不需要
+    unit_requirement: 首领
+    main_weapon: 盘龙棍
+    sub_weapon: 横刀
+    main_damage: 盘龙棍武学增伤
+    sub_damage: 横刀武学增伤
+    output_dingyin: 外功穿透
+    defense_dingyin: 九衢苍江蓄力技增伤
+    match_keywords: []

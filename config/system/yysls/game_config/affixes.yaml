@@ -1,9 +1,12 @@
-content_version: 8
+content_version: 10
 affix_caps:
   外功攻击:
     _aliases:
     - 最大外功攻击
     - 最小外功攻击
+    115:
+      cap: 139.6
+      chengyin: 131.2
     110:
       cap: 121.4
       chengyin: 114.1
@@ -13,9 +16,9 @@ affix_caps:
     100:
       cap: 90.6
       chengyin: 85.2
-    115:
-      cap: 139.6
-      chengyin: 131.2
+    120:
+      cap: 160.4
+      chengyin: 150.8
   属性攻击:
     _group: true
     _aliases:
@@ -34,6 +37,9 @@ affix_caps:
       破竹:
       - 最大破竹攻击
       - 最小破竹攻击
+    115:
+      cap: 79.2
+      chengyin: 74.4
     110:
       cap: 68.8
       chengyin: 64.7
@@ -43,9 +49,9 @@ affix_caps:
     100:
       cap: 51.4
       chengyin: 48.3
-    115:
-      cap: 79.2
-      chengyin: 74.4
+    120:
+      cap: 91
+      chengyin: 85.5
   五维属性:
     _aliases:
     - 劲
@@ -53,6 +59,9 @@ affix_caps:
     - 敏
     - 体
     - 御
+    115:
+      cap: 88.4
+      chengyin: 83.1
     110:
       cap: 76.8
       chengyin: 72.2
@@ -62,13 +71,16 @@ affix_caps:
     100:
       cap: 57.4
       chengyin: 54
-    115:
-      cap: 88.4
-      chengyin: 83.1
+    120:
+      cap: 101.6
+      chengyin: 95.5
   会意率:
     _unit: '%'
     _aliases:
     - 会意率
+    115:
+      cap: 8.1
+      chengyin: 7.6
     110:
       cap: 7
       chengyin: 6.6
@@ -78,13 +90,16 @@ affix_caps:
     100:
       cap: 5.2
       chengyin: 4.9
-    115:
-      cap: 8.1
-      chengyin: 7.6
+    120:
+      cap: 9.2
+      chengyin: 8.6
   会心率:
     _unit: '%'
     _aliases:
     - 会心率
+    115:
+      cap: 16.2
+      chengyin: 15.2
     110:
       cap: 14
       chengyin: 13.2
@@ -94,13 +109,16 @@ affix_caps:
     100:
       cap: 10.4
       chengyin: 9.8
-    115:
-      cap: 16.2
-      chengyin: 15.2
+    120:
+      cap: 18.4
+      chengyin: 17.3
   精准率:
     _unit: '%'
     _aliases:
     - 精准率
+    115:
+      cap: 14.4
+      chengyin: 13.5
     110:
       cap: 12.4
       chengyin: 11.7
@@ -110,9 +128,9 @@ affix_caps:
     100:
       cap: 9.4
       chengyin: 8.8
-    115:
-      cap: 14.4
-      chengyin: 13.5
+    120:
+      cap: 16.4
+      chengyin: 15.4
   指定武学增效:
     _unit: '%'
     _stack: max
@@ -127,6 +145,7 @@ affix_caps:
     - 绳镖武学增伤
     - 手甲武学增伤
     - 扇武学增效
+    - 盘龙棍武学增伤
     110:
       cap: 9.8
       chengyin: 9.2
@@ -139,6 +158,9 @@ affix_caps:
     115:
       cap: 11.3
       chengyin: 10.6
+    120:
+      cap: 13.0
+      chengyin: 12.2
   全部武学增效:
     _unit: '%'
     _aliases:
@@ -155,6 +177,9 @@ affix_caps:
     115:
       cap: 5.6
       chengyin: 5.3
+    120:
+      cap: 6.5
+      chengyin: 6.1
   对单位增效:
     _unit: '%'
     _aliases:
@@ -172,6 +197,9 @@ affix_caps:
     115:
       cap: 5.9
       chengyin: 5.5
+    120:
+      cap: 6.8
+      chengyin: 6.4
   奇术类增伤:
     _unit: '%'
     _aliases:
@@ -204,9 +232,15 @@ affix_caps:
     100:
       cap: 11.6
       chengyin: 10.9
+    120:
+      cap: 20.3
+      chengyin: 19.1
   气血最大值:
     _aliases:
     - 气血最大值
+    115:
+      cap: 5302
+      chengyin: 4983.9
     110:
       cap: 4610
       chengyin: 4333.4
@@ -216,12 +250,15 @@ affix_caps:
     100:
       cap: 3444
       chengyin: 3237.4
-    115:
-      cap: 5302
-      chengyin: 4983.9
+    120:
+      cap: 6098
+      chengyin: 5732.1
   外功防御:
     _aliases:
     - 外功防御
+    115:
+      cap: 69.8
+      chengyin: 65.6
     110:
       cap: 60.6
       chengyin: 57
@@ -231,9 +268,9 @@ affix_caps:
     100:
       cap: 45.4
       chengyin: 42.7
-    115:
-      cap: 69.8
-      chengyin: 65.6
+    120:
+      cap: 80.2
+      chengyin: 75.4
   外功增益:
     _pool: dingyin
     _unit: '%'
@@ -244,14 +281,16 @@ affix_caps:
     _aliases:
     - 外功穿透
     - 外功抗性
+    115:
+      cap: 19.4
     110:
       cap: 16.8
     105:
       cap: 14.6
     100:
       cap: 12.8
-    115:
-      cap: 19.4
+    120:
+      cap: 22.4
   属攻增益:
     _pool: dingyin
     _unit: '%'
@@ -261,14 +300,16 @@ affix_caps:
     - 佩
     _aliases:
     - 无相穿透
+    115:
+      cap: 23
     110:
       cap: 20
     105:
       cap: 17.4
     100:
       cap: 15.2
-    115:
-      cap: 23
+    120:
+      cap: 26.4
   指定技能增效:
     _pool: dingyin
     _group: true
@@ -353,14 +394,22 @@ affix_caps:
       - 决狱悬锋枪武学技增伤
       - 拨山取月枪特殊技增伤
       - 决狱悬锋枪特殊技增伤
+      裂石·霄:
+      - 九衢苍江蓄力技增伤
+      - 九衢龙见武学技增伤
+      - 九衢龙见特殊技增伤
+      - 苍江忽渺武学技增伤
+      - 苍江忽渺特殊技增伤
+    115:
+      cap: 10.6
     110:
       cap: 9.2
     105:
       cap: 8
     100:
       cap: 7
-    115:
-      cap: 10.6
+    120:
+      cap: 12.2
 affix_categories:
   外功类:
   - 最大外功攻击
@@ -401,6 +450,7 @@ affix_categories:
   - 手甲武学增伤
   - 扇武学增效
   - 双刀武学增伤
+  - 盘龙棍武学增伤
   生存类:
   - 体
   - 御
@@ -501,6 +551,8 @@ affix_aliases:
   悬锋取月轻重击派生增伤:
   - 派生定音
   - 派生技定音
+  盘龙棍武学增伤:
+  - 棍增
 affix_parts:
   最大无相攻击:
   - 武器
@@ -600,3 +652,5 @@ affix_parts:
   全奇术增伤:
   - 冠胄
   - 胸甲
+  盘龙棍武学增伤:
+  - 武器

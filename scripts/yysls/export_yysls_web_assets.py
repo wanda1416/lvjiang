@@ -198,8 +198,10 @@ def _playstyle_affix_table(gc) -> dict[str, list[str]]:
     这里按全量普通词条预计算**玩法侧集合**——部位/等级合法性由网页端拿
     ``normal_candidates`` 再交一次，两边相乘才是 PC 的最终列表。
     """
-    from lvjiang.apps.yysls.core.tuning_rules.manager import get_tuning_rule_manager
-    from lvjiang.apps.yysls.core.tuning_rules.models import dynamic_affix_map
+    from lvjiang.apps.yysls_tuning.core.tuning_rules.manager import (
+        get_tuning_rule_manager,
+    )
+    from lvjiang.apps.yysls_tuning.core.tuning_rules.models import dynamic_affix_map
 
     normal = list(gc.get_normal_affix_names())
     rules = list(get_tuning_rule_manager().get_rules().values())

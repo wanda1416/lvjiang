@@ -31,6 +31,7 @@ channels = [".runtime.assembly.history_channels:history_channels"]
 
 [core.lifecycle]
 on_startup = [".runtime.assembly.lifecycle:startup"]
+on_config_reload = [".runtime.assembly.lifecycle:reload_configuration"]
 
 [[ui.left_tabs]]
 id = "yysls_tuning.tuning"

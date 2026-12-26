@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from ...core.evaluator.rating_provider import register_default_rating_provider
 from ...core.tuning_history.repository import migrate_legacy_tuning_history_db
+from ...core.tuning_rules.manager import reset_tuning_managers
 
 
 def _open_tuning_rules_dialog(host) -> None:
@@ -26,3 +27,8 @@ def startup() -> None:
     migrate_legacy_tuning_history_db()
     register_default_rating_provider()
     _register_ui_hooks()
+
+
+def reload_configuration() -> None:
+    """重载燕云调律配置与规则缓存（由插件生命周期 on_config_reload 触发）。"""
+    reset_tuning_managers()

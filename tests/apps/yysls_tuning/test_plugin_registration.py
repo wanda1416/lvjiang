@@ -107,3 +107,71 @@ def test_yysls_and_yysls_tuning_load_in_dependency_order() -> None:
             yysls_menus.unregister_tuning_rules_opener()
         else:
             yysls_menus.register_tuning_rules_opener(prev_opener)
+
+
+def test_yysls_tuning_registers_on_config_reload_and_resets_managers() -> None:
+    """配置热重载（如 Android 离线同步新赛季包）必须清空调律三组单例缓存。"""
+    from lvjiang.apps.yysls_tuning.core.tuning_rules import manager as tuning_mgr
+
+    host = PluginHost()
+    plan = plan_plugins(
+        ["yysls", "yysls_tuning"],
+        explicit_specs=["yysls", "yysls_tuning"],
+        host=host,
+    )
+    load_core_plugins(plan, host=host)
+
+    callbacks = host.config_reload_callbacks()
+    assert len(callbacks) >= 2
+
+    rule_mgr = tuning_mgr.get_tuning_rule_manager()
+    group_mgr = tuning_mgr.get_tuning_group_manager()
+    cfg_mgr = tuning_mgr.get_tune_config_manager()
+    assert tuning_mgr._instance is rule_mgr
+    assert tuning_mgr._group_manager is group_mgr
+    assert tuning_mgr._tune_config_manager is cfg_mgr
+
+    for cb in callbacks:
+        cb()
+
+    assert tuning_mgr._instance is None
+    assert tuning_mgr._group_manager is None
+    assert tuning_mgr._tune_config_manager is None
+
+
+def test_game_config_change_reloads_tuning_rule_manager(monkeypatch) -> None:
+    """修改 yysls/game_config/*（如新赛季新增玩法/词条）应联动重载已缓存的规则管理器。"""
+    from lvjiang.apps.yysls_tuning.core.tuning_rules import manager as tuning_mgr
+
+    reloaded: list[bool] = []
+
+    class _FakeRuleManager:
+        def reload(self) -> None:
+            reloaded.append(True)
+
+    monkeypatch.setattr(tuning_mgr, "_instance", _FakeRuleManager())
+    tuning_mgr._on_config_change(("yysls/game_config/playstyles.yaml",))
+    assert reloaded == [True]
+
+
+def test_export_yysls_web_assets_playstyle_affix_table() -> None:
+    """新赛季网页资产导出脚本应能正常读取 yysls_tuning 的调律规则与动态词条映射。"""
+    import importlib.util
+    from pathlib import Path
+
+    script_path = (
+        Path(__file__).resolve().parents[3]
+        / "scripts"
+        / "yysls"
+        / "export_yysls_web_assets.py"
+    )
+    spec = importlib.util.spec_from_file_location("export_yysls_web_assets", script_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    from lvjiang.apps.yysls.core.config import get_game_config
+
+    table = mod._playstyle_affix_table(get_game_config())
+    assert isinstance(table, dict)
+    assert len(table) > 0

@@ -39,6 +39,7 @@ _RULES_REL_DIR = "yysls/tuning_rules"
 _STUB_KEYS = frozenset({"key", "disabled", "content_version"})
 _GROUPS_REL_DIR = "yysls/base_groups"
 _CONFIG_REL_PATH = "yysls/tune_config.yaml"
+_GAME_CONFIG_REL_DIR = "yysls/game_config"
 
 # ─── 规则管理器 ──────────────────────────────────────────────
 
@@ -777,14 +778,27 @@ def get_tune_config() -> TuneConfig:
     return get_tune_config_manager().get()
 
 
+def reset_tuning_managers() -> None:
+    """重置调律规则、基础规则组与调律配置的全局单例缓存（供配置热重载调用）。"""
+    global _instance, _group_manager, _tune_config_manager
+    _instance = None
+    _group_manager = None
+    _tune_config_manager = None
+
+
 def _on_config_change(paths: tuple[str, ...]):
     """配置写入后的失效通知：已创建的单例缓存失效重载"""
-    if any(path.startswith(_RULES_REL_DIR + "/") for path in paths) and _instance is not None:
+    if (
+        any(
+            path.startswith((_RULES_REL_DIR + "/", _GAME_CONFIG_REL_DIR + "/"))
+            for path in paths
+        )
+        and _instance is not None
+    ):
         _instance.reload()
     if any(path.startswith(_GROUPS_REL_DIR + "/") for path in paths) and _group_manager is not None:
         _group_manager.reload()
     if _CONFIG_REL_PATH in paths and _tune_config_manager is not None:
         _tune_config_manager.reload()
-
 
 get_root_resolver().add_batch_change_listener(_on_config_change)

@@ -1,4 +1,4 @@
-content_version: 5
+content_version: 6
 martial_arts:
   无名剑法:
     weapon: 剑
@@ -29,6 +29,12 @@ martial_arts:
     attr: 裂石
   十方破阵:
     weapon: 陌刀
+    attr: 裂石
+  九衢龙见:
+    weapon: 盘龙棍
+    attr: 裂石
+  苍江忽渺:
+    weapon: 横刀
     attr: 裂石
   九重春色:
     weapon: 伞
@@ -72,9 +78,3 @@ martial_arts:
   断水双诀:
     weapon: 双刀
     attr: 破竹
-  九衢龙见:
-    weapon: 盘龙棍
-    attr: 裂石
-  苍江忽渺:
-    weapon: 横刀
-    attr: 裂石

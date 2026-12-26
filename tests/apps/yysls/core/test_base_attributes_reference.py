@@ -87,9 +87,12 @@ def _gold_loadout(extra: dict[str, list[tuple[str, float]]] | None = None) -> di
 
 
 def _panel(attrs_base, equipped) -> object:
+    from lvjiang.apps.yysls.core.combat.combat_attrs import GraduationAttrContext
     from lvjiang.apps.yysls.core.graduation.scoring import graduation_input
 
-    return graduation_input(attrs_base, equipped, "鸣金·虹", get_game_config())
+    gc = get_game_config()
+    context = GraduationAttrContext.from_school("鸣金·虹", world_level=115, game_config=gc)
+    return graduation_input(attrs_base, equipped, "鸣金·虹", gc, attr_context=context)
 
 
 def test_equipment_five_dims_top_up_talent_only_when_snapshot_has_dims():
@@ -103,7 +106,7 @@ def test_equipment_five_dims_top_up_talent_only_when_snapshot_has_dims():
     with_shi = _gold_loadout({"main_weapon": [("势", 83.1)]})
 
     linear = 83.1 * 0.00038 / 2.8          # 势 → 会意（线性，装备侧一直这样换算）
-    talent = 0.08 * 83.1 / 528 / 2.8       # 新增：武学天赋从 328/528 补到 411.1/528
+    talent = 0.081 * 83.1 / 566 / 2.8      # 武学天赋从 328/566 补到 411.1/566（115级满值 8.1%）
 
     legacy_gain = _panel(legacy_base, with_shi).intent_rate - _panel(legacy_base, plain).intent_rate
     # 旧条目没有五维：只有线性换算，没有武学天赋补差。

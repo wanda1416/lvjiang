@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import threading
 
+from loguru import logger
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QCloseEvent, QResizeEvent, QShowEvent
 from PyQt6.QtWidgets import (
@@ -25,7 +26,12 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from ..core.config import load_disabled_plugins, save_disabled_plugins
+from ..core.config import (
+    load_disabled_plugins,
+    load_ui_page_state,
+    save_disabled_plugins,
+    update_ui_page_state,
+)
 from ..core.config.session import (
     is_third_party_plugin_risk_accepted,
     load_preferred_plugin_sources,
@@ -55,6 +61,10 @@ from .widgets.table_layout import (
     configure_balanced_table_header,
     distribute_table_columns,
 )
+
+_UI_STATE_PAGE = "plugin_manager"
+_MIN_DIALOG_WIDTH = 780
+_MIN_DIALOG_HEIGHT = 480
 
 _INSTALLED_TABLE_COLUMNS: tuple[ColumnSpec, ...] = (
     ColumnSpec(weight=0.0, min_width=48, padding=12),
@@ -103,8 +113,9 @@ class PluginManagerDialog(QDialog):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("插件管理"))
-        self.setMinimumSize(780, 480)
+        self.setMinimumSize(_MIN_DIALOG_WIDTH, _MIN_DIALOG_HEIGHT)
         self._bypass_close_guard = False
+        self._ui_state_saved = False
 
         self._host = get_plugin_host()
         self._installed: tuple[InstalledPluginInfo, ...] = inspect_installed_plugin_candidates(
@@ -144,6 +155,42 @@ class PluginManagerDialog(QDialog):
 
         self._setup_ui()
         self._refresh_rows()
+        self._restore_ui_state()
+
+    def _restore_ui_state(self) -> None:
+        state = load_ui_page_state(_UI_STATE_PAGE)
+        size = state.get("window_size")
+        if not (
+            isinstance(size, list)
+            and len(size) == 2
+            and all(type(value) is int and value > 0 for value in size)
+        ):
+            return
+        width, height = size
+        parent = self.parentWidget()
+        screen = parent.screen() if parent is not None else self.screen()
+        if screen is not None:
+            available = screen.availableGeometry()
+            if available.width() > 0:
+                width = min(width, available.width())
+            if available.height() > 0:
+                height = min(height, available.height())
+        self.resize(max(_MIN_DIALOG_WIDTH, width), max(_MIN_DIALOG_HEIGHT, height))
+
+    def _save_ui_state(self) -> None:
+        if self._ui_state_saved:
+            return
+        self._ui_state_saved = True
+        try:
+            normal = self.normalGeometry()
+            size = (
+                [normal.width(), normal.height()]
+                if self.isMaximized() and normal.width() > 0 and normal.height() > 0
+                else [self.width(), self.height()]
+            )
+            update_ui_page_state(_UI_STATE_PAGE, {"window_size": size})
+        except Exception as exc:  # noqa: BLE001 - 状态存不下不影响关闭
+            logger.warning(f"保存插件管理窗口大小失败: {exc}")
 
     def _setup_ui(self) -> None:
         root_layout = QVBoxLayout(self)
@@ -387,8 +434,8 @@ class PluginManagerDialog(QDialog):
             self._third_party_tab._redistribute_tables()
 
     def showEvent(self, event: QShowEvent | None) -> None:  # noqa: N802
+        self._ui_state_saved = False
         super().showEvent(event)
-        QTimer.singleShot(0, self._redistribute_visible_tables)
 
     def resizeEvent(self, event: QResizeEvent | None) -> None:  # noqa: N802
         super().resizeEvent(event)
@@ -959,6 +1006,7 @@ class PluginManagerDialog(QDialog):
             return
         # QDialog.closeEvent 会再调用 reject()。确认过一次后放行，避免同一份修改问两遍。
         self._bypass_close_guard = True
+        self._save_ui_state()
         super().closeEvent(event)
 
     def reject(self) -> None:
@@ -966,3 +1014,8 @@ class PluginManagerDialog(QDialog):
             return
         self._bypass_close_guard = True
         super().reject()
+
+    def done(self, result: int) -> None:
+        # QDialog 的窗口关闭、Esc 与 accept/reject 都经由 done 收尾。
+        self._save_ui_state()
+        super().done(result)

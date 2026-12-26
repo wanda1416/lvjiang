@@ -696,6 +696,36 @@ def official_public_git_repos() -> tuple[tuple[str, str], ...]:
     return tuple(result)
 
 
+def _compare_versions(left: str, right: str) -> int:
+    try:
+        lv = Version(left or "0.0.0")
+        rv = Version(right or "0.0.0")
+        return (lv > rv) - (lv < rv)
+    except Exception:
+        return (left > right) - (left < right)
+
+
+def _offer_source_rank(offer: RemotePluginOffer) -> tuple[int, int]:
+    """同版本号时的来源优先级：site > public repo；同为 site 时 member > public。"""
+    is_site = 0 if offer.git_url else 1
+    is_member = 1 if offer.tier == "member" else 0
+    return (is_site, is_member)
+
+
+def _merge_offer(
+    offers_by_id: dict[str, RemotePluginOffer],
+    candidate: RemotePluginOffer,
+) -> None:
+    """按版本号优先合并同名插件，相同版本号时 site > public repo。"""
+    existing = offers_by_id.get(candidate.id)
+    if existing is None:
+        offers_by_id[candidate.id] = candidate
+        return
+    cmp = _compare_versions(candidate.version, existing.version)
+    if cmp > 0 or (cmp == 0 and _offer_source_rank(candidate) > _offer_source_rank(existing)):
+        offers_by_id[candidate.id] = candidate
+
+
 def fetch_remote_catalog(
     *,
     fetch: Callable[..., bytes] | None = None,
@@ -753,21 +783,24 @@ def fetch_remote_catalog(
             for item in plugins:
                 if not item.compatible:
                     continue
-                offers_by_id[item.id] = RemotePluginOffer(
-                    id=item.id,
-                    name=item.name,
-                    summary=item.summary,
-                    tier="public",
-                    version=item.version,
-                    abi=item.abi,
-                    url=norm_url,
-                    sha256="",
-                    size_bytes=0,
-                    requires=tuple(item.requires),
-                    git_url=norm_url,
-                    git_ref=norm_ref,
-                    git_subpath=item.subpath,
-                    git_commit=commit,
+                _merge_offer(
+                    offers_by_id,
+                    RemotePluginOffer(
+                        id=item.id,
+                        name=item.name,
+                        summary=item.summary,
+                        tier="public",
+                        version=item.version,
+                        abi=item.abi,
+                        url=norm_url,
+                        sha256="",
+                        size_bytes=0,
+                        requires=tuple(item.requires),
+                        git_url=norm_url,
+                        git_ref=norm_ref,
+                        git_subpath=item.subpath,
+                        git_commit=commit,
+                    ),
                 )
 
     for channel, url in (("public", public_url), ("member", member_url)):
@@ -789,8 +822,6 @@ def fetch_remote_catalog(
 
         rev = int(parsed["catalog_revision"])
         for entry in parsed["plugins"]:
-            if channel == "public" and entry["id"] in offers_by_id:
-                continue
             selected = select_plugin_release(
                 entry,
                 host_version=eff_host,
@@ -800,23 +831,26 @@ def fetch_remote_catalog(
             )
             if selected is None:
                 continue
-            offers_by_id[entry["id"]] = RemotePluginOffer(
-                id=entry["id"],
-                name=entry["name"],
-                summary=entry.get("summary", ""),
-                tier=entry["tier"],
-                version=selected["version"],
-                abi=selected["abi"],
-                url=selected["url"],
-                sha256=selected["sha256"],
-                size_bytes=int(selected.get("size_bytes") or 0),
-                key_id=str(selected.get("key_id") or ""),
-                required_level=int(entry.get("required_level") or (1 if entry["tier"] == "member" else 0)),
-                required_features=tuple(entry.get("required_features") or ()),
-                requires=tuple(entry.get("requires") or ()),
-                min_host_version=str(selected.get("min_host_version") or ""),
-                max_host_version_exclusive=str(selected.get("max_host_version_exclusive") or ""),
-                catalog_revision=rev,
+            _merge_offer(
+                offers_by_id,
+                RemotePluginOffer(
+                    id=entry["id"],
+                    name=entry["name"],
+                    summary=entry.get("summary", ""),
+                    tier=entry["tier"],
+                    version=selected["version"],
+                    abi=selected["abi"],
+                    url=selected["url"],
+                    sha256=selected["sha256"],
+                    size_bytes=int(selected.get("size_bytes") or 0),
+                    key_id=str(selected.get("key_id") or ""),
+                    required_level=int(entry.get("required_level") or (1 if entry["tier"] == "member" else 0)),
+                    required_features=tuple(entry.get("required_features") or ()),
+                    requires=tuple(entry.get("requires") or ()),
+                    min_host_version=str(selected.get("min_host_version") or ""),
+                    max_host_version_exclusive=str(selected.get("max_host_version_exclusive") or ""),
+                    catalog_revision=rev,
+                ),
             )
 
     if not offers_by_id and attempted_sources > 0 and len(errors) >= attempted_sources:

@@ -103,3 +103,123 @@ def test_fetch_and_install_from_public_git_repo_main_branch_only(tmp_path: Path)
     assert len(offers_after) == 1
     assert offers_after[0].git_commit != offer.git_commit
     assert is_offer_update_available(rec, offers_after[0])
+
+
+def test_catalog_merge_prefers_higher_version_then_site_over_public_git(tmp_path: Path) -> None:
+    """同名插件按版本号优先；版本号相同时 site 优先于公开 Git 仓库。"""
+    import json
+    from types import SimpleNamespace
+
+    git_plugins = (
+        SimpleNamespace(
+            id="same_ver",
+            name="同版本插件",
+            summary="",
+            version="1.0.3",
+            abi="py3-none-any",
+            requires=(),
+            subpath="same_ver",
+            compatible=True,
+        ),
+        SimpleNamespace(
+            id="git_newer",
+            name="Git 更新插件",
+            summary="",
+            version="1.0.4",
+            abi="py3-none-any",
+            requires=(),
+            subpath="git_newer",
+            compatible=True,
+        ),
+        SimpleNamespace(
+            id="site_newer",
+            name="Site 更新插件",
+            summary="",
+            version="1.0.2",
+            abi="py3-none-any",
+            requires=(),
+            subpath="site_newer",
+            compatible=True,
+        ),
+    )
+
+    def _fake_git_fetcher(url: str, ref: str, **_kwargs):
+        return (url, ref, "deadbeef" * 5, git_plugins)
+
+    site_index = {
+        "schema_version": 1,
+        "tier": "public",
+        "catalog_revision": 1,
+        "plugins": [
+            {
+                "id": "same_ver",
+                "name": "同版本插件",
+                "tier": "public",
+                "releases": [
+                    {
+                        "version": "1.0.3",
+                        "plugin_api": 2,
+                        "abi": "py3-none-any",
+                        "url": "https://example.com/same_ver-1.0.3.zip",
+                        "sha256": "0" * 64,
+                    }
+                ],
+            },
+            {
+                "id": "git_newer",
+                "name": "Git 更新插件",
+                "tier": "public",
+                "releases": [
+                    {
+                        "version": "1.0.3",
+                        "plugin_api": 2,
+                        "abi": "py3-none-any",
+                        "url": "https://example.com/git_newer-1.0.3.zip",
+                        "sha256": "1" * 64,
+                    }
+                ],
+            },
+            {
+                "id": "site_newer",
+                "name": "Site 更新插件",
+                "tier": "public",
+                "releases": [
+                    {
+                        "version": "1.0.3",
+                        "plugin_api": 2,
+                        "abi": "py3-none-any",
+                        "url": "https://example.com/site_newer-1.0.3.zip",
+                        "sha256": "2" * 64,
+                    }
+                ],
+            },
+        ],
+    }
+
+    def _fake_fetch(url: str, **_kwargs) -> bytes:
+        del url
+        return json.dumps(site_index).encode("utf-8")
+
+    offers = fetch_remote_catalog(
+        fetch=_fake_fetch,
+        public_url="https://example.com/public/index.json",
+        member_url="",
+        public_git_repos=(("https://github.com/wanda1416/yysls-plugins.git", ""),),
+        git_repo_fetcher=_fake_git_fetcher,
+        root=tmp_path / "store",
+    )
+    by_id = {o.id: o for o in offers}
+
+    # 相同版本号：site > public repo
+    assert by_id["same_ver"].version == "1.0.3"
+    assert by_id["same_ver"].git_url == ""
+    assert by_id["same_ver"].url == "https://example.com/same_ver-1.0.3.zip"
+
+    # public repo 版本号更高：public repo 胜出
+    assert by_id["git_newer"].version == "1.0.4"
+    assert by_id["git_newer"].git_url == "https://github.com/wanda1416/yysls-plugins.git"
+
+    # site 版本号更高：site 胜出
+    assert by_id["site_newer"].version == "1.0.3"
+    assert by_id["site_newer"].git_url == ""
+    assert by_id["site_newer"].url == "https://example.com/site_newer-1.0.3.zip"

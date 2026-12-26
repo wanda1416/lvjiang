@@ -1,4 +1,4 @@
-content_version: 1
+content_version: 2
 key: huixin_big
 name: 会心大外
 order: 30
@@ -11,6 +11,7 @@ playstyles:
 - 尘尘
 - 翊翊
 - 樽樽
+- 裂石霄
 transmute_priority:
 - 最大外功攻击
 - 劲

@@ -58,8 +58,7 @@ def test_builtin_yysls_and_story_declarative_assembly_in_isolated_host():
     load_ui_plugins(plan, host=host)
 
     assert host.app_ids() == ("yysls", "yysls_story")
-    assert host.brandings()
-    assert host.brandings()[0].priority == 100
+    assert host.brandings() == ()
     assert [t.id for t in host.left_tabs()] == ["yysls.tuning"]
     assert [t.id for t in host.right_tabs()] == [
         "yysls.loadout",

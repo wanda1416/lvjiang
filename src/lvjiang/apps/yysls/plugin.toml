@@ -50,11 +50,6 @@ on_config_reload = [".runtime.assembly.lifecycle:reload_configuration"]
 menu_builders = [".ui.menus:build_menu"]
 theme_stylesheets = [".ui.theme:equipment_quality_stylesheet"]
 
-[ui.branding]
-title = "律匠 - 燕云十六声装备调律工具"
-short_name = "燕云十六声"
-priority = 100
-
 [[ui.left_tabs]]
 id = "yysls.tuning"
 label = "调律"

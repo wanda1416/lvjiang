@@ -37,7 +37,6 @@ from .core.restart import (
 from .core.users.document import register_user_deleted_hook
 from .runtime.batch.config import remove_username_from_batch_configs
 from .ui.main import MainWindow
-from .ui.main.title_marks import mark_title
 from .ui.widgets.misc import install_wheel_guard
 from .ui.widgets.theme import get_theme_manager, reset_theme_manager
 
@@ -199,25 +198,15 @@ def run_app(
     install_wheel_guard(_app)
 
     from .core.access import is_readonly
-    from .runtime.plugins import get_plugin_host
     from .ui.main.title import compose_window_title
 
     _window = MainWindow()
     readonly = is_readonly()
     elevated = is_process_elevated() is True
     if readonly or elevated:
-        brandings = get_plugin_host().brandings()
-        if brandings:
-            _window.setWindowTitle(
-                compose_window_title(brandings, readonly=readonly, elevated=elevated)
-            )
-        else:
-            title = _window.windowTitle()
-            if readonly and not title.endswith(" [只读实例]"):
-                title = title + " [只读实例]"
-            if elevated:
-                title = mark_title(title, True)
-            _window.setWindowTitle(title)
+        _window.setWindowTitle(
+            compose_window_title(readonly=readonly, elevated=elevated)
+        )
     if readonly:
         from PyQt6.QtWidgets import QLabel
         notice = "只读实例：全局热键由另一实例持有"

@@ -78,7 +78,7 @@ from .run_control import (
     RunControlMixin,
 )
 from .startup_ops import StartupOpsMixin
-from .title import DEFAULT_TITLE_KEY, compose_window_title
+from .title import compose_window_title
 from .tray_ops import TrayOpsMixin
 from .ui_state import UiStateMixin
 from .window_ops import WindowOpsMixin, bg_capture_tip
@@ -89,7 +89,6 @@ class _LogBridge(QObject):
     append_log = pyqtSignal(object)
 
 
-DEFAULT_TITLE = tr(DEFAULT_TITLE_KEY)
 _TOP_COMBO_CHARACTER_CAPACITY = 6
 _PLAN_CONTEXT_LOCK_MESSAGE = tr(
     "当前正在使用方案，如需手动调整请先切换为「自定义」")
@@ -247,18 +246,6 @@ def _create_workflow_note_label() -> QLabel:
     label.setVisible(False)
     return label
 
-
-def _get_title_with_version() -> str:
-    """获取带版本号的窗口标题"""
-    try:
-        from ..._version import __version__
-        if __version__ and __version__ != "0.0.0.dev0":
-            return f"{DEFAULT_TITLE} v{__version__}"
-    except Exception:
-        pass
-    return DEFAULT_TITLE
-
-
 class MainWindow(
     WindowOpsMixin,
     RunControlMixin,
@@ -303,10 +290,9 @@ class MainWindow(
         # 构造期间禁止重绘，防止 adjustSize / resize 等操作
         # 在 show() 之前触发 DWM 短暂渲染出一帧小窗口
         self.setUpdatesEnabled(False)
-        plugin_host = get_plugin_host()
 
         # 标题
-        title = compose_window_title(plugin_host.brandings())
+        title = compose_window_title()
         self.setWindowTitle(title)
         self.setMinimumSize(1000, 700)
 

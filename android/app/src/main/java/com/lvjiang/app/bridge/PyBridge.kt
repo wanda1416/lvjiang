@@ -22,8 +22,8 @@ import java.io.File
 object PyBridge {
 
     private const val TAG = "PyBridge"
-    // 顺序即加载顺序：yysls_linger 与 yysls_story 声明依赖 yysls，必须排在其后。
-    private const val CONFIGURED_APPS = "task_history,yysls,yysls_linger,yysls_story"
+    // 顺序即加载顺序：yysls_tuning、yysls_linger 与 yysls_story 声明依赖 yysls，必须排在其后。
+    private const val CONFIGURED_APPS = "task_history,yysls,yysls_tuning,yysls_linger,yysls_story"
     private const val MODULE = "lvjiang.runtime.ondevice.task_runner"
     private const val SETTINGS_MODULE = "lvjiang.runtime.ondevice.task_settings"
     private const val USER_SETTINGS_MODULE = "lvjiang.runtime.ondevice.user_settings"

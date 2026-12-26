@@ -1227,39 +1227,51 @@ def apply_penetration_resistance(
     return base + equipment_value / (1 + resistance / 100)
 
 
+GONGJUE_BASE_TYPES: tuple[str, ...] = ("会意", "精准", "会心")
+GONGJUE_TYPES: tuple[str, ...] = ("会意", "精准", "会心", "拂沙", "照霜")
+# 套装构成：基础弓玦取该词条 1/2 满值（权重 1.0），双属性套装（拂沙/照霜）各取 1/4 满值（权重 0.5）。
+GONGJUE_SET_COMPONENTS: dict[str, tuple[tuple[str, float], ...]] = {
+    "会意": (("会意", 1.0),),
+    "精准": (("精准", 1.0),),
+    "会心": (("会心", 1.0),),
+    "拂沙": (("精准", 0.5), ("会心", 0.5)),
+    "照霜": (("会心", 0.5), ("会意", 0.5)),
+}
+
+
 def compute_gongjue_attrs(gongjue_type: str, equip_level: int,
                           affix_caps_lookup, *, bonus_lookup=None) -> CombatAttributes:
     """按实际生效等级计算弓玦属性；已登记的实测值优先。
 
     Args:
-        gongjue_type: 弓玦类型（"会意"/"精准"/"会心"/""）
+        gongjue_type: 弓玦套装（"会意"/"精准"/"会心"/"拂沙"/"照霜"/""）
         equip_level: 弓玦实际生效等级
         affix_caps_lookup: 查询函数 (level, affix_name) -> {"cap": float} | None
-        bonus_lookup: 实测加成查询函数，返回百分数
+        bonus_lookup: 基础弓玦实测加成查询函数 (base_type, level) -> 百分数 | None
     """
     result = CombatAttributes()
     if not gongjue_type:
         return result
 
+    components = GONGJUE_SET_COMPONENTS.get(gongjue_type)
+    if not components:
+        return result
+
     type_to_affix = {"会意": "会意率", "会心": "会心率", "精准": "精准率"}
     attr_field = {"会意": "intent_rate", "会心": "crit_rate", "精准": "precision"}
 
-    affix_name = type_to_affix.get(gongjue_type)
-    field_name = attr_field.get(gongjue_type)
-    if not affix_name or not field_name:
-        return result
-
-    bonus = bonus_lookup(gongjue_type, equip_level) if bonus_lookup else None
-    if bonus is None:
-        cap_data = affix_caps_lookup(equip_level, affix_name)
-        bonus = float(cap_data["cap"]) / 2 if cap_data else None
-    if bonus is None:
-        logger.warning(f"弓玦属性计算：未找到 {affix_name} Lv{equip_level} 的词条上限")
-        return result
-
-    setattr(result, field_name, bonus / 100.0)
+    for stat_kind, weight in components:
+        affix_name = type_to_affix[stat_kind]
+        field_name = attr_field[stat_kind]
+        bonus = bonus_lookup(stat_kind, equip_level) if bonus_lookup else None
+        if bonus is None:
+            cap_data = affix_caps_lookup(equip_level, affix_name)
+            bonus = float(cap_data["cap"]) / 2 if cap_data else None
+        if bonus is None:
+            logger.warning(f"弓玦属性计算：未找到 {affix_name} Lv{equip_level} 的词条上限")
+            continue
+        setattr(result, field_name, getattr(result, field_name) + (bonus * weight) / 100.0)
     return result
-
 
 def get_resistance_info(field_name: str) -> dict | None:
     """获取字段的抗性信息，无抗性返回 None

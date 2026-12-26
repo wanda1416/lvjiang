@@ -493,7 +493,8 @@ class OptimalComboPage(QWidget):
         self._btn_gongjue = QPushButton()
         self._gongjue_menu = _MultiSelectMenu(self._btn_gongjue)
         self._gongjue_actions = {}
-        for gongjue_type in ("会意", "精准", "会心"):
+        from ...core.combat.combat_attrs import GONGJUE_TYPES
+        for gongjue_type in GONGJUE_TYPES:
             action = self._gongjue_menu.addAction(gongjue_type)
             assert action is not None
             action.setCheckable(True)

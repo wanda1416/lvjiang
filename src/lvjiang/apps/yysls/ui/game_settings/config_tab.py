@@ -140,6 +140,7 @@ class GameConfigTab(QWidget):
         """保存整个游戏配置前验证仍停留在控件中的编辑值。"""
         for panel in (
             self._basic_config_panel,
+            self._base_panel,
             self._level_panel,
             self._season_panel,
         ):

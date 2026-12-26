@@ -32,6 +32,24 @@ def get_gongjue_bonus(self: GameConfigManager, gongjue_type: str, level: int) ->
     return (float(low_caps["cap"]) + float(high_caps["cap"])) / 4
 
 
+def get_gongjue_stat_bonuses(
+    self: GameConfigManager, gongjue_type: str, level: int,
+) -> dict[str, float] | None:
+    """按套装构成返回各基础词条的弓玦百分数；未知套装或任一词条无数据时返回 None。"""
+    from ..combat.combat_attrs import GONGJUE_SET_COMPONENTS
+
+    components = GONGJUE_SET_COMPONENTS.get(gongjue_type)
+    if not components:
+        return None
+    bonuses: dict[str, float] = {}
+    for stat_kind, weight in components:
+        base_bonus = self.get_gongjue_bonus(stat_kind, level)
+        if base_bonus is None:
+            return None
+        bonuses[stat_kind] = base_bonus * weight
+    return bonuses
+
+
 def get_gongjue_bonuses(self: GameConfigManager) -> dict[str, list[list[float]]]:
     """全部弓玦实测加成区间：类型 → [[低等级, 高等级, 百分数], ...]。
 

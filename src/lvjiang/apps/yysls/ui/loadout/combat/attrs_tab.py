@@ -32,6 +32,7 @@ from lvjiang.ui.widgets.layout_helpers import fit_combo_to_contents
 from ......i18n import tr
 from ....core.combat.combat_attrs import (
     COMBAT_ATTR_FIELDS,
+    GONGJUE_TYPES,
     CombatAttributes,
     JudgmentOutcomeRates,
     calculate_judgment_outcomes,
@@ -59,7 +60,7 @@ _ATTACK_FIELDS = frozenset({
 })
 
 # 弓玦类型候选
-_GONGJUE_TYPES = ["", "会意", "精准", "会心"]
+_GONGJUE_TYPES = ["", *GONGJUE_TYPES]
 
 # ─── 战斗属性展示模式 ─────────────────────────────────────────
 # 常量已从 layout.py 导入，此处不再重复定义
@@ -540,7 +541,7 @@ class CombatAttrsTab(CombatCardsMixin, CombatGraduationMixin, CombatLayoutMixin,
             from ....core.loadout import LoadoutRepository
 
             kind = self._get_current_gongjue()
-            if kind and get_game_config().get_gongjue_bonus(kind, _gongjue) is None:
+            if kind and get_game_config().get_gongjue_stat_bonuses(kind, _gongjue) is None:
                 username = self._host.active_user_name()
                 old_level = (LoadoutRepository(username).load().active_plan.gongjue_level
                              if username else 0)

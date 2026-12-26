@@ -228,6 +228,8 @@ class GameConfigManager:
     get_affix_cap_levels = affix_queries.get_affix_cap_levels
 
     get_gongjue_bonus = equipment_queries.get_gongjue_bonus
+    get_gongjue_stat_bonuses = equipment_queries.get_gongjue_stat_bonuses
+
 
     get_gongjue_bonuses = equipment_queries.get_gongjue_bonuses
 

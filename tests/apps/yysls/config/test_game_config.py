@@ -28,8 +28,32 @@ def mgr():
 
 def test_gongjue_bonus_uses_actual_effective_level(mgr):
     assert [mgr.get_gongjue_bonus("会意", level)
-            for level in (110, 111, 113, 114, 115)] == [
-                3.5, 3.75, 3.75, 3.75, 4.0]
+            for level in (110, 111, 113, 114, 115, 120)] == [
+                3.5, 3.75, 3.75, 3.75, 4.0, 4.6]
+    assert mgr.get_gongjue_bonus("会心", 120) == pytest.approx(9.2)
+    assert mgr.get_gongjue_bonus("精准", 120) == pytest.approx(8.2)
+
+
+def test_dual_stat_gongjue_sets_compute_quarter_cap(mgr):
+    from lvjiang.apps.yysls.core.combat.combat_attrs import compute_gongjue_attrs
+
+    fusha_120 = compute_gongjue_attrs(
+        "拂沙", 120, mgr.get_affix_caps, bonus_lookup=mgr.get_gongjue_bonus)
+    assert fusha_120.precision == pytest.approx(0.041)
+    assert fusha_120.crit_rate == pytest.approx(0.046)
+    assert fusha_120.intent_rate == pytest.approx(0.0)
+
+    zhaoshuang_120 = compute_gongjue_attrs(
+        "照霜", 120, mgr.get_affix_caps, bonus_lookup=mgr.get_gongjue_bonus)
+    assert zhaoshuang_120.crit_rate == pytest.approx(0.046)
+    assert zhaoshuang_120.intent_rate == pytest.approx(0.023)
+    assert zhaoshuang_120.precision == pytest.approx(0.0)
+
+    # 105 级对应截图：精准率 +2.7%（10.8/4）、会心率 +3.05%（12.2/4）、会意率 +1.5%（6.0/4）
+    fusha_105 = mgr.get_gongjue_stat_bonuses("拂沙", 105)
+    assert fusha_105 == {"精准": pytest.approx(2.7), "会心": pytest.approx(3.05)}
+    zhaoshuang_105 = mgr.get_gongjue_stat_bonuses("照霜", 105)
+    assert zhaoshuang_105 == {"会心": pytest.approx(3.05), "会意": pytest.approx(1.5)}
 
 
 # ─── 词条别名归一 ──────────────────────────────────────────

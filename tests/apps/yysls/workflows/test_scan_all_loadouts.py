@@ -133,18 +133,21 @@ def test_existing_plan_names_snapshot_does_not_change_active_plan(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("detail", "expected"),
+    ("detail", "expected", "expected_level"),
     [
-        ("追影套装2/2 | 二件套[生效等级:113] | 会意率 +3.8%", "会意"),
-        ("弓玦套装 | 会心 | 生效等级:110", "会心"),
-        ("弓玦套装 | 精准 | 生效等级:115", "精准"),
-        ("弓玦套装 | 会意", None),
-        ("未识别到套装", None),
-        ("会意 | 会心", None),
+        ("追影套装2/2 | 二件套[生效等级:113] | 会意率 +3.8%", "会意", 113),
+        ("弓玦套装 | 会心 | 生效等级:110", "会心", 110),
+        ("弓玦套装 | 精准 | 生效等级:115", "精准", 115),
+        ("拂沙套装 | 【二件套】精准率+2.7%、会心率+3.1% | 生效等级:120", "拂沙", 120),
+        ("照霜套装 | 【二件套】会心率+3.1%、会意率+1.5% | 生效等级:120", "照霜", 120),
+        ("弓玦套装 | 会意", None, 0),
+        ("未识别到套装", None, 0),
+        ("会意 | 会心", None, 0),
+        ("拂沙套装 | 照霜套装 | 生效等级:120", None, 0),
     ],
 )
 def test_bow_detail_dsl_updates_gongjue_only_when_unique(
-        tmp_path, monkeypatch, detail, expected):
+        tmp_path, monkeypatch, detail, expected, expected_level):
     """运行生产 DSL 的弓扫描段，确保不会凭空猜测或改动活动方案。"""
     proc = parse_file(
         Path("config/system/workflows/subcall/loadout/equipped.wf")
@@ -167,9 +170,7 @@ def test_bow_detail_dsl_updates_gongjue_only_when_unique(
     assert returned.value.value == (8 if expected else -1)
     state = repo.load()
     assert state.plans[target.id].gongjue == (expected or "")
-    assert state.plans[target.id].gongjue_level == (113 if expected == "会意" else
-                                                   110 if expected == "会心" else
-                                                   115 if expected == "精准" else 0)
+    assert state.plans[target.id].gongjue_level == expected_level
     assert state.active_plan_id == active
 
 

@@ -60,6 +60,7 @@ from ...core.config.affix_levels import OPEN as OPEN_LEVEL_RANGE
 from ...core.config.affix_levels import LevelRange, dump_entry, parse_entry
 from .equipment_set_panel import EquipmentSetEditor
 from .factory_guard import deletable, factory_list_values
+from .gongjue_bonus_panel import GongjueBonusEditor
 from .level_combo import LevelCombo
 
 # 配置文件（聚合键值，经 resolver 读合并视图、按模式写回）
@@ -99,6 +100,7 @@ _NAV_ITEMS = (
     ("part", "chest", tr("胸甲")),
     ("part", "leg", tr("胫甲")),
     ("part", "wrist", tr("腕甲")),
+    ("gongjue", "gongjue", tr("弓玦")),
 )
 
 
@@ -596,7 +598,13 @@ class BaseAttrPanel(QWidget):
 
         self._sub_tabs.addTab(self._base_stack, tr("基础属性"))
         self._sub_tabs.addTab(self._level_stack, tr("等级属性"))
-        right_layout.addWidget(self._sub_tabs)
+
+        self._gongjue_editor = GongjueBonusEditor(
+            self._data, on_changed=self._save_data, parent=self)
+        self._right_stack = QStackedWidget()
+        self._right_stack.addWidget(self._sub_tabs)
+        self._right_stack.addWidget(self._gongjue_editor)
+        right_layout.addWidget(self._right_stack)
 
         splitter.addWidget(right_widget)
 
@@ -616,6 +624,7 @@ class BaseAttrPanel(QWidget):
                 self._data = {"base_attrs": {}, "affix_caps": {}}
         if not self._data:
             self._data = {"base_attrs": {}, "affix_caps": {}}
+        self._gongjue_editor.set_data(self._data)
 
         if self._part_list.count() > 0:
             self._part_list.setCurrentRow(0)
@@ -634,6 +643,14 @@ class BaseAttrPanel(QWidget):
             return
 
         kind, key, _label = _NAV_ITEMS[row]
+        if kind == "gongjue":
+            self._current_series = None
+            self._current_part = None
+            self._gongjue_editor.refresh_from_data()
+            self._right_stack.setCurrentWidget(self._gongjue_editor)
+            return
+
+        self._right_stack.setCurrentWidget(self._sub_tabs)
         self._current_series = key if kind == "series" else None
         self._current_part = key if kind == "part" else None
         is_series = self._current_series is not None
@@ -1460,6 +1477,10 @@ class BaseAttrPanel(QWidget):
             manager._load()
         except Exception as e:
             logger.error(f"保存失败: {e}")
+
+    def validate(self) -> str | None:
+        """保存前校验弓玦加成配置。"""
+        return self._gongjue_editor.validate()
 
     def refresh_level_combos(self):
         """刷新表格中的等级下拉列表（等级配置变更后调用）"""

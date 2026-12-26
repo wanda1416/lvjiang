@@ -88,17 +88,39 @@ def scan_equipped_slots()
     eval $bow_text = $bow_detail.equip_detail
     eval $bow_kind = ""
     eval $bow_matches = 0
-    if $bow_text contains "会意" or $bow_text contains "追影"
+    if $bow_text contains "拂沙"
+        eval $bow_kind = "拂沙"
+        eval $bow_matches += 1
+    end
+    if $bow_text contains "照霜"
+        eval $bow_kind = "照霜"
+        eval $bow_matches += 1
+    end
+    if $bow_text contains "追影"
         eval $bow_kind = "会意"
         eval $bow_matches += 1
     end
-    if $bow_text contains "会心" or $bow_text contains "惊弦"
+    if $bow_text contains "惊弦"
         eval $bow_kind = "会心"
         eval $bow_matches += 1
     end
-    if $bow_text contains "精准" or $bow_text contains "饮羽"
+    if $bow_text contains "饮羽"
         eval $bow_kind = "精准"
         eval $bow_matches += 1
+    end
+    if $bow_matches == 0
+        if $bow_text contains "会意"
+            eval $bow_kind = "会意"
+            eval $bow_matches += 1
+        end
+        if $bow_text contains "会心"
+            eval $bow_kind = "会心"
+            eval $bow_matches += 1
+        end
+        if $bow_text contains "精准"
+            eval $bow_kind = "精准"
+            eval $bow_matches += 1
+        end
     end
     if $bow_matches != 1
         log error "弓玦套装识别失败或不唯一，跳过该方案的基础属性反推"

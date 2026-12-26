@@ -75,6 +75,7 @@ from ...core.attr_model.base_attributes import (
 from ...core.attr_model.play_styles import get_play_styles, save_play_style
 from ...core.combat.combat_attrs import (
     COMBAT_ATTR_FIELDS,
+    GONGJUE_TYPES,
     CombatAttributes,
     compute_gongjue_attrs,
 )
@@ -172,7 +173,7 @@ class AttrDerivePanel(QWidget):
         others_form = QFormLayout(others_box)
         self._combo_gongjue = AutoWidthComboBox()
         self._combo_gongjue.addItem(tr("（不选）"), "")
-        for gongjue in ("会意", "精准", "会心"):
+        for gongjue in GONGJUE_TYPES:
             self._combo_gongjue.addItem(gongjue, gongjue)
         self._combo_gongjue.currentIndexChanged.connect(self._on_changed)
         self._combo_gongjue_level = QSpinBox()

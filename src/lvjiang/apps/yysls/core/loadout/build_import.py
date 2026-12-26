@@ -27,7 +27,7 @@ def materialize_build(build: BuildDefinition, game_config, level: int) -> dict[s
         raise ValueError("搭配的玩法已不存在")
     # 弓玦等级不再随搭配保存：按本次运行时等级取该赛季的默认弓玦等级。
     gongjue_level = game_config.gongjue_level_for(level)
-    if build.gongjue and game_config.get_gongjue_bonus(build.gongjue, gongjue_level) is None:
+    if build.gongjue and game_config.get_gongjue_stat_bonuses(build.gongjue, gongjue_level) is None:
         raise ValueError("搭配的弓玦套装或等级没有有效配置")
     base_config = game_config.get_raw().get("base_attrs", {})
     result: dict[str, dict] = {}

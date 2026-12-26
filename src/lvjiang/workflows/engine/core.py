@@ -1206,6 +1206,14 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
             # 同样视为正常停止，返回已收集的部分结果
             logger.info(f"=== DSL 工作流被停止，收集到 {len(self.output)} 项数据 ===")
             return self.output
+        except Exception as exc:
+            if self._is_stop_aborted_transport(exc):
+                logger.info(
+                    f"=== DSL 工作流被停止（设备操作已中止: {exc}），"
+                    f"收集到 {len(self.output)} 项数据 ==="
+                )
+                return self.output
+            raise
 
         if self._stop_check():
             # _exec_body 遇到停止请求是正常 return（不抛信号），顶层因此走到这里。
@@ -1615,32 +1623,50 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
             logger.info("Python 工作流被宿主中止")
             raise
         except Exception as exc:
-            # 意外异常必须作为失败传播到运行线程/UI。过去这里返回部分 output，
-            # 调用方会按“正常完成”保存 session 和结果，掩盖真实失败。
-            #
-            # 默认把失败前已产生的输出记进日志：异常一路抛到 UI 后走的是
-            # 「异常退出」分支，那条路不落盘结果。拥有专用报告且输出很大的
-            # 工作流可关闭该日志；partial_output 仍保留在异常对象中。
-            name = workflow.__class__.__name__
-            log_partial_output = getattr(
-                workflow, "LOG_PARTIAL_OUTPUT_ON_FAILURE", True)
-            if workflow.output and log_partial_output:
-                # default=str：output 里可能有 dataclass / Path 等非 JSON 类型。
-                # 整段再套 try：日志失败绝不能盖住真正的异常。
-                try:
-                    import json
-                    dumped = json.dumps(
-                        workflow.output, ensure_ascii=False,
-                        indent=2, default=str)
-                except Exception:  # noqa: BLE001 排障日志不值得再抛
-                    dumped = repr(workflow.output)
-                logger.error(f"Python 工作流 {name} 失败前已产生的输出:\n{dumped}")
-            raise WorkflowExecutionError(name, workflow.output) from exc
+            if self._is_stop_aborted_transport(exc):
+                logger.info(f"Python 工作流收到停止请求，已中止设备操作: {exc}")
+                result = workflow.output
+            else:
+                # 意外异常必须作为失败传播到运行线程/UI。过去这里返回部分 output，
+                # 调用方会按“正常完成”保存 session 和结果，掩盖真实失败。
+                #
+                # 默认把失败前已产生的输出记进日志：异常一路抛到 UI 后走的是
+                # 「异常退出」分支，那条路不落盘结果。拥有专用报告且输出很大的
+                # 工作流可关闭该日志；partial_output 仍保留在异常对象中。
+                name = workflow.__class__.__name__
+                log_partial_output = getattr(
+                    workflow, "LOG_PARTIAL_OUTPUT_ON_FAILURE", True)
+                if workflow.output and log_partial_output:
+                    # default=str：output 里可能有 dataclass / Path 等非 JSON 类型。
+                    # 整段再套 try：日志失败绝不能盖住真正的异常。
+                    try:
+                        import json
+                        dumped = json.dumps(
+                            workflow.output, ensure_ascii=False,
+                            indent=2, default=str)
+                    except Exception:  # noqa: BLE001 排障日志不值得再抛
+                        dumped = repr(workflow.output)
+                    logger.error(f"Python 工作流 {name} 失败前已产生的输出:\n{dumped}")
+                raise WorkflowExecutionError(name, workflow.output) from exc
         finally:
             # 清理：避免引擎复用时泄漏过期工作流引用
             self._workflow = None
         logger.info(f"=== Python 工作流完成，收集到 {len(result)} 项数据 ===")
         return result
+
+    def _is_stop_aborted_transport(self, exc: BaseException) -> bool:
+        """判断传输/连接异常是否由用户主动停止触发。
+
+        安卓代理输入（AgentInput._call）与连接恢复协调器检测到 stop_check()
+        时会抛出 AgentTransportError / AdbConnectionError 以立即打断下发或重试。
+        这类异常属于正常用户停止，不应按工作流崩溃上报。
+        """
+        if not self._stop_check():
+            return False
+        from ...core.android.agent import AgentTransportError
+        from ...core.android.device import AdbConnectionError
+
+        return isinstance(exc, (AgentTransportError, AdbConnectionError))
 
     # ─── 语句执行 ──────────────────────────────────────────
 

@@ -2,6 +2,8 @@
 
 import pytest
 
+from lvjiang.core.android.agent import AgentTransportError
+from lvjiang.core.android.device import AdbConnectionError
 from lvjiang.workflows.engine import WorkflowEngine
 from lvjiang.workflows.errors import WorkflowExecutionError
 from lvjiang.workflows.grammar import parse_text
@@ -120,3 +122,70 @@ def test_logging_failure_does_not_mask_the_real_exception():
     with pytest.raises(WorkflowExecutionError) as caught:
         engine._execute_python_workflow(_Workflow())
     assert isinstance(caught.value.__cause__, ValueError)
+
+
+@pytest.mark.parametrize(
+    "exc_cls",
+    [AgentTransportError, AdbConnectionError],
+)
+def test_python_workflow_treats_stop_aborted_transport_as_normal_stop(
+    monkeypatch, exc_cls,
+):
+    """用户点停止后由安卓输入/恢复层抛出的传输异常，应按正常停止收口。"""
+    errors = []
+    monkeypatch.setattr(
+        "lvjiang.workflows.engine.core.logger.error", errors.append)
+
+    class _TransportStopWorkflow(_StoppingWorkflow):
+        def run(self):
+            self.output["processed"] = 5
+            raise exc_cls("输入恢复已停止")
+
+    engine = make_engine(stop_check=lambda: True)
+    result = engine._execute_python_workflow(_TransportStopWorkflow())
+
+    assert result == {"processed": 5}
+    assert errors == []
+    assert engine._workflow is None
+
+
+def test_python_workflow_still_fails_on_transport_error_without_stop():
+    """未触发停止时的真实传输异常仍须按失败传播。"""
+    class _TransportFailWorkflow(_StoppingWorkflow):
+        def run(self):
+            raise AgentTransportError("socket timeout")
+
+    engine = make_engine(stop_check=lambda: False)
+    with pytest.raises(WorkflowExecutionError) as caught:
+        engine._execute_python_workflow(_TransportFailWorkflow())
+    assert isinstance(caught.value.__cause__, AgentTransportError)
+
+
+def test_dsl_workflow_treats_stop_aborted_transport_as_normal_stop(
+    tmp_path, monkeypatch,
+):
+    """DSL 工作流在点击/滑动瞬间撞上停止抛出的 AgentTransportError 也应正常收口。"""
+    wf = tmp_path / "stop_transport.wf"
+    wf.write_text('log "step"\n', encoding="utf-8")
+
+    stopped = False
+    engine = make_engine(stop_check=lambda: stopped)
+    engine.output["partial"] = 1
+
+    def _boom_exec_body(_stmts):
+        nonlocal stopped
+        stopped = True
+        raise AgentTransportError("输入恢复已停止")
+
+    monkeypatch.setattr(engine, "_exec_body", _boom_exec_body)
+    result = engine._execute_dsl_in_scope(wf)
+    assert result == {"partial": 1}
+
+    stopped = False
+    monkeypatch.setattr(
+        engine,
+        "_exec_body",
+        lambda _stmts: (_ for _ in ()).throw(AgentTransportError("socket timeout")),
+    )
+    with pytest.raises(AgentTransportError):
+        engine._execute_dsl_in_scope(wf)

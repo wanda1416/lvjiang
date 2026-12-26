@@ -609,6 +609,9 @@ class TuningExecutor:
         # 添加后确认按钮真的变成了「调律」，未就绪走材料不足处理
         if not self._ensure_tune_ready(settings):
             return None
+        if wf.is_stopped:
+            self.abort_reason = tr("用户停止调律")
+            return None
         wf.click_region(wf.TUNE_SCENE, "tune_btn")
         wf.wait_delay("step_interval")
         wf.wait_stable("page_refresh")  # 调律结果出现

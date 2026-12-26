@@ -325,7 +325,7 @@ def build_config() -> dict:
         "equipment_sets": gc.get_equipment_sets(),
         # 武学天赋按五维缩放的系数：网页端要和 PC 一样按「基础五维 + 装备五维」补差。
         "talent_scaling": _talent_scaling_table(gc),
-        "gongjue_bonuses": gc.get_gongjue_bonuses(),
+        "gongjue_sets": gc.get_gongjue_sets(),
         "schools": gc.get_schools(),
         "playstyles": playstyles,
         "defense_dingyin_parts": list(defense_dingyin_parts),

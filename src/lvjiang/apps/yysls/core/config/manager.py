@@ -88,7 +88,7 @@ class GameConfigManager:
         self._equipment_sets: dict[str, dict[str, dict]] = {
             "left": {}, "right": {},
         }
-        self._gongjue_bonuses: dict[str, dict[tuple[int, int], float]] = {}
+        self._gongjue_sets: dict[str, dict] = {}
         # 武学注册表：武学名 → {"weapon": 武器, "attr": 属性}（顶层 martial_arts）
         # 武器和属性都是武学的固有属性，流派/玩法只引用武学，不再各自录入武器——
         # 那会让 weapon 和 martial_art 两个字段可以互相矛盾且无人校验。
@@ -170,7 +170,7 @@ class GameConfigManager:
         self._part_type_aliases.clear()
         self._equipment_name_series.clear()
         self._equipment_sets = {"left": {}, "right": {}}
-        self._gongjue_bonuses.clear()
+        self._gongjue_sets.clear()
         self._schools.clear()
         self._level_configs.clear()
         self._season_configs.clear()
@@ -227,11 +227,15 @@ class GameConfigManager:
 
     get_affix_cap_levels = affix_queries.get_affix_cap_levels
 
+    get_gongjue_sets = equipment_queries.get_gongjue_sets
+
+    get_gongjue_types = equipment_queries.get_gongjue_types
+
+    resolve_scanned_gongjue = equipment_queries.resolve_scanned_gongjue
+
     get_gongjue_bonus = equipment_queries.get_gongjue_bonus
+
     get_gongjue_stat_bonuses = equipment_queries.get_gongjue_stat_bonuses
-
-
-    get_gongjue_bonuses = equipment_queries.get_gongjue_bonuses
 
     get_equipment_sets = equipment_queries.get_equipment_sets
 

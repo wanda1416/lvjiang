@@ -75,7 +75,6 @@ from ...core.attr_model.base_attributes import (
 from ...core.attr_model.play_styles import get_play_styles, save_play_style
 from ...core.combat.combat_attrs import (
     COMBAT_ATTR_FIELDS,
-    GONGJUE_TYPES,
     CombatAttributes,
     compute_gongjue_attrs,
 )
@@ -173,7 +172,7 @@ class AttrDerivePanel(QWidget):
         others_form = QFormLayout(others_box)
         self._combo_gongjue = AutoWidthComboBox()
         self._combo_gongjue.addItem(tr("（不选）"), "")
-        for gongjue in GONGJUE_TYPES:
+        for gongjue in get_game_config().get_gongjue_types():
             self._combo_gongjue.addItem(gongjue, gongjue)
         self._combo_gongjue.currentIndexChanged.connect(self._on_changed)
         self._combo_gongjue_level = QSpinBox()
@@ -450,7 +449,7 @@ class AttrDerivePanel(QWidget):
                 loadout.level)
             reference = reference + compute_gongjue_attrs(
                 loadout.gongjue, loadout.gongjue_level, gc.get_affix_caps,
-                bonus_lookup=gc.get_gongjue_bonus)
+                stat_bonuses_lookup=gc.get_gongjue_stat_bonuses)
         return reference
 
     def _resolve(self, loadout: AttrLoadout, *, residual=None):
@@ -641,7 +640,7 @@ class AttrDerivePanel(QWidget):
                 - self._manager().equipment_base_attrs(loadout.level)
                 - compute_gongjue_attrs(
                     loadout.gongjue, loadout.gongjue_level, gc.get_affix_caps,
-                    bonus_lookup=gc.get_gongjue_bonus)
+                    stat_bonuses_lookup=gc.get_gongjue_stat_bonuses)
             )
             save_play_style(
                 self._school(), name.strip(), runtime_base.to_dict(),

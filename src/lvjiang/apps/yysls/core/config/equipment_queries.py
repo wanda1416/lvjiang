@@ -8,18 +8,21 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from .manager import GameConfigManager
 
-def get_gongjue_bonus(self: GameConfigManager, gongjue_type: str, level: int) -> float | None:
-    """弓玦百分数；实测区间优先，其他类型沿用相邻词条档的中点。"""
-    for (low, high), value in self._gongjue_bonuses.get(gongjue_type, {}).items():
-        if low <= level <= high:
-            return value
-    affix = {"会意": "会意率", "会心": "会心率", "精准": "精准率"}.get(
-        gongjue_type)
-    if not affix:
-        return None
+def get_gongjue_sets(self: GameConfigManager) -> dict[str, dict]:
+    """返回弓玦套装注册表副本：{套装名: {"keywords": [...], "effects": {词条名: 满值比例}}}。"""
+    return copy.deepcopy(self._gongjue_sets)
+
+
+def get_gongjue_types(self: GameConfigManager) -> tuple[str, ...]:
+    """返回全部已配置的弓玦套装名。"""
+    return tuple(self._gongjue_sets.keys())
+
+
+def _gongjue_affix_cap(self: GameConfigManager, affix: str, level: int) -> float | None:
+    """按词条上限档位查询给定等级的基准满值；中间等级取相邻两档均值。"""
     caps = self.get_affix_caps(level, affix)
     if caps:
-        return float(caps["cap"]) / 2
+        return float(caps["cap"])
     levels = self.get_affix_cap_levels(affix)
     lower = max((item for item in levels if item < level), default=None)
     upper = min((item for item in levels if item > level), default=None)
@@ -29,37 +32,62 @@ def get_gongjue_bonus(self: GameConfigManager, gongjue_type: str, level: int) ->
     high_caps = self.get_affix_caps(upper, affix)
     if low_caps is None or high_caps is None:
         return None
-    return (float(low_caps["cap"]) + float(high_caps["cap"])) / 4
+    return (float(low_caps["cap"]) + float(high_caps["cap"])) / 2.0
 
 
 def get_gongjue_stat_bonuses(
     self: GameConfigManager, gongjue_type: str, level: int,
 ) -> dict[str, float] | None:
-    """按套装构成返回各基础词条的弓玦百分数；未知套装或任一词条无数据时返回 None。"""
-    from ..combat.combat_attrs import GONGJUE_SET_COMPONENTS
-
-    components = GONGJUE_SET_COMPONENTS.get(gongjue_type)
-    if not components:
+    """按套装效果比例与词条满值计算各词条百分数；未知套装或任一词条无档位时返回 None。"""
+    entry = self._gongjue_sets.get(gongjue_type)
+    if not entry:
+        return None
+    effects = entry.get("effects") or {}
+    if not effects:
         return None
     bonuses: dict[str, float] = {}
-    for stat_kind, weight in components:
-        base_bonus = self.get_gongjue_bonus(stat_kind, level)
-        if base_bonus is None:
+    for affix, ratio in effects.items():
+        base_cap = _gongjue_affix_cap(self, affix, level)
+        if base_cap is None:
             return None
-        bonuses[stat_kind] = base_bonus * weight
+        bonuses[affix] = base_cap * float(ratio)
     return bonuses
 
 
-def get_gongjue_bonuses(self: GameConfigManager) -> dict[str, list[list[float]]]:
-    """全部弓玦实测加成区间：类型 → [[低等级, 高等级, 百分数], ...]。
+def get_gongjue_bonus(self: GameConfigManager, gongjue_type: str, level: int) -> float | None:
+    """单属性弓玦百分数（兼容旧单值调用方）；多属性套装请使用 get_gongjue_stat_bonuses。"""
+    bonuses = get_gongjue_stat_bonuses(self, gongjue_type, level)
+    if not bonuses or len(bonuses) != 1:
+        return None
+    return next(iter(bonuses.values()))
 
-    网页端按同一份区间表算弓玦属性，不必把 ``get_gongjue_bonus`` 的
-    逐等级回退逻辑再实现一遍。
-    """
-    return {
-        kind: [[low, high, value] for (low, high), value in sorted(ranges.items())]
-        for kind, ranges in self._gongjue_bonuses.items()
-    }
+
+def resolve_scanned_gongjue(self: GameConfigManager, detail_text: str) -> str | None:
+    """从弓玦详情 OCR 文本识别唯一弓玦套装；优先匹配关键词，再回退单属性词条名。"""
+    text = detail_text or ""
+    kw_matches: list[str] = []
+    for name, entry in self._gongjue_sets.items():
+        keywords = entry.get("keywords") or []
+        if any(kw and kw in text for kw in keywords):
+            kw_matches.append(name)
+    if len(kw_matches) == 1:
+        return kw_matches[0]
+    if len(kw_matches) > 1:
+        return None
+
+    # 未命中套装关键词时，仅对单属性套装按词条名（去「率」后缀）做唯一匹配
+    stat_matches: list[str] = []
+    for name, entry in self._gongjue_sets.items():
+        effects = entry.get("effects") or {}
+        if len(effects) != 1:
+            continue
+        affix = next(iter(effects))
+        stem = affix[:-1] if affix.endswith("率") else affix
+        if (stem and stem in text) or (name in text):
+            stat_matches.append(name)
+    if len(stat_matches) == 1:
+        return stat_matches[0]
+    return None
 
 
 def get_equipment_sets(self: GameConfigManager, side: str | None = None) -> dict:

@@ -351,16 +351,34 @@ equipment_sets:
       name: 隐峦
     custom_2:
       name: 瞑云
-gongjue_bonuses:
+gongjue_sets:
   会意:
-    110: 3.5
-    111-114: 3.75
-    115: 4.0
-    120: 4.6
-  会心:
-    120: 9.2
+    keywords:
+    - 追影
+    effects:
+      会意率: 0.5
   精准:
-    120: 8.2
+    keywords:
+    - 饮羽
+    effects:
+      精准率: 0.5
+  会心:
+    keywords:
+    - 惊弦
+    effects:
+      会心率: 0.5
+  拂沙:
+    keywords:
+    - 拂沙
+    effects:
+      精准率: 0.25
+      会心率: 0.25
+  照霜:
+    keywords:
+    - 照霜
+    effects:
+      会心率: 0.25
+      会意率: 0.25
 equipment_name_series:
   output:
     115: 沧海

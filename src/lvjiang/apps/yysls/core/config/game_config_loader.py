@@ -178,21 +178,43 @@ def parse_sets(self: GameConfigManager, data: dict) -> None:
                 for level, name in levels.items() if str(name).strip()
             }
     raw_sets = data.get("equipment_sets") or {}
-    for kind, levels in (data.get("gongjue_bonuses") or {}).items():
-        if not isinstance(levels, dict):
-            continue
-        ranges: dict[tuple[int, int], float] = {}
-        for key, value in levels.items():
-            bounds = str(key).split("-", 1)
-            try:
-                low = int(bounds[0])
-                high = int(bounds[-1])
-                bonus = float(value)
-            except (ValueError, TypeError):
+    raw_gongjue_sets = data.get("gongjue_sets")
+    if isinstance(raw_gongjue_sets, dict) and raw_gongjue_sets:
+        for name, entry in raw_gongjue_sets.items():
+            set_name = str(name).strip()
+            if not set_name or not isinstance(entry, dict):
                 continue
-            if 0 < low <= high and bonus >= 0:
-                ranges[low, high] = bonus
-        self._gongjue_bonuses[str(kind)] = ranges
+            raw_effects = entry.get("effects")
+            if not isinstance(raw_effects, dict):
+                continue
+            effects: dict[str, float] = {}
+            for affix, ratio in raw_effects.items():
+                affix_name = str(affix).strip()
+                if not affix_name:
+                    continue
+                try:
+                    val = float(ratio)
+                except (ValueError, TypeError):
+                    continue
+                if val > 0:
+                    effects[affix_name] = val
+            if not effects:
+                continue
+            raw_kw = entry.get("keywords") or []
+            keywords = [
+                str(k).strip() for k in raw_kw if str(k).strip()
+            ] if isinstance(raw_kw, list) else []
+            self._gongjue_sets[set_name] = {
+                "keywords": keywords,
+                "effects": effects,
+            }
+    else:
+        from ..combat.combat_attrs import DEFAULT_GONGJUE_SETS
+        for set_name, entry in DEFAULT_GONGJUE_SETS.items():
+            self._gongjue_sets[set_name] = {
+                "keywords": list(entry["keywords"]),
+                "effects": dict(entry["effects"]),
+            }
     if isinstance(raw_sets, dict):
         for side in ("left", "right"):
             entries = raw_sets.get(side) or {}

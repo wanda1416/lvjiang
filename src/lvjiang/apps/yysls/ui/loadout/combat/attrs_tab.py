@@ -277,7 +277,8 @@ class CombatAttrsTab(CombatCardsMixin, CombatGraduationMixin, CombatLayoutMixin,
         self._combo_gongjue.setMinimumWidth(84)
         self._combo_gongjue.setMinimumHeight(30)
         self._combo_gongjue.addItem(tr("无"), "")
-        for gongjue_type in _GONGJUE_TYPES[1:]:
+        from ....core.config import get_game_config
+        for gongjue_type in get_game_config().get_gongjue_types():
             self._combo_gongjue.addItem(gongjue_type, gongjue_type)
         fit_combo_to_contents(self._combo_gongjue, minimum=84)
         self._combo_gongjue.currentTextChanged.connect(self._on_gongjue_changed)

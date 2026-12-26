@@ -207,11 +207,11 @@ def test_plan_context_from_plan_includes_fixed_gongjue(monkeypatch):
     upgraded = PlanScoringContext.from_plan(
         plan, game_config=gc, world_level=115)
     assert upgraded.gongjue_level == 113
-    assert upgraded.base_attrs.intent_rate == pytest.approx(0.2375)
+    assert upgraded.base_attrs.intent_rate == pytest.approx(0.23775)
     assert gongjue_attrs("会意", gc, gongjue_level=113).intent_rate == pytest.approx(
-        0.0375)
+        0.03775)
     assert derive_base_attributes(
-        CombatAttributes(intent_rate=0.2375), {},
+        CombatAttributes(intent_rate=0.23775), {},
         gongjue_attrs("会意", gc, gongjue_level=113),
     ).intent_rate == pytest.approx(0.2)
 

@@ -50,7 +50,7 @@ def gongjue_attrs(
     gongjue_level = gongjue_level or game_config.gongjue_level_for(level)
     return compute_gongjue_attrs(
         gongjue, gongjue_level, game_config.get_affix_caps,
-        bonus_lookup=game_config.get_gongjue_bonus)
+        stat_bonuses_lookup=game_config.get_gongjue_stat_bonuses)
 
 
 @dataclass(frozen=True)

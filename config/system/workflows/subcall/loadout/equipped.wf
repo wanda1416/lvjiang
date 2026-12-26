@@ -86,50 +86,10 @@ def scan_equipped_slots()
     click [bag_equip_detail].[bow] after wait @step_interval
     scan [equip_detail].[equip_detail] as $bow_detail
     eval $bow_text = $bow_detail.equip_detail
-    eval $bow_kind = ""
-    eval $bow_matches = 0
-    if $bow_text contains "拂沙"
-        eval $bow_kind = "拂沙"
-        eval $bow_matches += 1
-    end
-    if $bow_text contains "照霜"
-        eval $bow_kind = "照霜"
-        eval $bow_matches += 1
-    end
-    if $bow_text contains "追影"
-        eval $bow_kind = "会意"
-        eval $bow_matches += 1
-    end
-    if $bow_text contains "惊弦"
-        eval $bow_kind = "会心"
-        eval $bow_matches += 1
-    end
-    if $bow_text contains "饮羽"
-        eval $bow_kind = "精准"
-        eval $bow_matches += 1
-    end
-    if $bow_matches == 0
-        if $bow_text contains "会意"
-            eval $bow_kind = "会意"
-            eval $bow_matches += 1
-        end
-        if $bow_text contains "会心"
-            eval $bow_kind = "会心"
-            eval $bow_matches += 1
-        end
-        if $bow_text contains "精准"
-            eval $bow_kind = "精准"
-            eval $bow_matches += 1
-        end
-    end
-    if $bow_matches != 1
-        log error "弓玦套装识别失败或不唯一，跳过该方案的基础属性反推"
-        return -1
-    end
     try
-        eval set_scanned_loadout_gongjue($bow_kind, $bow_text)
+        eval set_scanned_loadout_gongjue("", $bow_text)
     catch $err
-        log error "弓玦生效等级识别失败，跳过该方案的基础属性反推: " + $err
+        log error "弓玦套装或生效等级识别失败，跳过该方案的基础属性反推: " + $err
         return -1
     end
     return $written

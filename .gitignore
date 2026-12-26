@@ -25,6 +25,7 @@ build/
 pytest-of-*/
 # 手工指定的 pytest basetemp（--basetemp=.tmp-run），测试报告与锁文件都落这里
 .tmp-run/
+.tmp/
 # .coverage* 而非 .coverage：pytest-xdist 并行跑覆盖率会产生
 # .coverage.<host>.<pid>.<rand> 分片，中断的运行会把它们留在工作区。
 .coverage*

@@ -1,4 +1,4 @@
-content_version: 1
+content_version: 2
 key: aggressive
 name: 激进规则
 order: 20
@@ -70,9 +70,9 @@ materials:
     food: 紫狗粮
     on_insufficient: continue
 scan:
-  entry_first_affix_only: true
   min_level: 105
   entry_min_rating: excellent
+  entry_first_affix_only: true
   max_consecutive_recycles: 50
   rules:
   - enabled: true
@@ -95,6 +95,7 @@ scan:
     pct: 90
     ratings:
     - 最大外功攻击
+    - 最小外功攻击
     judge_scope: affix
     judge_rules: []
     action: skip

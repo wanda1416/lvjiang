@@ -545,6 +545,13 @@ class _AutoTuningActionsMixin(_AutoTuningMixinBase):
                 "reset", why, action=f"reset_{outcome}", reason=why,
                 reset_outcome=outcome, resets=resets_used)
             return action, why, resets_used
+        if not getattr(tune_cfg, "can_reset", True):
+            why = "调律处理未开启重置或未允许任何重置石，跳过该装备"
+            logger.info(f"  [{prefix}] {why}")
+            self._emit_operation(
+                "reset", why, action="reset_disabled", reason=why,
+                reset_outcome="disabled", resets=resets_used)
+            return "skip", why, resets_used
         # 等级配置允许重置，继续正常重置流程
         self._emit_operation(
             "reset", "规则已命中重置，正在检查次数、冷却和材料",

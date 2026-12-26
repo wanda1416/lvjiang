@@ -938,6 +938,12 @@ class TuneBehaviorPage(_BehaviorPageBase):
         half_line = self.fontMetrics().height() // 2
 
         head = QHBoxLayout()
+        self._reset_enabled_cb = QCheckBox(tr("开启重置"))
+        self._reset_enabled_cb.setToolTip(
+            tr("关闭后，命中重置规则的装备将直接跳过，不再执行重置"))
+        self._reset_enabled_cb.stateChanged.connect(self._on_reset_opt_changed)
+        head.addWidget(self._reset_enabled_cb)
+        head.addSpacing(half_line)
         head.addWidget(QLabel(tr("单件重置次数上限")))
         self._resets_spin = QSpinBox()
         self._resets_spin.setRange(0, MAX_TUNE_RESETS)
@@ -959,6 +965,66 @@ class TuneBehaviorPage(_BehaviorPageBase):
         head.addStretch()
         layout.addLayout(head)
 
+        chuanlv_row = QHBoxLayout()
+        self._allow_chuanlv_cb = QCheckBox(tr("允许使用传律石（每次2个）"))
+        self._allow_chuanlv_cb.stateChanged.connect(self._on_reset_opt_changed)
+        chuanlv_row.addWidget(self._allow_chuanlv_cb)
+        chuanlv_row.addWidget(QLabel(tr("最低数量保护")))
+        self._chuanlv_min_spin = QSpinBox()
+        self._chuanlv_min_spin.setRange(0, 9999)
+        self._chuanlv_min_spin.setToolTip(
+            tr("传律石持有数量低于此值时不使用（0 表示不设额外保护）"))
+        self._chuanlv_min_spin.valueChanged.connect(lambda _v: self._apply())
+        chuanlv_row.addWidget(self._chuanlv_min_spin)
+        chuanlv_row.addStretch()
+        layout.addLayout(chuanlv_row)
+
+        zhuanlv_row = QHBoxLayout()
+        self._allow_zhuanlv_cb = QCheckBox(tr("允许使用转律石（每次1个）"))
+        self._allow_zhuanlv_cb.setToolTip(
+            tr("转律石较为稀有，默认关闭；仅在确认愿意消耗时勾选"))
+        self._allow_zhuanlv_cb.stateChanged.connect(self._on_reset_opt_changed)
+        zhuanlv_row.addWidget(self._allow_zhuanlv_cb)
+        zhuanlv_row.addWidget(QLabel(tr("最低数量保护")))
+        self._zhuanlv_min_spin = QSpinBox()
+        self._zhuanlv_min_spin.setRange(0, 9999)
+        self._zhuanlv_min_spin.setToolTip(
+            tr("转律石持有数量低于此值时不使用（0 表示不设额外保护）"))
+        self._zhuanlv_min_spin.valueChanged.connect(lambda _v: self._apply())
+        zhuanlv_row.addWidget(self._zhuanlv_min_spin)
+        zhuanlv_row.addStretch()
+        layout.addLayout(zhuanlv_row)
+
+        stone_opt_row = QHBoxLayout()
+        stone_opt_row.addWidget(QLabel(tr("重置石优先顺序")))
+        self._stone_priority_combo = AutoWidthComboBox()
+        self._stone_priority_combo.addItem(tr("优先传律石"), "chuanlv_first")
+        self._stone_priority_combo.addItem(tr("优先转律石"), "zhuanlv_first")
+        fit_combo_to_contents(self._stone_priority_combo, minimum=120)
+        self._stone_priority_combo.setToolTip(
+            tr("当传律石与转律石均允许使用时，优先消耗哪一种"))
+        self._stone_priority_combo.currentIndexChanged.connect(
+            lambda _i: self._apply())
+        stone_opt_row.addWidget(self._stone_priority_combo)
+        stone_opt_row.addSpacing(half_line)
+        self._allow_unreadable_count_cb = QCheckBox(
+            tr("无法读取材料数量时按满足执行"))
+        self._allow_unreadable_count_cb.setToolTip(
+            tr("当勾选框已确认可用（出现 √）但 OCR 未读出持有数量时：\n"
+               "勾选 = 按满足数量保护继续执行；\n"
+               "取消 = 视为不满足，跳过该石头"))
+        self._allow_unreadable_count_cb.stateChanged.connect(
+            lambda _s: self._apply())
+        stone_opt_row.addWidget(self._allow_unreadable_count_cb)
+        stone_opt_row.addSpacing(half_line)
+        self._reset_warn_label = QLabel(
+            tr("未勾选任何重置石，当前不会执行重置"))
+        self._reset_warn_label.setStyleSheet("color: #d97706;")
+        self._reset_warn_label.setVisible(False)
+        stone_opt_row.addWidget(self._reset_warn_label)
+        stone_opt_row.addStretch()
+        layout.addLayout(stone_opt_row)
+
         lock_row = QHBoxLayout()
         self._lock_qualified_cb = QCheckBox(tr("锁定优秀及以上装备"))
         self._lock_qualified_cb.setToolTip(
@@ -977,11 +1043,42 @@ class TuneBehaviorPage(_BehaviorPageBase):
                 "进入调律前及每轮结束后自上而下匹配；"
                 "全部不命中时未满继续、已满保留") + "）"))
 
+    def _on_reset_opt_changed(self, _state: int) -> None:
+        self._sync_reset_controls()
+        self._apply()
+
+    def _sync_reset_controls(self) -> None:
+        enabled = self._reset_enabled_cb.isChecked()
+        allow_chuanlv = self._allow_chuanlv_cb.isChecked()
+        allow_zhuanlv = self._allow_zhuanlv_cb.isChecked()
+        self._resets_spin.setEnabled(enabled)
+        self._exhausted_combo.setEnabled(enabled)
+        self._allow_chuanlv_cb.setEnabled(enabled)
+        self._chuanlv_min_spin.setEnabled(enabled and allow_chuanlv)
+        self._allow_zhuanlv_cb.setEnabled(enabled)
+        self._zhuanlv_min_spin.setEnabled(enabled and allow_zhuanlv)
+        self._stone_priority_combo.setEnabled(
+            enabled and allow_chuanlv and allow_zhuanlv)
+        self._allow_unreadable_count_cb.setEnabled(
+            enabled and (allow_chuanlv or allow_zhuanlv))
+        self._reset_warn_label.setVisible(
+            enabled and not allow_chuanlv and not allow_zhuanlv)
+
     def _load_stage(self, stage) -> None:
+        self._reset_enabled_cb.setChecked(stage.reset_enabled)
         self._resets_spin.setValue(stage.max_resets)
         idx = self._exhausted_combo.findData(stage.reset_exhausted_action)
         self._exhausted_combo.setCurrentIndex(max(idx, 0))
+        self._allow_chuanlv_cb.setChecked(stage.reset_allow_chuanlv)
+        self._chuanlv_min_spin.setValue(stage.reset_chuanlv_min_count)
+        self._allow_zhuanlv_cb.setChecked(stage.reset_allow_zhuanlv)
+        self._zhuanlv_min_spin.setValue(stage.reset_zhuanlv_min_count)
+        p_idx = self._stone_priority_combo.findData(stage.reset_stone_priority)
+        self._stone_priority_combo.setCurrentIndex(max(p_idx, 0))
+        self._allow_unreadable_count_cb.setChecked(
+            stage.reset_allow_on_unreadable_count)
         self._lock_qualified_cb.setChecked(stage.lock_qualified)
+        self._sync_reset_controls()
 
     def _stage_raw(self) -> dict:
         return {
@@ -989,4 +1086,12 @@ class TuneBehaviorPage(_BehaviorPageBase):
             "max_resets": self._resets_spin.value(),
             "reset_exhausted_action": self._exhausted_combo.currentData(),
             "lock_qualified": self._lock_qualified_cb.isChecked(),
+            "reset_enabled": self._reset_enabled_cb.isChecked(),
+            "reset_allow_chuanlv": self._allow_chuanlv_cb.isChecked(),
+            "reset_chuanlv_min_count": self._chuanlv_min_spin.value(),
+            "reset_allow_zhuanlv": self._allow_zhuanlv_cb.isChecked(),
+            "reset_zhuanlv_min_count": self._zhuanlv_min_spin.value(),
+            "reset_stone_priority": self._stone_priority_combo.currentData(),
+            "reset_allow_on_unreadable_count": (
+                self._allow_unreadable_count_cb.isChecked()),
         }

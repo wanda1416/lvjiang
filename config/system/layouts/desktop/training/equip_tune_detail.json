@@ -144,6 +144,34 @@
       "y_ratio": 0.8373405641003269,
       "w_ratio": 0.0542726767354568,
       "h_ratio": 0.04758022124146237
+    },
+    {
+      "key": "reset_zhuanlv_check",
+      "x_ratio": 0.829,
+      "y_ratio": 0.754,
+      "w_ratio": 0.0185,
+      "h_ratio": 0.032
+    },
+    {
+      "key": "reset_zhuanlv_info",
+      "x_ratio": 0.746,
+      "y_ratio": 0.773,
+      "w_ratio": 0.04,
+      "h_ratio": 0.034
+    },
+    {
+      "key": "reset_chuanlv_check",
+      "x_ratio": 0.9455,
+      "y_ratio": 0.754,
+      "w_ratio": 0.0185,
+      "h_ratio": 0.032
+    },
+    {
+      "key": "reset_chuanlv_info",
+      "x_ratio": 0.863,
+      "y_ratio": 0.773,
+      "w_ratio": 0.04,
+      "h_ratio": 0.034
     }
   ],
   "panels": [

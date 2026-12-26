@@ -763,12 +763,37 @@ def _parse_tune(raw, where: str) -> TuneBehavior:
         raise RuleValidationError(
             f"{where}.reset_exhausted_action 非法: {exhausted!r}"
             + tr("（须为 ['recycle', 'skip']）"))
+    priority = raw.get("reset_stone_priority", "chuanlv_first")
+    if priority not in ("chuanlv_first", "zhuanlv_first"):
+        raise RuleValidationError(
+            f"{where}.reset_stone_priority 非法: {priority!r}"
+            + tr("（须为 ['chuanlv_first', 'zhuanlv_first']）"))
+    chuanlv_min = raw.get("reset_chuanlv_min_count", 0)
+    if (isinstance(chuanlv_min, bool)
+            or not isinstance(chuanlv_min, int)
+            or chuanlv_min < 0):
+        raise RuleValidationError(
+            f"{where}.reset_chuanlv_min_count 必须是非负整数: {chuanlv_min}")
+    zhuanlv_min = raw.get("reset_zhuanlv_min_count", 0)
+    if (isinstance(zhuanlv_min, bool)
+            or not isinstance(zhuanlv_min, int)
+            or zhuanlv_min < 0):
+        raise RuleValidationError(
+            f"{where}.reset_zhuanlv_min_count 必须是非负整数: {zhuanlv_min}")
     return TuneBehavior(
         rules=_parse_behavior_rules(raw.get("rules"), f"{where}.rules",
                                     "tune"),
         max_resets=max_resets,
         reset_exhausted_action=exhausted,
         lock_qualified=bool(raw.get("lock_qualified", True)),
+        reset_enabled=bool(raw.get("reset_enabled", True)),
+        reset_allow_chuanlv=bool(raw.get("reset_allow_chuanlv", True)),
+        reset_chuanlv_min_count=chuanlv_min,
+        reset_allow_zhuanlv=bool(raw.get("reset_allow_zhuanlv", False)),
+        reset_zhuanlv_min_count=zhuanlv_min,
+        reset_stone_priority=priority,
+        reset_allow_on_unreadable_count=bool(
+            raw.get("reset_allow_on_unreadable_count", True)),
     )
 
 

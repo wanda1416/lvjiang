@@ -742,6 +742,35 @@ class TuneBehavior:
     max_resets: int = MAX_TUNE_RESETS
     reset_exhausted_action: str = "skip"
     lock_qualified: bool = True
+    reset_enabled: bool = True
+    reset_allow_chuanlv: bool = True
+    reset_chuanlv_min_count: int = 0
+    reset_allow_zhuanlv: bool = False
+    reset_zhuanlv_min_count: int = 0
+    reset_stone_priority: str = "chuanlv_first"
+    reset_allow_on_unreadable_count: bool = True
+
+    @property
+    def can_reset(self) -> bool:
+        """是否允许执行调律重置：须开启总开关且至少允许一种重置石。"""
+        return self.reset_enabled and (
+            self.reset_allow_chuanlv or self.reset_allow_zhuanlv
+        )
+
+    def allowed_reset_stones(self) -> tuple[str, ...]:
+        """按优先顺序返回当前允许使用的重置石类型（'chuanlv' / 'zhuanlv'）。"""
+        if not self.reset_enabled:
+            return ()
+        order = (
+            ("zhuanlv", "chuanlv")
+            if self.reset_stone_priority == "zhuanlv_first"
+            else ("chuanlv", "zhuanlv")
+        )
+        allowed = {
+            "chuanlv": self.reset_allow_chuanlv,
+            "zhuanlv": self.reset_allow_zhuanlv,
+        }
+        return tuple(stone for stone in order if allowed[stone])
 
     def decide(self, part: str | None, quality: str | None,
                cap_pct: float | None, rating_of: RatingProvider,

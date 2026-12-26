@@ -6,8 +6,10 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+import numpy as np
 from loguru import logger
 
 from lvjiang.apps.yysls.core.config import get_game_config
@@ -34,7 +36,44 @@ from ....core.tuning_history.models import (
 # 误判只会让本可重置的装备被当成冷却期跳过，是安全的那一侧。
 _RESET_AVAILABLE_TOKEN = "次数"
 _RESET_NOTIFY_TOKEN = "提醒"
+_CHECKMARK_BRIGHT_RATIO = 0.08
 
+
+@dataclass(frozen=True)
+class _ResetStoneSpec:
+    """新赛季重置材料槽定义（左槽转律石，右槽传律石，位置固定）。"""
+
+    key: str
+    label: str
+    cost: int
+    check_region: str
+    info_region: str
+    allow_attr: str
+    min_count_attr: str
+
+
+_CHUANLV_SPEC = _ResetStoneSpec(
+    key="chuanlv",
+    label="传律石",
+    cost=2,
+    check_region="reset_chuanlv_check",
+    info_region="reset_chuanlv_info",
+    allow_attr="reset_allow_chuanlv",
+    min_count_attr="reset_chuanlv_min_count",
+)
+_ZHUANLV_SPEC = _ResetStoneSpec(
+    key="zhuanlv",
+    label="转律石",
+    cost=1,
+    check_region="reset_zhuanlv_check",
+    info_region="reset_zhuanlv_info",
+    allow_attr="reset_allow_zhuanlv",
+    min_count_attr="reset_zhuanlv_min_count",
+)
+_RESET_STONE_SPECS = {
+    "chuanlv": _CHUANLV_SPEC,
+    "zhuanlv": _ZHUANLV_SPEC,
+}
 if TYPE_CHECKING:
     from lvjiang.apps.yysls.workflows.implementations.tuning.route_strategy import (
         TuningRouteStrategy,
@@ -72,6 +111,7 @@ class TuningResetter:
         why: str,
         min_material_count: int | None = None,
         notify_if_cooling: bool = False,
+        use_legacy_reset: bool = False,
     ) -> bool | tuple[str, str]:
         """检查约束并提交重置。
 
@@ -82,13 +122,20 @@ class TuningResetter:
         - ``(outcome, message)``：本次没做成，强制跳过该装备。``outcome`` 是
           ``tuning_history.models`` 里的 ``RESET_*`` 码，调用方直接透传，
           不再靠中文子串反推——那在英文界面下必然认错。
+        - ``use_legacy_reset``：是否走旧版单材料 ``reset_info`` 路径（保留兼容，
+          默认 ``False``，走新赛季双重置石选择逻辑）。
         """
         wf = self._wf
         logger.debug(
-            "  [try_reset_tune] min_material_count={}, resets_used={}",
+            "  [try_reset_tune] min_material_count={}, resets_used={}, legacy={}",
             min_material_count,
             resets_used,
+            use_legacy_reset,
         )
+        allowed_stones = () if use_legacy_reset else self._allowed_stones(cfg)
+        if not use_legacy_reset and not allowed_stones:
+            logger.info("  重置总开关已关闭或未允许任何重置石，跳过该装备")
+            return (RESET_FAILED, tr("未开启重置或未允许任何重置石，跳过该装备"))
         if resets_used >= 1:
             logger.info("  本件已重置过一次，冷却期内不再重置")
             wf.emit_operation(
@@ -145,39 +192,20 @@ class TuningResetter:
             self._close_dialog()
             return (RESET_COOLDOWN, tr("装备重置冷却期，跳过该装备"))
 
-        if min_material_count is not None:
-            wf.emit_operation(
-                "reset",
-                "冷却检查通过，正在读取重置材料数量",
-                reason=why,
-                resets=resets_used,
+        selected_stone: _ResetStoneSpec | None = None
+        if use_legacy_reset:
+            legacy_fail = self._check_legacy_material(
+                min_material_count, why, resets_used
             )
-            reset_info = wf.ocr_scene(wf.TUNE_SCENE, ["reset_info"]).get(
-                "reset_info", ""
-            ) or ""
-            material_count = self.parse_material_count(reset_info)
-            if material_count is None:
-                logger.error(
-                    "  reset_info 未识别到「持有」关键字（reset_info={!r}），跳过",
-                    reset_info,
-                )
-                self._close_dialog()
-                return (RESET_FAILED, tr("重置材料信息识别失败，跳过该装备"))
-            if material_count < min_material_count:
-                logger.info(
-                    "  重置材料不足（持有 {} < 要求 {}），跳过该装备",
-                    material_count,
-                    min_material_count,
-                )
-                self._close_dialog()
-                return (RESET_MATERIAL_SHORTAGE, tr(
-                    "传律石不够（持有 {held} < 要求 {need}），跳过该装备"
-                ).format(held=material_count, need=min_material_count))
-            logger.info(
-                "  重置材料检查通过（持有 {} >= 要求 {}）",
-                material_count,
-                min_material_count,
+            if legacy_fail is not None:
+                return legacy_fail
+        else:
+            choice = self._select_reset_stone(
+                cfg, allowed_stones, why, resets_used
             )
+            if isinstance(choice, tuple):
+                return choice
+            selected_stone = choice
 
         wf.emit_operation(
             "reset", "检查通过，正在执行两次重置确认", reason=why, resets=resets_used
@@ -199,6 +227,10 @@ class TuningResetter:
         if min_wait > 0:
             wf.wait_seconds(min_wait)
         wf.wait_delay("page_refresh")
+        if selected_stone is not None:
+            dialog_err = self._verify_confirm_dialog_stone(selected_stone)
+            if dialog_err is not None:
+                return dialog_err
         if not self._routes.scan_and_confirm("重置二次确认"):
             # 首次确认点下去之后必然弹二次确认。弹不出来通常不是识别问题，
             # 而是账号开了安全锁需要解锁，机器自己点不出来。此时既不能替用户
@@ -238,6 +270,245 @@ class TuningResetter:
         wf.click_region(wf.TUNE_SCENE, "close_btn")
         wf.wait_stable("page_refresh")
         return True
+
+    @staticmethod
+    def has_checkmark(crop: Any) -> bool:
+        """判断重置材料勾选框截图内是否存在亮色对勾（√）。
+
+        实测 PC/Android 两端：已勾选时亮白低饱和像素占比约 0.28~0.33，
+        空框为 0.000；阈值取 0.08，两侧均留出 3 倍以上安全裕度。
+        """
+        if crop is None:
+            return False
+        arr = np.asarray(crop, dtype=np.float32)
+        if arr.ndim != 3 or arr.shape[2] < 3 or arr.size == 0:
+            return False
+        rgb = arr[..., :3]
+        lum = rgb.mean(axis=2)
+        sat = rgb.max(axis=2) - rgb.min(axis=2)
+        ratio = float(((lum > 180.0) & (sat < 45.0)).mean())
+        return ratio >= _CHECKMARK_BRIGHT_RATIO
+
+    @staticmethod
+    def _allowed_stones(cfg: Any) -> tuple[_ResetStoneSpec, ...]:
+        """按配置优先级返回当前允许使用的重置石规格列表。"""
+        if not bool(getattr(cfg, "reset_enabled", True)):
+            return ()
+        priority = getattr(cfg, "reset_stone_priority", "chuanlv_first")
+        order = (
+            ("zhuanlv", "chuanlv")
+            if priority == "zhuanlv_first"
+            else ("chuanlv", "zhuanlv")
+        )
+        result: list[_ResetStoneSpec] = []
+        for key in order:
+            spec = _RESET_STONE_SPECS[key]
+            default_allow = key == "chuanlv"
+            if bool(getattr(cfg, spec.allow_attr, default_allow)):
+                result.append(spec)
+        return tuple(result)
+
+    def _is_stone_checked(self, check_region: str) -> bool:
+        crop = self._wf.capture_region(self._wf.TUNE_SCENE, check_region)
+        return self.has_checkmark(crop)
+
+    def _check_legacy_material(
+        self,
+        min_material_count: int | None,
+        why: str,
+        resets_used: int,
+    ) -> tuple[str, str] | None:
+        """旧版单材料重置检查（保留兼容，默认不开启）。"""
+        if min_material_count is None:
+            return None
+        wf = self._wf
+        wf.emit_operation(
+            "reset",
+            "冷却检查通过，正在读取重置材料数量",
+            reason=why,
+            resets=resets_used,
+        )
+        reset_info = wf.ocr_scene(wf.TUNE_SCENE, ["reset_info"]).get(
+            "reset_info", ""
+        ) or ""
+        material_count = self.parse_material_count(reset_info)
+        if material_count is None:
+            logger.error(
+                "  reset_info 未识别到「持有」关键字（reset_info={!r}），跳过",
+                reset_info,
+            )
+            self._close_dialog()
+            return (RESET_FAILED, tr("重置材料信息识别失败，跳过该装备"))
+        if material_count < min_material_count:
+            logger.info(
+                "  重置材料不足（持有 {} < 要求 {}），跳过该装备",
+                material_count,
+                min_material_count,
+            )
+            self._close_dialog()
+            return (RESET_MATERIAL_SHORTAGE, tr(
+                "传律石不够（持有 {held} < 要求 {need}），跳过该装备"
+            ).format(held=material_count, need=min_material_count))
+        logger.info(
+            "  重置材料检查通过（持有 {} >= 要求 {}）",
+            material_count,
+            min_material_count,
+        )
+        return None
+
+    def _select_reset_stone(
+        self,
+        cfg: Any,
+        allowed_stones: tuple[_ResetStoneSpec, ...],
+        why: str,
+        resets_used: int,
+    ) -> _ResetStoneSpec | tuple[str, str]:
+        """新赛季双材料重置选择：以勾选框 √ 为强标志，叠加最低数量保护。"""
+        wf = self._wf
+        wf.emit_operation(
+            "reset",
+            "冷却检查通过，正在检查并选择重置石",
+            reason=why,
+            resets=resets_used,
+        )
+        allow_unreadable = bool(
+            getattr(cfg, "reset_allow_on_unreadable_count", True)
+        )
+        reasons: list[str] = []
+        for spec in allowed_stones:
+            checked = self._is_stone_checked(spec.check_region)
+            if not checked:
+                logger.debug("  尝试切换勾选 {}", spec.label)
+                wf.click_region(wf.TUNE_SCENE, spec.check_region)
+                wf.wait_delay("step_interval")
+                checked = self._is_stone_checked(spec.check_region)
+            if not checked:
+                logger.info(
+                    "  {} 无法勾选（未检测到 √），跳过该重置石", spec.label
+                )
+                reasons.append(f"{spec.label}不可用")
+                continue
+
+            min_keep = int(getattr(cfg, spec.min_count_attr, 0) or 0)
+            info_text = wf.ocr_scene(wf.TUNE_SCENE, [spec.info_region]).get(
+                spec.info_region, ""
+            ) or ""
+            held = self.parse_stone_stock(info_text)
+            if held is None:
+                if allow_unreadable:
+                    logger.info(
+                        "  {} 已勾选（√），持有数量未读出（{!r}），"
+                        "按「无法读取材料数量时按满足执行」放行",
+                        spec.label,
+                        info_text,
+                    )
+                    return spec
+                logger.warning(
+                    "  {} 已勾选（√），但持有数量未读出（{!r}）且未允许盲放，"
+                    "跳过该重置石",
+                    spec.label,
+                    info_text,
+                )
+                reasons.append(f"{spec.label}数量未读出")
+                continue
+
+            required = max(spec.cost, min_keep)
+            if held < required:
+                logger.info(
+                    "  {} 数量不足或触发保护线（持有 {} < 要求 {}），跳过",
+                    spec.label,
+                    held,
+                    required,
+                )
+                reasons.append(f"{spec.label}持有{held}<{required}")
+                continue
+
+            logger.info(
+                "  选用 {} 执行重置（已勾选 √，持有 {} >= 要求 {}）",
+                spec.label,
+                held,
+                required,
+            )
+            return spec
+
+        detail = "；".join(reasons) if reasons else "无可用重置石"
+        logger.info("  所有允许的重置石均不满足条件（{}），关闭重置弹窗", detail)
+        self._close_dialog()
+        return (
+            RESET_MATERIAL_SHORTAGE,
+            tr("重置材料不足或未满足保护条件（{detail}），跳过该装备").format(
+                detail=detail
+            ),
+        )
+
+    def _verify_confirm_dialog_stone(
+        self, expected: _ResetStoneSpec,
+    ) -> tuple[str, str] | None:
+        """二次确认弹窗硬校验：确认弹窗文字消耗的重置石与预期一致。
+
+        仅当弹窗文字明确读出消耗物名称且与预期不符时立即点取消并中止，
+        杜绝因点击未生效而误耗转律石；若弹窗文字为空（例如弹出安全锁），
+        交由后续 scan_and_confirm 人工介入分支处理。
+        """
+        wf = self._wf
+        label_text = wf.ocr_scene(wf.CONTROL_SCENE, ["label"]).get(
+            "label", ""
+        ) or ""
+        if not label_text:
+            return None
+        if "缺少" in label_text or "前往获取" in label_text:
+            logger.warning(
+                "  二次确认弹窗提示缺少材料（原文={!r}），立即取消重置",
+                label_text,
+            )
+            wf.click_region(wf.CONTROL_SCENE, "cancel")
+            wf.wait_delay("step_interval")
+            self._close_dialog()
+            return (
+                RESET_MATERIAL_SHORTAGE,
+                tr("重置材料不足（弹窗提示缺少材料），已取消重置"),
+            )
+        actual_key: str | None = None
+        if not label_text:
+            return None
+        actual_key: str | None = None
+        if "转律石" in label_text:
+            actual_key = "zhuanlv"
+        elif "传律石" in label_text:
+            actual_key = "chuanlv"
+        if actual_key is None:
+            return None
+        if actual_key != expected.key:
+            actual_label = _RESET_STONE_SPECS[actual_key].label
+            logger.error(
+                "  二次确认弹窗消耗材料不匹配（预期 {}，实际 {}，原文={!r}），"
+                "立即取消重置",
+                expected.label,
+                actual_label,
+                label_text,
+            )
+            wf.click_region(wf.CONTROL_SCENE, "cancel")
+            wf.wait_delay("step_interval")
+            self._close_dialog()
+            return (
+                RESET_FAILED,
+                tr(
+                    "二次确认消耗材料不符（预期 {expected}，实际 {actual}），已取消重置"
+                ).format(expected=expected.label, actual=actual_label),
+            )
+        logger.debug(
+            "  二次确认弹窗材料校验通过：{}（原文={!r}）",
+            expected.label,
+            label_text,
+        )
+        return None
+    @staticmethod
+    def parse_stone_stock(text: str) -> int | None:
+        """解析新赛季重置石角标「持有/消耗」（如 '23/1'、'0/2'）；兼容旧「持有 N」。"""
+        match = re.search(r"(\d+)\s*[/／]\s*\d+", text)
+        if match:
+            return int(match.group(1))
+        return TuningResetter.parse_material_count(text)
 
     @staticmethod
     def parse_material_count(text: str) -> int | None:

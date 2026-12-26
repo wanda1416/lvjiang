@@ -1052,6 +1052,42 @@ class TestBehaviorSettings:
         assert TuneBehavior(lock_qualified=False).decide(
             "武器", "gold", 95, junk, True)[0] == "skip"
 
+    def test_tune_reset_policy_defaults_and_parsing(self):
+        from lvjiang.apps.yysls.core.tuning_rules.parsing import _parse_tune
+
+        default_cfg = _parse_tune({}, "tune")
+        assert default_cfg.reset_enabled is True
+        assert default_cfg.reset_allow_chuanlv is True
+        assert default_cfg.reset_chuanlv_min_count == 0
+        assert default_cfg.reset_allow_zhuanlv is False
+        assert default_cfg.reset_zhuanlv_min_count == 0
+        assert default_cfg.reset_stone_priority == "chuanlv_first"
+        assert default_cfg.reset_allow_on_unreadable_count is True
+        assert default_cfg.can_reset is True
+        assert default_cfg.allowed_reset_stones() == ("chuanlv",)
+
+        both_disabled = _parse_tune({
+            "reset_enabled": True,
+            "reset_allow_chuanlv": False,
+            "reset_allow_zhuanlv": False,
+        }, "tune")
+        assert both_disabled.can_reset is False
+        assert both_disabled.allowed_reset_stones() == ()
+
+        zhuanlv_first = _parse_tune({
+            "reset_allow_chuanlv": True,
+            "reset_chuanlv_min_count": 10,
+            "reset_allow_zhuanlv": True,
+            "reset_zhuanlv_min_count": 3,
+            "reset_stone_priority": "zhuanlv_first",
+            "reset_allow_on_unreadable_count": False,
+        }, "tune")
+        assert zhuanlv_first.can_reset is True
+        assert zhuanlv_first.allowed_reset_stones() == ("zhuanlv", "chuanlv")
+        assert zhuanlv_first.reset_chuanlv_min_count == 10
+        assert zhuanlv_first.reset_zhuanlv_min_count == 3
+        assert zhuanlv_first.reset_allow_on_unreadable_count is False
+
 
 class TestDecideFood:
     """统一条件匹配 + 持有量判定 + 三种不足策略。"""

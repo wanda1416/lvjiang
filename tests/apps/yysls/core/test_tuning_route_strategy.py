@@ -337,13 +337,19 @@ def test_desktop_reset_waits_minimum_then_refresh_before_second_confirm(
             "reset_tune": "重置调律 3/3",
             "reset_check": "当前装备剩余可重置次数：3",
             "reset_info": "持有 4",
+            "reset_chuanlv_info": "持有 4",
+            "reset_zhuanlv_info": "持有 1",
             "reset_confirm": "确认",
+            "label": "是否消耗【传律石·极】*2重置全部调律词条？",
             "confirm": "确认",
             "cancel": "取消",
         }
         return {key: values[key] for key in fields}
 
     wf.ocr_scene.side_effect = ocr_scene
+    wf.capture_region.side_effect = (
+        lambda _scene, key: _checked_crop()
+        if key == "reset_chuanlv_check" else _unchecked_crop())
     monkeypatch.setattr(
         "lvjiang.apps.yysls.workflows.implementations.tuning.resetter"
         ".get_game_config",
@@ -407,21 +413,40 @@ def test_android_confirms_recycle_by_clicking_region():
         "scan_and_confirm", ["回收装备", 1])
 
 
-def _reset_wf(**ocr_overrides):
+def _checked_crop():
+    """构造带亮白对勾（√）特征的勾选框图像。"""
+    import numpy as np
+    return np.full((20, 20, 3), 235, dtype=np.uint8)
+
+
+def _unchecked_crop():
+    """构造空勾选框图像（暗底无亮白像素）。"""
+    import numpy as np
+    return np.full((20, 20, 3), 30, dtype=np.uint8)
+
+
+def _reset_wf(*, checked_regions=("reset_chuanlv_check",), **ocr_overrides):
     """构造一个各项门槛都通过的重置宿主；用 overrides 只打穿想测的那一步。"""
     wf = MagicMock(TUNE_SCENE="equip_tune_detail", CONTROL_SCENE=CONTROL_SCENE)
     values = {
         "reset_tune": "重置调律 3/3",
         "reset_check": "当前装备剩余可重置次数：3",
         "reset_info": "持有 4",
+        "reset_chuanlv_info": "持有 4",
+        "reset_zhuanlv_info": "持有 1",
         "reset_confirm": "确认",
         "reset_notify": "提醒",
+        "label": "是否消耗【传律石·极】*2重置全部调律词条？",
         "confirm": "确认",
         "cancel": "取消",
     }
     values.update(ocr_overrides)
     wf.ocr_scene.side_effect = (
         lambda _scene, fields: {key: values[key] for key in fields})
+    checked_set = set(checked_regions)
+    wf.capture_region.side_effect = (
+        lambda _scene, key: _checked_crop()
+        if key in checked_set else _unchecked_crop())
     wf.engine.call_subcall.return_value = 1
     return wf
 
@@ -724,7 +749,7 @@ def test_unreadable_reset_page_logs_error_without_changing_cooldown_flow():
 
 
 def test_material_shortage_closes_the_dialog_with_the_reset_view_back():
-    wf = _reset_wf(reset_info="持有 1")
+    wf = _reset_wf(reset_chuanlv_info="1/2")
     resetter = TuningResetter(wf, DesktopTuningRouteStrategy(wf))
 
     outcome, message = resetter.try_reset_tune(
@@ -736,6 +761,241 @@ def test_material_shortage_closes_the_dialog_with_the_reset_view_back():
         in wf.method_calls
     assert call.click_region("equip_tune_detail", "back") not in wf.method_calls
 
+
+def test_parse_stone_stock_handles_slash_and_legacy_formats():
+    assert TuningResetter.parse_stone_stock("23/1") == 23
+    assert TuningResetter.parse_stone_stock("0/2") == 0
+    assert TuningResetter.parse_stone_stock("26／2") == 26
+    assert TuningResetter.parse_stone_stock("持有 10") == 10
+    assert TuningResetter.parse_stone_stock("") is None
+
+def test_reset_v2_only_zhuanlv_checked_refuses_when_only_chuanlv_allowed():
+    """只有转律石可勾选（传律石无法勾选出 √）且默认仅允许传律石时，绝不盲点确认。"""
+    wf = _reset_wf(
+        checked_regions=("reset_zhuanlv_check",),
+        reset_chuanlv_info="持有 0",
+        reset_zhuanlv_info="持有 1",
+    )
+    resetter = TuningResetter(wf, DesktopTuningRouteStrategy(wf))
+
+    outcome, message = resetter.try_reset_tune(
+        SimpleNamespace(
+            max_resets=3,
+            reset_enabled=True,
+            reset_allow_chuanlv=True,
+            reset_allow_zhuanlv=False,
+        ),
+        resets_used=0,
+        why="测试规则命中",
+    )
+
+    assert outcome == RESET_MATERIAL_SHORTAGE and "传律石" in message
+    assert call.click_region("equip_tune_detail", "reset_chuanlv_check") \
+        in wf.method_calls
+    assert call.click_region("equip_tune_detail", "reset_confirm") \
+        not in wf.method_calls
+    assert call.click_region("equip_tune_detail", "reset_back") \
+        in wf.method_calls
+
+
+def test_reset_v2_unreadable_count_respects_toggle():
+    """勾选框确认有 √ 但持有数量未读出时，受 reset_allow_on_unreadable_count 控制。"""
+    wf_allow = _reset_wf(reset_chuanlv_info="")
+    resetter_allow = TuningResetter(
+        wf_allow, DesktopTuningRouteStrategy(wf_allow))
+    assert resetter_allow.try_reset_tune(
+        SimpleNamespace(
+            max_resets=3,
+            reset_allow_on_unreadable_count=True,
+        ),
+        resets_used=0,
+        why="测试规则命中",
+    ) is True
+
+    wf_deny = _reset_wf(reset_chuanlv_info="")
+    resetter_deny = TuningResetter(
+        wf_deny, DesktopTuningRouteStrategy(wf_deny))
+    outcome, _msg = resetter_deny.try_reset_tune(
+        SimpleNamespace(
+            max_resets=3,
+            reset_allow_on_unreadable_count=False,
+        ),
+        resets_used=0,
+        why="测试规则命中",
+    )
+    assert outcome == RESET_MATERIAL_SHORTAGE
+    assert call.click_region("equip_tune_detail", "reset_confirm") \
+        not in wf_deny.method_calls
+
+
+def test_reset_v2_fallback_to_zhuanlv_when_chuanlv_below_min_count():
+    """传律石低于最低数量保护时，若允许转律石则点击切换转律石并完成重置。"""
+    checked = {"reset_chuanlv_check"}
+    wf = _reset_wf(
+        reset_chuanlv_info="持有 5",
+        reset_zhuanlv_info="持有 3",
+        label="是否消耗【转律石·极】*1重置全部调律词条？",
+    )
+
+    def capture_region(_scene, key):
+        return _checked_crop() if key in checked else _unchecked_crop()
+
+    def click_region(_scene, key, **_kw):
+        if key == "reset_zhuanlv_check":
+            checked.clear()
+            checked.add("reset_zhuanlv_check")
+
+    wf.capture_region.side_effect = capture_region
+    wf.click_region.side_effect = click_region
+    resetter = TuningResetter(wf, DesktopTuningRouteStrategy(wf))
+
+    result = resetter.try_reset_tune(
+        SimpleNamespace(
+            max_resets=3,
+            reset_enabled=True,
+            reset_allow_chuanlv=True,
+            reset_chuanlv_min_count=10,
+            reset_allow_zhuanlv=True,
+            reset_zhuanlv_min_count=2,
+            reset_stone_priority="chuanlv_first",
+        ),
+        resets_used=0,
+        why="测试规则命中",
+    )
+
+    assert result is True
+    assert call.click_region("equip_tune_detail", "reset_zhuanlv_check") \
+        in wf.method_calls
+    assert call.click_region("equip_tune_detail", "reset_confirm") \
+        in wf.method_calls
+
+
+def test_reset_v2_confirm_dialog_mismatch_cancels_and_aborts():
+    """二次确认弹窗实际消耗的重置石与预期不符时，立即点取消并中止。"""
+    wf = _reset_wf(
+        label="是否消耗【转律石·极】*1重置全部调律词条？",
+    )
+    resetter = TuningResetter(wf, DesktopTuningRouteStrategy(wf))
+
+    outcome, message = resetter.try_reset_tune(
+        SimpleNamespace(
+            max_resets=3,
+            reset_enabled=True,
+            reset_allow_chuanlv=True,
+            reset_allow_zhuanlv=False,
+        ),
+        resets_used=0,
+        why="测试规则命中",
+    )
+
+    assert outcome == RESET_FAILED and "不符" in message
+    assert call.click_region("equip_tune_detail", "reset_back") \
+        in wf.method_calls
+    wf.engine.call_subcall.assert_not_called()
+
+
+def test_reset_v2_confirm_dialog_missing_material_cancels_and_aborts():
+    """二次确认弹窗出现“缺少以下材料，是否前往获取？”时立即取消，不跳转。"""
+    wf = _reset_wf(
+        label="缺少以下材料，是否前往获取？ | 100阶 | 0/1",
+    )
+    resetter = TuningResetter(wf, DesktopTuningRouteStrategy(wf))
+
+    outcome, message = resetter.try_reset_tune(
+        SimpleNamespace(max_resets=3), resets_used=0, why="测试规则命中",
+    )
+
+    assert outcome == RESET_MATERIAL_SHORTAGE and "缺少材料" in message
+    assert call.click_region(CONTROL_SCENE, "cancel") in wf.method_calls
+    assert call.click_region("equip_tune_detail", "reset_back") \
+        in wf.method_calls
+    wf.engine.call_subcall.assert_not_called()
+    wf.engine.call_subcall.assert_not_called()
+
+
+def test_reset_v2_disabled_or_no_stone_allowed_skips_without_opening_dialog():
+    """关闭重置或两种石头都不允许时，不打开重置弹窗直接跳过。"""
+    for cfg in (
+        SimpleNamespace(max_resets=3, reset_enabled=False),
+        SimpleNamespace(
+            max_resets=3,
+            reset_enabled=True,
+            reset_allow_chuanlv=False,
+            reset_allow_zhuanlv=False,
+        ),
+    ):
+        wf = _reset_wf()
+        resetter = TuningResetter(wf, DesktopTuningRouteStrategy(wf))
+        outcome, _msg = resetter.try_reset_tune(
+            cfg, resets_used=0, why="测试规则命中"
+        )
+        assert outcome == RESET_FAILED
+        wf.click_region.assert_not_called()
+
+
+def test_reset_legacy_path_still_works_when_explicitly_enabled():
+    """旧版单材料重置路径保留在代码中，显式开启时仍按 reset_info 校验。"""
+    wf = _reset_wf(checked_regions=(), reset_info="持有 1")
+    resetter = TuningResetter(wf, DesktopTuningRouteStrategy(wf))
+
+    outcome, _msg = resetter.try_reset_tune(
+        SimpleNamespace(max_resets=3),
+        resets_used=0,
+        why="测试规则命中",
+        min_material_count=2,
+        use_legacy_reset=True,
+    )
+
+    assert outcome == RESET_MATERIAL_SHORTAGE
+    wf.capture_region.assert_not_called()
+
+
+def test_has_checkmark_matches_real_android_and_desktop_screenshots():
+    """基于本地 PC/Android 真实截图校验布局坐标与 √ 检测准确性。"""
+    import json
+    from pathlib import Path
+
+    from PIL import Image
+
+    root = Path(__file__).parents[4]
+    cases = [
+        ("android", "equip_tune_detail__reset_tune.webp", False, True),
+        ("android", "equip_tune_detail__reset_tune__2.webp", True, False),
+        ("android", "equip_tune_detail__reset_tune__3.webp", False, True),
+        ("desktop", "equip_tune_detail__reset_tune.webp", False, True),
+        ("desktop", "equip_tune_detail__reset_tune__2.webp", True, False),
+        ("desktop", "equip_tune_detail__reset_tune__3.webp", False, True),
+    ]
+    checked_any = False
+    for plat, filename, exp_zhuanlv, exp_chuanlv in cases:
+        shot = root / "config/session/screenshots" / plat / filename
+        if not shot.exists():
+            continue
+        checked_any = True
+        layout = json.loads(
+            (root / "config/system/layouts" / plat / "training/equip_tune_detail.json")
+            .read_text(encoding="utf-8")
+        )
+        regs = {r["key"]: r for r in layout["regions"]}
+        im = Image.open(shot).convert("RGB")
+        w, h = im.size
+        for key, expected in (
+            ("reset_zhuanlv_check", exp_zhuanlv),
+            ("reset_chuanlv_check", exp_chuanlv),
+        ):
+            r = regs[key]
+            crop = im.crop((
+                int(w * r["x_ratio"]),
+                int(h * r["y_ratio"]),
+                int(w * (r["x_ratio"] + r["w_ratio"])),
+                int(h * (r["y_ratio"] + r["h_ratio"])),
+            ))
+            assert TuningResetter.has_checkmark(crop) is expected, (
+                f"{plat}/{filename} {key} expected {expected}"
+            )
+    if not checked_any:
+        import pytest
+        pytest.skip("本地 session 截图不存在，跳过真实截图校验")
 
 def test_auto_tuning_navigation_asks_confirm_instead_of_pause(monkeypatch):
     """真实公共导航在自动调律显式确认模式下，不触发无人值守 pause。"""

@@ -104,6 +104,31 @@ class _RecognitionMixin(CaptureSnapshotMixin, _BaseWorkflowMixinBase):
         logger.debug(f"frame_seq={self.last_capture_seq} OCR [{scene_key}]:{fields_display} => {result}")
         return result
 
+    def capture_region(
+        self, scene_key: str, field_key: str,
+    ) -> np.ndarray | None:
+        """截取并裁剪指定场景中的单个区域图像；截图或裁切失败返回 None。"""
+        img = self.capture_frame(source="capture_region")
+        if img is None:
+            self._log_capture_failed("capture_region", scene_key, [field_key])
+            return None
+        canvas = self._layout.get_canvas()
+        regions = self._layout.get_scene_regions(scene_key)
+        region = self._require_regions(scene_key, [field_key], regions)[0]
+        h, w = img.shape[:2]
+        canvas_x = canvas.x_ratio * w
+        canvas_y = canvas.y_ratio * h
+        canvas_w = canvas.w_ratio * w
+        canvas_h = canvas.h_ratio * h
+        x1, y1, x2, y2 = clip_roi(
+            int(canvas_x + region.x_ratio * canvas_w),
+            int(canvas_y + region.y_ratio * canvas_h),
+            int(canvas_x + (region.x_ratio + region.w_ratio) * canvas_w),
+            int(canvas_y + (region.y_ratio + region.h_ratio) * canvas_h),
+            w, h,
+        )
+        crop = img[y1:y2, x1:x2]
+        return crop if crop.size > 0 else None
     # ─── 参考图识别 ────────────────────────────────────────
 
     def recognize_references(

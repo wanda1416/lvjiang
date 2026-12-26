@@ -934,7 +934,16 @@ def test_tune_reset_restores_and_retunes(monkeypatch, patch_collect_affix):
                                "tune_affix": "最大外功攻击 100",
                                "tune_tip": "", "reset_tune": "重置调律(3)",
                                "reset_check": "当前装备剩余可重置次数：3",
-                               "reset_info": "持有 100"}
+                               "reset_info": "持有 100",
+                               "reset_chuanlv_info": "持有 100",
+                               "reset_zhuanlv_info": "持有 1"}
+    import numpy as np
+    monkeypatch.setattr(
+        wf, "capture_region",
+        lambda _scene, key: np.full((20, 20, 3), 235, dtype=np.uint8)
+        if key == "reset_chuanlv_check"
+        else np.full((20, 20, 3), 30, dtype=np.uint8),
+    )
     fp = wf._process_equipment("可救剑", _equip(2, quality="gold",
                                              cap_pct=50), WEAPON_DETAIL)
 
@@ -950,6 +959,29 @@ def test_tune_reset_restores_and_retunes(monkeypatch, patch_collect_affix):
     assert (TUNE_SCENE, "reset_confirm") in wf.clicks
     assert (CONTROL_SCENE, "confirm") in wf.clicks
     assert (TUNE_SCENE, "close_btn") in wf.clicks  # 关闭重置结果弹窗
+    assert "recycled_items" not in wf.output
+
+
+def test_tune_reset_disabled_skips_without_recycling(monkeypatch):
+    """重置关闭或两种重置石都未勾选时，命中重置规则只跳过，不触发回收。"""
+    monkeypatch.setattr(auto_tuning, "judge_equipment_potential",
+                        lambda *a, **k: dict(_JUNK))
+    monkeypatch.setattr(tuning_judge, "judge_equipment_potential",
+                        lambda *a, **k: dict(_JUNK))
+    base = _behavior_base(
+        tune=TuneBehavior(
+            rules=[BehaviorRule(ratings=["junk"], action="reset")],
+            max_resets=3,
+            reset_exhausted_action="recycle",
+            reset_enabled=False,
+        ))
+    monkeypatch.setattr(auto_tuning, "get_game_config",
+                        lambda: _mock_game_config([LevelConfig(level=120, allow_reset=True)]))
+    wf = _wf_with(base)
+    wf._process_equipment("保底剑", _equip(2, quality="gold", cap_pct=50),
+                          WEAPON_DETAIL)
+
+    assert (TUNE_SCENE, "reset_tune") not in wf.clicks
     assert "recycled_items" not in wf.output
 
 

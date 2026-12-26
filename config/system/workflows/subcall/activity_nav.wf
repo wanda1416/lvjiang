@@ -21,12 +21,12 @@ import "subcall/page_detection.wf"
 # 是否在活动页（含具体活动面板）。
 #
 # 参数：$fresh（可选，缺省 0）— 1=二次确认，直取当下画面
-# 判据：左侧「活动 / 新内容」页签任一命中。页签是活动页独有区域；
+# 判据：左侧页签前三格里读到「活动」或「新内容」。页签列是活动页独有区域；
 #      只认「活动」会在页签 OCR 偶发失败时误判，因此同时看「新内容」。
 def is_in_activity_page($fresh)
     call $source = vision_source_of($fresh)
     eval $labels = ["活动", "新内容"]
-    scan [activity_main].[tab_activity, tab_new] as $found from $source by contains_any $labels
+    scan [activity_main].[tab_column_1, tab_column_2, tab_column_3] as $found from $source by contains_any $labels
     return to_flag($found)
 end
 
@@ -58,14 +58,19 @@ def nav_main_to_activity($ask_confirm)
         end
     end
 
-    # 页签文字识别不到时按当前页签继续：部分布局下页签 OCR 会偶发失败，
+    # 左侧页签按「图标 + 标签」为一格，新活动会从顶部插入、内容整体下移一格
+    # （周年庆顶到第 1 格、活动退到第 2 格），所以不能固定点第一格。
+    # 逐格读标签，哪一格写着「活动」就点哪一格；每格的 click_rect 只框图标方块，
+    # 标签文字本身点不动。
+    # 三格都读不到时按当前页签继续：部分布局下页签 OCR 会偶发失败，
     # 此时活动列表仍可能正常识别，不在未确认的位置上盲点。
-    find [activity_main].[tab_activity] as $tab by contains "活动"
+    scan [activity_main].[tab_column_1, tab_column_2, tab_column_3] as $tab by contains "活动"
     if $tab
-        click [activity_main].[tab_activity] after wait @page_refresh
+        log "左侧页签命中「" + $tab + "」，切回活动页签"
+        click [activity_main].$tab after wait @page_refresh
     else
         screenshot from last
-        log warn "活动页签区域未识别到「活动」二字，跳过切页签，按当前页签继续"
+        log warn "左侧三格页签均未识别到「活动」，跳过切页签，按当前页签继续"
     end
     return 0
 end

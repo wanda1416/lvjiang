@@ -1,4 +1,4 @@
-content_version: 7
+content_version: 8
 base_attrs:
   weapon:
     _attr: 外功攻击
@@ -315,11 +315,11 @@ equipment_sets:
       recommended_right: yinluan
       recommended_school: 鸣金·霆
       two_piece_affix: 最大外功攻击
-    custom_1:
+    liuhuo:
       name: 流火
       recommended_school: 裂石·霄
       two_piece_affix: 最大外功攻击
-      recommended_right: custom_2
+      recommended_right: mingyun
   right:
     yixiang:
       name: 易相
@@ -349,7 +349,7 @@ equipment_sets:
       name: 盈盏
     yinluan:
       name: 隐峦
-    custom_2:
+    mingyun:
       name: 瞑云
 gongjue_sets:
   会意:

@@ -4,21 +4,26 @@
 “攻具套装”和“防具套装”。防具页的“关联套装”
 是 ``left.recommended_right`` 的反向编辑视图，不另存一份平行关系。
 
-新增套装由界面生成稳定 key（``custom_N``），用户只填名称：名称是展示
-label，key 才是配装方案、装备记录和跨语言协议引用的身份。
+新增套装时由用户同时录入稳定 ``key`` 与展示名称：``key`` 是配装方案、
+装备记录和跨语言协议引用的唯一身份（须以小写字母开头，仅含小写字母、数字和下划线），
+入表后只读，不可再改；名称用于界面展示与 OCR 匹配。
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
+    QDialog,
+    QDialogButtonBox,
+    QFormLayout,
     QFrame,
     QHBoxLayout,
     QHeaderView,
-    QInputDialog,
     QLabel,
+    QLineEdit,
     QMessageBox,
     QPushButton,
     QTableWidget,
@@ -28,10 +33,88 @@ from PyQt6.QtWidgets import (
 
 from lvjiang.ui.widgets.button_styles import apply_button_style
 
-from .....i18n import tr, tr_label
+from .....i18n import tr
 
-#: 界面新增套装的稳定 key 前缀，后接第一个未被占用的序号。
-_NEW_SET_KEY_PREFIX = "custom_"
+_COL_KEY = 0
+_COL_NAME = 1
+_COL_SCHOOL = 2
+_COL_EXTRA = 3
+
+_SET_KEY_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+
+
+class _AddEquipmentSetDialog(QDialog):
+    """新增套装弹窗：同时录入稳定 key 与展示名称并做内联校验。"""
+
+    def __init__(
+        self,
+        raw: dict,
+        side: str,
+        side_label: str,
+        parent=None,
+    ):
+        super().__init__(parent)
+        self._raw = raw
+        self._side = side
+        self.setWindowTitle(tr("添加{side}套装").format(side=side_label))
+        self.setMinimumWidth(360)
+
+        layout = QVBoxLayout(self)
+        form = QFormLayout()
+        self._key_edit = QLineEdit()
+        self._key_edit.setPlaceholderText(tr("例如 liuhuo / mingyun"))
+        form.addRow(tr("套装 Key"), self._key_edit)
+
+        self._name_edit = QLineEdit()
+        self._name_edit.setPlaceholderText(tr("例如 流火 / 瞑云"))
+        form.addRow(tr("套装名称"), self._name_edit)
+        layout.addLayout(form)
+
+        self._error_label = QLabel("")
+        self._error_label.setStyleSheet("color: #DC2626;")
+        self._error_label.setWordWrap(True)
+        self._error_label.setVisible(False)
+        layout.addWidget(self._error_label)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok
+            | QDialogButtonBox.StandardButton.Cancel
+        )
+        ok_btn = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        cancel_btn = buttons.button(QDialogButtonBox.StandardButton.Cancel)
+        if ok_btn is not None:
+            ok_btn.setText(tr("确定"))
+        if cancel_btn is not None:
+            cancel_btn.setText(tr("取消"))
+        buttons.accepted.connect(self._on_accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+        self._key_edit.textChanged.connect(self._clear_error)
+        self._name_edit.textChanged.connect(self._clear_error)
+
+    def _clear_error(self) -> None:
+        if self._error_label.isVisible():
+            self._error_label.clear()
+            self._error_label.setVisible(False)
+
+    def values(self) -> tuple[str, str]:
+        """返回去除首尾空白后的 ``(key, name)``。"""
+        return self._key_edit.text().strip(), self._name_edit.text().strip()
+
+    def validate_inputs(self) -> str | None:
+        """校验当前输入的 key 与名称；合法返回 None，否则返回错误文案。"""
+        key, name = self.values()
+        err = EquipmentSetEditor.validate_new_set(
+            self._raw, self._side, key, name
+        )
+        self._error_label.setText(err or "")
+        self._error_label.setVisible(bool(err))
+        return err
+
+    def _on_accept(self) -> None:
+        if self.validate_inputs() is None:
+            self.accept()
 
 
 class EquipmentSetEditor(QFrame):
@@ -92,13 +175,17 @@ class EquipmentSetEditor(QFrame):
             self.setVisible(True)
         if series == "output":
             self._title.setText(tr("攻具套装定义"))
-            headers = [tr("套装名称"), tr("推荐流派"), tr("基础属性")]
+            headers = [
+                tr("套装 Key"), tr("套装名称"), tr("推荐流派"), tr("基础属性"),
+            ]
         else:
             self._title.setText(tr("防具套装定义"))
-            headers = [tr("套装名称"), tr("推荐流派"), tr("关联套装")]
+            headers = [
+                tr("套装 Key"), tr("套装名称"), tr("推荐流派"), tr("关联套装"),
+            ]
         self._loading = True
         self._table.clear()
-        self._table.setColumnCount(3)
+        self._table.setColumnCount(4)
         self._table.setHorizontalHeaderLabels(headers)
         self._reload_rows()
         self._loading = False
@@ -142,67 +229,97 @@ class EquipmentSetEditor(QFrame):
         finally:
             self._loading = False
 
+    @staticmethod
+    def validate_new_set(raw: dict, side: str, key: str, name: str) -> str | None:
+        """校验新增套装的稳定 key 与展示名称。"""
+        clean_key = (key or "").strip()
+        clean_name = (name or "").strip()
+        if not clean_key:
+            return tr("套装 Key 不能为空。")
+        if not _SET_KEY_RE.match(clean_key):
+            return tr("套装 Key 须以小写字母开头，仅含小写字母、数字和下划线。")
+        used_keys = {
+            str(k)
+            for s in ("left", "right")
+            for k in (raw.get(s) or {})
+        }
+        if clean_key in used_keys:
+            return tr("套装 Key「{key}」已被占用。").format(key=clean_key)
+        if not clean_name:
+            return tr("套装名称不能为空。")
+        entries = raw.get(side) or {}
+        if any(
+            str(entry.get("name") or "").strip() == clean_name
+            for entry in entries.values()
+            if isinstance(entry, dict)
+        ):
+            return tr("「{name}」套装已存在。").format(name=clean_name)
+        return None
+
+    def add_set(self, key: str, name: str) -> str | None:
+        """校验并添加一条套装定义；成功返回 None，失败返回错误文案。"""
+        if self._series not in {"output", "armor"}:
+            return tr("当前页不支持添加套装。")
+        side = "left" if self._series == "output" else "right"
+        clean_key = (key or "").strip()
+        clean_name = (name or "").strip()
+        raw = self._data.setdefault("equipment_sets", {})
+        err = self.validate_new_set(raw, side, clean_key, clean_name)
+        if err is not None:
+            return err
+        entries = raw.setdefault(side, {})
+        entries[clean_key] = {"name": clean_name}
+        self._reload()
+        for row in range(self._table.rowCount()):
+            item = self._table.item(row, _COL_KEY)
+            if item is not None and item.text() == clean_key:
+                self._table.setCurrentCell(row, _COL_NAME)
+                break
+        if self._on_changed is not None:
+            self._on_changed()
+        return None
+
+    def _prompt_new_set(self, side_label: str) -> tuple[str, str] | None:
+        """弹出新增套装对话框，返回 ``(key, name)`` 或 None。"""
+        if self._series not in {"output", "armor"}:
+            return None
+        side = "left" if self._series == "output" else "right"
+        raw = self._data.get("equipment_sets") or {}
+        dlg = _AddEquipmentSetDialog(raw, side, side_label, self)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return None
+        return dlg.values()
+
     def _on_add(self) -> None:
-        """新增一条套装定义：用户只填名称，稳定 key 由界面生成。"""
+        """新增一条套装定义：弹窗同时录入稳定 key 与展示名称。"""
         if self._series not in {"output", "armor"}:
             return
         side = "left" if self._series == "output" else "right"
         side_label = tr("攻具") if side == "left" else tr("防具")
-        name, ok = QInputDialog.getText(
-            self, tr("添加{side}套装").format(side=side_label),
-            tr_label('套装名称'))
-        name = (name or "").strip()
-        if not ok or not name:
+        result = self._prompt_new_set(side_label)
+        if result is None:
             return
-        raw = self._data.setdefault("equipment_sets", {})
-        entries = raw.setdefault(side, {})
-        if any(str(entry.get("name") or "").strip() == name
-               for entry in entries.values() if isinstance(entry, dict)):
-            QMessageBox.warning(
-                self, tr("无法添加"),
-                tr("「{name}」套装已存在。").format(name=name))
-            return
-        entries[self._new_key(raw)] = {"name": name}
-        self._reload()
-        for row in range(self._table.rowCount()):
-            item = self._table.item(row, 0)
-            if item is not None and item.text() == name:
-                self._table.setCurrentCell(row, 0)
-                break
-        if self._on_changed is not None:
-            self._on_changed()
-
-    @staticmethod
-    def _new_key(raw: dict) -> str:
-        """取左右两侧都没用过的 ``custom_N`` key。
-
-        取最大序号加一，不补中间的空号：删掉的套装 key 可能还留在任务历史、
-        装备记录和备战方案里，复用编号会让旧记录指向另一套装备。
-        """
-        used = {
-            str(key)
-            for side in ("left", "right")
-            for key in (raw.get(side) or {})
-        }
-        indexes = [
-            int(key[len(_NEW_SET_KEY_PREFIX):])
-            for key in used
-            if key.startswith(_NEW_SET_KEY_PREFIX) and key[len(_NEW_SET_KEY_PREFIX):].isdigit()
-        ]
-        return f"{_NEW_SET_KEY_PREFIX}{max(indexes, default=0) + 1}"
+        key, name = result
+        err = self.add_set(key, name)
+        if err is not None:
+            QMessageBox.warning(self, tr("无法添加"), err)
 
     def _on_delete(self) -> None:
         """删除选中的套装定义，被引用时先列出引用者并二次确认。"""
         if self._series not in {"output", "armor"}:
             return
         row = self._table.currentRow()
-        name_item = self._table.item(row, 0) if row >= 0 else None
-        key = str((name_item.data(Qt.ItemDataRole.UserRole) if name_item else "") or "")
-        if name_item is None or not key:
+        key_item = self._table.item(row, _COL_KEY) if row >= 0 else None
+        name_item = self._table.item(row, _COL_NAME) if row >= 0 else None
+        key = str(
+            (key_item.data(Qt.ItemDataRole.UserRole) if key_item else "")
+            or (key_item.text().strip() if key_item else "")
+        )
+        if key_item is None or not key:
             QMessageBox.information(
                 self, tr("无法删除"), tr("先在表格里选中要删除的套装。"))
             return
-        name = name_item.text().strip() or key
+        name = (name_item.text().strip() if name_item else "") or key
         side = "left" if self._series == "output" else "right"
         raw = self._data.get("equipment_sets") or {}
         references = self._references(raw, side, key)
@@ -245,11 +362,12 @@ class EquipmentSetEditor(QFrame):
         ]
 
     def _set_row(self, row: int, key: str, values: tuple[str, str, str]) -> None:
-        for column, value in enumerate(values):
-            item = QTableWidgetItem(value)
-            if column == 0:
-                item.setData(Qt.ItemDataRole.UserRole, key)
-            self._table.setItem(row, column, item)
+        key_item = QTableWidgetItem(key)
+        key_item.setData(Qt.ItemDataRole.UserRole, key)
+        key_item.setFlags(key_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+        self._table.setItem(row, _COL_KEY, key_item)
+        for offset, value in enumerate(values, start=1):
+            self._table.setItem(row, offset, QTableWidgetItem(value))
 
     def _save(self, _item: QTableWidgetItem | None = None) -> None:
         if self._loading:
@@ -266,15 +384,19 @@ class EquipmentSetEditor(QFrame):
         old_left = raw.get("left") or {}
         new_left: dict[str, dict] = {}
         for row in range(self._table.rowCount()):
-            name_item = self._table.item(row, 0)
-            if name_item is None:
+            key_item = self._table.item(row, _COL_KEY)
+            name_item = self._table.item(row, _COL_NAME)
+            if key_item is None or name_item is None:
                 continue
-            key = str(name_item.data(Qt.ItemDataRole.UserRole) or "")
+            key = str(
+                key_item.data(Qt.ItemDataRole.UserRole)
+                or key_item.text().strip()
+            )
             name = name_item.text().strip()
             if not key or not name:
                 continue
-            school_item = self._table.item(row, 1)
-            affix_item = self._table.item(row, 2)
+            school_item = self._table.item(row, _COL_SCHOOL)
+            affix_item = self._table.item(row, _COL_EXTRA)
             new_left[key] = {
                 **(old_left.get(key) or {}),
                 "name": name,
@@ -297,15 +419,19 @@ class EquipmentSetEditor(QFrame):
         new_right: dict[str, dict] = {}
         relations: list[tuple[str, str, str]] = []
         for row in range(self._table.rowCount()):
-            name_item = self._table.item(row, 0)
-            if name_item is None:
+            key_item = self._table.item(row, _COL_KEY)
+            name_item = self._table.item(row, _COL_NAME)
+            if key_item is None or name_item is None:
                 continue
-            key = str(name_item.data(Qt.ItemDataRole.UserRole) or "")
+            key = str(
+                key_item.data(Qt.ItemDataRole.UserRole)
+                or key_item.text().strip()
+            )
             name = name_item.text().strip()
             if not key or not name:
                 continue
-            school_item = self._table.item(row, 1)
-            linked_item = self._table.item(row, 2)
+            school_item = self._table.item(row, _COL_SCHOOL)
+            linked_item = self._table.item(row, _COL_EXTRA)
             linked_name = linked_item.text().strip() if linked_item else ""
             linked_key = str(left_by_name.get(linked_name) or "")
             new_right[key] = {**(old_right.get(key) or {}), "name": name}

@@ -123,3 +123,64 @@ def test_merge_items_carries_missing_original_set(tmp_path: Path):
     repo.merge_items({"removed": "kept"})
 
     assert repo.load().equipment_items["kept"]["equipment_set"] == "yudou"
+
+
+def test_equipment_set_editor_requires_and_validates_explicit_key(qtbot):
+    from PyQt6.QtCore import Qt
+
+    from lvjiang.apps.yysls.ui.game_settings.equipment_set_panel import (
+        EquipmentSetEditor,
+        _AddEquipmentSetDialog,
+    )
+
+    changed: list[int] = []
+    data = {
+        "equipment_sets": {
+            "left": {"liuhuo": {"name": "流火", "recommended_school": "裂石·霄"}},
+            "right": {"mingyun": {"name": "瞑云"}},
+        }
+    }
+    editor = EquipmentSetEditor(data=data, on_changed=lambda: changed.append(1))
+    qtbot.addWidget(editor)
+
+    # 4 列：key 只读且不进入 custom_N 自动编号
+    assert editor._table.columnCount() == 4
+    key_item = editor._table.item(0, 0)
+    assert key_item is not None
+    assert key_item.text() == "liuhuo"
+    assert not (key_item.flags() & Qt.ItemFlag.ItemIsEditable)
+
+    # 对话框校验（不调用 exec()，保持离屏）
+    dlg = _AddEquipmentSetDialog(data["equipment_sets"], "left", "攻具", editor)
+    qtbot.addWidget(dlg)
+    dlg._key_edit.setText("BadKey")
+    dlg._name_edit.setText("新套")
+    assert dlg.validate_inputs() is not None
+    assert not dlg._error_label.isHidden() and dlg._error_label.text()
+
+    dlg._key_edit.setText("liuhuo")  # 与已有 key 重复
+    assert dlg.validate_inputs() is not None
+
+    dlg._key_edit.setText("xintao")
+    dlg._name_edit.setText("流火")  # 与同侧名称重复
+    assert dlg.validate_inputs() is not None
+
+    dlg._name_edit.setText("新套")
+    assert dlg.validate_inputs() is None
+    assert dlg.values() == ("xintao", "新套")
+
+    # 通过 add_set 写入稳定 key
+    assert editor.add_set("xintao", "新套") is None
+    assert "xintao" in data["equipment_sets"]["left"]
+    assert data["equipment_sets"]["left"]["xintao"]["name"] == "新套"
+    assert changed
+
+
+def test_new_season_equipment_sets_use_stable_keys():
+    mgr = get_game_config()
+    left = mgr.get_equipment_sets("left")
+    right = mgr.get_equipment_sets("right")
+    assert "liuhuo" in left and left["liuhuo"]["name"] == "流火"
+    assert left["liuhuo"]["recommended_right"] == "mingyun"
+    assert "mingyun" in right and right["mingyun"]["name"] == "瞑云"
+    assert "custom_1" not in left and "custom_2" not in right

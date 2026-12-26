@@ -1,163 +1,21 @@
-account_dialog:
-  设备: Appareil
-common:
-  扫描网段: Sous-réseaux
-  按住时长（秒）: Durée d'appui (secondes)
-  本机地址: Adresse locale
-mobile:
-  ADB 直传到设备: Envoyer sur l'appareil via ADB
-  Android 安装包 (*.apk): Paquet Android (*.apk)
-  Shizuku: Shizuku
-  '{label}回传失败：{message}': 'Échec de l''envoi ({label}) : {message}'
-  '{label}有 {count} 条旧记录缺少可确认的手机来源，未导入；原记录保留在手机。': '{label} : {count} anciens enregistrements n''ont pas d''origine téléphonique vérifiable et n''ont pas été importés ; les originaux restent sur le téléphone.'
-  '{label}：新增 {count} 条记录': '{label} : {count} nouveaux enregistrements'
-  '{n} 路': '{n} connexions'
-  ℹ️ shell 通道不可用（Shizuku 未授权）。普通点击与截图不受影响: ℹ️ Canal shell indisponible (Shizuku non autorisé). Les clics ordinaires et captures d'écran ne sont pas affectés
-  ✅ Shizuku 已授权：shell 通道可用: '✅ Shizuku autorisé : canal shell disponible'
-  '✅ 支持输入时间线（并发手势）：声明 #% requires: [device_gesture] 的脚本可以运行': '✅ Chronologie d''entrée prise en charge (gestes simultanés) : les scripts déclarant #% requires: [device_gesture] peuvent s''exécuter'
-  '❌ 不支持输入时间线：声明 #% requires: [device_gesture] 的脚本会在加载时被拒绝，需要先开启无障碍服务': '❌ Chronologie d''entrée non prise en charge : les scripts déclarant #% requires: [device_gesture] sont rejetés au chargement ; activez d''abord le service d''accessibilité'
-  上一设备操作已完成；当前设备已切换，请刷新状态: L'opération précédente est terminée ; l'appareil actif a changé, actualisez l'état
-  "下发全部配置、脚本与用户资料，仅按所选方案过滤布局与图库；保留手机历史、日志和结果。": "Envoie toutes les configurations, scripts et profils utilisateur en filtrant uniquement les dispositions et bibliothèques de référence selon le plan sélectionné ; l'historique, les journaux et les résultats du téléphone sont conservés."
-  下发配置: Envoyer la configuration
-  下发配置（需激活功能）: Envoyer la configuration (activation requise)
-  下载 APK 到本机: Télécharger l'APK sur le PC
-  下载失败: Échec du téléchargement
-  二维码来源: Source du code QR
-  二维码生成失败，请手动打开上面的链接: Échec de la génération du code QR ; ouvrez le lien ci-dessus manuellement
-  仅合并已结束的手机记录；参数、Profile 和插件业务数据不回传。重复回传不会重复导入。: Seuls les enregistrements terminés du téléphone sont fusionnés ; les paramètres, profils et données métier de plugins ne sont pas renvoyés. Un nouvel envoi ne crée pas de doublons.
-  任务状态：{state}: 'État de la tâche : {state}'
-  体检失败：{err}: 'Échec du diagnostic : {err}'
-  使用应用预置配置；执行用户：{user}: 'Utilise la configuration intégrée à l''application ; utilisateur exécuté : {user}'
-  保留各用户的任务设置（含插件任务）和手机独有用户；脚本、布局和 Profile DB 仍更新。: Conserve les réglages de tâches de chaque utilisateur (y compris les tâches de plugins) et les utilisateurs propres au téléphone ; les scripts, dispositions et la base Profile DB restent mis à jour.
-  保留手机任务参数: Conserver les paramètres de tâches du téléphone
-  保留手机任务参数及手机独有用户。: Conserve les paramètres de tâches du téléphone et les utilisateurs propres au téléphone.
-  保留手机批量配置: Conserver les configurations par lots du téléphone
-  保留手机批量配置。: Conserve les configurations par lots du téléphone.
-  保留手机整份批量配置组；取消后使用电脑配置组。本次运行草稿仍保留。: Conserve l'ensemble des groupes de configuration par lots du téléphone ; décochez pour utiliser ceux du PC. Le brouillon de cette exécution est conservé.
-  先「下载 APK 到本机」或选择一个本地安装包: Cliquez d'abord sur « Télécharger l'APK sur le PC » ou choisissez un paquet local
-  先准备一个本地安装包: Préparez d'abord un paquet local
-  全部网卡（默认）: Toutes les interfaces réseau (par défaut)
-  其他连接: Autres connexions
-  协议: Protocole
-  协议不匹配会直接连不上。{newer}端较新，请升级另一边: Une incompatibilité de protocole empêche toute connexion. Le côté {newer} est plus récent ; mettez l'autre à niveau
-  协议版本: Version du protocole
-  协议版本不匹配，无法执行手势测试: Incompatibilité de version du protocole ; impossible d'exécuter le test de geste
-  取消下载: Annuler le téléchargement
-  只影响 shell 通道；手势与无障碍截图不需要它: N'affecte que le canal shell ; les gestes et captures d'accessibilité n'en ont pas besoin
-  可选能力，不装也能用无障碍通道: Fonctionnalité facultative ; le canal d'accessibilité fonctionne sans elle
-  同步到手机: Synchroniser vers le téléphone
-  同步配置: Synchroniser la configuration
-  回传到电脑: Importer sur le PC
-  回传完成；重复记录已跳过，手机原件保留。: Importation terminée ; les doublons ont été ignorés et les originaux conservés sur le téléphone.
-  回传已处理，但刷新手机状态失败：{message}: 'Importation traitée, mais l''actualisation de l''état du téléphone a échoué : {message}'
-  在线下载（GitHub）: Téléchargement en ligne (GitHub)
-  在运行但未授权: En cours d'exécution mais non autorisé
-  复制诊断报告: Copier le rapport de diagnostic
-  安装失败：{err}: 'Échec de l''installation : {err}'
-  安装完成：{out}: 'Installation terminée : {out}'
-  尚未扫描: Pas encore analysé
+"account_dialog":
+  "设备": "Appareil"
+"common":
+  "扫描网段": "Sous-réseaux"
+"mobile":
+  "Shizuku": "Shizuku"
+  "全部网卡（默认）": "Toutes les interfaces réseau (par défaut)"
+  "尚未扫描": "Pas encore analysé"
   "局域网扫描用于发现已开启无线 ADB 的设备；本机端口扫描用于发现只监听 127.0.0.1 的模拟器。\n扫描只建立 ADB 连接，不会切换主界面的执行目标。": "L'analyse LAN détecte les appareils avec ADB sans fil activé ; l'analyse des ports locaux détecte les émulateurs écoutant uniquement sur 127.0.0.1.\nL'analyse établit seulement les connexions ADB sans changer la cible d'exécution de la fenêtre principale."
-  屏幕: Écran
-  屏幕标定: Calibration d'écran
-  已下载 {mb:.1f} MB: '{mb:.1f} Mo téléchargés'
-  已发现并连接 {count} 台设备: '{count} appareils détectés et connectés'
-  已开启: Activé
-  已授权: Autorisé
-  已结束: Terminé
-  并发手势上限: Limite de gestes simultanés
-  应用安装: Installation de l'application
-  开始体检: Lancer le diagnostic
-  开始测试: Lancer le test
-  当前版本 <b>{v}</b> · 对应安装包 {name}: Version actuelle <b>{v}</b> · paquet correspondant {name}
-  往返延迟：中位 {mid:.0f} ms（{n} 次，最快 {lo:.0f} / 最慢 {hi:.0f}）: 'Latence aller-retour : médiane {mid:.0f} ms ({n} essais, min {lo:.0f} / max {hi:.0f})'
-  律匠 移动设备诊断报告: Rapport de diagnostic d'appareil mobile LvJiang
-  恒等（未标定）: Identité (non calibré)
-  截图坐标与输入坐标一致。非 20:9 机型若点位整体偏移，在手机端悬浮球里做一次屏幕标定: Les coordonnées de capture et d'entrée concordent. Sur un appareil non 20:9 présentant un décalage global, lancez une calibration d'écran depuis la bulle flottante sur le téléphone
-  手势、点击与截图都依赖它。在 app 内按引导开启；部分系统会在「受限设置」里额外拦一道，需要先允许: Les gestes, clics et captures d'écran en dépendent. Activez-le dans l'application selon le guide ; certains systèmes le bloquent aussi dans « Paramètres restreints », où il faut l'autoriser d'abord
-  手势测试: Test de geste
-  手势测试失败：{err}: 'Échec du test de geste : {err}'
-  手势测试已取消: Test de geste annulé
-  手机: Téléphone
-  手机内置任务，可独立配置和执行，无需先连接 PC。可向手机下发脚本、配置和 Profile，也可独立回传手机历史与日志。: Tâches intégrées au téléphone, configurables et exécutables sans connexion au PC. Vous pouvez envoyer scripts, configurations et profils au téléphone, et récupérer son historique et ses journaux séparément.
-  手机历史、日志和结果保留；回传需单独操作。确认下发？: L'historique, les journaux et les résultats du téléphone sont conservés ; l'importation s'effectue séparément. Confirmer l'envoi ?
-  手机执行用户：{user}；最近同步：{time}: 'Utilisateur exécuté sur le téléphone : {user} ; dernière synchronisation : {time}'
-  手机缺失 {count} 个附件，相关历史不完整；请检查手机原文件。: Il manque {count} pièces jointes sur le téléphone ; l'historique associé est incomplet. Vérifiez les fichiers d'origine sur le téléphone.
-  手机要访问的本机地址。多网卡时选与手机同网段的那个；换地址只改链接，不会中断共享: Adresse locale à laquelle le téléphone se connectera. Avec plusieurs interfaces réseau, choisissez celle du même sous-réseau ; changer d'adresse met simplement à jour le lien sans interrompre le partage
-  执行任务: Exécuter la tâche
-  执行用户（手机资料）: Utilisateur exécuté (profil téléphone)
-  扫描失败: Échec de l'analyse
-  扫描失败：{error}: 'Échec de l''analyse : {error}'
-  扫描局域网: Analyser le réseau local
-  扫描已取消: Analyse annulée
-  扫描本机端口: Analyser les ports locaux
-  扫码安装: Scanner pour installer
-  拿不到屏幕尺寸，无法下发手势: Impossible d'obtenir la taille de l'écran ; impossible d'envoyer des gestes
-  新增附件：{count} 个: 'Nouvelles pièces jointes : {count}'
-  旋转: Rotation
-  无可用局域网地址: Aucune adresse réseau local disponible
-  无法启动本机共享: Impossible de démarrer le partage local
-  无法连接离线执行接口，请先打开手机 App 并更新 APK: Impossible de joindre l'API d'exécution hors ligne ; ouvrez l'application mobile et mettez à jour l'APK
-  无法连接设备端代理: Impossible de se connecter à l'agent sur l'appareil
-  无障碍服务: Service d'accessibilité
-  无障碍服务未开启，无法执行手势测试: Le service d'accessibilité est désactivé ; impossible d'exécuter le test de geste
-  设备端未上报版本号，协议不匹配，请升级手机上的律匠 app: L'appareil n'a pas signalé sa version (incompatibilité de protocole) ; veuillez mettre à jour l'application Lvjiang sur votre téléphone
-  设备端未上报并发手势上限，请升级手机上的律匠 app: L'appareil n'a pas signalé la limite de gestes simultanés ; veuillez mettre à jour l'application Lvjiang sur votre téléphone
-  最近一次操作: Dernière opération
-  未上报: Non signalé
-  未发现可连接的设备: Aucun appareil connectable détecté
-  未开启: Désactivé
-  未比对（取不到 SHA256SUMS）: Non vérifié (SHA256SUMS indisponible)
-  未运行: Arrêté
-  未连接设备，无法判断可用能力: Aucun appareil connecté ; impossible de déterminer les capacités disponibles
-  本地 APK 校验失败：{err}: 'Échec de la vérification de l''APK local : {err}'
-  本地安装包: Paquet local
-  本机不支持多路并发，输入时间线无法落地: Cet appareil ne prend pas en charge la concurrence multicanal ; la chronologie d'entrée ne peut pas s'appliquer
-  本机共享（局域网）: Partage local (LAN)
-  本机尚无安装包: Aucun paquet local pour le moment
-  校验不一致: Somme de contrôle non concordante
-  校验通过: Vérification réussie
-  正在传输：{done}/{total} KiB: 'Transfert : {done}/{total} Kio'
-  正在刷新设备列表，请稍后重试: Actualisation de la liste des appareils ; réessayez dans un instant
-  正在取消扫描…: Annulation de l'analyse…
-  正在扫描…: Analyse en cours…
-  正在扫描局域网设备…: Analyse des appareils du réseau local…
-  正在扫描本机模拟器端口…: Analyse des ports d'émulateurs locaux…
-  正在操作…: Opération en cours…
-  正在暂停: Mise en pause
-  正在校验…: Vérification…
-  正在校验本地 APK…: Vérification de l'APK local…
-  正在结束: Arrêt en cours
-  正在连接设备端代理…: Connexion à l'agent sur l'appareil…
-  正在通过 ADB 安装…: Installation via ADB…
-  比例: Ratio
-  没有可用的局域网地址: Aucune adresse réseau local disponible
-  没有可用的局域网地址：确认本机已连接网络: 'Aucune adresse réseau local disponible : vérifiez que ce PC est connecté au réseau'
-  没有已连接的 ADB 设备: Aucun appareil ADB connecté
-  "测试会在屏幕左下角按住一段时间，期间在右下角点两次——也就是「推着摇杆同时连点」。\n请先把手机停在游戏里能看出移动和跳跃的画面，再点开始。": "Le test maintient un appui en bas à gauche de l'écran tout en appuyant deux fois en bas à droite — comme « maintenir le joystick en sautant ».\nPlacez le téléphone sur un écran de jeu où le déplacement et le saut sont visibles, puis cliquez sur Lancer le test."
-  版本: Version
-  版本不一致时协议和随包配置都可能对不上。建议把低的那一边升到高的: En cas d'écart de version, le protocole et les configurations intégrées risquent de ne pas correspondre. Mettez à niveau le côté le plus ancien
-  用 PC 配置覆盖手机任务参数和用户名册。: Remplace les paramètres de tâches et la liste d'utilisateurs du téléphone par la configuration du PC.
-  用 PC 配置覆盖手机批量配置。: Remplace les configurations par lots du téléphone par celles du PC.
-  用手机扫码，从本机下载安装。手机需要和电脑在同一局域网，但不需要能上网。: Scannez avec le téléphone pour télécharger et installer depuis ce PC. Le téléphone doit être sur le même réseau local, sans accès Internet requis.
-  "用手机扫码，直接从 GitHub 下载安装。\n手机上不了网时，改用右侧「本机共享」。": "Scannez avec le téléphone pour télécharger et installer directement depuis GitHub.\nSi le téléphone n'a pas accès à Internet, utilisez « Partage local » à droite."
-  由本机提供下载，手机不需要能上网: Le téléchargement est servi par ce PC ; le téléphone n'a pas besoin d'Internet
-  电脑: Ordinateur
-  确认手机已安装律匠 app、与本机同一局域网或已用 USB 连接，并在 app 内开启无障碍服务: Vérifiez que l'application LvJiang est installée sur le téléphone, connectée au même réseau local ou en USB, et que le service d'accessibilité y est activé
-  离线任务: Tâches hors ligne
-  落点：按住 {push}，期间点击 {tap}: 'Points d''impact : maintien sur {push} tout en appuyant sur {tap}'
-  设备体检: Diagnostic de l'appareil
-  设备已切换，请刷新离线任务状态: L'appareil a changé ; actualisez l'état des tâches hors ligne
-  设备序列号: Numéro de série
-  设备扫描: Analyse d'appareils
-  设备端收到了指令但执行失败，展开日志看原因: L'appareil a reçu la commande mais l'exécution a échoué ; dépliez le journal pour voir la cause
-  设备端版本: Version côté appareil
-  请先更新 APK：旧版本不支持独立保留任务参数和批量配置: 'Mettez d''abord l''APK à jour : l''ancienne version ne permet pas de conserver séparément les paramètres de tâches et les configurations par lots'
-  请先选择在线设备: Sélectionnez d'abord un appareil en ligne
-  远程执行: Exécution à distance
-  选择 APK: Sélectionner un APK
-  选择本地 APK…: Sélectionner un APK local…
-  重新扫描: Réanalyser
-  除本窗口外还有 {n} 路连接连着这台手机，可能来自另一个窗口或另一台电脑，操作会互相打断: Outre cette fenêtre, {n} autres connexions sont actives sur ce téléphone (autre fenêtre ou autre ordinateur) ; les opérations risquent de s'interrompre mutuellement
-  同步方案: Plan de synchronisation
-  将更新脚本、布局和用户数据；总览数据不随包下发，由手机账号云端同步。: Mettra à jour les scripts, dispositions et données utilisateur ; les données de vue d'ensemble ne sont pas incluses dans le paquet et se synchronisent via le cloud du compte mobile.
-  "已取消下载": "Téléchargement annulé"
+  "已发现并连接 {count} 台设备": "{count} appareils détectés et connectés"
+  "扫描失败：{error}": "Échec de l'analyse : {error}"
+  "扫描局域网": "Analyser le réseau local"
+  "扫描已取消": "Analyse annulée"
+  "扫描本机端口": "Analyser les ports locaux"
+  "未上报": "Non signalé"
+  "未发现可连接的设备": "Aucun appareil connectable détecté"
+  "校验通过": "Vérification réussie"
+  "正在取消扫描…": "Annulation de l'analyse…"
+  "正在扫描局域网设备…": "Analyse des appareils du réseau local…"
+  "正在扫描本机模拟器端口…": "Analyse des ports d'émulateurs locaux…"
+  "版本": "Version"

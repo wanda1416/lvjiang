@@ -1,13 +1,12 @@
-# history.yaml — 按模块段落组织
-all_user_params:
+"all_user_params":
   "任务": "Task"
-batch:
+"batch":
   "全局任务参数": "Global task parameters"
   "恢复默认顺序": "Restore Default Order"
   "拖动可调整实际执行顺序；右键可恢复默认或随机打乱顺序；批量配置中的顺序仅作为初始顺序": "Drag to change the actual execution order; right-click to restore the default order or shuffle it; the order in Batch Configuration is only the initial order"
   "重命名配置": "Rename Configuration"
   "随机打乱顺序": "Shuffle Order"
-common:
+"common":
   "batch_run_id": "Batch Run ID"
   "duration": "Duration"
   "finished_at": "End Time"
@@ -19,34 +18,11 @@ common:
   "title": "Task History"
   "unavailable": "Task history is temporarily unavailable"
   "参数": "Parameters"
-  "当前批次": "Current batch"
-  "执行目标": "Execution Target"
   "重命名": "Rename"
-daily_history:
-  "任务历史": "Task History"
-  "任务历史暂不可用": "Task history is temporarily unavailable"
-  "任务数": "Tasks"
-  "单独运行": "Single Run"
-  "已选": "selected"
-  "开始日期不能晚于结束日期": "Start date cannot be after the end date"
-  "批量历史": "Batch History"
-  "批量运行": "Batch Run"
-  "日期范围无效": "Invalid date range"
-  "未记录用户": "Unrecorded user"
-  "查看全部单任务": "View all single tasks"
-  "查询": "Query"
-  "清除勾选，改为全部": "Clear the check to include all"
-  "窗口": "Window"
-  "结束时间": "End Time"
-  "耗时": "Duration"
-  "实际耗时": "Active Duration"
-  "总耗时": "Total Duration"
-  "暂停时长": "Paused Duration"
-  "{active}（总 {total}）": "{active} (total {total})"
-  "返回全部任务": "Back to all tasks"
+"daily_history":
   "配置": "Config"
-  任务: "Task"
-history_viewer:
+  "任务": "Task"
+"history_viewer":
   "刷新日志": "Refresh Log"
   "当前级别没有日志": "No logs at this level"
   "执行日志": "Execution Log"
@@ -63,5 +39,5 @@ history_viewer:
   "记录详情": "Record Details"
   "选择一条记录查看内容": "Select a record to view its content"
   "选择一条记录查看日志": "Select a record to view its log"
-settings_dialog:
+"settings_dialog":
   "输入参数": "Input Parameters"

@@ -413,10 +413,10 @@ class OptimalComboPage(QWidget):
         self._chk_apply_tuning.setChecked(True)
         self._chk_apply_tuning.toggled.connect(self._on_apply_tuning_toggled)
         filter_row.addWidget(self._chk_apply_tuning)
-        tuning_label = QLabel(tr("候选评级"))
-        tuning_label.setProperty("tone", "muted")
-        tuning_label.setToolTip(tr("仅用于辅助筛选候选装备，不参与装备合法性判断"))
-        filter_row.addWidget(tuning_label)
+        self._lbl_tuning = QLabel(tr("候选评级"))
+        self._lbl_tuning.setProperty("tone", "muted")
+        self._lbl_tuning.setToolTip(tr("仅用于辅助筛选候选装备，不参与装备合法性判断"))
+        filter_row.addWidget(self._lbl_tuning)
         self._edit_tuning = _ClickableLineEdit()
         self._edit_tuning.setPlaceholderText(tr("点击选择玩法（不选则不应用规则）"))
         self._edit_tuning.setToolTip(
@@ -425,11 +425,11 @@ class OptimalComboPage(QWidget):
         self._edit_tuning.clicked.connect(self._on_pick_playstyles)
         filter_row.addWidget(self._edit_tuning, 1)
 
-        rating_label = QLabel(tr("评级 ≥"))
-        rating_label.setProperty("tone", "muted")
-        rating_label.setToolTip(
+        self._lbl_min_rating = QLabel(tr("评级 ≥"))
+        self._lbl_min_rating.setProperty("tone", "muted")
+        self._lbl_min_rating.setToolTip(
             tr("装备需至少有一条已选玩法给出该级别及以上的评级；不选玩法时不生效"))
-        filter_row.addWidget(rating_label)
+        filter_row.addWidget(self._lbl_min_rating)
         self._combo_min_rating = AutoWidthComboBox()
         for rating in _MIN_RATING_CHOICES:
             self._combo_min_rating.addItem(domain_label(rating), rating)
@@ -441,6 +441,14 @@ class OptimalComboPage(QWidget):
             self._on_min_rating_changed)
         filter_row.addWidget(self._combo_min_rating)
         filter_layout.addLayout(filter_row)
+        self._tuning_widgets = (
+            self._chk_apply_tuning,
+            self._lbl_tuning,
+            self._edit_tuning,
+            self._lbl_min_rating,
+            self._combo_min_rating,
+        )
+        self._has_rating_provider = False
         self._load_tuning_options()
         layout.addWidget(filter_settings)
 
@@ -771,12 +779,21 @@ class OptimalComboPage(QWidget):
     def _load_tuning_options(self) -> None:
         """收集全部规则玩法，按本方案、本流派、本属性分层排序。
 
-        三层相关玩法全部默认参与候选评级；其他玩法仍然列出，供用户手动
-        扩大范围。层级直接使用公共玩法注册表中的完整 school/attr，不能再用
-        武器集合猜测，否则主副武器相反的牵丝·霖和牵丝·玉会被混为一类。
+        未注册调律评级钩子（未加载调律插件）时，隐藏「应用调律规则」整组控件，
+        不做调律评级前置过滤。
         """
         from ...core.config import get_game_config
-        from ...core.evaluator import get_tuning_rules
+        from ...core.graduation.rating_hook import get_rating_provider
+
+        provider = get_rating_provider()
+        self._has_rating_provider = provider is not None
+        for widget in self._tuning_widgets:
+            widget.setVisible(self._has_rating_provider)
+        if provider is None:
+            self._tuning_options = []
+            self._tuning_selection = []
+            self._refresh_tuning_display()
+            return
 
         game_config = get_game_config()
         school_cfg = game_config.get_schools().get(self._school, {})
@@ -786,16 +803,15 @@ class OptimalComboPage(QWidget):
         groups: dict[str, list[tuple[str, str, str, str]]] = {
             "plan": [], "school": [], "attr": [], "": [],
         }
-        for key, rule in get_tuning_rules().items():
-            for name in rule.playstyles:
-                scope = _playstyle_match_scope(
-                    name, registry.get(name, {}),
-                    current_playstyle=self._playstyle,
-                    current_school=self._school,
-                    current_attr=school_attr,
-                )
-                groups[scope].append(
-                    (key, name, f"{rule.name}-{name}", scope))
+        for opt in provider.list_options():
+            scope = _playstyle_match_scope(
+                opt.playstyle, registry.get(opt.playstyle, {}),
+                current_playstyle=self._playstyle,
+                current_school=self._school,
+                current_attr=school_attr,
+            )
+            groups[scope].append(
+                (opt.rule_key, opt.playstyle, f"{opt.rule_name}-{opt.playstyle}", scope))
         self._tuning_options = [
             entry
             for scope in ("plan", "school", "attr", "")
@@ -833,7 +849,9 @@ class OptimalComboPage(QWidget):
         self._persist_analysis_settings()
 
     def _effective_tuning_selection(self) -> list[tuple[str, str]]:
-        return list(self._tuning_selection) if self._chk_apply_tuning.isChecked() else []
+        if not self._has_rating_provider or not self._chk_apply_tuning.isChecked():
+            return []
+        return list(self._tuning_selection)
 
     def _on_apply_tuning_toggled(self, checked: bool) -> None:
         self._edit_tuning.setEnabled(checked)

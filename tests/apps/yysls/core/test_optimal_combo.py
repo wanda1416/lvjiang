@@ -36,6 +36,29 @@ from lvjiang.apps.yysls.core.graduation.optimal_combo import (
 )
 from lvjiang.apps.yysls.core.graduation.scoring import LoadoutScorer
 
+
+@pytest.fixture(autouse=True)
+def _register_tuning_rating_provider():
+    from lvjiang.apps.yysls.core.evaluator.rating_provider import (
+        register_default_rating_provider,
+    )
+    from lvjiang.apps.yysls.core.graduation.rating_hook import (
+        get_rating_provider,
+        register_rating_provider,
+        unregister_rating_provider,
+    )
+
+    previous = get_rating_provider()
+    register_default_rating_provider()
+    try:
+        yield
+    finally:
+        if previous is None:
+            unregister_rating_provider()
+        else:
+            register_rating_provider(previous)
+
+
 # ---------------------------------------------------------------------------
 # Unit tests — pure logic (no game data needed)
 # ---------------------------------------------------------------------------
@@ -197,7 +220,7 @@ class TestMultiRuleRating:
             result = judge_tuning_candidate(self.GOOD, rule_key, playstyle)
             if result.rating is not None and not result.skipped \
                     and not result.not_applicable:
-                singles.append(rating_rank(result.rating.value))
+                singles.append(rating_rank(result.rating))
         if singles:
             assert rating_rank(verdict.rating) == max(singles)
 

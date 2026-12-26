@@ -6,25 +6,63 @@
 """
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
 from PyQt6.QtGui import QAction
 
 from ....core.config.menu_shortcuts import ZONE_PLUGIN_MENU, MenuItem
 from ....i18n import tr
 from ....ui.plugin_menus import add_plugin_menu
 
+_TUNING_RULES_OPENER: Callable[[Any], None] | None = None
+_TUNING_RULES_UNAVAILABLE_TIP = "请安装 燕云调律 插件"
+
+
+def register_tuning_rules_opener(opener: Callable[[Any], None]) -> None:
+    """由调律插件注册「调律配置」弹窗打开回调，并立即刷新菜单项启用状态。"""
+    global _TUNING_RULES_OPENER
+    _TUNING_RULES_OPENER = opener
+    _sync_tuning_rules_action()
+
+
+def unregister_tuning_rules_opener() -> None:
+    """注销「调律配置」弹窗打开回调，并将菜单项恢复为置灰提示状态。"""
+    global _TUNING_RULES_OPENER
+    _TUNING_RULES_OPENER = None
+    _sync_tuning_rules_action()
+
+
+def get_tuning_rules_opener() -> Callable[[Any], None] | None:
+    """返回当前已注册的「调律配置」弹窗打开回调；未加载调律插件时返回 None。"""
+    return _TUNING_RULES_OPENER
+
+
+def _sync_tuning_rules_action() -> None:
+    """按调律插件是否已注册，同步「调律配置」菜单项的可用状态与悬浮提示。"""
+    action = ACTIONS.get("tuning_rules")
+    if action is None:
+        return
+    available = _TUNING_RULES_OPENER is not None
+    action.setEnabled(available)
+    action.setToolTip("" if available else tr(_TUNING_RULES_UNAVAILABLE_TIP))
+
 
 def build_menu(host, menubar) -> None:
     """在通用菜单栏上追加「燕云」菜单（host 作为对话框 parent）"""
     menu = add_plugin_menu(menubar, "yysls", tr("燕云"))
+    menu.setToolTipsVisible(True)
+
     def _open_game_config():
         from .game_settings import GameConfigDialog
         dialog = GameConfigDialog(parent=host)
         dialog.exec()
 
     def _open_tuning_rules():
-        from .tune_settings import TuningRulesDialog
-        dialog = TuningRulesDialog(parent=host)
-        dialog.exec()
+        opener = _TUNING_RULES_OPENER
+        if opener is None:
+            return
+        opener(host)
 
     def _open_attr_config():
         from .game_settings import AttrConfigDialog
@@ -46,8 +84,8 @@ def build_menu(host, menubar) -> None:
     _reset_shortcuts()
     ACTIONS.clear()
     ACTIONS.update(actions)
+    _sync_tuning_rules_action()
     apply_shortcuts(shortcuts_from_config())
-
 
 #: 燕云核心菜单项；附属插件可通过 :func:`register_menu_shortcut` 追加到 ``SHORTCUT_ITEMS``。
 _BASE_SHORTCUT_ITEMS: tuple[MenuItem, ...] = (

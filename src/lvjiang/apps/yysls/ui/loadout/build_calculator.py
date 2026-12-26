@@ -69,7 +69,6 @@ from ...core.loadout.builds import (
     check_requirements,
     new_build_id,
 )
-from ...core.tuning_rules import get_tuning_rule_manager
 
 PRIORITY_LABELS = {"required": "强制要求", "optimal": "最佳要求", "recommended": "推荐要求"}
 # 仅改变此表的展示顺序，不改变全局装备槽位或分配引擎。
@@ -701,16 +700,25 @@ class BuildEditor(QWidget):
         return names
 
     def _populate_counts(self, counts: dict[str, int]):
-        allowed = set(counts)
-        aliases = dynamic_affix_map(self.attribute, game_config=self.gc)
-        for rule in get_tuning_rule_manager().get_rules().values():
-            if self.playstyle in rule.playstyles:
-                for name in self._legal_names():
-                    if name in rule.pool_set or aliases.get(name) in rule.pool_set:
+        from ...core.graduation.rating_hook import get_rating_provider
+
+        legal = self._legal_names()
+        provider = get_rating_provider()
+        if provider is None:
+            names = list(legal)
+        else:
+            allowed = set(counts)
+            aliases = dynamic_affix_map(self.attribute, game_config=self.gc)
+            pool_set = provider.playstyle_affix_pool(self.playstyle)
+            if pool_set:
+                for name in legal:
+                    if name in pool_set or aliases.get(name) in pool_set:
                         allowed.add(name)
-        cfg = self.gc.get_playstyle(self.playstyle) or {}
-        allowed.update(n for n in (cfg.get("main_damage"), cfg.get("sub_damage")) if n)
-        names = [n for n in self._legal_names() if n in allowed]
+            cfg = self.gc.get_playstyle(self.playstyle) or {}
+            allowed.update(
+                n for n in (cfg.get("main_damage"), cfg.get("sub_damage")) if n
+            )
+            names = [n for n in legal if n in allowed]
         names.extend(n for n in counts if n not in names)
         while self._count_layout.count() > 1:
             item = self._count_layout.takeAt(0)

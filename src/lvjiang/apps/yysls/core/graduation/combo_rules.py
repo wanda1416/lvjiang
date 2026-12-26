@@ -36,13 +36,16 @@ def judge_tuning_candidate(equip: dict, rule_key: str, playstyle: str):
 
     不填充空词条；只有装备当前状态允许无限转律/再次转律时，
     才枚举现有非首词条的合法转律结果。
+    未注册调律评级钩子时返回 not_applicable=True。
     """
-    from ..equip_parser import EquipmentData
-    from ..evaluator import get_tuning_judge
+    from .rating_hook import TuningCandidateEval, get_rating_provider
 
-    judge = get_tuning_judge(rule_key, {"playstyles": [playstyle]})
-    return judge.judge_with_legal_transmute(EquipmentData.from_dict(equip))
-
+    provider = get_rating_provider()
+    if provider is None:
+        return TuningCandidateEval(not_applicable=True)
+    return provider.evaluate_candidate(
+        equip, rule_key, playstyle, with_legal_transmute=True,
+    )
 
 #: 评级由低到高。索引即档位，比较大小就是比档位。
 RATING_ORDER: tuple[str, ...] = ("垃圾", "一般", "优秀", "顶级")
@@ -115,7 +118,7 @@ def judge_best_rating(
             continue
         if result.rating is None:
             continue
-        value = result.rating.value
+        value = result.rating
         if not best.conclusive or rating_rank(value) > rating_rank(best.rating):
             best = MultiRuleVerdict(
                 rating=value, matched=f"{rule_key}-{playstyle}",
@@ -137,21 +140,23 @@ class TuningJunkRule:
         self.playstyle = playstyle
 
     def apply(self, slot, candidates, context):
-        from ..equip_parser import EquipmentData
-        from ..evaluator import Rating, get_tuning_judge
+        from .rating_hook import get_rating_provider
 
-        judge = get_tuning_judge(
-            self.rule_key, {"playstyles": [self.playstyle]})
+        provider = get_rating_provider()
+        if provider is None:
+            return list(candidates)
+
         kept: list[dict] = []
         for equip in candidates:
-            result = judge.judge(EquipmentData.from_dict(equip))
+            result = provider.evaluate_candidate(
+                equip, self.rule_key, self.playstyle, with_legal_transmute=False,
+            )
             # skipped / not_applicable 没有形成“垃圾”结论，不能当否决票。
             if (not result.skipped and not result.not_applicable
-                    and result.rating is Rating.JUNK):
+                    and result.rating == "垃圾"):
                 continue
             kept.append(equip)
         return kept
-
 
 def apply_candidate_rules(
     candidates: dict[str, list[dict]],

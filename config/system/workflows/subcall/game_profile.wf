@@ -167,8 +167,8 @@ def reconcile_stock_balance($raw, $key, $label, $source)
 
     if $stored == null
         log $label + " 初始化写入: " + $observed + "（来源: " + $source + "）"
+    else
         log $label + " 同步校准：" + $stored + " → " + $observed + "（来源: " + $source + "）"
-        log warn $label + " 未对齐：profile=" + $stored + "，游戏持有=" + $observed + "，按「" + $source + "」校准"
     end
     eval profile_set($key, $observed, $source)
     return $observed

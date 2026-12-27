@@ -6,7 +6,7 @@
 # 包含过程：
 #   sync_weekly_progress($raw, $key, $last, $label, $source)
 #       — 解析 a/b 周进度并按本周期单调规则同步 profile
-#   sync_weekly_remaining($raw, $key, $last, $expected_total, $label, $source)
+#   sync_weekly_remaining($raw, $key, $last, $min_total, $max_total, $label, $source)
 #       — 解析“剩余/总量”，换算为已消耗量后同步 profile
 #
 # Profile 定义由 subcall/profile_registry.wf 统一负责。
@@ -67,19 +67,20 @@ def sync_weekly_progress($raw, $key, $last, $label, $source)
 end
 
 # ─── sync_weekly_remaining ────────────────────────────────
-# 解析「剩余/总量」周库存并换算成已消耗量写入 profile，分母不符或回退时拒绝同步。
+# 解析「剩余/总量」周库存并换算成已消耗量写入 profile，分母超范围或回退时拒绝同步。
 #
 # 参数：
-#   $raw            — 仅包含库存区域的 OCR 原文，例如 "600/600"
-#   $key            — 记录本周已消耗数量的 quota profile key
-#   $last           — 本轮上次有效的已消耗量；首次读取传 -1
-#   $expected_total — 固定周库存上限；OCR 分母不一致时拒绝同步
-#   $label          — 日志名称
-#   $source         — 写入 Profile 历史的业务来源
-# 前置：调用方已 scan 到只含库存区域的原文；库存上限由调用方按业务常量传入。
-# 后置：命中时把已消耗量写入 $key 对应的 profile，不改变页面。
+#   $raw       — 仅包含库存区域的 OCR 原文，例如 "660/660"
+#   $key       — 记录本周已消耗数量的 quota profile key
+#   $last      — 本轮上次有效的已消耗量；首次读取传 -1
+#   $min_total — 周库存分母下限（含）
+#   $max_total — 周库存分母上限（含）；OCR 分母超出 [$min_total, $max_total] 时拒绝同步
+#   $label     — 日志名称
+#   $source    — 写入 Profile 历史的业务来源
+# 前置：调用方已 scan 到只含库存区域的原文；分母合法范围由调用方传入。
+# 后置：命中时按「$progress.total - $progress.current」把已消耗量写入 $key 对应的 profile，不改变页面。
 # 返回：最终采用的已消耗量；OCR 与 profile 均无有效值时返回 $last
-def sync_weekly_remaining($raw, $key, $last, $expected_total, $label, $source)
+def sync_weekly_remaining($raw, $key, $last, $min_total, $max_total, $label, $source)
     eval $progress = extract_progress($raw)
     if not $progress.valid
         eval $profile_value = profile_get($key)
@@ -95,26 +96,26 @@ def sync_weekly_remaining($raw, $key, $last, $expected_total, $label, $source)
         return $last
     end
 
-    if $progress.total != $expected_total
-        log warn $label + "识别到库存 " + $progress.current + "/" + $progress.total + "，分母不是预期的 " + $expected_total + "，放弃同步"
+    if $progress.total < $min_total or $progress.total > $max_total
+        log warn $label + "识别到库存 " + $progress.current + "/" + $progress.total + "，分母不在预期范围 [" + $min_total + ", " + $max_total + "]，放弃同步"
         return $last
     end
 
-    eval $consumed = $expected_total - $progress.current
+    eval $consumed = $progress.total - $progress.current
     if $consumed < $last
-        log warn $label + "识别到已购买 " + $consumed + "/" + $expected_total + "，小于本轮上次有效值 " + $last + "，判定为脏数据并放弃同步"
+        log warn $label + "识别到已购买 " + $consumed + "/" + $progress.total + "，小于本轮上次有效值 " + $last + "，判定为脏数据并放弃同步"
         return $last
     end
 
     eval $model = profile_model($key)
     if not $model
-        log $label + ": 已购买 " + $consumed + "/" + $expected_total + "；profile 未定义 " + $key + "，跳过写入"
+        log $label + ": 已购买 " + $consumed + "/" + $progress.total + "；profile 未定义 " + $key + "，跳过写入"
         return $consumed
     end
 
     eval $observed = profile_observe($key, $consumed, $source)
     if $observed.accepted
-        log $label + ": 已购买 " + $observed.value + "/" + $expected_total
+        log $label + ": 已购买 " + $observed.value + "/" + $progress.total
         return $observed.value
     end
     if $observed.reason == "regressed"

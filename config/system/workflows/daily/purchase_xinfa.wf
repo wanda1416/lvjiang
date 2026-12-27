@@ -119,9 +119,9 @@ if not $nav_check
     eval pause("未进入心得置换页面，请手动导航后点击继续")
 end
 
-# 进入循环前记录一次周库存基线。分母必须与 profile 定义上限一致，避免脏 OCR 回写。
+# 进入循环前记录一次周库存基线。不同角色上限不同，分母落在 [600, $xinfa_cap] 即视为有效，避免脏 OCR 回写。
 scan [training_xinfa].[stock_of_week] as $weekly_stock
-call $xinfa_of_week = sync_weekly_remaining($weekly_stock.stock_of_week, "xinfa_of_week", -1, $xinfa_cap, "本周心法心得购买", "日常")
+call $xinfa_of_week = sync_weekly_remaining($weekly_stock.stock_of_week, "xinfa_of_week", -1, 600, $xinfa_cap, "本周心法心得购买", "日常")
 call record_observation("xinfa_of_week", $weekly_stock.stock_of_week, $xinfa_of_week)
 
 # ─── go_back ──────────────────────────────────────────────
@@ -295,7 +295,7 @@ end
 
 # 循环结束时再读取一次，最后一次成功购买造成的库存下降会换算为已购买量。
 scan [training_xinfa].[stock_of_week] as $weekly_stock
-call $xinfa_of_week = sync_weekly_remaining($weekly_stock.stock_of_week, "xinfa_of_week", $xinfa_of_week, $xinfa_cap, "本周心法心得购买", "日常")
+call $xinfa_of_week = sync_weekly_remaining($weekly_stock.stock_of_week, "xinfa_of_week", $xinfa_of_week, 600, $xinfa_cap, "本周心法心得购买", "日常")
 call record_observation("xinfa_of_week", $weekly_stock.stock_of_week, $xinfa_of_week)
 call go_back()
 call record_finish("processed", "")

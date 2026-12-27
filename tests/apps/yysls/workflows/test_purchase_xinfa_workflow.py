@@ -73,7 +73,7 @@ def test_bag_xinfa_limit_stops_repeated_item_and_continues_purchase(monkeypatch)
         'def nav_main_to_item()\nreturn 0\nend\n'
         'def nav_back_to_main()\nreturn 0\nend\n'
         'def nav_main_to_menu()\nreturn 0\nend\n'
-        'def sync_weekly_remaining($raw, $key, $last, $total, $label, $source)\n'
+        'def sync_weekly_remaining($raw, $key, $last, $min_total, $max_total, $label, $source)\n'
         'return 0\nend\n').procs)
     monkeypatch.setitem(_FUNCTION_REGISTRY, "profile_get", lambda key: 0)
     monkeypatch.setitem(_FUNCTION_REGISTRY, "panel_rows", lambda *args: 3)
@@ -206,17 +206,17 @@ def test_purchase_xinfa_passes_resolved_cap_to_sync_weekly_remaining(
     engine.variables["open_bag_xinfa"] = False
     engine._procs = dict(program.procs)
     engine._procs.update(parse_file(wf_path("subcall/result_records")).procs)
-    seen_totals: list[int] = []
+    seen_ranges: list[tuple[int, int]] = []
     monkeypatch.setitem(
         _FUNCTION_REGISTRY,
-        "_record_total",
-        lambda total: seen_totals.append(int(total)) or 0,
+        "_record_range",
+        lambda low, high: seen_ranges.append((int(low), int(high))) or 0,
     )
     engine._procs.update(parse_text(
         'def declare_profiles($keys)\nreturn 0\nend\n'
         'def nav_main_to_menu()\nreturn 0\nend\n'
-        'def sync_weekly_remaining($raw, $key, $last, $total, $label, $source)\n'
-        'eval _record_total($total)\n'
+        'def sync_weekly_remaining($raw, $key, $last, $min_total, $max_total, $label, $source)\n'
+        'eval _record_range($min_total, $max_total)\n'
         'return 0\nend\n',
     ).procs)
     monkeypatch.setitem(_FUNCTION_REGISTRY, "profile_cap", lambda key: cap)
@@ -237,4 +237,43 @@ def test_purchase_xinfa_passes_resolved_cap_to_sync_weekly_remaining(
     with pytest.raises(_ReturnSignal) as returned:
         engine._exec_body(program.body)
     assert returned.value.value == 0
-    assert seen_totals == [expected_total, expected_total]
+    assert seen_ranges == [(600, expected_total), (600, expected_total)]
+
+
+@pytest.mark.parametrize(
+    ("raw", "cap", "last", "expected", "should_observe"),
+    [
+        ("660/660", 680, -1, 0, True),
+        ("260/660", 680, 0, 400, True),
+        ("600/600", 680, -1, 0, True),
+        ("0/680", 680, -1, 680, True),
+        ("590/590", 680, -1, -1, False),
+        ("700/700", 680, 10, 10, False),
+    ],
+)
+def test_sync_weekly_remaining_accepts_denominator_in_range(
+    monkeypatch, raw, cap, last, expected, should_observe,
+):
+    helpers = parse_file(wf_path("subcall/game_profile"))
+    engine = make_engine(run_env="desktop")
+    engine._procs = dict(helpers.procs)
+    observed: list[tuple[str, int, str]] = []
+    monkeypatch.setitem(_FUNCTION_REGISTRY, "profile_model", lambda key: "quota")
+    monkeypatch.setitem(
+        _FUNCTION_REGISTRY,
+        "profile_observe",
+        lambda key, value, source: observed.append((key, int(value), source))
+        or {"accepted": True, "value": int(value), "reason": ""},
+    )
+
+    body = parse_text(
+        f'call $res = sync_weekly_remaining("{raw}", "xinfa_of_week", {last}, 600, {cap}, "本周心法心得购买", "日常")\n'
+        'return $res\n',
+    ).body
+    with pytest.raises(_ReturnSignal) as returned:
+        engine._exec_body(body)
+    assert returned.value.value == expected
+    if should_observe:
+        assert observed == [("xinfa_of_week", expected, "日常")]
+    else:
+        assert observed == []

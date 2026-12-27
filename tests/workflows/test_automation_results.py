@@ -120,7 +120,7 @@ def test_preflight_does_not_require_or_initialize_result():
 
 def test_xinfa_normal_finish_preserves_success_return_and_stock_observations(monkeypatch):
     engine, program = prepare("purchase_xinfa")
-    engine._procs.update(parse_text('def declare_profiles($keys)\nreturn 1\nend\ndef nav_main_to_menu()\nreturn 0\nend\ndef sync_weekly_remaining($raw, $key, $fallback, $cap, $label, $source)\nreturn 20\nend\n').procs)
+    engine._procs.update(parse_text('def declare_profiles($keys)\nreturn 1\nend\ndef nav_main_to_menu()\nreturn 0\nend\ndef sync_weekly_remaining($raw, $key, $fallback, $min_total, $max_total, $label, $source)\nreturn 20\nend\n').procs)
     monkeypatch.setitem(_FUNCTION_REGISTRY, "profile_get", lambda key: 0)
     monkeypatch.setattr(engine, "_exec_click", lambda node: None)
     monkeypatch.setattr(engine, "_exec_wait", lambda node: None)

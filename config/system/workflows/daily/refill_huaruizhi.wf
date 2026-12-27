@@ -52,7 +52,7 @@ import "subcall/page_action.wf"
 import "subcall/game_profile.wf"
 import "subcall/profile_registry.wf"
 
-call $profile_ok = declare_profiles(["huaruizhi_of_week"])
+call $profile_ok = declare_profiles(["huaruizhi_of_week", "huaruizhi"])
 if $profile_ok < 0
     call record_finish_if_open("failed", "Profile 声明失败")
     return -1
@@ -122,21 +122,7 @@ def read_huaruizhi_week($last)
     end
 
     click [game_menu_page].[bugan] after wait @page_refresh
-    click [bugan_detail].[huaruizhi_view] after wait @step_interval
-    scan [bugan_detail].[huaruizhi_jindu] as $jindu
-    eval $progress = extract_progress($jindu.huaruizhi_jindu)
-    if not $progress.valid
-        screenshot from last
-        log error "补足花蕊织：花蕊织进度识别失败，原文「" + $jindu.huaruizhi_jindu + "」"
-        click [general_control].[blank_area] after wait @step_interval
-        click [bugan_detail].[back] after wait @page_refresh
-        click [game_menu_page].[back] after wait @step_interval
-        return -1
-    end
-
-    call $week = sync_weekly_progress($jindu.huaruizhi_jindu, "huaruizhi_of_week", $last, "本周花蕊织进度", "日常")
-    call record_observation("huaruizhi_of_week", $jindu.huaruizhi_jindu, $week)
-
+    call $week = sync_huaruizhi_from_bugan($last, true)
     click [general_control].[blank_area] after wait @step_interval
     click [bugan_detail].[back] after wait @page_refresh
     click [game_menu_page].[back] after wait @step_interval

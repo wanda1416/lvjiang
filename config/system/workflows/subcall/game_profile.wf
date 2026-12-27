@@ -8,6 +8,10 @@
 #       — 解析 a/b 周进度并按本周期单调规则同步 profile
 #   sync_weekly_remaining($raw, $key, $last, $min_total, $max_total, $label, $source)
 #       — 解析“剩余/总量”，换算为已消耗量后同步 profile
+#   reconcile_stock_balance($raw, $key, $label, $source)
+#       — 解析精确整数持有量并与 profile 库存比对，未对齐时按 $source 校准
+#   sync_huaruizhi_from_bugan($last, $strict)
+#       — 在不肝页点开花蕊织详情：先同步本周进度（触发正增量同步），再读取持有并按「日常消耗」校准
 #
 # Profile 定义由 subcall/profile_registry.wf 统一负责。
 
@@ -126,4 +130,80 @@ def sync_weekly_remaining($raw, $key, $last, $min_total, $max_total, $label, $so
 
     log error $label + "同步 profile 失败，原因: " + $observed.reason + "，保留本轮上次有效值 " + $last
     return $last
+end
+
+
+# ─── reconcile_stock_balance ──────────────────────────────
+# 解析精确整数持有量（如「持有6,389」），与 profile 当前库存比对；
+# 一致时不重复写入，未对齐或尚未初始化时按 $source 校准写回。
+#
+# 参数：
+#   $raw    — 仅包含持有区域的 OCR 原文，例如 "持有6,389" / "持有 6,472"
+#   $key    — 对应的 stock profile key
+#   $label  — 日志名称
+#   $source — 未对齐校准写入 Profile 历史的业务来源（如 "日常消耗"）
+# 前置：调用方已先完成本轮周进度/增量同步，避免顺序颠倒导致重复增减。
+# 后置：解析成功且与库中值不一致时写回 $key；解析失败或已对齐时不改库。
+# 返回：>=0 解析到的持有量；-1 OCR 解析失败。
+def reconcile_stock_balance($raw, $key, $label, $source)
+    eval $cleaned = regex_replace($raw, "(?<=\\d)[,，.](?=\\d{3}(?!\\d))", "")
+    eval $observed = extract_int($cleaned)
+    if $observed < 0
+        log warn $label + " OCR 解析失败: " + $raw + "，跳过持有对齐"
+        return -1
+    end
+
+    eval $model = profile_model($key)
+    if not $model
+        log $label + ": " + $observed + "；profile 未定义 " + $key + "，跳过写入"
+        return $observed
+    end
+
+    eval $stored = profile_get($key)
+    if $stored != null and $stored == $observed
+        log $label + ": " + $observed + "（已与 profile 对齐）"
+        return $observed
+    end
+
+    if $stored == null
+        log $label + " 初始化写入: " + $observed + "（来源: " + $source + "）"
+        log $label + " 同步校准：" + $stored + " → " + $observed + "（来源: " + $source + "）"
+        log warn $label + " 未对齐：profile=" + $stored + "，游戏持有=" + $observed + "，按「" + $source + "」校准"
+    end
+    eval profile_set($key, $observed, $source)
+    return $observed
+end
+
+# ─── sync_huaruizhi_from_bugan ────────────────────────────
+# 在不肝页打开花蕊织详情弹窗，严格按「先写本周进度 → 再核对/校准总持有」同步 profile。
+#
+# 顺序约束：huaruizhi_of_week 绑定了 stock:huaruizhi 的正向同步目标，
+# 必须先完成 sync_weekly_progress 让本周新增量累加到 stock:huaruizhi，
+# 再读取弹窗「持有」与 profile 比对，未对齐时以「日常消耗」校准。
+#
+# 参数：
+#   $last   — 本轮上次有效周进度；首次读取传 -1
+#   $strict — true=周进度 OCR 无效时截屏记错并返回 -1（不读持有）；false=交由 sync_weekly_progress 容错回退
+# 前置：当前停在不肝页（bugan_detail base 视图）；调用方已声明 huaruizhi_of_week 与 huaruizhi。
+# 后置：弹窗保持打开状态（由调用方决定关闭或直接切视图）；有效数据已写入 profile 并记录观测。
+# 返回：>=0 本周花蕊织进度；-1 严格模式下进度识别失败。
+def sync_huaruizhi_from_bugan($last, $strict)
+    click [bugan_detail].[huaruizhi_view] after wait @step_interval
+    scan [bugan_detail].[huaruizhi_jindu] as $jindu
+    if $strict
+        eval $progress = extract_progress($jindu.huaruizhi_jindu)
+        if not $progress.valid
+            screenshot from last
+            log error "花蕊织进度识别失败，原文「" + $jindu.huaruizhi_jindu + "」"
+            return -1
+        end
+    end
+
+    call $week = sync_weekly_progress($jindu.huaruizhi_jindu, "huaruizhi_of_week", $last, "本周花蕊织进度", "日常")
+    call record_observation("huaruizhi_of_week", $jindu.huaruizhi_jindu, $week)
+
+    scan [bugan_detail].[huaruizhi_total] as $total
+    call $owned = reconcile_stock_balance($total.huaruizhi_total, "huaruizhi", "花蕊织持有", "日常消耗")
+    call record_observation("huaruizhi", $total.huaruizhi_total, $owned)
+    return $week
 end

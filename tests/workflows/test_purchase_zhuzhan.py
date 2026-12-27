@@ -36,7 +36,11 @@ def test_bugan_claims_before_progress_and_rejects_regression(
     engine._procs.update(parse_file(helpers).procs)
     engine._procs.update(parse_text(
         'def scan_and_cancel($action_name)\nreturn 0\nend\n').procs)
-    raw = {"bugan_jindu": "13000/23000", "huaruizhi_jindu": "1432/4000"}
+    raw = {
+        "bugan_jindu": "13000/23000",
+        "huaruizhi_jindu": "1432/4000",
+        "huaruizhi_total": "持有6,032",
+    }
     events = []
     errors = []
     monkeypatch.setattr(logger, "error", lambda message: errors.append(str(message)))
@@ -53,8 +57,11 @@ def test_bugan_claims_before_progress_and_rejects_regression(
     monkeypatch.setattr(engine, "_exec_scan", scan)
     code = parse_text('call $progress = claim_and_sync_bugan_progress()\n').body
     engine._exec_body(code)
-    assert events == ["scan:purchase", "purchase", "blank_area", "bugan_view",
-                      "scan:bugan_jindu", "huaruizhi_view", "scan:huaruizhi_jindu"]
+    assert events == [
+        "scan:purchase", "purchase", "blank_area", "bugan_view",
+        "scan:bugan_jindu", "huaruizhi_view", "scan:huaruizhi_jindu",
+        "scan:huaruizhi_total",
+    ]
     assert engine.variables["progress"] == 13000
     assert profile_read("tester", "huaruizhi_of_week") == 1432
     assert profile_read("tester", "huaruizhi") == 6032
@@ -73,6 +80,47 @@ def test_bugan_claims_before_progress_and_rejects_regression(
     assert profile_read("tester", "huaruizhi") == 6032
     assert len(db_get_history("tester", "stock", "huaruizhi")) == 1
 
+
+
+def test_sync_huaruizhi_reconciles_stock_after_weekly_sync(
+    monkeypatch, isolated_profile_config,
+):
+    """必须先写周进度触发正向同步，再以「日常消耗」校准未对齐的总持有。"""
+    assert _declare(["bugan_of_week", "huaruizhi_of_week", "huaruizhi"]) == 0
+    db = get_profile_db()
+    db.upsert("tester", "quota", "huaruizhi_of_week", 1400)
+    db.upsert("tester", "stock", "huaruizhi", 6000)
+    engine, _ = prepare("purchase_bugan")
+    engine.run_username = "tester"
+    initialize(engine)
+
+    helpers = Path(__file__).parents[2] / "config/system/workflows/subcall/game_profile.wf"
+    engine._procs.update(parse_file(helpers).procs)
+    raw = {
+        "huaruizhi_jindu": "1432/4000",
+        # 同时验证桌面端 OCR 把千分位逗号误识为小数点的容错清洗
+        "huaruizhi_total": "持有5.832",
+    }
+    monkeypatch.setattr(engine, "_exec_click", lambda node: None)
+    monkeypatch.setattr(engine, "_exec_wait", lambda node: None)
+
+    def scan(node):
+        field = engine._resolve(node.fields[0])
+        engine.variables[node.target.name] = {field: raw[field]}
+
+    monkeypatch.setattr(engine, "_exec_scan", scan)
+    code = parse_text('call $week = sync_huaruizhi_from_bugan(-1, false)\n').body
+    engine._exec_body(code)
+
+    assert engine.variables["week"] == 1432
+    assert profile_read("tester", "huaruizhi_of_week") == 1432
+    assert profile_read("tester", "huaruizhi") == 5832
+    history = db_get_history("tester", "stock", "huaruizhi")
+    # history 按倒序返回：最新一条是「日常消耗」校准（-200），上一条是「日常」周进度同步（+32）
+    assert [(h.source, h.delta_value, h.new_value) for h in history[:2]] == [
+        ("日常消耗", -200.0, 5832.0),
+        ("日常", 32.0, 6032.0),
+    ]
 
 class ZhuzhanShop:
     def __init__(self, monkeypatch, *, balance=4000, boxes=0, nn=0,

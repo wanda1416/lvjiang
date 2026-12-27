@@ -299,7 +299,7 @@ def finish_bugan_shop($exited)
 end
 
 # 进入不肝后先领取奖励，再依次打开两个货币详情读取本周进度。
-# 花蕊织的已获取进度写入配额，新增量由同步目标累加到库存，不覆盖库存余额。
+# 花蕊织先写本周进度（触发正增量同步到库存），再读弹窗「持有」核对余额并按「日常消耗」校准。
 def claim_and_sync_bugan_progress()
     scan [bugan_detail].[purchase] as $found by contains "全部领取"
     if $found
@@ -315,10 +315,7 @@ def claim_and_sync_bugan_progress()
     call $bugan_of_week = sync_weekly_progress($jindu_str.bugan_jindu, "bugan_of_week", -1, "本周不肝进度", "日常活动")
     call record_observation("bugan_of_week", $jindu_str.bugan_jindu, $bugan_of_week)
 
-    click [bugan_detail].[huaruizhi_view] after wait @step_interval
-    scan [bugan_detail].[huaruizhi_jindu] as $huaruizhi_str
-    call $huaruizhi_of_week = sync_weekly_progress($huaruizhi_str.huaruizhi_jindu, "huaruizhi_of_week", -1, "本周花蕊织进度", "日常")
-    call record_observation("huaruizhi_of_week", $huaruizhi_str.huaruizhi_jindu, $huaruizhi_of_week)
+    call $huaruizhi_of_week = sync_huaruizhi_from_bugan(-1, false)
     return $bugan_of_week
 end
 

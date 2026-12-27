@@ -1,5 +1,5 @@
 {
-  "content_version": 5,
+  "content_version": 6,
   "regions": [
     {
       "key": "back",
@@ -113,6 +113,13 @@
       "y_ratio": 0.3766846605989516,
       "w_ratio": 0.11179609435715776,
       "h_ratio": 0.09277183321812288
+    },
+    {
+      "key": "huaruizhi_total",
+      "x_ratio": 0.575,
+      "y_ratio": 0.195,
+      "w_ratio": 0.14,
+      "h_ratio": 0.06
     }
   ],
   "panels": [

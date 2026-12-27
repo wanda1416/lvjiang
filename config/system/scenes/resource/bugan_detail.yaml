@@ -1,4 +1,4 @@
-content_version: 5
+content_version: 6
 key: bugan_detail
 name: 不肝
 views:
@@ -119,6 +119,12 @@ regions:
   view: base
 - key: huaruizhi_jindu
   name: 花蕊织进度
+  type: attr
+  is_text: true
+  is_clickable: false
+  view: base
+- key: huaruizhi_total
+  name: 花蕊织持有
   type: attr
   is_text: true
   is_clickable: false

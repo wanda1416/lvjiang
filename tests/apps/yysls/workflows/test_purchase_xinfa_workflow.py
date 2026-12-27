@@ -277,3 +277,51 @@ def test_sync_weekly_remaining_accepts_denominator_in_range(
         assert observed == [("xinfa_of_week", expected, "日常")]
     else:
         assert observed == []
+
+
+def test_unattended_password_dialog_returns_skipped_instead_of_failed(monkeypatch):
+    """无人值守遇到二级密码弹窗并安全取消返回后，应返回 skipped 而非 failed。"""
+    program = parse_file(_WORKFLOW)
+    engine = make_engine(run_env="desktop")
+    engine.variables["open_bag_xinfa"] = False
+    engine._procs = dict(program.procs)
+    engine._procs.update(parse_file(wf_path("subcall/result_records")).procs)
+    backed_out: list[bool] = []
+    monkeypatch.setitem(
+        _FUNCTION_REGISTRY, "_mark_go_back", lambda: backed_out.append(True) or 0
+    )
+    engine._procs.update(parse_text(
+        'def declare_profiles($keys)\nreturn 0\nend\n'
+        'def nav_main_to_menu()\nreturn 0\nend\n'
+        'def sync_weekly_remaining($raw, $key, $last, $min_total, $max_total, $label, $source)\n'
+        'return 0\nend\n'
+        'def go_back()\neval _mark_go_back()\nreturn 0\nend\n',
+    ).procs)
+    monkeypatch.setitem(_FUNCTION_REGISTRY, "profile_cap", lambda key: 680)
+    monkeypatch.setitem(_FUNCTION_REGISTRY, "profile_get", lambda key: 0)
+    monkeypatch.setitem(_FUNCTION_REGISTRY, "is_unattended", lambda: True)
+    clicks: list[object] = []
+
+    def scan(node):
+        key = node.fields[0].value
+        engine.variables[node.target.name] = {
+            "peiyang": "培养",
+            "exchange": "置换",
+            "stock_of_week": {"stock_of_week": "600/680"},
+            "sanben_1": "sanben_1",
+            "safe_label": "输入密码",
+        }.get(key, "")
+
+    monkeypatch.setattr(engine, "_exec_scan", scan)
+    monkeypatch.setattr(engine, "_exec_click", lambda node: clicks.append(node.target))
+    monkeypatch.setattr(engine, "_exec_wait", lambda node: None)
+
+    with pytest.raises(_ReturnSignal) as returned:
+        engine._exec_body(program.body)
+
+    assert returned.value.value["status"] == "skipped"
+    assert backed_out == [True]
+    assert any(getattr(target, "entity", None) == "safe_cancel" for target in clicks)
+    record = engine.output["purchase_xinfa"]
+    assert record["status"] == "skipped"
+    assert record["items"]["xinfa"]["records"][0]["status"] == "password_dialog"

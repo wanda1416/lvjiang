@@ -267,8 +267,8 @@ loop while 1 == 1
             call record_item("xinfa", "心法心得", "password_dialog", "检测到二级密码弹窗，无人值守自动返回", {})
             click [general_control].[safe_cancel] after wait @step_interval
             call go_back()
-            call record_finish("failed", "检测到二级密码弹窗，无人值守自动返回；回收与购买未完成")
-            return {"status": "failed", "message": "检测到二级密码弹窗，无人值守自动返回；回收与购买未完成"}
+            call record_finish("skipped", "检测到二级密码弹窗，无人值守自动返回；回收与购买未完成")
+            return {"status": "skipped", "message": "检测到二级密码弹窗，无人值守自动返回；回收与购买未完成"}
         else
             eval pause("检测到二级密码弹窗：请输入二级密码并点击游戏内「确认」关闭弹窗，然后点击本提示的「确定」继续")
         end

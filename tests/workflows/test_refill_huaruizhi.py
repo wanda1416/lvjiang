@@ -3,6 +3,7 @@
 import pytest
 
 from lvjiang.workflows.builtins._registry import _FUNCTION_REGISTRY
+from lvjiang.workflows.engine.signals import _ReturnSignal
 from lvjiang.workflows.grammar import parse_file, parse_text
 from lvjiang.workflows.metadata import parse_metadata_file
 from tests._wf_paths import wf_path
@@ -60,3 +61,55 @@ def test_batch_check_falls_back_to_success_when_profile_declare_fails() -> None:
     )
 
     assert result["status"] == "success"
+
+
+def test_no_box_returns_skipped_instead_of_failed() -> None:
+    """背包前两行无礼盒且已安全退回主页时，返回 skipped 避免触发调度重建会话。"""
+    program = parse_file(_WORKFLOW)
+    engine = make_engine()
+    engine._procs = dict(program.procs)
+    engine._procs.update(parse_file(wf_path("subcall/result_records")).procs)
+    engine._procs.update(
+        parse_text(
+            "def declare_profiles($keys)\nreturn 0\nend\n"
+            "def read_huaruizhi_week($last)\nreturn 2693\nend\n"
+            "def open_all_boxes()\nreturn -1\nend\n"
+            "def nav_back_to_main()\nreturn 0\nend\n"
+        ).procs
+    )
+
+    with pytest.raises(_ReturnSignal) as returned:
+        engine._exec_body(program.body)
+
+    assert returned.value.value["status"] == "skipped"
+    record = engine.output["refill_huaruizhi"]
+    assert record["status"] == "skipped"
+    assert record["items"]["huaruizhi_box"]["records"][0]["status"] == "not_found"
+
+
+def test_insufficient_boxes_returns_skipped_instead_of_failed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """礼盒全部开完仍未满 4000 时，返回 skipped 而非 failed。"""
+    program = parse_file(_WORKFLOW)
+    engine = make_engine()
+    engine._procs = dict(program.procs)
+    engine._procs.update(parse_file(wf_path("subcall/result_records")).procs)
+    readings = iter([2693, 3500])
+    monkeypatch.setitem(_FUNCTION_REGISTRY, "_next_week", lambda: next(readings))
+    engine._procs.update(
+        parse_text(
+            "def declare_profiles($keys)\nreturn 0\nend\n"
+            "def read_huaruizhi_week($last)\neval $v = _next_week()\nreturn $v\nend\n"
+            "def open_all_boxes()\nreturn 1\nend\n"
+            "def nav_back_to_main()\nreturn 0\nend\n"
+        ).procs
+    )
+
+    with pytest.raises(_ReturnSignal) as returned:
+        engine._exec_body(program.body)
+
+    assert returned.value.value["status"] == "skipped"
+    record = engine.output["refill_huaruizhi"]
+    assert record["status"] == "skipped"
+    assert record["items"]["huaruizhi_box"]["records"][0]["status"] == "insufficient"

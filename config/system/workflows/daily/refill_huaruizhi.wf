@@ -77,9 +77,10 @@ end
 call $opened = open_all_boxes()
 call nav_back_to_main()
 if $opened < 0
-    call record_finish("failed", "背包前两行没有可打开的「花蕊织·礼盒」")
-    log error "补足花蕊织：本周 " + $week_before + "/4000，但没有可打开的礼盒"
-    return {"status": "failed", "message": "背包前两行没有可打开的「花蕊织·礼盒」，本周仍为 " + $week_before + "/4000"}
+    call record_item("huaruizhi_box", "花蕊织·礼盒", "not_found", "背包前两行没有可打开的礼盒", {"observed_value": $week_before, "total": 4000})
+    call record_finish("skipped", "背包前两行没有可打开的「花蕊织·礼盒」")
+    log warn "补足花蕊织：本周 " + $week_before + "/4000，但没有可打开的礼盒，跳过"
+    return {"status": "skipped", "message": "背包前两行没有可打开的「花蕊织·礼盒」，本周仍为 " + $week_before + "/4000"}
 end
 
 # ─── 复核：再读一次进度，满 4000 才算补足 ────────────────────────────
@@ -98,9 +99,9 @@ if $week_after >= 4000
 end
 
 call record_item("huaruizhi_box", "花蕊织·礼盒", "insufficient", "礼盒已开完仍未到 4000", {"old_value": $week_before, "observed_value": $week_after, "total": 4000})
-call record_finish("failed", "礼盒不足，开箱后仅 " + $week_after + "/4000")
-log warn "补足花蕊织：礼盒已全部打开，本周仍只有 " + $week_after + "/4000"
-return {"status": "failed", "message": "礼盒不足：开箱后本周花蕊织为 " + $week_after + "/4000"}
+call record_finish("skipped", "礼盒不足，开箱后仅 " + $week_after + "/4000")
+log warn "补足花蕊织：礼盒已全部打开，本周仍只有 " + $week_after + "/4000，跳过"
+return {"status": "skipped", "message": "礼盒不足：开箱后本周花蕊织为 " + $week_after + "/4000"}
 
 # ─── read_huaruizhi_week ──────────────────────────────────
 # 进 不肝 → 花蕊织 读「每周获得 x/4000」，写回 profile 并返回读数。

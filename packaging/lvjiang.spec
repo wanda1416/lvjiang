@@ -72,7 +72,7 @@ from lvjiang.runtime.plugins.deps import (  # noqa: E402
     BUNDLED_DISTS_FILENAME as _BUNDLED_DISTS_FILENAME,
     collect_runtime_host_distributions as _collect_runtime_host_distributions,
 )
-_work_dir = Path(WORKPATH)
+_work_dir = Path(workpath)
 _work_dir.mkdir(parents=True, exist_ok=True)
 _bundled_dists_file = _work_dir / _BUNDLED_DISTS_FILENAME
 _bundled_dists_file.write_text(

@@ -4,21 +4,30 @@
 #%     label: 直接停止应用
 #%     type: bool
 #%     default: false
+#%   - name: stop_app_timeout
+#%     label: 停止等待时间（秒）
+#%     require: $stop_app
+#%     type: number
+#%     default: 15
+#%     min: 0
+#%     max: 120
 
 # 批量条目收尾：一个用户的全部任务跑完后由调度器调用，把现场收回公共初始页。
 # 默认退出当前角色回到登录页；对业务已转到服务端运行、不再需要客户端的任务，
 # 可选择直接停止应用。
 #
 # 参数：
-#   stop_app — true=直接停止应用并把 page_state 记为 0；false=走 exit_to_login 回登录页
+#   stop_app         — true=直接停止应用并把 page_state 记为 0；false=走 exit_to_login 回登录页
+#   stop_app_timeout — 直接停止应用时等待进程退出的超时秒数（仅 stop_app=true 时生效，PC 端设 0 可直接强杀）
 # 前置：该用户的任务已执行完，客户端仍在运行。
 # 后置：已在登录页（stop_app=false）或应用已停止（stop_app=true），角色字段已清空。
 # 返回：{"status": "success", "message": "", "state": $batch_state}
 
 import "subcall/login.wf"
 
+default $stop_app_timeout = 15
 if $stop_app
-    app stop "yyslscn" timeout 15
+    app stop "yyslscn" timeout $stop_app_timeout
     eval $batch_state.page_state = 0
 else
     if has_key($batch_state, "page_state") and $batch_state.page_state == 1

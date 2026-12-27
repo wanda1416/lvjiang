@@ -130,7 +130,12 @@ def _run_prepare(device: _Device, *, restart_app: bool) -> dict:
     raise AssertionError("条目准备必须返回批量生命周期协议字典")
 
 
-def _run_finish(device: _Device, *, stop_app: bool) -> dict:
+def _run_finish(
+    device: _Device,
+    *,
+    stop_app: bool,
+    stop_app_timeout: float | None = None,
+) -> dict:
     """执行 finish_item.wf，用桩记录默认退出分支。"""
     program = parse_text(_FINISH.read_text(encoding="utf-8"))
     engine = make_engine(
@@ -143,6 +148,8 @@ def _run_finish(device: _Device, *, stop_app: bool) -> dict:
     engine._procs["exit_to_login"] = parse_text(
         _STUB_EXIT_TO_LOGIN).procs["exit_to_login"]
     engine.variables = {"batch_state": {}, "stop_app": stop_app}
+    if stop_app_timeout is not None:
+        engine.variables["stop_app_timeout"] = stop_app_timeout
     try:
         engine._exec_body(program.body)
     except _ReturnSignal as signal:
@@ -219,10 +226,11 @@ def test_finish_item_defaults_to_exit_to_login():
 
 def test_finish_item_can_stop_app_instead_of_exiting():
     device = _Device(app_running=True)
-    result = _run_finish(device, stop_app=True)
+    result = _run_finish(device, stop_app=True, stop_app_timeout=3)
 
     assert ("mark_exit",) not in device.calls
     assert device.names() == ["app_stop"]
+    assert ("app_stop", "yyslscn", 3) in device.calls
     assert result["state"]["page_state"] == 0
     assert result["state"]["role"] == ""
 

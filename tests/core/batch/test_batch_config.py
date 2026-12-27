@@ -162,11 +162,15 @@ def test_lifecycle_parameter_definitions_reads_workflow_metadata():
     ]
     # 只钉结构，不钉文案：标签是会被反复润色的展示文字，钉死它只会在改措辞
     # 时误报，却拦不住"没读到 wf 的参数声明"这个真正的回归。
-    stop_app = definitions["finish_item"]
-    assert [item["name"] for item in stop_app] == ["stop_app"]
-    assert stop_app[0]["type"] == "bool"
-    assert stop_app[0]["default"] is False
-    assert stop_app[0]["label"]
+    finish_params = definitions["finish_item"]
+    assert [item["name"] for item in finish_params] == ["stop_app", "stop_app_timeout"]
+    assert finish_params[0]["type"] == "bool"
+    assert finish_params[0]["default"] is False
+    assert finish_params[0]["label"]
+    assert finish_params[1]["type"] == "number"
+    assert finish_params[1]["default"] == 15
+    assert finish_params[1]["require"] == "$stop_app"
+    assert finish_params[1]["label"]
 def test_v2_does_not_interpret_v1_selection_fields(monkeypatch):
     messages = []
     monkeypatch.setattr("lvjiang.runtime.batch.config.logger.warning", messages.append)

@@ -5,9 +5,12 @@ import tempfile
 from pathlib import Path
 
 from loguru import logger
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QRect, QRectF, QSize, Qt
+from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PyQt6.QtWidgets import (
+    QAbstractItemView,
     QDialog,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -16,6 +19,9 @@ from PyQt6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QSplitter,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
     QTextBrowser,
     QVBoxLayout,
     QWidget,
@@ -32,6 +38,7 @@ from ...runtime.task_diagnostics_bundle import (
 from ...runtime.task_diagnostics_dump import default_diagnostics_dump_root
 from ..async_ops import AsyncTaskScope
 from ..widgets.button_styles import apply_button_style, apply_compact_button_style
+from ..widgets.theme import current_tokens
 from .diagnostic_picker import DiagnosticBundlePickerDialog
 
 STATUS_LABELS = {
@@ -41,6 +48,131 @@ STATUS_LABELS = {
     "fixed": "已处理",
     "declined": "已关闭",
 }
+
+
+class _FeedbackListDelegate(QStyledItemDelegate):
+    """「我的反馈」左侧列表的双行圆角卡片委托。"""
+
+    _CARD_HEIGHT = 62
+    _META_ROLE = Qt.ItemDataRole.UserRole + 1
+
+    def sizeHint(self, option: QStyleOptionViewItem, index) -> QSize:  # noqa: N802
+        return QSize(0, self._CARD_HEIGHT)
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:  # noqa: N802
+        meta = index.data(self._META_ROLE)
+        if not isinstance(meta, dict):
+            super().paint(painter, option, index)
+            return
+
+        t = current_tokens()
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
+
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+        card = QRectF(option.rect.adjusted(2, 2, -2, -2))
+        if selected:
+            fill = QColor(t.accent)
+            fill.setAlpha(28 if not t.is_dark else 48)
+            border_color = QColor(t.accent)
+            border_width = 1.5
+        elif hovered:
+            fill = QColor(t.surface_hover)
+            border_color = QColor(t.border_strong)
+            border_width = 1.0
+        else:
+            fill = QColor(t.surface)
+            border_color = QColor(t.border)
+            border_color.setAlpha(140)
+            border_width = 1.0
+
+        painter.setPen(QPen(border_color, border_width))
+        painter.setBrush(fill)
+        painter.drawRoundedRect(card, 6.0, 6.0)
+
+        inner = option.rect.adjusted(12, 9, -12, -9)
+        top_h = 22
+        bot_h = 19
+
+        # 第一行右侧：未读徽章
+        unread_n = int(meta.get("unread") or 0)
+        right_edge = inner.right()
+        if unread_n > 0:
+            badge_text = tr("{n} 未读").format(n=unread_n)
+            badge_font = QFont(option.font)
+            badge_font.setPointSizeF(8.0)
+            badge_fm = QFontMetrics(badge_font)
+            badge_w = badge_fm.horizontalAdvance(badge_text) + 12
+            badge_rect = QRectF(right_edge - badge_w, inner.top() + 2, badge_w, 18)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(t.danger_surface))
+            painter.drawRoundedRect(badge_rect, 9.0, 9.0)
+            painter.setFont(badge_font)
+            painter.setPen(QColor(t.danger))
+            painter.drawText(badge_rect, int(Qt.AlignmentFlag.AlignCenter), badge_text)
+            right_edge = badge_rect.left() - 8
+
+        # 第一行左侧：反馈标题
+        title_text = str(meta.get("title") or meta.get("id") or "")
+        title_font = QFont(option.font)
+        title_font.setPointSizeF(9.5)
+        title_font.setWeight(
+            QFont.Weight.DemiBold if (selected or unread_n > 0) else QFont.Weight.Normal
+        )
+        title_fm = QFontMetrics(title_font)
+        max_title_w = max(40, right_edge - inner.left())
+        elided_title = title_fm.elidedText(
+            title_text, Qt.TextElideMode.ElideRight, max_title_w
+        )
+        painter.setFont(title_font)
+        painter.setPen(QColor(t.text))
+        painter.drawText(
+            QRect(inner.left(), inner.top(), max_title_w, top_h),
+            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+            elided_title,
+        )
+
+        # 第二行右侧：状态胶囊
+        status_text = str(meta.get("status") or "")
+        status_key = str(meta.get("status_key") or "")
+        bot_right = inner.right()
+        if status_text:
+            st_font = QFont(option.font)
+            st_font.setPointSizeF(8.0)
+            st_fm = QFontMetrics(st_font)
+            st_w = st_fm.horizontalAdvance(status_text) + 12
+            st_rect = QRectF(bot_right - st_w, inner.bottom() - bot_h + 1, st_w, 18)
+            if status_key in ("resolved", "closed"):
+                bg, fg = t.success_surface, t.success
+            elif status_key in ("in_progress", "triaged", "replied"):
+                bg, fg = t.info_surface, t.info
+            else:
+                bg, fg = t.surface_alt, t.text_muted
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(bg))
+            painter.drawRoundedRect(st_rect, 4.0, 4.0)
+            painter.setFont(st_font)
+            painter.setPen(QColor(fg))
+            painter.drawText(st_rect, int(Qt.AlignmentFlag.AlignCenter), status_text)
+            bot_right = st_rect.left() - 8
+
+        # 第二行左侧：工单 ID
+        fid_text = str(meta.get("id") or "")
+        id_font = QFont(option.font)
+        id_font.setPointSizeF(8.5)
+        id_fm = QFontMetrics(id_font)
+        max_id_w = max(40, bot_right - inner.left())
+        elided_id = id_fm.elidedText(fid_text, Qt.TextElideMode.ElideRight, max_id_w)
+        painter.setFont(id_font)
+        painter.setPen(QColor(t.text_muted))
+        painter.drawText(
+            QRect(inner.left(), inner.bottom() - bot_h, max_id_w, bot_h),
+            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+            elided_id,
+        )
+        painter.restore()
 
 
 class MyFeedbackDialog(QDialog):
@@ -97,6 +229,19 @@ class MyFeedbackDialog(QDialog):
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         self._list = QListWidget()
+        self._list.setItemDelegate(_FeedbackListDelegate(self._list))
+        self._list.setFrameShape(QFrame.Shape.NoFrame)
+        self._list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._list.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self._list.setMouseTracking(True)
+        self._list.setSpacing(2)
+        self._list.setMinimumWidth(260)
+        self._list.setStyleSheet(
+            "QListWidget { background: transparent; border: none; outline: none; }"
+            "QListWidget::item { background: transparent; border: none; padding: 0px; }"
+            "QListWidget::item:selected { background: transparent; }"
+            "QListWidget::item:hover { background: transparent; }"
+        )
         self._list.currentItemChanged.connect(self._on_select)
         splitter.addWidget(self._list)
 
@@ -229,8 +374,22 @@ class MyFeedbackDialog(QDialog):
             fid = str(item.get("id") or "")
             unread_n = int(item.get("unread_replies") or unread_map.get(fid) or 0)
             self._unread_by_id[fid] = max(0, unread_n)
+            status_key = str(item.get("status") or "")
+            status_text = tr(STATUS_LABELS.get(status_key, status_key))
+            title_text = str(item.get("title") or "")
             entry = QListWidgetItem(self._format_list_label(item, unread_n))
             entry.setData(Qt.ItemDataRole.UserRole, fid)
+            entry.setData(
+                _FeedbackListDelegate._META_ROLE,
+                {
+                    "id": fid,
+                    "title": title_text,
+                    "status": status_text,
+                    "status_key": status_key,
+                    "unread": unread_n,
+                },
+            )
+            entry.setToolTip(f"{fid}  {title_text}\n{status_text}")
             self._list.addItem(entry)
             if fid == focus:
                 focus_row = index

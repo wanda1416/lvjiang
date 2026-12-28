@@ -39,6 +39,7 @@ from ..runtime.task_diagnostics_dump import (
     frame_identity,
     parse_frame_metadata,
 )
+from .simulation_panel import SimulationPanel
 from .widgets.button_styles import (
     apply_compact_button_style,
     apply_dialog_button_box_style,
@@ -223,24 +224,6 @@ class TaskDiagnosticsDialog(QDialog):
         apply_compact_button_style(self.btn_attach_feedback, variant="neutral")
         dump_row.addWidget(self.btn_attach_feedback)
         dump_group_layout.addLayout(dump_row)
-
-        sim_row = QHBoxLayout()
-        sim_row.setSpacing(8)
-        self.sim_record_check = QCheckBox(
-            tr("录制离线仿真包（无损 PNG + 上下文，用于离线 CI 回放）")
-        )
-        self.sim_record_check.setChecked(diagnostics.sim_record_enabled)
-        self.sim_record_check.setToolTip(
-            tr(
-                "勾选后，单任务执行时通过 FullTaskRecorder 落盘无损 PNG、动作流与上下文到 "
-                "logs/sim_recordings/，可直接用于离线仿真编译与回放。"
-            )
-        )
-        sim_row.addWidget(self.sim_record_check, 1)
-        self.btn_open_sim_dir = QPushButton(tr("打开仿真目录"))
-        apply_compact_button_style(self.btn_open_sim_dir, variant="neutral")
-        sim_row.addWidget(self.btn_open_sim_dir)
-        dump_group_layout.addLayout(sim_row)
         debug_layout.addWidget(dump_group)
 
         # ── 运行摘要与当前帧元信息 ──
@@ -320,9 +303,15 @@ class TaskDiagnosticsDialog(QDialog):
         debug_layout.addLayout(nav_row)
 
         self.tabs.addTab(debug, tr("诊断调试"))
-        self.tabs.addTab(
-            QWidget(), tr("模拟运行")
-        )  # Deliberately blank until a real GUI exists.
+        self.simulation_panel = SimulationPanel(diagnostics, self)
+        self.tabs.addTab(self.simulation_panel, tr("模拟运行"))
+        self.tabs.currentChanged.connect(
+            lambda idx: (
+                self.simulation_panel.refresh_sources()
+                if self.tabs.widget(idx) is self.simulation_panel
+                else None
+            )
+        )
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         apply_dialog_button_box_style(buttons)
@@ -349,8 +338,6 @@ class TaskDiagnosticsDialog(QDialog):
         self.btn_attach_feedback.clicked.connect(self._attach_to_existing_feedback)
         self.btn_clear_cache.clicked.connect(self._clear_cache)
         self.btn_open_dump_dir.clicked.connect(self._open_dump_dir)
-        self.sim_record_check.toggled.connect(self._diagnostics.set_sim_record_enabled)
-        self.btn_open_sim_dir.clicked.connect(self._open_sim_dir)
         self.btn_return_latest.clicked.connect(self._jump_last)
         self.btn_first.clicked.connect(self._jump_first)
         self.btn_prev.clicked.connect(self._step_prev)
@@ -661,11 +648,6 @@ class TaskDiagnosticsDialog(QDialog):
         target = self._preferred_session_dir()
         if target is not None and target.exists():
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(target)))
-
-    def _open_sim_dir(self) -> None:
-        target = constants.PROJECT_ROOT / "logs" / "sim_recordings"
-        target.mkdir(parents=True, exist_ok=True)
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(target)))
     # ─── 轮播与临时区刷新 ─────────────────────────────────
 
     def refresh_frames(self) -> None:

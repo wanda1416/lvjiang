@@ -86,6 +86,9 @@ class Scenario:
             "params",
             "limits",
             "expected_return",
+            "expectations",
+            "ui_script",
+            "profile_snapshot",
             "evidence",
         }
         if set(spec) - allowed:
@@ -114,8 +117,17 @@ class Scenario:
             "session",
             "attributes",
             "unattended",
+            "start_wall_time",
+            "rng_seed",
         }:
             raise SimulationError("unsupported_environment")
+        if "start_wall_time" in environment:
+            number(environment["start_wall_time"], minimum=0)
+        if "rng_seed" in environment and (
+            isinstance(environment["rng_seed"], bool)
+            or not isinstance(environment["rng_seed"], int)
+        ):
+            raise SimulationError("invalid_environment_type")
         if any(
             not isinstance(environment.get(key, {}), dict)
             for key in ("delay_params", "session", "attributes")
@@ -268,6 +280,45 @@ class Scenario:
         n = limits.get("events", 10_000)
         if type(n) is not int or not 1 <= n <= 1_000_000:
             raise SimulationError("invalid_event_budget")
+        if "expectations" in spec:
+            exp = spec["expectations"]
+            if not isinstance(exp, dict) or set(exp) - {"must_visit", "forbid"}:
+                raise SimulationError("invalid_expectations")
+            for key in ("must_visit", "forbid"):
+                val = exp.get(key, [])
+                if not isinstance(val, list) or any(
+                    not isinstance(item, str) or item not in states for item in val
+                ):
+                    raise SimulationError("invalid_expectations", key)
+        if "ui_script" in spec:
+            ui_script = spec["ui_script"]
+            if not isinstance(ui_script, dict) or set(ui_script) - {"responses"}:
+                raise SimulationError("invalid_ui_script")
+            responses = ui_script.get("responses", [])
+            if not isinstance(responses, list):
+                raise SimulationError("invalid_ui_script")
+            for item in responses:
+                if (
+                    not isinstance(item, dict)
+                    or set(item) - {"kind", "value", "message_contains"}
+                    or item.get("kind") not in {"confirm", "input", "choose", "pause"}
+                    or "value" not in item
+                ):
+                    raise SimulationError("invalid_ui_script")
+                if "message_contains" in item and not isinstance(
+                    item["message_contains"], str
+                ):
+                    raise SimulationError("invalid_ui_script")
+        if "profile_snapshot" in spec:
+            snap = spec["profile_snapshot"]
+            if not isinstance(snap, dict) or set(snap) - {
+                "values",
+                "locked",
+                "caps",
+                "models",
+                "history_aggregates",
+            }:
+                raise SimulationError("invalid_profile_snapshot")
         return cls(
             root=root,
             spec=spec,
@@ -286,7 +337,12 @@ class SimulatedDevice:
         self.scenario = scenario
         self.state = scenario.spec["start"]
         self.time = self.entered = 0.0
+        self.start_wall_time = float(
+            scenario.spec.get("environment", {}).get("start_wall_time", 0.0)
+        )
         self.events = 0
+        self.cached_ocr_hits = 0
+        self.tolerated_mismatches = 0
         self.visited_states = {self.state}
         self.visited_edges: set[int] = set()
         self.failure: SimulationError | None = None
@@ -344,6 +400,9 @@ class SimulatedDevice:
 
     def monotonic(self) -> float:
         return self.time
+
+    def wall_time(self) -> float:
+        return self.start_wall_time + self.time
 
     def sleep(self, seconds: float) -> None:
         seconds = number(seconds)
@@ -533,3 +592,12 @@ class SimulatedDevice:
             self.fail("stopped")
         if self.state not in self.scenario.spec["terminal"]:
             self.fail("nonterminal_state", self.state)
+        expectations = self.scenario.spec.get("expectations", {})
+        must_visit = expectations.get("must_visit", [])
+        missing = [s for s in must_visit if s not in self.visited_states]
+        if missing:
+            self.fail("expectation_failed", f"missing must_visit states: {missing}")
+        forbid = expectations.get("forbid", [])
+        hit = [s for s in forbid if s in self.visited_states]
+        if hit:
+            self.fail("expectation_failed", f"visited forbidden states: {hit}")

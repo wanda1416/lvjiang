@@ -108,8 +108,9 @@ def _notify(_engine=None, message: str = "", *args) -> str:
         eval notify("步骤完成")
     """
     text = _build_text(message, args)
-    # 1. 弹窗通知（5 秒自动关闭）
-    native_notify(text)
+    # 1. 弹窗通知（5 秒自动关闭）；离线仿真可显式抑制原生弹窗
+    if not getattr(_engine, "_suppress_native_notify", False):
+        native_notify(text)
     # 2. 写入告警面板（持久化到 session.json）
     if _engine is not None and getattr(_engine, '_ui_callback', None) is not None:
         _engine._ui_callback("notify", message=text)

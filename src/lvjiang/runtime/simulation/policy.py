@@ -59,6 +59,35 @@ PURE_FUNCTIONS = frozenset(
         "values",
     ]
 )
+UI_FUNCTIONS = frozenset(
+    {
+        "confirm",
+        "input",
+        "choose",
+        "pause",
+        "notify",
+    }
+)
+TIME_FUNCTIONS = frozenset(
+    {
+        "clock",
+        "datetime",
+    }
+)
+PROFILE_FUNCTIONS = frozenset(
+    {
+        "profile_get",
+        "profile_locked",
+        "profile_set",
+        "profile_observe",
+        "profile_inc",
+        "profile_model",
+        "profile_declare",
+        "profile_all",
+        "profile_cap",
+        "profile_history_aggregate",
+    }
+)
 UNSUPPORTED_NODES = frozenset(
     {
         "AndroidAppAction",

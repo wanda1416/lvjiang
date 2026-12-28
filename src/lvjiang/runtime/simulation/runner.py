@@ -104,6 +104,7 @@ def _preflight(
     *,
     run_env: str = "",
     require_environment: bool = False,
+    allow_profile: bool = False,
 ) -> None:
     from ...workflows.analysis.workflow_references import (
         _static_env_condition,
@@ -111,8 +112,21 @@ def _preflight(
     )
     from ...workflows.grammar.ast_nodes import CallProc, Eval, FuncCall, If, Recognize
     from ...workflows.grammar.parser import parse_file
-    from .policy import PURE_FUNCTIONS, UNSUPPORTED_NODES
+    from .policy import (
+        PROFILE_FUNCTIONS,
+        PURE_FUNCTIONS,
+        TIME_FUNCTIONS,
+        UI_FUNCTIONS,
+        UNSUPPORTED_NODES,
+    )
     from .scenario import SimulationError
+
+    allowed_functions = (
+        PURE_FUNCTIONS
+        | UI_FUNCTIONS
+        | TIME_FUNCTIONS
+        | (PROFILE_FUNCTIONS if allow_profile else frozenset())
+    )
 
     programs = [parse_file(path) for path in (libraries or [])] + [parse_file(workflow)]
     program = programs[-1]
@@ -143,7 +157,7 @@ def _preflight(
             }
             if (
                 isinstance(value, (FuncCall, Eval))
-                and value.func_name not in PURE_FUNCTIONS
+                and value.func_name not in allowed_functions
                 and not internal_eval
             ):
                 raise SimulationError("unsupported_capability", value.func_name)
@@ -197,7 +211,13 @@ def _worker(fixture: Path, directory: Path, *, record: bool = False) -> int:
     os.chdir(runtime)
     _guard(directory, fixture)
     ocr = device = recorder = None
-    report: dict[str, Any] = {"fixture": str(fixture), "status": "failed"}
+    report: dict[str, Any] = {
+        "fixture": str(fixture),
+        "status": "failed",
+        "cached": 0,
+        "tolerated_mismatch": 0,
+        "recording_complete": False,
+    }
     try:
         from loguru import logger
 
@@ -234,8 +254,11 @@ def _worker(fixture: Path, directory: Path, *, record: bool = False) -> int:
             libraries,
             run_env=scenario.spec.get("run_env", ""),
             require_environment=True,
+            allow_profile="profile_snapshot" in scenario.spec,
         )
-        random.seed(0)  # Per-process only; no shared random state between cases.
+        environment = scenario.spec.get("environment", {})
+        rng_seed = int(environment.get("rng_seed", 0))
+        random.seed(rng_seed)  # Per-process only; no shared random state between cases.
         ocr = OCREngine(
             rapidocr_options={"intra_op_num_threads": 1, "inter_op_num_threads": 1}
         )
@@ -269,6 +292,13 @@ def _worker(fixture: Path, directory: Path, *, record: bool = False) -> int:
                 capture = recorder.wrap_capture(device)
                 input_ctrl = recorder.wrap_input(device, capture)
                 observer = recorder.observer("e1", capture=capture)
+            profile_port = None
+            if "profile_snapshot" in scenario.spec:
+                from .profile_port import ReplayProfilePort
+
+                profile_port = ReplayProfilePort.from_snapshot(
+                    scenario.spec["profile_snapshot"]
+                )
             engine = WorkflowEngine(
                 capture=capture,
                 input_ctrl=input_ctrl,
@@ -284,11 +314,15 @@ def _worker(fixture: Path, directory: Path, *, record: bool = False) -> int:
                 run_env=scenario.spec.get("run_env", ""),
                 unattended=True,
                 stop_check=lambda: device.stopped,
+                profile_port=profile_port,
+                rng=random.Random(rng_seed),
             )
+            engine._suppress_native_notify = True
             engine.users_dir = runtime / "config" / "session" / "users"
-            environment = scenario.spec.get("environment", {})
             engine._delay_params = environment.get("delay_params", {})
             engine.session = environment.get("session", {})
+            if isinstance(engine.session, dict) and engine.session.get("username"):
+                engine.run_username = str(engine.session["username"])
 
             assert device is not None
             sim_device = device
@@ -317,12 +351,58 @@ def _worker(fixture: Path, directory: Path, *, record: bool = False) -> int:
                 }
             )
             engine.unattended = environment.get("unattended", True)
-            engine.statement_hook = lambda line, _variables: device.event(
-                "statement", line=line
+            current_line = [0]
+
+            def _on_statement(line: int, _variables: Any) -> None:
+                current_line[0] = line
+                sim_device.event("statement", line=line)
+
+            engine.statement_hook = _on_statement
+
+            ui_responses = list(
+                scenario.spec.get("ui_script", {}).get("responses", [])
             )
-            engine._ui_callback = lambda *_a, **_k: device.fail(
-                "unsupported_interaction"
-            )
+
+            def _sim_ui_callback(kind: str, **kwargs: Any) -> Any:
+                msg = str(kwargs.get("message") or kwargs.get("prompt") or "")
+                if kind in {"notify", "app_event"}:
+                    sim_device.event(
+                        "ui_bypass",
+                        ui_kind=kind,
+                        line=current_line[0],
+                        message=msg[:200],
+                    )
+                    return None
+                for idx, entry in enumerate(ui_responses):
+                    if entry["kind"] != kind:
+                        continue
+                    needle = entry.get("message_contains")
+                    if needle is not None and needle not in msg:
+                        continue
+                    consumed = ui_responses.pop(idx)
+                    sim_device.event(
+                        "ui_response",
+                        ui_kind=kind,
+                        line=current_line[0],
+                        message=msg[:200],
+                    )
+                    return consumed["value"]
+                if kind == "pause" and engine.unattended:
+                    sim_device.event(
+                        "unattended_pause",
+                        line=current_line[0],
+                        message=msg[:200],
+                    )
+                    sim_device.fail(
+                        "unattended_pause",
+                        f"kind=pause line={current_line[0]} message={msg}",
+                    )
+                sim_device.fail(
+                    "unsupported_interaction",
+                    f"unattended={engine.unattended} kind={kind} line={current_line[0]} message={msg}",
+                )
+
+            engine._ui_callback = _sim_ui_callback
             output = engine.execute(
                 execution_path, initial_variables=scenario.spec.get("params", {})
             )
@@ -347,6 +427,8 @@ def _worker(fixture: Path, directory: Path, *, record: bool = False) -> int:
                 visited_states=sorted(device.visited_states),
                 visited_edges=sorted(device.visited_edges),
                 declared_edges=len(scenario.spec["edges"]),
+                cached=device.cached_ocr_hits,
+                tolerated_mismatch=device.tolerated_mismatches,
                 coverage_scope="declared_fixture_only",
             )
     except Exception as exc:
@@ -363,6 +445,8 @@ def _worker(fixture: Path, directory: Path, *, record: bool = False) -> int:
                 final_state=device.state,
                 virtual_seconds=device.time,
                 events=device.events,
+                cached=device.cached_ocr_hits,
+                tolerated_mismatch=device.tolerated_mismatches,
             )
     finally:
         if recorder is not None:

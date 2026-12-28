@@ -89,6 +89,7 @@ class Scenario:
             "expectations",
             "ui_script",
             "profile_snapshot",
+            "mismatch_policy",
             "evidence",
         }
         if set(spec) - allowed:
@@ -212,16 +213,29 @@ class Scenario:
                 raise SimulationError("invalid_edge_window")
             match = edge.get("match", {})
             keys = {
-                "click": {"box", "button", "hold"},
-                "drag": {"from_box", "to_box", "duration", "hold"},
-                "move": {"box", "duration"},
-                "scroll": {"box", "direction", "amount", "interval"},
+                "click": {"box", "button", "hold", "tolerance"},
+                "drag": {"from_box", "to_box", "duration", "hold", "tolerance"},
+                "move": {"box", "duration", "tolerance"},
+                "scroll": {
+                    "box",
+                    "direction",
+                    "amount",
+                    "interval",
+                    "tolerance",
+                    "match_direction_only",
+                },
                 "key_down": {"key"},
                 "key_up": {"key"},
                 "mouse_button": {"button", "pressed"},
             }[edge["action"]]
             if not isinstance(match, dict) or set(match) - keys:
                 raise SimulationError("unsupported_match_fields")
+            if "tolerance" in match:
+                tol = number(match["tolerance"], minimum=0)
+                if tol > 0.5:
+                    raise SimulationError("invalid_tolerance")
+            if "match_direction_only" in match and type(match["match_direction_only"]) is not bool:
+                raise SimulationError("invalid_match_direction_only")
             required = {
                 "click": {"box", "button"},
                 "drag": {"from_box", "to_box"},
@@ -275,11 +289,16 @@ class Scenario:
                         or d >= sizes[edge["source"]][1]
                     ):
                         raise SimulationError("invalid_action_box")
+        if "mismatch_policy" in spec and spec["mismatch_policy"] not in {"fail", "stay"}:
+            raise SimulationError("invalid_mismatch_policy")
         limits = spec.get("limits", {})
         number(limits.get("virtual_seconds", 300), minimum=0.001)
         n = limits.get("events", 10_000)
         if type(n) is not int or not 1 <= n <= 1_000_000:
             raise SimulationError("invalid_event_budget")
+        max_tol = limits.get("max_tolerated_mismatches", 10)
+        if type(max_tol) is not int or not 0 <= max_tol <= 10_000:
+            raise SimulationError("invalid_tolerated_mismatch_budget")
         if "expectations" in spec:
             exp = spec["expectations"]
             if not isinstance(exp, dict) or set(exp) - {"must_visit", "forbid"}:
@@ -343,6 +362,7 @@ class SimulatedDevice:
         self.events = 0
         self.cached_ocr_hits = 0
         self.tolerated_mismatches = 0
+        self.last_mismatch: dict[str, Any] | None = None
         self.visited_states = {self.state}
         self.visited_edges: set[int] = set()
         self.failure: SimulationError | None = None
@@ -433,14 +453,29 @@ class SimulatedDevice:
         self.visited_states.add(self.state)
 
     @staticmethod
-    def _matches(match: dict, args: dict) -> bool:
+    def _matches(
+        match: dict,
+        args: dict,
+        *,
+        size: tuple[int, int] = (1, 1),
+        allow_tolerance: bool = False,
+    ) -> bool:
+        tol = float(match.get("tolerance", 0.0)) if allow_tolerance else 0.0
+        pad_x = tol * size[0]
+        pad_y = tol * size[1]
+        dir_only = bool(match.get("match_direction_only", False)) and allow_tolerance
         for key, value in match.items():
+            if key in {"tolerance", "match_direction_only"}:
+                continue
+            if dir_only and key in {"box", "amount", "interval"}:
+                continue
             if key in {"box", "from_box", "to_box"}:
                 xy = args.get(
                     {"box": "xy", "from_box": "from_xy", "to_box": "to_xy"}[key]
                 )
                 if xy is None or not (
-                    value[0] <= xy[0] <= value[2] and value[1] <= xy[1] <= value[3]
+                    value[0] - pad_x <= xy[0] <= value[2] + pad_x
+                    and value[1] - pad_y <= xy[1] <= value[3] + pad_y
                 ):
                     return False
             elif key in {"duration", "hold", "interval"} and isinstance(value, list):
@@ -450,7 +485,7 @@ class SimulatedDevice:
                 return False
         return True
 
-    def _match_edge(self, action: str, **args: Any) -> dict:
+    def _match_edge(self, action: str, **args: Any) -> dict | None:
         duration_keys = {
             "click": ("hold",),
             "drag": ("duration", "hold"),
@@ -458,7 +493,8 @@ class SimulatedDevice:
             "scroll": ("interval",),
         }.get(action, ())
         elapsed = self.time - self.entered
-        edges = [
+        size = self.scenario.sizes[self.state]
+        in_window = [
             e
             for e in self.scenario.spec["edges"]
             if e["source"] == self.state
@@ -466,20 +502,83 @@ class SimulatedDevice:
             and e.get("min_elapsed", 0) - 1e-12
             <= elapsed
             <= e.get("max_elapsed", 1e12) + 1e-12
-            and self._matches(
-                {**dict.fromkeys(duration_keys), **e.get("match", {})}, args
+        ]
+        # 优先严格匹配
+        strict_edges = [
+            e
+            for e in in_window
+            if self._matches(
+                {**dict.fromkeys(duration_keys), **e.get("match", {})},
+                args,
+                size=size,
+                allow_tolerance=False,
             )
         ]
-        if len(edges) != 1:
-            self.fail(
-                "ambiguous_transition" if edges else "unsupported_transition", action
+        if len(strict_edges) == 1:
+            return strict_edges[0]
+        if len(strict_edges) > 1:
+            self.last_mismatch = {
+                "state": self.state,
+                "action": action,
+                "args": args,
+                "candidates": [e.get("match", {}) for e in strict_edges],
+            }
+            self.fail("ambiguous_transition", action)
+
+        # 显式开启宽容档（tolerance / match_direction_only）时尝试宽容匹配并记账
+        relaxed_edges = [
+            e
+            for e in in_window
+            if (e.get("match", {}).get("tolerance") or e.get("match", {}).get("match_direction_only"))
+            and self._matches(
+                {**dict.fromkeys(duration_keys), **e.get("match", {})},
+                args,
+                size=size,
+                allow_tolerance=True,
             )
-        return edges[0]
+        ]
+        if len(relaxed_edges) == 1:
+            self.tolerated_mismatches += 1
+            self.event(
+                "tolerated_match",
+                action=action,
+                args=args,
+                match=relaxed_edges[0].get("match", {}),
+            )
+            return relaxed_edges[0]
+
+        # mismatch_policy == "stay"：在重试上限内允许留在当前状态测试自愈路径
+        if self.scenario.spec.get("mismatch_policy") == "stay" and not relaxed_edges:
+            max_tol = int(
+                self.scenario.spec.get("limits", {}).get("max_tolerated_mismatches", 10)
+            )
+            if self.tolerated_mismatches < max_tol:
+                self.tolerated_mismatches += 1
+                self.event(
+                    "tolerated_mismatch_stay",
+                    action=action,
+                    args=args,
+                    count=self.tolerated_mismatches,
+                    limit=max_tol,
+                )
+                return None
+
+        self.last_mismatch = {
+            "state": self.state,
+            "action": action,
+            "args": args,
+            "candidates": [e.get("match", {}) for e in in_window],
+        }
+        self.fail(
+            "ambiguous_transition" if relaxed_edges else "unsupported_transition",
+            action,
+        )
 
     def act(self, action: str, **args: Any) -> None:
         self.event("input", action=action, args=args)
         edge = self._match_edge(action, **args)
-        self._enter(edge)
+        if edge is not None:
+            self._enter(edge)
 
     def _act_with_durations(
         self, action: str, durations: tuple[float | None, ...], **args: Any
@@ -490,9 +589,8 @@ class SimulatedDevice:
         for span in durations:
             if span:
                 self.sleep(span)
-        if self.state == source_state:
+        if edge is not None and self.state == source_state:
             self._enter(edge)
-
     def click_screen(
         self,
         x: int,

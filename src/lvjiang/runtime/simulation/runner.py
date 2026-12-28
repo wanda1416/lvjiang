@@ -190,7 +190,13 @@ def _preflight(
         walk(procs[name])
 
 
-def _worker(fixture: Path, directory: Path, *, record: bool = False) -> int:
+def _worker(
+    fixture: Path,
+    directory: Path,
+    *,
+    record: bool = False,
+    ocr_cache: Path | None = None,
+) -> int:
     # Before importing constants, configuration, OCR, plugins, or engine.
     runtime = directory / "runtime"
     runtime.mkdir()
@@ -209,8 +215,13 @@ def _worker(fixture: Path, directory: Path, *, record: bool = False) -> int:
     os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
     sys.dont_write_bytecode = True
     os.chdir(runtime)
-    _guard(directory, fixture)
-    ocr = device = recorder = None
+    write_extra = (ocr_cache.resolve(),) if ocr_cache is not None else ()
+    _guard(directory, fixture, write_additional=write_extra)
+    ocr: Any = None
+    device = recorder = None
+    scenario = None
+    execution_path: Path | None = None
+    current_line = [0]
     report: dict[str, Any] = {
         "fixture": str(fixture),
         "status": "failed",
@@ -259,11 +270,32 @@ def _worker(fixture: Path, directory: Path, *, record: bool = False) -> int:
         environment = scenario.spec.get("environment", {})
         rng_seed = int(environment.get("rng_seed", 0))
         random.seed(rng_seed)  # Per-process only; no shared random state between cases.
-        ocr = OCREngine(
-            rapidocr_options={"intra_op_num_threads": 1, "inter_op_num_threads": 1}
-        )
         with (directory / "events.jsonl").open("w", encoding="utf-8", newline="\n") as trace:
             device = SimulatedDevice(scenario, trace)
+            ocr_opts = {"intra_op_num_threads": 1, "inter_op_num_threads": 1}
+            if ocr_cache is not None:
+                import hashlib
+
+                from .ocr_cache import CachedOCREngine
+
+                layout_sha = hashlib.sha256(
+                    json.dumps(
+                        scenario.spec.get("layout", {}), sort_keys=True, ensure_ascii=False
+                    ).encode("utf-8")
+                ).hexdigest()
+
+                def _on_cache_hit() -> None:
+                    assert device is not None
+                    device.cached_ocr_hits += 1
+
+                ocr = CachedOCREngine(
+                    ocr_cache,
+                    layout_sha256=layout_sha,
+                    on_hit=_on_cache_hit,
+                    rapidocr_options=ocr_opts,
+                )
+            else:
+                ocr = OCREngine(rapidocr_options=ocr_opts)
             capture: Any = device
             input_ctrl: Any = device
             observer = None
@@ -351,7 +383,6 @@ def _worker(fixture: Path, directory: Path, *, record: bool = False) -> int:
                 }
             )
             engine.unattended = environment.get("unattended", True)
-            current_line = [0]
 
             def _on_statement(line: int, _variables: Any) -> None:
                 current_line[0] = line
@@ -448,6 +479,29 @@ def _worker(fixture: Path, directory: Path, *, record: bool = False) -> int:
                 cached=device.cached_ocr_hits,
                 tolerated_mismatch=device.tolerated_mismatches,
             )
+            if device.last_mismatch is not None and scenario is not None:
+                try:
+                    from .diff_overlay import render_mismatch_diff
+                    from .scenario import confined
+
+                    entry = scenario.spec["states"][device.state]
+                    diff_path = render_mismatch_diff(
+                        confined(scenario.root, entry["frame"]),
+                        directory / "mismatch_diff.png",
+                        case_name=fixture.name,
+                        state_id=device.state,
+                        workflow_name=(
+                            execution_path.name
+                            if execution_path is not None
+                            else scenario.workflow.name
+                        ),
+                        line=current_line[0],
+                        mismatch=device.last_mismatch,
+                    )
+                    if diff_path is not None:
+                        report["mismatch_diff"] = diff_path.name
+                except Exception:
+                    pass
     finally:
         if recorder is not None:
             recorder.task_status = (
@@ -473,6 +527,7 @@ def run_cases(
     jobs: int = 2,
     timeout: float = 30,
     record: bool = False,
+    ocr_cache: Path | None = None,
 ) -> list[dict]:
     """Each case is a fresh interpreter and root; a watchdog kills hung cases."""
     if (
@@ -488,6 +543,9 @@ def run_cases(
         )
     output = output.resolve()
     output.mkdir(parents=True, exist_ok=True)
+    resolved_cache = ocr_cache.resolve() if ocr_cache is not None else None
+    if resolved_cache is not None:
+        resolved_cache.mkdir(parents=True, exist_ok=True)
 
     def run(item: tuple[int, Path]) -> dict:
         index, fixture = item
@@ -518,6 +576,11 @@ def run_cases(
                         str(fixture),
                         str(directory),
                         *(["--record"] if record else []),
+                        *(
+                            ["--ocr-cache", str(resolved_cache)]
+                            if resolved_cache is not None
+                            else []
+                        ),
                     ],
                     stdout=log,
                     stderr=subprocess.STDOUT,
@@ -568,10 +631,22 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="显式全任务采集；保留原fixture的synthetic/recorded来源",
     )
+    run.add_argument(
+        "--ocr-cache",
+        type=Path,
+        default=None,
+        help="本地加速档 OCR 缓存目录（CI 全量回归请勿开启或传 --no-ocr-cache）",
+    )
+    run.add_argument(
+        "--no-ocr-cache",
+        action="store_true",
+        help="强制关闭 OCR 缓存，执行真推理（CI 门禁默认）",
+    )
     worker = commands.add_parser("_worker", help=argparse.SUPPRESS)
     worker.add_argument("fixture", type=Path)
     worker.add_argument("directory", type=Path)
     worker.add_argument("--record", action="store_true")
+    worker.add_argument("--ocr-cache", type=Path, default=None)
     demo = commands.add_parser("demo")
     demo.add_argument("directory", type=Path)
     compile_cmd = commands.add_parser("compile")
@@ -647,12 +722,13 @@ def main(argv: list[str] | None = None) -> int:
             runtime, runtime, read_additional=tuple(reads), write_additional=(output,)
         )
         os.chdir(runtime)
-
     if args.command == "_worker":
         return _worker(
-            args.fixture.resolve(), args.directory.resolve(), record=args.record
+            args.fixture.resolve(),
+            args.directory.resolve(),
+            record=args.record,
+            ocr_cache=args.ocr_cache.resolve() if args.ocr_cache else None,
         )
-    if args.command == "demo":
         from .demo import make_demo
 
         make_demo(args.directory)
@@ -703,6 +779,7 @@ def main(argv: list[str] | None = None) -> int:
         jobs=args.jobs,
         timeout=args.timeout,
         record=args.record,
+        ocr_cache=None if args.no_ocr_cache else args.ocr_cache,
     )
     print(json.dumps(results, ensure_ascii=False, indent=2))
     succeeded = all(r["status"] == "passed" for r in results)

@@ -200,6 +200,18 @@ def _worker(
     # Before importing constants, configuration, OCR, plugins, or engine.
     runtime = directory / "runtime"
     runtime.mkdir()
+    # 挂载当前工作树最新静态资产（SUT：app.yaml / ocr.yaml / scenes / layouts / references / templates / yysls）
+    # 到隔离 runtime/config/system；不写回真实工作树，也不锁定旧版静态资产。
+    repo_system = Path(__file__).resolve().parents[4] / "config" / "system"
+    if repo_system.is_dir():
+        import shutil
+
+        shutil.copytree(
+            repo_system,
+            runtime / "config" / "system",
+            ignore=shutil.ignore_patterns("workflows"),
+            dirs_exist_ok=True,
+        )
     for name in (
         "LVJIANG_ROOT",
         "HOME",
@@ -351,7 +363,13 @@ def _worker(
             )
             engine._suppress_native_notify = True
             engine.users_dir = runtime / "config" / "session" / "users"
-            engine._delay_params = environment.get("delay_params", {})
+            from ...core.config import load_app_config, parse_delay_params
+
+            base_delays = parse_delay_params(load_app_config().get("delay_params"))
+            override_delays = environment.get("delay_params")
+            if isinstance(override_delays, dict) and override_delays:
+                base_delays.update(parse_delay_params(override_delays))
+            engine._delay_params = base_delays
             engine.session = environment.get("session", {})
             if isinstance(engine.session, dict) and engine.session.get("username"):
                 engine.run_username = str(engine.session["username"])

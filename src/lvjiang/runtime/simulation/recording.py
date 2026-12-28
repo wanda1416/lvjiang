@@ -570,6 +570,7 @@ def compile_tape(
     current_size: tuple[int, int] = (1, 1)
     current_time_ns: int = 0
     pending_actions: list[tuple[str, dict[str, Any]]] = []
+    run_states: list[str] = []
 
     def _new_auto_state(frame_ref: str, frame_sha: str, size: tuple[int, int], t_ns: int) -> str:
         nonlocal auto_state_idx, current_state, current_frame, current_size, current_time_ns
@@ -601,11 +602,12 @@ def compile_tape(
                 if auto_chain:
                     t_ns = int(event.get("time_ns", 0))
                     if current_state is None:
-                        _new_auto_state(event["frame"], event["sha256"], size, t_ns)
+                        sid = _new_auto_state(event["frame"], event["sha256"], size, t_ns)
+                        run_states = [sid]
                     elif pending_actions:
                         assert current_frame is not None
                         for act_idx, (act_kind, act_match) in enumerate(pending_actions):
-                            src = current_state
+                            sources = run_states if act_idx == 0 else [current_state]
                             if act_idx < len(pending_actions) - 1:
                                 dst = _new_auto_state(
                                     current_frame["frame"],
@@ -617,18 +619,20 @@ def compile_tape(
                                 dst = _new_auto_state(
                                     event["frame"], event["sha256"], size, t_ns
                                 )
-                            edges.append(
-                                {
-                                    "source": src,
-                                    "target": dst,
-                                    "action": act_kind,
-                                    "match": act_match,
-                                }
-                            )
+                            for src in sources:
+                                edges.append(
+                                    {
+                                        "source": src,
+                                        "target": dst,
+                                        "action": act_kind,
+                                        "match": act_match,
+                                    }
+                                )
                         pending_actions.clear()
+                        run_states = [current_state]
                     elif current_frame is not None and event["sha256"] != current_frame["sha256"]:
-                        # 无动作但画面发生变化（如加载过渡）：用最小正虚拟时长触发，
-                        # 避免录制期 OCR/截图墙钟耗时大于虚拟 wait 时长导致回放卡在过渡态。
+                        # 无动作但画面发生变化（如 3D 动态背景或加载过渡）：用最小正虚拟时长串联，
+                        # 同时将新状态并入当前无动作组 run_states，避免无 wait 连续截图时卡在首帧。
                         src = current_state
                         dst = _new_auto_state(event["frame"], event["sha256"], size, t_ns)
                         edges.append(
@@ -639,6 +643,7 @@ def compile_tape(
                                 "after": 0.001,
                             }
                         )
+                        run_states.append(dst)
                     continue
                 if overlay is not None and str(event["event_seq"]) not in selected:
                     continue  # Explicitly omitted, never inferred as a covered state.
@@ -670,26 +675,32 @@ def compile_tape(
                     raise SimulationError("edge_count_budget")
     if auto_chain and pending_actions and current_state is not None and current_frame is not None:
         # 尾部动作后未再截图：复用最后一帧闭合终态
-        for act_kind, act_match in pending_actions:
-            src = current_state
+        for act_idx, (act_kind, act_match) in enumerate(pending_actions):
+            sources = run_states if act_idx == 0 else [current_state]
             dst = _new_auto_state(
                 current_frame["frame"],
                 current_frame["sha256"],
                 current_size,
                 current_time_ns,
             )
-            edges.append(
-                {
-                    "source": src,
-                    "target": dst,
-                    "action": act_kind,
-                    "match": act_match,
-                }
-            )
+            for src in sources:
+                edges.append(
+                    {
+                        "source": src,
+                        "target": dst,
+                        "action": act_kind,
+                        "match": act_match,
+                    }
+                )
         pending_actions.clear()
+        run_states = [current_state]
     if len(edges) > 20_000:
         raise SimulationError("edge_count_budget")
-    resolved_terminal = list(terminal) if terminal else ([current_state] if current_state else [])
+    resolved_terminal = (
+        list(terminal)
+        if terminal
+        else (list(run_states) if run_states else ([current_state] if current_state else []))
+    )
     if sha.hexdigest() != manifest["events_sha256"]:
         raise SimulationError("events_hash_mismatch")
     if total != manifest.get("events") or captures != manifest.get("frames"):

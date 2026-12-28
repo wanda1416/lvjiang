@@ -1,9 +1,12 @@
 """场景选择下拉框 helper - 供编辑弹窗做跨场景迁移、视图归属使用"""
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QRect, QRectF, QSize, Qt
+from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PyQt6.QtWidgets import (
+    QAbstractItemView,
     QComboBox,
     QFormLayout,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -11,6 +14,10 @@ from PyQt6.QtWidgets import (
     QListWidgetItem,
     QMenu,
     QPushButton,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionButton,
+    QStyleOptionViewItem,
     QVBoxLayout,
     QWidget,
 )
@@ -22,6 +29,7 @@ from ...core.scene.definition_models import PointDef, RegionDef
 from ...core.scene.registry import get_registry, get_scene_views, is_view_visible
 from ...i18n import tr, tr_label
 from ..widgets.button_styles import apply_button_style
+from ..widgets.theme import current_tokens
 from .task_package_ops import bind_package_scope
 
 
@@ -182,6 +190,120 @@ def checklist_views_value(checklist: ViewChecklist | None,
 
 # ─── 跨场景 area 引用 ───────────────────────────────────
 
+class _SceneAreaItemDelegate(QStyledItemDelegate):
+    """引用场景 area 的可勾选圆角卡片委托。"""
+
+    _ROW_HEIGHT = 42
+    _NAME_ROLE = Qt.ItemDataRole.UserRole + 1
+    _KEY_ROLE = Qt.ItemDataRole.UserRole + 2
+    _IS_REGION_ROLE = Qt.ItemDataRole.UserRole + 3
+
+    def sizeHint(self, option: QStyleOptionViewItem, index) -> QSize:  # noqa: N802
+        return QSize(0, self._ROW_HEIGHT)
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:  # noqa: N802
+        name = index.data(self._NAME_ROLE)
+        if name is None:
+            super().paint(painter, option, index)
+            return
+
+        t = current_tokens()
+        key_text = str(index.data(self._KEY_ROLE) or "")
+        is_region = bool(index.data(self._IS_REGION_ROLE))
+        checked = index.data(Qt.ItemDataRole.CheckStateRole) == Qt.CheckState.Checked
+        hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
+
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+        card = QRectF(option.rect.adjusted(2, 2, -2, -2))
+        if checked:
+            fill = QColor(t.accent)
+            fill.setAlpha(20 if not t.is_dark else 38)
+            border_color = QColor(t.accent)
+            border_color.setAlpha(150)
+            border_width = 1.2
+        elif hovered:
+            fill = QColor(t.surface_hover)
+            border_color = QColor(t.border_strong)
+            border_width = 1.0
+        else:
+            fill = QColor(t.surface)
+            border_color = QColor(t.border)
+            border_color.setAlpha(140)
+            border_width = 1.0
+
+        painter.setPen(QPen(border_color, border_width))
+        painter.setBrush(fill)
+        painter.drawRoundedRect(card, 6.0, 6.0)
+
+        inner = option.rect.adjusted(12, 0, -12, 0)
+        style = option.widget.style() if option.widget is not None else None
+        box_opt = QStyleOptionButton()
+        box_opt.state = QStyle.StateFlag.State_Enabled
+        box_opt.state |= (
+            QStyle.StateFlag.State_On if checked else QStyle.StateFlag.State_Off
+        )
+        cb_w = style.pixelMetric(QStyle.PixelMetric.PM_IndicatorWidth, box_opt, option.widget) if style else 16
+        cb_h = style.pixelMetric(QStyle.PixelMetric.PM_IndicatorHeight, box_opt, option.widget) if style else 16
+        cb_y = inner.top() + (inner.height() - cb_h) // 2
+        box_opt.rect = QRect(inner.left(), cb_y, cb_w, cb_h)
+        if style is not None:
+            style.drawPrimitive(
+                QStyle.PrimitiveElement.PE_IndicatorCheckBox, box_opt, painter, option.widget
+            )
+
+        left_edge = inner.left() + cb_w + 10
+        kind_text = tr("区域") if is_region else tr("坐标")
+        pill_font = QFont(option.font)
+        pill_font.setPointSizeF(8.5)
+        pill_fm = QFontMetrics(pill_font)
+        pill_w = pill_fm.horizontalAdvance(kind_text) + 12
+        pill_h = 20
+        pill_rect = QRectF(left_edge, inner.top() + (inner.height() - pill_h) // 2, pill_w, pill_h)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(t.info_surface if is_region else t.surface_alt))
+        painter.drawRoundedRect(pill_rect, 4.0, 4.0)
+        painter.setFont(pill_font)
+        painter.setPen(QColor(t.info if is_region else t.text_muted))
+        painter.drawText(pill_rect, int(Qt.AlignmentFlag.AlignCenter), kind_text)
+        left_edge += pill_w + 8
+
+        key_font = QFont(option.font)
+        key_font.setPointSizeF(8.5)
+        key_fm = QFontMetrics(key_font)
+        avail = max(80, inner.right() - left_edge)
+        max_key_w = min(int(avail * 0.48), key_fm.horizontalAdvance(key_text)) if key_text else 0
+        elided_key = key_fm.elidedText(key_text, Qt.TextElideMode.ElideRight, max_key_w) if max_key_w else ""
+        right_edge = inner.right()
+        if elided_key:
+            key_rect = QRect(right_edge - max_key_w, inner.top(), max_key_w, inner.height())
+            painter.setFont(key_font)
+            painter.setPen(QColor(t.text_muted))
+            painter.drawText(
+                key_rect,
+                int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter),
+                elided_key,
+            )
+            right_edge = key_rect.left() - 10
+
+        name_font = QFont(option.font)
+        name_font.setPointSizeF(9.5)
+        if checked:
+            name_font.setWeight(QFont.Weight.Medium)
+        name_fm = QFontMetrics(name_font)
+        name_w = max(40, right_edge - left_edge)
+        elided_name = name_fm.elidedText(str(name), Qt.TextElideMode.ElideRight, name_w)
+        painter.setFont(name_font)
+        painter.setPen(QColor(t.text))
+        painter.drawText(
+            QRect(left_edge, inner.top(), name_w, inner.height()),
+            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+            elided_name,
+        )
+        painter.restore()
+
+
 class SceneAreaReferenceBatchPicker(QWidget):
     """引用来源：分组 + 场景 + 视图筛选，下方列表多选。
 
@@ -215,9 +337,22 @@ class SceneAreaReferenceBatchPicker(QWidget):
         layout.addLayout(filters)
 
         self.items = QListWidget()
+        self.items.setItemDelegate(_SceneAreaItemDelegate(self.items))
+        self.items.setFrameShape(QFrame.Shape.NoFrame)
+        self.items.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.items.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.items.setSelectionMode(QListWidget.SelectionMode.NoSelection)
-        self.items.setMinimumHeight(220)
-        layout.addWidget(self.items)
+        self.items.setMouseTracking(True)
+        self.items.setSpacing(2)
+        self.items.setStyleSheet(
+            "QListWidget { background: transparent; border: none; outline: none; }"
+            "QListWidget::item { background: transparent; border: none; padding: 0px; }"
+            "QListWidget::item:selected { background: transparent; }"
+            "QListWidget::item:hover { background: transparent; }"
+        )
+        self.items.setMinimumHeight(240)
+        self.items.itemClicked.connect(self._toggle_item)
+        layout.addWidget(self.items, 1)
 
         self._summary = QLabel()
         self._summary.setStyleSheet("color: palette(mid); font-size: 11px;")
@@ -303,15 +438,26 @@ class SceneAreaReferenceBatchPicker(QWidget):
         for area in self._scenes.get(scene_key, []):
             if not is_view_visible(area.views, current_view):
                 continue
-            kind = tr("区域") if hasattr(area, "is_clickable") else tr("坐标")
-            item = QListWidgetItem(f"[{kind}] {area.name}　{area.key}")
+            is_region = hasattr(area, "is_clickable")
+            item = QListWidgetItem(area.name)
             item.setData(Qt.ItemDataRole.UserRole, (scene_key, area.key))
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setData(_SceneAreaItemDelegate._NAME_ROLE, area.name)
+            item.setData(_SceneAreaItemDelegate._KEY_ROLE, area.key)
+            item.setData(_SceneAreaItemDelegate._IS_REGION_ROLE, is_region)
+            item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(Qt.CheckState.Unchecked)
             item.setToolTip(f"{scene_key}.{area.key}")
             self.items.addItem(item)
         self.items.blockSignals(False)
         self._refresh_summary()
+
+    def _toggle_item(self, item: QListWidgetItem) -> None:
+        new_state = (
+            Qt.CheckState.Unchecked
+            if item.checkState() == Qt.CheckState.Checked
+            else Qt.CheckState.Checked
+        )
+        item.setCheckState(new_state)
 
     def _set_all(self, checked: bool) -> None:
         state = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked

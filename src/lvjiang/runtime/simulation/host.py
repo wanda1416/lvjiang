@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
@@ -33,6 +34,9 @@ def recording_scope(
             engine.execution_scope = None
         task_id, batch_id, target = identity
         recorder = None
+        profile_recorder = None
+        old_profile_port = getattr(engine, "profile_port", None)
+        start_wall_time = time.time()
         originals = []
         old_observer = getattr(engine, "capture_observer", None)
         status = {
@@ -138,6 +142,14 @@ def recording_scope(
                         old_observer(meta, image)
 
                 engine.capture_observer = observers
+                if old_profile_port is None:
+                    from .profile_port import RecordingProfilePort
+
+                    profile_recorder = RecordingProfilePort()
+                    run_user = getattr(engine, "run_username", "")
+                    if isinstance(run_user, str) and run_user.strip():
+                        profile_recorder.capture_user_snapshot(run_user.strip())
+                    engine.profile_port = profile_recorder
                 if workflow is None:
                     originals.append(
                         (
@@ -186,6 +198,8 @@ def recording_scope(
                 # Includes a registry first created while the wrapper was installed.
                 registry._backend = engine._input
             engine.capture_observer = old_observer
+            if profile_recorder is not None:
+                engine.profile_port = old_profile_port
             facade = getattr(engine, "_workflow", None)
             if facade is not None and all(
                 owner is not facade for owner, _, _ in originals
@@ -194,6 +208,53 @@ def recording_scope(
                 facade._capture, facade._input = engine._capture, engine._input
             if recorder is not None:
                 try:
+                    if status["state"] != "incomplete":
+                        try:
+                            env_ctx: dict[str, Any] = {
+                                "start_wall_time": start_wall_time,
+                                "unattended": bool(getattr(engine, "unattended", False)),
+                            }
+                            raw_delays = getattr(engine, "_delay_params", None)
+                            if isinstance(raw_delays, dict):
+                                clean_delays = {
+                                    str(k): float(v)
+                                    for k, v in raw_delays.items()
+                                    if isinstance(v, (int, float))
+                                    and not isinstance(v, bool)
+                                }
+                                if clean_delays:
+                                    env_ctx["delay_params"] = clean_delays
+                            raw_session = getattr(engine, "session", None)
+                            if isinstance(raw_session, dict):
+                                clean_session = {
+                                    str(k): v
+                                    for k, v in raw_session.items()
+                                    if isinstance(v, (str, int, float, bool))
+                                    or v is None
+                                }
+                                if clean_session:
+                                    env_ctx["session"] = clean_session
+                            ctx_payload: dict[str, Any] = {"environment": env_ctx}
+                            run_env_val = getattr(engine, "run_env", "")
+                            if run_env_val in {"desktop", "android"}:
+                                ctx_payload["run_env"] = run_env_val
+                            if profile_recorder is not None:
+                                snap = profile_recorder.export_snapshot()
+                                if snap["values"] or snap["history_aggregates"]:
+                                    ctx_payload["profile_snapshot"] = snap
+                            ctx_bytes = (
+                                json.dumps(ctx_payload, ensure_ascii=False, indent=2)
+                                + "\n"
+                            ).encode("utf-8")
+                            if len(ctx_bytes) <= 2_000_000:
+                                (recorder.directory / "context.json").write_bytes(
+                                    ctx_bytes
+                                )
+                        except Exception as exc:
+                            logger.warning(
+                                "全任务采集写入 context.json 失败，不影响录制: {}",
+                                type(exc).__name__,
+                            )
                     recorder.task_status = status["task_status"]
                     recorder.event("task_result", status=status["task_status"])
                     recorder.close()

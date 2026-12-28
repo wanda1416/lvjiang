@@ -578,8 +578,19 @@ def main(argv: list[str] | None = None) -> int:
     compile_cmd.add_argument("recording", type=Path)
     compile_cmd.add_argument("destination", type=Path)
     compile_cmd.add_argument("--workflow", type=Path, required=True)
-    compile_cmd.add_argument("--terminal", action="append", required=True)
+    compile_cmd.add_argument("--terminal", action="append")
     compile_cmd.add_argument("--annotations", type=Path)
+    compile_cmd.add_argument(
+        "--auto",
+        action="store_true",
+        help="基于录制 events.jsonl 自动编译顺序状态链与动作校验边（无需手写 annotations）",
+    )
+    compile_cmd.add_argument(
+        "--box-pad",
+        type=int,
+        default=0,
+        help="自动编译时在录制落点坐标四周扩展的像素容差（默认 0 严格精确）",
+    )
     compile_cmd.add_argument(
         "--context",
         type=Path,
@@ -682,6 +693,8 @@ def main(argv: list[str] | None = None) -> int:
             terminal=args.terminal,
             annotations=args.annotations,
             fixture_context=args.context,
+            auto_chain=args.auto,
+            box_pad=args.box_pad,
         )
         return 0
     results = run_cases(

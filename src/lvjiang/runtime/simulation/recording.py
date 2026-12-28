@@ -395,20 +395,94 @@ class FullTaskRecorder:
         )
 
 
+def _action_to_edge_spec(
+    event: dict[str, Any],
+    size: tuple[int, int],
+    box_pad: int,
+) -> tuple[str, dict[str, Any]] | None:
+    """将录制到的 input_requested 事件转换为严格动作校验边 match 规范。"""
+    action = event.get("action")
+    args = event.get("requested_args") or []
+    kwargs = event.get("requested_kwargs") or {}
+    w, h = size
+
+    def _box(x: Any, y: Any) -> list[int] | None:
+        if isinstance(x, bool) or isinstance(y, bool):
+            return None
+        if not isinstance(x, (int, float)) or not isinstance(y, (int, float)):
+            return None
+        ix, iy = int(round(x)), int(round(y))
+        return [
+            max(0, ix - box_pad),
+            max(0, iy - box_pad),
+            min(w - 1, ix + box_pad),
+            min(h - 1, iy + box_pad),
+        ]
+
+    if action == "click_screen" and len(args) >= 2:
+        box = _box(args[0], args[1])
+        if box is None:
+            return None
+        match: dict[str, Any] = {
+            "box": box,
+            "button": str(kwargs.get("button") or "left"),
+        }
+        if kwargs.get("hold") is not None:
+            match["hold"] = float(kwargs["hold"])
+        return ("click", match)
+    if action == "drag_screen" and len(args) >= 4:
+        from_box = _box(args[0], args[1])
+        to_box = _box(args[2], args[3])
+        if from_box is None or to_box is None:
+            return None
+        match = {"from_box": from_box, "to_box": to_box}
+        if kwargs.get("duration") is not None:
+            match["duration"] = float(kwargs["duration"])
+        if kwargs.get("hold") is not None:
+            match["hold"] = float(kwargs["hold"])
+        return ("drag", match)
+    if action == "move_screen" and len(args) >= 2:
+        box = _box(args[0], args[1])
+        if box is None:
+            return None
+        match = {"box": box}
+        if kwargs.get("duration") is not None:
+            match["duration"] = float(kwargs["duration"])
+        return ("move", match)
+    if action == "scroll_screen" and len(args) >= 2:
+        box = _box(args[0], args[1])
+        if box is None:
+            return None
+        direction = str(args[2]) if len(args) > 2 and args[2] else "down"
+        amount = int(args[3]) if len(args) > 3 and isinstance(args[3], int) else 1
+        match = {"box": box, "direction": direction, "amount": max(1, amount)}
+        if kwargs.get("interval") is not None:
+            match["interval"] = float(kwargs["interval"])
+        return ("scroll", match)
+    if action in {"key_down", "key_up"} and args and isinstance(args[0], str):
+        return (action, {"key": args[0]})
+    if action == "mouse_button" and len(args) >= 2 and isinstance(args[0], str):
+        return ("mouse_button", {"button": args[0], "pressed": bool(args[1])})
+    return None
+
+
 def compile_tape(
     recording: Path,
     destination: Path,
     *,
     workflow: Path,
-    terminal: list[str],
+    terminal: list[str] | None = None,
     layout: dict | None = None,
     annotations: Path | None = None,
     fixture_context: Path | None = None,
+    auto_chain: bool = False,
+    box_pad: int = 0,
 ) -> None:
-    """Compile only explicitly labelled states/edges; reject unrecorded semantics.
+    """Compile recorded tape into an offline simulation fixture.
 
-    An animated state with multiple different images needs manual editing before
-    compilation; selecting a representative silently would overstate coverage.
+    默认模式要求显式标注状态/边（annotations 或录制内嵌 state_id/edge）；
+    auto_chain=True 时根据 events.jsonl 中的 capture 与 input_requested 自动生成
+    「顺序状态链 + 动作校验边」（合并连续无变化的轮询帧）。
     """
     manifest = json.loads((recording / "manifest.json").read_text(encoding="utf-8"))
     if manifest.get("format_version") != 1 or manifest.get("complete") is not True:
@@ -420,16 +494,28 @@ def compile_tape(
         != hashlib.sha256(workflow.read_bytes()).hexdigest()
     ):
         raise SimulationError("workflow_identity_missing_or_changed")
-    extra = {}
-    if fixture_context is not None:
-        if fixture_context.stat().st_size > 2_000_000:
+    if box_pad < 0 or box_pad > 500:
+        raise SimulationError("invalid_box_pad")
+    if auto_chain and annotations is not None:
+        raise SimulationError("ambiguous_compile_mode")
+    if not auto_chain and not terminal:
+        raise SimulationError("invalid_state_reference")
+    extra: dict[str, Any] = {}
+    context_path = fixture_context
+    if context_path is None and (recording / "context.json").is_file():
+        context_path = recording / "context.json"
+    if context_path is not None:
+        if context_path.stat().st_size > 2_000_000:
             raise SimulationError("fixture_context_budget")
-        extra = json.loads(fixture_context.read_text(encoding="utf-8"))
+        extra = json.loads(context_path.read_text(encoding="utf-8"))
         if not isinstance(extra, dict) or set(extra) - {
             "layout",
             "params",
             "environment",
             "run_env",
+            "profile_snapshot",
+            "ui_script",
+            "expectations",
         }:
             raise SimulationError("unsupported_fixture_context")
         if layout is not None and "layout" in extra:
@@ -477,6 +563,27 @@ def compile_tape(
         raise SimulationError("edge_count_budget")
     sha = hashlib.sha256()
     total = 0
+    # auto_chain 状态机：追踪当前状态、帧尺寸与尚未闭合的动作边
+    auto_state_idx = 0
+    current_state: str | None = None
+    current_frame: dict[str, Any] | None = None
+    current_size: tuple[int, int] = (1, 1)
+    current_time_ns: int = 0
+    pending_actions: list[tuple[str, dict[str, Any]]] = []
+
+    def _new_auto_state(frame_ref: str, frame_sha: str, size: tuple[int, int], t_ns: int) -> str:
+        nonlocal auto_state_idx, current_state, current_frame, current_size, current_time_ns
+        auto_state_idx += 1
+        sid = f"s_{auto_state_idx:04d}"
+        states[sid] = {"frame": frame_ref, "sha256": frame_sha}
+        if len(states) > 10_000:
+            raise SimulationError("state_count_budget")
+        current_state = sid
+        current_frame = {"frame": frame_ref, "sha256": frame_sha}
+        current_size = size
+        current_time_ns = t_ns
+        return sid
+
     with (recording / "events.jsonl").open("rb") as stream:
         while line := stream.readline(8193):
             if len(line) > 8192:
@@ -490,7 +597,49 @@ def compile_tape(
                 raise SimulationError("event_sequence_incomplete")
             if event["kind"] == "capture":
                 captures += 1
-                png_size(confined(recording, event["frame"]), event["sha256"])
+                size = png_size(confined(recording, event["frame"]), event["sha256"])
+                if auto_chain:
+                    t_ns = int(event.get("time_ns", 0))
+                    if current_state is None:
+                        _new_auto_state(event["frame"], event["sha256"], size, t_ns)
+                    elif pending_actions:
+                        assert current_frame is not None
+                        for act_idx, (act_kind, act_match) in enumerate(pending_actions):
+                            src = current_state
+                            if act_idx < len(pending_actions) - 1:
+                                dst = _new_auto_state(
+                                    current_frame["frame"],
+                                    current_frame["sha256"],
+                                    current_size,
+                                    t_ns,
+                                )
+                            else:
+                                dst = _new_auto_state(
+                                    event["frame"], event["sha256"], size, t_ns
+                                )
+                            edges.append(
+                                {
+                                    "source": src,
+                                    "target": dst,
+                                    "action": act_kind,
+                                    "match": act_match,
+                                }
+                            )
+                        pending_actions.clear()
+                    elif current_frame is not None and event["sha256"] != current_frame["sha256"]:
+                        # 无动作但画面发生变化（如加载过渡）：用最小正虚拟时长触发，
+                        # 避免录制期 OCR/截图墙钟耗时大于虚拟 wait 时长导致回放卡在过渡态。
+                        src = current_state
+                        dst = _new_auto_state(event["frame"], event["sha256"], size, t_ns)
+                        edges.append(
+                            {
+                                "source": src,
+                                "target": dst,
+                                "action": "timer",
+                                "after": 0.001,
+                            }
+                        )
+                    continue
                 if overlay is not None and str(event["event_seq"]) not in selected:
                     continue  # Explicitly omitted, never inferred as a covered state.
                 state = (
@@ -510,10 +659,37 @@ def compile_tape(
                 )
                 if len(states) > 10_000:
                     raise SimulationError("state_count_budget")
-            elif event["kind"] == "edge" and overlay is None:
+            elif event["kind"] == "input_requested" and auto_chain:
+                if current_state is not None:
+                    parsed = _action_to_edge_spec(event, current_size, box_pad)
+                    if parsed is not None:
+                        pending_actions.append(parsed)
+            elif event["kind"] == "edge" and overlay is None and not auto_chain:
                 edges.append(event["edge"])
                 if len(edges) > 20_000:
                     raise SimulationError("edge_count_budget")
+    if auto_chain and pending_actions and current_state is not None and current_frame is not None:
+        # 尾部动作后未再截图：复用最后一帧闭合终态
+        for act_kind, act_match in pending_actions:
+            src = current_state
+            dst = _new_auto_state(
+                current_frame["frame"],
+                current_frame["sha256"],
+                current_size,
+                current_time_ns,
+            )
+            edges.append(
+                {
+                    "source": src,
+                    "target": dst,
+                    "action": act_kind,
+                    "match": act_match,
+                }
+            )
+        pending_actions.clear()
+    if len(edges) > 20_000:
+        raise SimulationError("edge_count_budget")
+    resolved_terminal = list(terminal) if terminal else ([current_state] if current_state else [])
     if sha.hexdigest() != manifest["events_sha256"]:
         raise SimulationError("events_hash_mismatch")
     if total != manifest.get("events") or captures != manifest.get("frames"):
@@ -538,7 +714,7 @@ def compile_tape(
             "start": overlay["start"] if overlay is not None else next(iter(states)),
             "states": states,
             "edges": edges,
-            "terminal": terminal,
+            "terminal": resolved_terminal,
             "layout": layout if layout is not None else recorded_layout,
             "evidence": {
                 "manifest_sha256": hashlib.sha256(

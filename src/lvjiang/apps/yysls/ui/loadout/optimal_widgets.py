@@ -4,10 +4,15 @@ from __future__ import annotations
 from typing import Any
 
 from PyQt6.QtCore import (
+    QRect,
+    QRectF,
+    QSize,
     Qt,
     pyqtSignal,
 )
+from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PyQt6.QtWidgets import (
+    QAbstractItemView,
     QCheckBox,
     QDialog,
     QDialogButtonBox,
@@ -20,6 +25,10 @@ from PyQt6.QtWidgets import (
     QMenu,
     QPushButton,
     QSizePolicy,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionButton,
+    QStyleOptionViewItem,
     QVBoxLayout,
     QWidget,
 )
@@ -66,6 +75,124 @@ _DEFAULT_MIN_RATING = "一般"
 _VISIBLE_CANDIDATE_ROWS = 10
 
 
+class _PlaystyleItemDelegate(QStyledItemDelegate):
+    """可勾选圆角卡片委托：左侧原生复选框 + 玩法名，右侧层级胶囊。"""
+
+    _ROW_HEIGHT = 42
+    _LABEL_ROLE = Qt.ItemDataRole.UserRole + 1
+    _SCOPE_ROLE = Qt.ItemDataRole.UserRole + 2
+
+    _SCOPE_META = {
+        "plan": ("本方案", "info"),
+        "school": ("本流派", "success"),
+        "attr": ("本属性", "neutral"),
+    }
+
+    def sizeHint(self, option: QStyleOptionViewItem, index) -> QSize:  # noqa: N802
+        return QSize(0, self._ROW_HEIGHT)
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:  # noqa: N802
+        label = index.data(self._LABEL_ROLE)
+        if label is None:
+            super().paint(painter, option, index)
+            return
+
+        t = current_tokens()
+        scope = str(index.data(self._SCOPE_ROLE) or "")
+        check_state = index.data(Qt.ItemDataRole.CheckStateRole)
+        checked = check_state == Qt.CheckState.Checked
+        hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
+
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+        card = QRectF(option.rect.adjusted(2, 2, -2, -2))
+        if checked:
+            fill = QColor(t.accent)
+            fill.setAlpha(20 if not t.is_dark else 38)
+            border_color = QColor(t.accent)
+            border_color.setAlpha(150)
+            border_width = 1.2
+        elif hovered:
+            fill = QColor(t.surface_hover)
+            border_color = QColor(t.border_strong)
+            border_width = 1.0
+        else:
+            fill = QColor(t.surface)
+            border_color = QColor(t.border)
+            border_color.setAlpha(140)
+            border_width = 1.0
+
+        painter.setPen(QPen(border_color, border_width))
+        painter.setBrush(fill)
+        painter.drawRoundedRect(card, 6.0, 6.0)
+
+        inner = option.rect.adjusted(12, 0, -12, 0)
+
+        # 复选框
+        style = option.widget.style() if option.widget is not None else None
+        box_opt = QStyleOptionButton()
+        box_opt.state = QStyle.StateFlag.State_Enabled
+        box_opt.state |= (
+            QStyle.StateFlag.State_On if checked else QStyle.StateFlag.State_Off
+        )
+        cb_w = style.pixelMetric(QStyle.PixelMetric.PM_IndicatorWidth, box_opt, option.widget) if style else 16
+        cb_h = style.pixelMetric(QStyle.PixelMetric.PM_IndicatorHeight, box_opt, option.widget) if style else 16
+        cb_y = inner.top() + (inner.height() - cb_h) // 2
+        box_opt.rect = QRect(inner.left(), cb_y, cb_w, cb_h)
+        if style is not None:
+            style.drawPrimitive(
+                QStyle.PrimitiveElement.PE_IndicatorCheckBox, box_opt, painter, option.widget
+            )
+
+        left_edge = inner.left() + cb_w + 10
+        right_edge = inner.right()
+
+        # 右侧 scope 胶囊
+        scope_info = self._SCOPE_META.get(scope)
+        if scope_info is not None:
+            raw_text, tone = scope_info
+            pill_text = tr(raw_text)
+            pill_font = QFont(option.font)
+            pill_font.setPointSizeF(8.5)
+            pill_fm = QFontMetrics(pill_font)
+            pill_w = pill_fm.horizontalAdvance(pill_text) + 14
+            pill_h = 20
+            pill_x = right_edge - pill_w
+            pill_y = inner.top() + (inner.height() - pill_h) // 2
+            pill_rect = QRectF(pill_x, pill_y, pill_w, pill_h)
+            if tone == "info":
+                bg, fg = t.info_surface, t.info
+            elif tone == "success":
+                bg, fg = t.success_surface, t.success
+            else:
+                bg, fg = t.surface_alt, t.text_muted
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(bg))
+            painter.drawRoundedRect(pill_rect, 4.0, 4.0)
+            painter.setFont(pill_font)
+            painter.setPen(QColor(fg))
+            painter.drawText(pill_rect, int(Qt.AlignmentFlag.AlignCenter), pill_text)
+            right_edge = pill_x - 10
+
+        # 玩法名
+        text_font = QFont(option.font)
+        text_font.setPointSizeF(9.5)
+        if checked:
+            text_font.setWeight(QFont.Weight.Medium)
+        text_fm = QFontMetrics(text_font)
+        max_w = max(40, right_edge - left_edge)
+        elided = text_fm.elidedText(str(label), Qt.TextElideMode.ElideRight, max_w)
+        painter.setFont(text_font)
+        painter.setPen(QColor(t.text))
+        painter.drawText(
+            QRect(left_edge, inner.top(), max_w, inner.height()),
+            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+            elided,
+        )
+        painter.restore()
+
+
 class _PlaystylePickerDialog(QDialog):
     """挑选参与筛选的「调律规则-玩法」组合。
 
@@ -80,31 +207,44 @@ class _PlaystylePickerDialog(QDialog):
                  selected: set[tuple[str, str]], parent=None) -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("选择调律玩法"))
-        self.resize(420, 520)
+        self.setMinimumSize(420, 440)
+        self.resize(460, 540)
+        t = current_tokens()
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 16, 16, 14)
+        layout.setSpacing(10)
         hint = QLabel(tr("勾选参与候选筛选的玩法；装备只要有一条玩法达标就保留"))
         hint.setWordWrap(True)
-        hint.setProperty("tone", "muted")
+        hint.setStyleSheet(f"color: {t.text_muted}; font-size: 9.5pt;")
         layout.addWidget(hint)
 
         self._list = QListWidget()
-        layout.addWidget(self._list)
-        scope_labels = {
-            "plan": tr("（本方案）"),
-            "school": tr("（本流派）"),
-            "attr": tr("（本属性）"),
-        }
+        self._list.setItemDelegate(_PlaystyleItemDelegate(self._list))
+        self._list.setFrameShape(QFrame.Shape.NoFrame)
+        self._list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._list.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self._list.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self._list.setMouseTracking(True)
+        self._list.setSpacing(2)
+        self._list.setStyleSheet(
+            "QListWidget { background: transparent; border: none; outline: none; }"
+            "QListWidget::item { background: transparent; border: none; padding: 0px; }"
+            "QListWidget::item:selected { background: transparent; }"
+            "QListWidget::item:hover { background: transparent; }"
+        )
+        layout.addWidget(self._list, 1)
         for rule_key, playstyle, label, scope in options:
-            scope_label = scope_labels.get(scope, "")
-            item = QListWidgetItem(
-                f"{label}　{scope_label}" if scope_label else label)
+            item = QListWidgetItem(label)
             item.setData(Qt.ItemDataRole.UserRole, (rule_key, playstyle))
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setData(_PlaystyleItemDelegate._LABEL_ROLE, label)
+            item.setData(_PlaystyleItemDelegate._SCOPE_ROLE, scope)
+            item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(
                 Qt.CheckState.Checked
                 if (rule_key, playstyle) in selected
                 else Qt.CheckState.Unchecked)
             self._list.addItem(item)
+        self._list.itemClicked.connect(self._toggle_item)
 
         row = QHBoxLayout()
         for text, checked in ((tr("全选"), True), (tr("全不选"), False)):
@@ -122,6 +262,14 @@ class _PlaystylePickerDialog(QDialog):
         buttons.rejected.connect(self.reject)
         apply_dialog_button_box_style(buttons)
         layout.addWidget(buttons)
+
+    def _toggle_item(self, item: QListWidgetItem) -> None:
+        new_state = (
+            Qt.CheckState.Unchecked
+            if item.checkState() == Qt.CheckState.Checked
+            else Qt.CheckState.Checked
+        )
+        item.setCheckState(new_state)
 
     def _set_all(self, checked: bool) -> None:
         state = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked

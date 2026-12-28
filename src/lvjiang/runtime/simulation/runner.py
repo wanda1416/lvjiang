@@ -200,16 +200,26 @@ def _worker(
     # Before importing constants, configuration, OCR, plugins, or engine.
     runtime = directory / "runtime"
     runtime.mkdir()
-    # 挂载当前工作树最新静态资产（SUT：app.yaml / ocr.yaml / scenes / layouts / references / templates / yysls）
-    # 到隔离 runtime/config/system；不写回真实工作树，也不锁定旧版静态资产。
-    repo_system = Path(__file__).resolve().parents[4] / "config" / "system"
+    # 挂载当前工作树最新系统资产与完整多文件 .wf 树（SUT：app.yaml / ocr.yaml / scenes / layouts /
+    # references / templates / workflows / yysls）到隔离 runtime/config/system；不写回真实工作树，
+    # 也不锁定旧版脚本或静态视觉资产。
+    repo_root = Path(__file__).resolve().parents[4]
+    repo_system = repo_root / "config" / "system"
     if repo_system.is_dir():
         import shutil
 
         shutil.copytree(
             repo_system,
             runtime / "config" / "system",
-            ignore=shutil.ignore_patterns("workflows"),
+            dirs_exist_ok=True,
+        )
+    repo_local_wf = repo_root / "config" / "local" / "workflows"
+    if repo_local_wf.is_dir():
+        import shutil
+
+        shutil.copytree(
+            repo_local_wf,
+            runtime / "config" / "local" / "workflows",
             dirs_exist_ok=True,
         )
     for name in (
@@ -258,7 +268,22 @@ def _worker(
         scenario = Scenario.load(fixture)
         execution_path = scenario.workflow
         libraries = []
-        if "workflow_bundle" in scenario.spec:
+        if "workflow_entry" in scenario.spec:
+            # SUT = 当前工作树完整多文件 .wf 树（主脚本 + 全部 subcall / lib）
+            library_root = runtime / "config" / "system" / "workflows"
+            local_wf_root = runtime / "config" / "local" / "workflows"
+            entry_rel = Path(scenario.spec["workflow_entry"])
+            local_candidate = local_wf_root / entry_rel
+            execution_path = (
+                local_candidate if local_candidate.is_file() else (library_root / entry_rel)
+            )
+            if not execution_path.is_file():
+                raise SimulationError("unsupported_workflow", str(entry_rel))
+            if library_root.is_dir():
+                libraries.extend(sorted(library_root.rglob("*.wf")))
+            if local_wf_root.is_dir():
+                libraries.extend(sorted(local_wf_root.rglob("*.wf")))
+        elif "workflow_bundle" in scenario.spec:
             import shutil
 
             from .bundle import verify_bundle
@@ -676,7 +701,7 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="输出目录；省略时在录制目录原地生成 scenario.json",
     )
-    compile_cmd.add_argument("--workflow", type=Path, required=True)
+    compile_cmd.add_argument("--workflow", type=Path, default=None)
     compile_cmd.add_argument("--terminal", action="append")
     compile_cmd.add_argument("--annotations", type=Path)
     compile_cmd.add_argument(

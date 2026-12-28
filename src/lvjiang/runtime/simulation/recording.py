@@ -466,11 +466,31 @@ def _action_to_edge_spec(
     return None
 
 
+def _detect_workspace_workflow_entry(workflow: Path | None) -> str | None:
+    """若 workflow 位于当前工作树 config/{system,local}/workflows/ 下，返回其相对路径。"""
+    if workflow is None:
+        return None
+    try:
+        resolved = workflow.resolve()
+    except OSError:
+        return None
+    repo_root = Path(__file__).resolve().parents[4]
+    for base in (
+        repo_root / "config" / "local" / "workflows",
+        repo_root / "config" / "system" / "workflows",
+    ):
+        try:
+            return resolved.relative_to(base.resolve()).as_posix()
+        except ValueError:
+            continue
+    return None
+
+
 def compile_tape(
     recording: Path,
     destination: Path | None = None,
     *,
-    workflow: Path,
+    workflow: Path | None = None,
     terminal: list[str] | None = None,
     layout: dict | None = None,
     annotations: Path | None = None,
@@ -487,13 +507,6 @@ def compile_tape(
     manifest = json.loads((recording / "manifest.json").read_text(encoding="utf-8"))
     if manifest.get("format_version") != 1 or manifest.get("complete") is not True:
         raise SimulationError("incomplete_recording")
-    if not manifest.get("workflow_sha256") or not workflow.is_file():
-        raise SimulationError("workflow_identity_missing_or_changed")
-    if (
-        manifest.get("workflow_sha256")
-        != hashlib.sha256(workflow.read_bytes()).hexdigest()
-    ):
-        raise SimulationError("workflow_identity_missing_or_changed")
     if box_pad < 0 or box_pad > 500:
         raise SimulationError("invalid_box_pad")
     if auto_chain and annotations is not None:
@@ -516,11 +529,24 @@ def compile_tape(
             "profile_snapshot",
             "ui_script",
             "expectations",
+            "workflow_entry",
         }:
             raise SimulationError("unsupported_fixture_context")
         if layout is not None and "layout" in extra:
             raise SimulationError("ambiguous_fixture_layout")
-    recorded_layout = {}
+    workflow_entry: str | None = (
+        extra.get("workflow_entry")
+        if isinstance(extra.get("workflow_entry"), str)
+        else _detect_workspace_workflow_entry(workflow)
+    )
+    if workflow_entry is None:
+        if not manifest.get("workflow_sha256") or workflow is None or not workflow.is_file():
+            raise SimulationError("workflow_identity_missing_or_changed")
+        if (
+            manifest.get("workflow_sha256")
+            != hashlib.sha256(workflow.read_bytes()).hexdigest()
+        ):
+            raise SimulationError("workflow_identity_missing_or_changed")
     if (recording / "layout.json").exists():
         raw = confined(recording, "layout.json").read_bytes()
         if len(raw) > 2_000_000 or hashlib.sha256(raw).hexdigest() != manifest.get(
@@ -719,15 +745,9 @@ def compile_tape(
             for n, state in enumerate(states.values()):
                 name = f"frames/{n:06d}.png"
                 shutil.copyfile(confined(recording, state["frame"]), target / name)
-                state["frame"] = name
-        task_wf = target / "task.wf"
-        if workflow.resolve() != task_wf.resolve():
-            shutil.copyfile(workflow, task_wf)
-        spec = {
+        spec: dict[str, Any] = {
             "format_version": 1,
             "provenance": manifest.get("provenance", "recorded"),
-            "workflow": "task.wf",
-            "workflow_sha256": manifest["workflow_sha256"],
             "start": overlay["start"] if overlay is not None else next(iter(states)),
             "states": states,
             "edges": edges,
@@ -747,18 +767,32 @@ def compile_tape(
             },
         }
         spec.update(extra)
-        if (recording / "workflow_bundle").is_dir():
-            from .bundle import verify_bundle
+        if workflow_entry is not None:
+            # SUT = 当前工作树最新多文件 .wf 树：仅记录相对入口路径，不拷贝冻结 task.wf 或 workflow_bundle
+            spec["workflow_entry"] = workflow_entry
+            spec.pop("workflow", None)
+            spec.pop("workflow_sha256", None)
+            spec.pop("workflow_bundle", None)
+        else:
+            assert workflow is not None
+            task_wf = target / "task.wf"
+            if workflow.resolve() != task_wf.resolve():
+                shutil.copyfile(workflow, task_wf)
+            spec["workflow"] = "task.wf"
+            spec["workflow_sha256"] = manifest["workflow_sha256"]
+            if (recording / "workflow_bundle").is_dir():
+                from .bundle import verify_bundle
 
-            bundle = verify_bundle(recording / "workflow_bundle")
-            if bundle["files"][bundle["entry"]] != manifest["workflow_sha256"]:
-                raise SimulationError("bundle_entry_mismatch")
-            if not in_place:
-                shutil.copytree(
-                    recording / "workflow_bundle", target / "workflow_bundle"
-                )
-            spec["workflow_bundle"] = "workflow_bundle"
+                bundle = verify_bundle(recording / "workflow_bundle")
+                if bundle["files"][bundle["entry"]] != manifest["workflow_sha256"]:
+                    raise SimulationError("bundle_entry_mismatch")
+                if not in_place:
+                    shutil.copytree(
+                        recording / "workflow_bundle", target / "workflow_bundle"
+                    )
+                spec["workflow_bundle"] = "workflow_bundle"
         _atomic(target / "scenario.json", _json(spec))
+        Scenario.load(target)
         Scenario.load(target)
     except Exception:
         # Only this exclusive newly created destination belongs to this attempt.

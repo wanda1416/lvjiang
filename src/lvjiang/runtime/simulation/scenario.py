@@ -75,6 +75,7 @@ class Scenario:
             "provenance",
             "run_env",
             "workflow_bundle",
+            "workflow_entry",
             "environment",
             "workflow",
             "workflow_sha256",
@@ -100,18 +101,29 @@ class Scenario:
             raise SimulationError("missing_provenance")
         if spec.get("run_env", "") not in {"", "desktop", "android"}:
             raise SimulationError("unsupported_runtime_environment")
-        workflow = confined(root, spec["workflow"])
-        if workflow.suffix != ".wf" or workflow.stat().st_size > 1_000_000:
-            raise SimulationError("unsupported_workflow")
-        if hashlib.sha256(workflow.read_bytes()).hexdigest() != spec["workflow_sha256"]:
-            raise SimulationError("workflow_hash_mismatch")
-        if "workflow_bundle" in spec:
-            from .bundle import verify_bundle
+        if "workflow_entry" in spec:
+            entry = spec["workflow_entry"]
+            if (
+                not isinstance(entry, str)
+                or not entry.endswith(".wf")
+                or entry.startswith(("/", "\\"))
+                or ".." in Path(entry).parts
+            ):
+                raise SimulationError("unsupported_workflow")
+            workflow = root / Path(entry)
+        else:
+            workflow = confined(root, spec["workflow"])
+            if workflow.suffix != ".wf" or workflow.stat().st_size > 1_000_000:
+                raise SimulationError("unsupported_workflow")
+            if hashlib.sha256(workflow.read_bytes()).hexdigest() != spec["workflow_sha256"]:
+                raise SimulationError("workflow_hash_mismatch")
+            if "workflow_bundle" in spec:
+                from .bundle import verify_bundle
 
-            bundle_dir = confined(root, spec["workflow_bundle"])
-            bundle = verify_bundle(bundle_dir)
-            if bundle["files"][bundle["entry"]] != spec["workflow_sha256"]:
-                raise SimulationError("bundle_entry_mismatch")
+                bundle_dir = confined(root, spec["workflow_bundle"])
+                bundle = verify_bundle(bundle_dir)
+                if bundle["files"][bundle["entry"]] != spec["workflow_sha256"]:
+                    raise SimulationError("bundle_entry_mismatch")
         environment = spec.get("environment", {})
         if not isinstance(environment, dict) or set(environment) - {
             "delay_params",

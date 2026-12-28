@@ -92,10 +92,27 @@ def recording_scope(
                     provenance=provenance,
                     context=context,
                 )
-                if layout_bytes is not None:
-                    (directory / "layout.json").write_bytes(layout_bytes)
-                    status["layout_status"] = "ready"
+                workflow_entry: str | None = None
                 if workflow is not None:
+                    try:
+                        from ...core.config.resolver import get_resolver
+
+                        resolver = get_resolver()
+                        resolved_wf = workflow.resolve()
+                        for wf_root in (
+                            resolver.local_dir / "workflows",
+                            resolver.system_dir / "workflows",
+                        ):
+                            try:
+                                workflow_entry = resolved_wf.relative_to(
+                                    wf_root.resolve()
+                                ).as_posix()
+                                break
+                            except ValueError:
+                                continue
+                    except Exception:
+                        workflow_entry = None
+                if workflow is not None and workflow_entry is None:
                     try:
                         from ...core.config.resolver import get_resolver
                         from .bundle import bundle_workflow
@@ -252,6 +269,8 @@ def recording_scope(
                                 if clean_session:
                                     env_ctx["session"] = clean_session
                             ctx_payload: dict[str, Any] = {"environment": env_ctx}
+                            if workflow_entry:
+                                ctx_payload["workflow_entry"] = workflow_entry
                             if captured_params:
                                 clean_params = {
                                     str(k): v

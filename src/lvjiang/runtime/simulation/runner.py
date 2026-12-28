@@ -669,7 +669,13 @@ def main(argv: list[str] | None = None) -> int:
     demo.add_argument("directory", type=Path)
     compile_cmd = commands.add_parser("compile")
     compile_cmd.add_argument("recording", type=Path)
-    compile_cmd.add_argument("destination", type=Path)
+    compile_cmd.add_argument(
+        "destination",
+        type=Path,
+        nargs="?",
+        default=None,
+        help="输出目录；省略时在录制目录原地生成 scenario.json",
+    )
     compile_cmd.add_argument("--workflow", type=Path, required=True)
     compile_cmd.add_argument("--terminal", action="append")
     compile_cmd.add_argument("--annotations", type=Path)
@@ -719,7 +725,7 @@ def main(argv: list[str] | None = None) -> int:
             elif name == "root" and value:
                 args.root = [path.resolve() for path in value]
                 reads.extend(args.root)
-        output = getattr(args, "output", None) or args.destination
+        output = getattr(args, "output", None) or getattr(args, "destination", None) or args.recording
         output.parent.mkdir(parents=True, exist_ok=True)
         temporary = tempfile.TemporaryDirectory(prefix="lvjiang-wf-tool-")
         runtime = Path(temporary.name).resolve()

@@ -468,7 +468,7 @@ def _action_to_edge_spec(
 
 def compile_tape(
     recording: Path,
-    destination: Path,
+    destination: Path | None = None,
     *,
     workflow: Path,
     terminal: list[str] | None = None,
@@ -709,14 +709,20 @@ def compile_tape(
         raise SimulationError("annotation_refers_to_nonexistent_capture")
     if not states:
         raise SimulationError("no_states")
-    destination.mkdir(parents=True, exist_ok=False)
+    target = recording.resolve() if destination is None else destination.resolve()
+    in_place = target == recording.resolve()
+    if not in_place:
+        target.mkdir(parents=True, exist_ok=False)
     try:
-        (destination / "frames").mkdir()
-        for n, state in enumerate(states.values()):
-            name = f"frames/{n:06d}.png"
-            shutil.copyfile(confined(recording, state["frame"]), destination / name)
-            state["frame"] = name
-        shutil.copyfile(workflow, destination / "task.wf")
+        if not in_place:
+            (target / "frames").mkdir()
+            for n, state in enumerate(states.values()):
+                name = f"frames/{n:06d}.png"
+                shutil.copyfile(confined(recording, state["frame"]), target / name)
+                state["frame"] = name
+        task_wf = target / "task.wf"
+        if workflow.resolve() != task_wf.resolve():
+            shutil.copyfile(workflow, task_wf)
         spec = {
             "format_version": 1,
             "provenance": manifest.get("provenance", "recorded"),
@@ -747,15 +753,17 @@ def compile_tape(
             bundle = verify_bundle(recording / "workflow_bundle")
             if bundle["files"][bundle["entry"]] != manifest["workflow_sha256"]:
                 raise SimulationError("bundle_entry_mismatch")
-            shutil.copytree(
-                recording / "workflow_bundle", destination / "workflow_bundle"
-            )
+            if not in_place:
+                shutil.copytree(
+                    recording / "workflow_bundle", target / "workflow_bundle"
+                )
             spec["workflow_bundle"] = "workflow_bundle"
-        _atomic(destination / "scenario.json", _json(spec))
-        Scenario.load(destination)
+        _atomic(target / "scenario.json", _json(spec))
+        Scenario.load(target)
     except Exception:
         # Only this exclusive newly created destination belongs to this attempt.
-        shutil.rmtree(destination)
+        if not in_place:
+            shutil.rmtree(target)
         raise
 
 

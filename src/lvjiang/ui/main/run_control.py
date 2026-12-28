@@ -1803,15 +1803,15 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             if engine is not None:
                 from ... import constants
                 from ...runtime.simulation.host import recording_scope
-
                 sim_root = (
                     Path(sim_env_dir)
                     if sim_env_dir
-                    else (constants.PROJECT_ROOT / "logs" / "sim_recordings")
+                    else (constants.PROJECT_ROOT / "logs" / "sim")
                 )
                 engine.execution_scope = recording_scope(
                     sim_root,
                     task_run_id=run_context.task_run_id,
+                    task_id=flow_id or "",
                     target_scope=run_context.target_id,
                     params=params if isinstance(params, dict) else None,
                     previous=engine.execution_scope,

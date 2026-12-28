@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
-import uuid
 from contextlib import contextmanager, nullcontext
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -15,10 +16,23 @@ from loguru import logger
 from .recording import FullTaskRecorder
 
 
+def _recording_dir_name(task_id: str, workflow: Path | None, root: Path) -> Path:
+    raw = (task_id or (workflow.stem if workflow is not None else "") or "task").strip()
+    slug = re.sub(r"[^0-9A-Za-z_-]+", "_", raw).strip("_") or "task"
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    candidate = root / f"{slug}_{stamp}"
+    suffix = 2
+    while candidate.exists():
+        candidate = root / f"{slug}_{stamp}_{suffix}"
+        suffix += 1
+    return candidate
+
+
 def recording_scope(
     root: Path,
     *,
     task_run_id: str,
+    task_id: str = "",
     batch_run_id: str = "",
     target_scope: str = "",
     provenance: str = "recorded",
@@ -27,8 +41,8 @@ def recording_scope(
 ):
     """Freeze identity at launch; scope invoked only in the task worker."""
     identity = (str(task_run_id), str(batch_run_id), str(target_scope))
+    task_name_hint = str(task_id or "")
     captured_params = dict(params) if isinstance(params, dict) else None
-
     @contextmanager
     def scope(engine: Any, source: Any):
         # A launch option is one-shot even when the host reuses this engine.
@@ -51,9 +65,8 @@ def recording_scope(
         engine.full_capture_status = status
         try:
             try:
-                directory = root / uuid.uuid4().hex
                 workflow = Path(source) if isinstance(source, (str, Path)) else None
-                layout_bytes = None
+                directory = _recording_dir_name(task_name_hint, workflow, root)
                 context = {}
                 if engine._layout is not None:
                     try:

@@ -80,7 +80,8 @@ class MobileDeviceDialog(QDialog):
         super().__init__(parent)
         self._host = host
         self.setWindowTitle(tr("移动设备"))
-        self.setMinimumSize(720, 560)
+        self.setMinimumSize(780, 600)
+        self.resize(920, 680)
         self._version = get_version()
         self._apk: ApkFile | None = None
         self._server: ApkLanServer | None = None

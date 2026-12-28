@@ -98,7 +98,8 @@ class StoneRuleDialog(QDialog):
     def __init__(self, raw: dict, reset_no_refund: bool, parent=None):
         super().__init__(parent)
         self.setWindowTitle(tr("律准石规则"))
-        self.resize(900, 360)
+        self.setMinimumSize(860, 420)
+        self.resize(960, 500)
         self._dirty = False
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)

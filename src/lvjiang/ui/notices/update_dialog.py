@@ -44,8 +44,8 @@ class UpdateDialog(QDialog):
 
     def _setup_ui(self):
         self.setWindowTitle(tr("发现新版本"))
-        self.setMinimumSize(560, 440)
-        self.resize(620, 500)
+        self.setMinimumSize(640, 520)
+        self.resize(780, 640)
 
         layout = QVBoxLayout(self)
         layout.setSpacing(12)

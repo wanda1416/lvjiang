@@ -63,7 +63,8 @@ class ScriptConfigDialog(QDialog):
         if embedded:
             self.setWindowFlags(Qt.WindowType.Widget)
         self.setWindowTitle(tr("脚本配置"))
-        self.setMinimumSize(640, 480)
+        self.setMinimumSize(680, 500)
+        self.resize(780, 580)
         # id -> 发现层原始显示名（用于判断是否需要写 overrides）
         self._base_names: dict[str, str] = {}
         self._scripts: dict[str, dict] = {}

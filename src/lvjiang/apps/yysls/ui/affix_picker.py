@@ -85,7 +85,8 @@ class AffixSelectSortDialog(QDialog):
                  flat: bool = False):
         super().__init__(parent)
         self.setWindowTitle(title or tr("选择词条"))
-        self.setMinimumSize(560, 560)
+        self.setMinimumSize(660, 560)
+        self.resize(760, 640)
         self._candidates = list(candidates)
         # 词条名 → 复选框（构建右列时按分类填充，故用单一映射便于同步）
         self._checks: dict[str, QCheckBox] = {}
@@ -156,7 +157,7 @@ class AffixSelectSortDialog(QDialog):
         bottom_layout.addWidget(scroll, 1)
         splitter.addWidget(bottom_widget)
 
-        splitter.setSizes([200, 320])
+        splitter.setSizes([280, 440])
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok

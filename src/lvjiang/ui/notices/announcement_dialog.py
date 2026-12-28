@@ -175,8 +175,8 @@ class AnnouncementDialog(QDialog):
 
     def _setup_ui(self, allow_refresh: bool) -> None:
         self.setWindowTitle(tr("公告"))
-        self.setMinimumSize(700, 460)
-        self.resize(820, 540)
+        self.setMinimumSize(820, 560)
+        self.resize(1060, 720)
 
         layout = QVBoxLayout(self)
         self._status_label = QLabel()
@@ -198,7 +198,7 @@ class AnnouncementDialog(QDialog):
             "QListWidget::item:selected { background: transparent; }"
             "QListWidget::item:hover { background: transparent; }"
         )
-        self._list.setMinimumWidth(250)
+        self._list.setMinimumWidth(300)
         self._list.currentRowChanged.connect(self._show_notice)
         splitter.addWidget(self._list)
 

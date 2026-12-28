@@ -983,8 +983,8 @@ class AccountManagerDialog(QDialog):
         super().__init__(parent)
         self.holder = account_holder()
         self.setWindowTitle(tr("账户管理"))
-        self.setMinimumSize(760, 560)
-        self.resize(760, 560)
+        self.setMinimumSize(800, 580)
+        self.resize(880, 640)
         self._connections: list[tuple[_Disconnectable, object]] = []
         #: 只读实例：可看账户与手动同步，不做账户操作、不起自动同步节拍
         self._readonly = readonly_instance()

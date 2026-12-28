@@ -52,8 +52,8 @@ class DiagnosticBundlePickerDialog(QDialog):
     ):
         super().__init__(parent)
         self.setWindowTitle(tr("选择诊断包"))
-        self.resize(820, 520)
-        self.setMinimumSize(660, 420)
+        self.resize(960, 640)
+        self.setMinimumSize(760, 500)
 
         self._dump_root = Path(dump_root)
         self._diagnostics = diagnostics

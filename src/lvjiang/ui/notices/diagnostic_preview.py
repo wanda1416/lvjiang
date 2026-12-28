@@ -34,7 +34,8 @@ class DiagnosticBundlePreviewDialog(QDialog):
     def __init__(self, session_dir: Path, parent=None):
         super().__init__(parent)
         self.setWindowTitle(tr("预览画面"))
-        self.resize(720, 540)
+        self.setMinimumSize(760, 560)
+        self.resize(980, 720)
         self._session_dir = session_dir
         self._info = inspect_session(session_dir)
         self._frames = session_frames(session_dir)

@@ -182,8 +182,8 @@ class MyFeedbackDialog(QDialog):
                  focus_id: str = "", diagnostics=None, dump_root: Path | None = None):
         super().__init__(parent)
         self.setWindowTitle(tr("我的反馈"))
-        self.resize(900, 560)
-        self.setMinimumSize(720, 460)
+        self.resize(1080, 720)
+        self.setMinimumSize(840, 580)
         self._attach_session = Path(attach_session) if attach_session else None
         self._focus_id = focus_id
         self._diagnostics = diagnostics
@@ -235,7 +235,7 @@ class MyFeedbackDialog(QDialog):
         self._list.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self._list.setMouseTracking(True)
         self._list.setSpacing(2)
-        self._list.setMinimumWidth(260)
+        self._list.setMinimumWidth(290)
         self._list.setStyleSheet(
             "QListWidget { background: transparent; border: none; outline: none; }"
             "QListWidget::item { background: transparent; border: none; padding: 0px; }"

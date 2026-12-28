@@ -15,7 +15,6 @@
 |------|----------|----------|
 | 局内地图目标闭环导航与大世界运行时 | `general_move`、地图管理与小地图朝向诊断已落地；缺 locomotion 原语、大地图缩放/POI 定位、地域选择与界碑传送运行时及导航状态机 | [02-in-match-navigation.md](02-in-match-navigation.md)、[地图未实现清单](../30-design/01-architecture/06-runtime/02-maps.md#尚未实现) |
 | AI 异常导航恢复与安全续跑 | 提案阶段，尚未实施；其中批量业务顶层失败协议未接入 `return_failure_message()` 属于独立前置缺陷 | [03-ai-exception-recovery.md](03-ai-exception-recovery.md) |
-| 离线 WF 模拟回归门禁增强 | 模拟器首版与诊断包已落地；待补 P0 无人值守弹窗门禁 / 状态覆盖断言 / 结果计数，以及 P1/P2 诊断与加速项 | [04-wf-simulation-hardening.md](04-wf-simulation-hardening.md) |
 
 ## P1 高优先级（代码可推进）
 
@@ -81,6 +80,7 @@
 - **袅袅之音清单**：批量补入账、第二块真实清单板与旧笔记懒迁移，见 [03-linger-checklist.md](../30-design/02-decisions/05-profile/03-linger-checklist.md#5-仍未做)。
 - **主代码架构深拆**：`MainWindow` 拆出独立 `AndroidDeviceController` / `RunCoordinator`、`scene_editor` 移除 `bind_package_scope`，以及存量 67 个旧版 UI 模块的 `mypy` `check_untyped_defs` 棘轮收口。
 - **macOS 窗口模式与公证**：ADB 模式平台门控与 `.dmg` CI 打包已落地；Quartz 窗口模式（输入后端、窗口枚举、Retina 坐标换算、辅助功能权限引导）与 Gatekeeper 签名/公证按需后置。
+- **离线 WF 模拟远期扩展**：基础框架、环境 Hook、P0/P1 门禁与 GUI 控制台均已落地（见 [06-workflow-simulation.md](../30-design/01-architecture/09-workflows/06-workflow-simulation.md)）；`profile_expected` 终态记账断言、图片内容寻址去重（待样本量证明收益）以及真实游戏 fixture 存储与脱敏策略按需后置。
 
 ## 外部硬件真机验证（依赖真机 / 作者操作）
 

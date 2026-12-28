@@ -15,4 +15,3 @@
 | [01-backlog.md](01-backlog.md) | 全局待办 | 唯一待办来源：按优先级整理的现行功能、工程与真机验证待办 |
 | [02-in-match-navigation.md](02-in-match-navigation.md) | 平台 | 局内地图目标闭环导航与撤离、大世界地域选择与界碑传送运行时 |
 | [03-ai-exception-recovery.md](03-ai-exception-recovery.md) | 平台 | AI 异常导航恢复：有限动作、检查点续跑与独立验收 |
-| [04-wf-simulation-hardening.md](04-wf-simulation-hardening.md) | 平台 | 离线 WF 模拟的回归门禁增强：无人值守弹窗门禁、状态覆盖断言、失败 Diff、OCR 缓存 |

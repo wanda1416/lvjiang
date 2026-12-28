@@ -1,20 +1,26 @@
 # 全任务采集与离线工作流模拟（设计）
 
-已有模拟框架与受控WF库首版实现；桌面仅提供可选的最近帧诊断，不再提供全量录制开关。尚未完成真实游戏采集与全量WF验收。
+全任务采集、离线工作流模拟引擎、回归门禁增强（Phase A / P0 / P1）及桌面「任务诊断 → 模拟运行」控制台均已落地，并在真实 Android 设备录制任务（`daily/daily_checkin.wf`）上完成离线真 OCR 与缓存双档闭环验收。
 实现入口：[simulation包](../../../../src/lvjiang/runtime/simulation/)（仅源码检出）、
+[模拟运行面板](../../../../src/lvjiang/ui/simulation_panel.py)（仅源码检出）、
 [CLI](../../../../scripts/simulate_workflows.py)（仅源码检出）、
 [回归测试](../../../../tests/core/simulation/)（仅源码检出）。本工具不实现AI接管，也不上传截图。
 
-## 1. 目标与验证边界
+## 1. 目标、验证边界与三类数据隔离
 
-工具组合真实 `WorkflowEngine`、真实RapidOCR与模拟设备。设备只返回当前状态的PNG；只有匹配的
+工具组合真实 `WorkflowEngine`、真实 RapidOCR 与模拟设备。设备只返回当前状态的无损 PNG；只有匹配的
 动作或显式虚拟计时边才能迁移。点击错误不会“播放下一张正确图”。相同画面可以对应不同状态，
 未录分支、未接入能力、非终态和业务失败均不能记通过。现有单元/契约测试继续保留；它们与场景模拟互补。
 
-目前提供工具菜单的最近帧诊断、CLI/显式宿主的不可变全任务原始记录与人工标注侧车转换、受控WF依赖打包、任务/fixture发现及多进程CLI。
-没有真实游戏fixture，未建模的领域能力仍拒绝执行。合成例子只证明真实任务装配、引擎/OCR/输入/虚拟时间接缝。
-不能通过给定OCR答案、mock成功返回或跳过未知分支宣称全量验证完成。
+离线模拟的根本目的是替代“为了 mock 而 mock”的假单元测试：用一次真实任务跑通时落盘的外部环境数据，
+脱离设备后反复用**当前仓库最新代码、最新 `.wf`（含全部多文件子调用）、最新布局/场景/模板资产**执行真实引擎与真实 RapidOCR。
+因此严格区分三类数据，绝不混锁：
 
+| 类别 | 包含内容 | 录制期 | 回放 / CI 期 |
+|---|---|---|---|
+| **被测对象（SUT）** | 当前源码、`WorkflowEngine`、RapidOCR、`config/system/` 与 `config/local/workflows/` 下的完整多文件 `.wf` 树、`scenes/`、`layouts/`、`templates/`、`references/`、`app.yaml`、`ocr.yaml`、`yysls/` | 仅在 `manifest.json` 记哈希作排障溯源 | **永远直连当前工作树最新资产**，fixture 仅存相对入口 `workflow_entry`（如 `daily/daily_checkin.wf`），绝不复制冻结 `task.wf` 或覆盖现行配置 |
+| **外部可变输入（Fixture）** | 无损 PNG 帧与动作校验迁移、启动 `profile_snapshot` + 按调用 `profile_history_aggregate`、启动上下文（`params`/`session`/`user_attributes`/`delay_params`/`run_env`/`unattended`）、`start_wall_time` + 虚拟经过时钟、`rng` 种子、`app_*`/`android_app_*` 返回值、`_ui_callback` 回复 | 真实运行期通过引擎端口拦截并落盘 `context.json` | 按录制数据重放；屏幕帧结合动作校验推进，点歪或漏点直接判红 |
+| **非决定性副作用（Isolation Mock）** | `equipment_ingest`、`role_attr_ingest`、`app_event`/`notify` UI 弹窗、`save()`、独立 `screenshot`、`profile_triggers` | 正常执行 | 落 per-case 隔离目录或内存 stub，**不污染真实数据、不弹真实 UI** |
 ## 2. 与识别帧诊断的分工
 
 两条链路复用引擎旁路（GUI诊断仅用capture observer，全量录制另包装capture/input），但**用途、保留策略与产物相反**，不共用队列、编码或丢弃策略：
@@ -32,18 +38,23 @@
 
 | 模块 | 职责 |
 |---|---|
-| [recording.py](../../../../src/lvjiang/runtime/simulation/recording.py)（仅源码检出） | `FullTaskRecorder`：准入复制、有界队列、单编码 worker、配额与完整性记账、`wrap_capture`/`wrap_input`/`observer` |
-| [scenario.py](../../../../src/lvjiang/runtime/simulation/scenario.py)（仅源码检出） | `Scenario.load` 校验与 `SimulatedDevice`：状态图、动作匹配、虚拟时间推进 |
-| [runner.py](../../../../src/lvjiang/runtime/simulation/runner.py)（仅源码检出） | 每 case 独立子进程/运行根、审计门禁、watchdog、结果汇总 |
+| [recording.py](../../../../src/lvjiang/runtime/simulation/recording.py)（仅源码检出） | `FullTaskRecorder` 与 `compile_tape`：准入复制、有界队列、单编码 worker、自动落盘 `context.json`、原地 `--auto` 自动编译与人工侧车编译 |
+| [scenario.py](../../../../src/lvjiang/runtime/simulation/scenario.py)（仅源码检出） | `Scenario.load` 校验与 `SimulatedDevice`：状态图、动作匹配（严格 `box` / 宽容档 / `mismatch_policy: stay`）、虚拟时间推进与期望断言 |
+| [runner.py](../../../../src/lvjiang/runtime/simulation/runner.py)（仅源码检出） | 每 case 独立子进程/运行根、挂载当前工作树 `config/system/` 与多文件 `.wf` 树、审计门禁、无人值守弹窗门禁、watchdog、逐帧事件流与结果汇总 |
+| [diff_overlay.py](../../../../src/lvjiang/runtime/simulation/diff_overlay.py)（仅源码检出） | `ReplayActionMismatch` 失败时生成红绿 Diff 标注图（`mismatch_diff.png`）：期望落点/容差框、实际请求坐标与顶部信息条 |
+| [ocr_cache.py](../../../../src/lvjiang/runtime/simulation/ocr_cache.py)（仅源码检出） | 本地两档 OCR 缓存（按模型 hash、OCR 清洗版本、布局 hash、`image_sha256`、`crop_rect` 寻址，任一变动自动失效） |
 | [catalog.py](../../../../src/lvjiang/runtime/simulation/catalog.py)（仅源码检出） | 静态能力预检、fixture/入口哈希关联、覆盖报表（catalog v2） |
-| [bundle.py](../../../../src/lvjiang/runtime/simulation/bundle.py)（仅源码检出） | 受控 WF 依赖打包与哈希清单 |
-| [policy.py](../../../../src/lvjiang/runtime/simulation/policy.py)（仅源码检出） | 纯函数白名单与不可用节点名单（见 §6） |
-| [host.py](../../../../src/lvjiang/runtime/simulation/host.py)（仅源码检出） | 显式宿主的 `recording_scope` 装配；非当前GUI入口，不把 UI 引入 core |
+| [bundle.py](../../../../src/lvjiang/runtime/simulation/bundle.py)（仅源码检出） | 外部独立 `.wf` 的受控依赖打包与哈希清单（工作树内 `.wf` 默认直连 `workflow_entry`，无需冻结） |
+| [policy.py](../../../../src/lvjiang/runtime/simulation/policy.py)（仅源码检出） | 纯函数白名单与不可用节点名单（见 §8） |
+| [host.py](../../../../src/lvjiang/runtime/simulation/host.py)（仅源码检出） | 宿主 `recording_scope` 装配（接入 GUI 录制与环境变量 `LVJIANG_SIM_RECORD=1`），绑定 `FullTaskRecorder` 与外部环境录制端口 |
+| [simulation_panel.py](../../../../src/lvjiang/ui/simulation_panel.py)（仅源码检出） | 任务诊断「模拟运行」GUI 控制台：全量录制开关、统一目录浏览、一键原地编译、离线回放与右侧实时逐帧/Diff 画面预览 |
 
-引擎侧只新增两个可选接缝：`capture_observer`（旁路收新帧/复用事件，不替换识别输入）与
-`runtime_clock`（只替换已接入等待原语的单调时钟/睡眠，默认真实时钟）。核心仅接受通用
-capture/input/clock/observer，不硬编码游戏或插件名；未来领域能力由宿主按声明 hook 装配。
+引擎侧共提供以下可选注入接缝（未开启录制/模拟时默认全部直通真实实现，现行行为零变化）：
 
+1. **`capture_observer` 与 `runtime_clock`（含 `wall_time()`）**：前者旁路采集新帧/复用事件，后者统一收口单调等待、睡眠及 `clock()`/`datetime()` 墙钟（录制记 `start_wall_time`，回放按 `start_wall_time + 虚拟经过时间` 推进）。
+2. **`profile_port`（`ProfilePort`）**：统一收口 `workflows/builtins/profile.py` 全部读写与历史聚合调用。常规 Profile 采用「启动全量快照 + per-case 隔离副本」，`profile_history_aggregate` 采用「按调用记录 `(args) -> return_value` 原样重放」，并隔离 `profile_triggers`。
+3. **`app_controller` / `android_app_controller`**：收口 `app_is_running`/`app_start`/`app_stop`/`android_app_*` 调用，录制返回值并在离线回放重放。
+4. **`rng`（`random.Random`）与副作用隔离**：收口坐标/延迟随机源以支持可复现回放；`equipment_ingest`/`role_attr_ingest` 依赖隔离 `users_dir`，模拟 `_ui_callback` 将 `app_event`/`notify` 记为非阻塞旁路事件。
 ## 4. 原始记录与显式装配
 
 `FullTaskRecorder`与诊断方案的100帧FIFO分开：全任务模式保存从启用起全部后端取图，不轮转删除开头。
@@ -88,21 +99,20 @@ finally:
 - 队列/原图/元数据/磁盘/复制/编码异常、收尾超时都会留下`complete:false`及原因；转换器拒绝此记录。
   进程崩溃/磁盘故障不能保证落盘，编码原生调用无法强制取消，不完整记录只能用于人工诊断。
 
-原始目录包含`manifest.json`、`events.jsonl`、`frames/*.png`。清单有格式版本、完整性、录制UUID、可选任务ID、
-WF哈希、帧/事件计数、事件流SHA256及Python/OpenCV/numpy环境版本。事件有顺序号与单调相对时间。
-显式`recording_scope`宿主额外保存启动时内存布局的`layout.json`及哈希（≤2,000,000 bytes），仅结构坐标/识别定义，不遍历配置树；模板图片资源尚未打包。
-`.wf`入口与递归WF导入按当次resolver的local优先/system后备解析到`workflow_bundle/`，限制根内路径、≤512文件、每个≤1,000,000 bytes、合计≤8,000,000 bytes。
-库与布局计入宿主磁盘额度；不自动复制session、账户、用户数据库或参数原值。参数/领域场景须人工声明。Python导入会将bundle标为unsupported，但不妨碍真实任务继续采集截图。
+原始目录与编译产物统一合并在 `logs/sim/<task_id>_<YYYYMMDD_HHMMSS>/`（无历史拆分目录）：包含 `manifest.json`、`events.jsonl`、`context.json`、`frames/*.png`，原地编译后直接在同目录生成 `scenario.json`（不重复拷贝 PNG）。内部运行产物默认输出至 `logs/sim/_runs/`，本地 OCR 缓存输出至 `logs/sim/_ocr_cache/`。
+清单包含格式版本、完整性、录制 UUID、任务 ID、工作树相对入口 `workflow_entry`、WF 哈希、帧/事件计数、事件流 SHA256 及环境版本；`context.json` 自动落盘启动参数、环境标志、`start_wall_time`、Profile 运行时快照及历史聚合/App 调用记录。
+对工作树内的 `.wf`（`config/system/workflows/` 与 `config/local/workflows/`），回放直接通过 `workflow_entry` 挂载当前最新多文件 `.wf` 树，不再复制生成 `task.wf` 或 `workflow_bundle/`；仅对工作树外的独立脚本保留 `workflow_bundle/` 打包支持。
 
-## 5. 工具 → 任务诊断（开发预览，默认关闭）
+## 5. 工具 → 任务诊断（诊断调试 & 模拟运行）
 
-主窗口与批量页不再显示全帧采集开关。工具菜单打开非模态「任务诊断」对话框：
+工具菜单打开非模态「任务诊断」对话框，包含两个页签：
 
 - **诊断调试**：两个开关（「开启内存记录截屏」「开启任务实时落盘」）与「开始落盘 / 停止落盘」按钮，默认全关；内存上限默认 100 帧、50 MB（十进制 50,000,000 bytes）。只存本进程，不写用户配置；重启恢复关闭。详情见[反馈与任务诊断合流](../../../30-design/02-decisions/04-platform/33-feedback-diagnostics-channel.md)。
-- **模拟运行**：暂为空白页签，没有完整GUI，不把CLI伪装成可用按钮。
-- 设置在下次单任务/批次启动时冻结；后续切页、关闭对话框、中途启停或修改限额不影响已运行的目标、任务与本批次后续脚本。不补录过去帧。
-- 关闭时不构造诊断scope、线程、设备包装、目录或参数/布局bundle，不额外截图；输入、KeyStateRegistry、target_hwnd、clock、OCR路径与原任务执行一致。CLI全量tape仍走独立实现。
-
+- **模拟运行**（[simulation_panel.py](../../../../src/lvjiang/ui/simulation_panel.py)）：
+  - **全量录制开关**：开启后，下次真实任务运行通过 `host.recording_scope` 全量无损录制到 `logs/sim/<task_id>_<YYYYMMDD_HHMMSS>/`（也支持环境变量 `LVJIANG_SIM_RECORD=1`）。
+  - **一键原地编译与离线回放**：直接列举 `logs/sim/` 下的用例目录，支持 `--auto` 原地编译（默认 `box_pad = 60 px` 适配真机点击随机偏移，CLI 默认仍为 `0` 严格校验）、可选 OCR 缓存与离线运行。
+  - **实时逐帧预览**：回放子进程通过事件流实时推送当前状态帧，右侧预览区随步骤逐帧刷新当前画面；若发生动作不匹配失败，自动切换展示 `mismatch_diff.png` 红绿标注图。
+- 设置在下次单任务/批次启动时冻结；后续切页、关闭对话框、中途启停或修改限额不影响已运行的目标、任务与本批次后续脚本。关闭时不构造录制/诊断 scope 或设备包装，现行任务执行零开销。
 最近帧实现位于[task_diagnostics.py](../../../../src/lvjiang/runtime/task_diagnostics.py)（仅源码检出）：
 
 - 仅旁路任务引擎实际消费的原始识别画面，不截ROI、不画标注，不采集UI预览或遍历后端视频帧。独立`screenshot`导出不计入；随后`from last`用于识别时仍可收录该帧。压缩副本绝不替换识别输入。
@@ -115,9 +125,20 @@ WF哈希、帧/事件计数、事件流SHA256及Python/OpenCV/numpy环境版本�
 - 不落盘、不生成ZIP、不上传；退出即清空。异常包与反馈上传已收口到 [反馈诊断包设计](../../02-decisions/04-platform/33-feedback-diagnostics-channel.md)。此有损缓存不适合作为全任务模拟fixture。
 - 离屏Qt真实WorkflowWorker/BatchScheduler、真实引擎与合成OCR场景已验证装配；未连接真机，未测量Windows录制负载/游戏小字质量。
 
-## 6. 录完后标注和转换
+## 6. 录完后编译（自动编译与人工侧车）
 
-录制只证明已观察路径，不自动知道所有分支。原始tape保持不变，用绑定其哈希的侧车文件选择代表帧、声明状态与动作边：
+支持两种编译模式，均不修改原始 `manifest.json` / `events.jsonl` / `frames/*.png`，默认原地写入同目录 `scenario.json`：
+
+1. **自动编译（推荐，真机录制直出回归用例）**：
+   基于 `events.jsonl` 中的 `capture` 与动作事件自动生成「顺序状态链 + 动作校验边」，自动为连续无等待截图补齐推进边（适配 3D 动态画面轮询），并自动合入录制落盘的 `context.json` 与 `workflow_entry`（直连当前工作树多文件 `.wf` 树）：
+
+```bash
+.venv/bin/python -B scripts/simulate_workflows.py compile logs/sim/<task_id>_<ts> --auto --box-pad 60
+.venv/bin/python -B scripts/simulate_workflows.py run logs/sim/<task_id>_<ts> --output logs/sim/_runs --no-ocr-cache
+```
+
+2. **人工标注侧车（多分支 / 精细状态图场景）**：
+   用绑定原始哈希的侧车文件选择代表帧、声明状态与动作边：
 
 ```bash
 .venv/bin/python -B scripts/simulate_workflows.py annotation-template /tmp/task-tape /tmp/task-annotations.json
@@ -125,7 +146,6 @@ WF哈希、帧/事件计数、事件流SHA256及Python/OpenCV/numpy环境版本�
 .venv/bin/python -B scripts/simulate_workflows.py compile /tmp/task-tape /tmp/task-case-new --workflow /tmp/source-task.wf --terminal done --annotations /tmp/task-annotations.json --context /tmp/reviewed-fixture-context.json
 .venv/bin/python -B scripts/simulate_workflows.py run /tmp/task-case-new --output /tmp/task-case-results-new
 ```
-
 `--context`为可选、人工审查的≤2,000,000 bytes JSON；不指定时仍可转换。只允许`layout`、`params`、`environment`、`run_env`。
 默认复用已校验的录制布局；context可显式覆盖。`params`作为真实引擎初始变量，`environment`只支持`delay_params/session/attributes/unattended`；
 延迟为非负有限数值，unattended必须布尔值。`attributes`为按用户名声明的字段快照，真实`user_get`读取该数据；未知用户/字段报unsupported，已知不存在须显式`null`，不回退真实用户文件。
@@ -172,9 +192,15 @@ WF哈希、帧/事件计数、事件流SHA256及Python/OpenCV/numpy环境版本�
 - 只有显式等待/输入持续时间推进虚拟时间；真实OCR的CPU耗时不计入虚拟时间。靠无等待忙轮询/未建模外部异步才能前进的路径不在当前等价保证内。
   动作边表示请求被接受，随后推进其显式持续时间；需要释放边界时用key_down/key_up或mouse_button分边，不推测游戏物理过程。
 - 默认零隐式输入延迟、零随机偏移；显式前后延迟区间取中点以便重现。真实随机扰动需另建有证据的fixture范围，不冒充生产时序等价。
-- 不知道的输入、错误点击、未支持参数、遗漏分支会记录失败/unsupported，不自动等待后跳到正确图；失败是粘性的，WF捕获异常也不能抹掉。
-- 必须终态、无设备失败、符合既有业务返回协议；有expected_return时还要相等。负数/失败dict不因“没抛异常”而成功。
-
+- 不知道的输入、错误点击、未支持参数、遗漏分支会记录失败/unsupported，不自动等待后跳到正确图；失败是粘性的，WF捕获异常也不能抹掉。发生 `ReplayActionMismatch` 时，自动生成 `mismatch_diff.png`（原图 + 期望落点/容差框 + 实际请求坐标 + 顶部信息条）。
+- 必须终态、无设备失败、符合既有业务返回协议；有 `expected_return` 时还要相等。负数/失败 dict 不因“没抛异常”而成功。
+- **P0 回归门禁增强**：
+  - **无人值守弹窗门禁**：`environment.unattended = true` 遇到 `pause` 记命中并抛中断；遇到 `confirm`/`input`/`choose` 若未在 `ui_script.responses` 显式授权则立即判失败并指明弹窗种类、消息与 WF 行号；`notify`/`app_event` 记为非阻塞旁路事件。
+  - **状态覆盖断言**：`scenario.json` 支持 `expectations.must_visit` 与 `expectations.forbid`，全部命中且无禁入状态才算 passed。
+  - **结果如实标注**：`result.json` 固定输出独立计数 `cached`（OCR 缓存命中数）、`tolerated_mismatch`（宽容/停留档命中数）与 `recording_complete`，未开启时为 `0`。
+- **P1 加速与宽容档**：
+  - **两档 OCR 缓存**：`--ocr-cache <dir>` 按 `(模型 hash, ocr_cleaner 版本, 布局 hash, image_sha256, crop_rect)` 命中加速本地调试；发版/CI 门禁强制 `--no-ocr-cache` 真推理。
+  - **宽容匹配与停留策略**：fixture 可显式配置 `tolerance`（比例容差）、`match_direction_only`（方向滚屏）或 `mismatch_policy: stay`（强制配重试/步数上限并计入 `tolerated_mismatch`）；CLI 默认仍为严格 `box`。
 ## 8. 能力边界：支持什么、明确拒绝什么
 
 模拟worker在导入产品前换LVJIANG_ROOT/HOME/临时/缓存目录，配置、history、日志均进本case运行根。
@@ -192,11 +218,7 @@ WF哈希、帧/事件计数、事件流SHA256及Python/OpenCV/numpy环境版本�
 | `AndroidAppAction` | Android 应用生命周期未建模 |
 | `Place` | 依赖游戏内位置状态，未建模 |
 
-其余受限能力：外部/Python过程、插件转换/副作用工具、profile账本、wall-clock/datetime、剪贴板、
-人工交互（不自动回答）均未建模。`user_get`仅支持`environment.attributes`声明的只读快照，不等于开放profile或插件。
-只能运行已支持能力的WF，不保证现有所有WF可直接加载；真实游戏接入应逐类为能力声明fixture/adapter和隔离契约，
-不靠放开任意插件执行或返回固定成功补齐。
-
+其余受限能力：外部/Python过程、插件转换/副作用工具、剪贴板、未在 `ui_script.responses` 声明的人工交互仍拒绝执行。`ProfilePort`、`app_controller`/`android_app_controller`、`wall_time()` 与 `rng` 已通过隔离端口接入录制与回放；真实游戏接入仍须按能力声明隔离契约，不靠放开任意插件执行或返回固定成功补齐。
 已支持受控、完整哈希固定的WF库导入，使用真实引擎原有resolver执行；不替换库函数返回值。路径逃逸、循环、缺库/改库会拒绝。
 
 ## 9. 工具入口与命令
@@ -238,41 +260,31 @@ Windows将解释器路径换为 `.venv\Scripts\python.exe`。以下数字均为�
 
 ## 10. 对外部「全量录制 + 并行帧跳转」方案的取舍
 
-外部曾提出 v1.0「一次录制 → 状态机建模 → 多进程并行回放」方案。本表只落定**采纳/不采纳**；
-标「未实装」的条目已按优先级移到
-[离线 WF 模拟的回归门禁增强（计划）](../../../20-plans/04-wf-simulation-hardening.md)（仅源码检出），
-本层不重复写计划、也不把它们当已有能力：
+外部曾提出 v1.0「一次录制 → 状态机建模 → 多进程并行回放」方案。本表落定**采纳/不采纳**与最终实现状态；
+暂缓的 P2 远期扩展已收口至 [全局待办（可选远期增量）](../../../20-plans/01-backlog.md#10-可选远期增量)：
 
 | 外部建议 | 处置 | 理由与现状 |
 |---|---|---|
 | 原分辨率、无损录制（不缩放、不转 WebP） | 采纳，已实装 | 布局比例裁剪与灰度模板匹配强依赖原始画布尺寸 |
-| 图片按内容寻址去重（sha256/缩略图判同图） | 暂不采纳，见计划 P2 | 现状每帧独立 `frames/NNNNNNNNN.png` 且已能跑通；去重只共享字节、不合并事件与帧号，收益待样本量证明 |
-| MAD/感知哈希自动生成状态节点与边 | 不采纳 | 会把多轮循环合并、把「点了没反应」抹成自动边；状态与边必须人工侧车确认（§6），MAD 至多作提示 |
-| 比例坐标 + 欧氏容差（`x_ratio/tol`）、`match_direction_only` 作默认匹配 | 不采纳为默认，宽容档见计划 P1 | 现状是 `box` 像素矩形按状态真实尺寸校验；放宽会吞掉「按钮偏移 5% 也该失败」的回归，宽容档只能是非门禁档 |
-| `mismatch_policy: stay`（点空不判失败） | 未实装 → 计划 P1 | 现状失败粘性；若做需重试/步数上限与 `tolerated_mismatch` 计数 |
+| 图片按内容寻址去重（sha256/缩略图判同图） | 暂不采纳（P2 远期） | 现状每帧独立 `frames/NNNNNNNNN.png` 且已跑通；去重只共享字节、不合并事件与帧号，收益待样本量证明 |
+| MAD/感知哈希自动生成状态节点与边 | 不采纳 | 会把多轮循环合并、把「点了没反应」抹成自动边；现状采用动作事件驱动的 `--auto` 顺序校验边或人工侧车确认（§6） |
+| 比例坐标 + 欧氏容差（`x_ratio/tol`）、`match_direction_only` 作默认匹配 | 不采纳为默认；显式宽容档已实装 | CLI 默认严格 `box` 校验；显式宽容档与 `box_pad` 可选开启并保留原始偏差数值 |
+| `mismatch_policy: stay`（点空不判失败） | 已实装（显式开关） | 默认失败粘性；开启 `stay` 强制配重试/步数上限并计入 `tolerated_mismatch` |
 | `paste` / `key_hold` 动作与输入轨迹回放 | 不采纳 | `Paste`/`Timeline`/`ReplayInputTrace` 在 `UNSUPPORTED_NODES` 硬拒（§8）；输入文本也不该进 fixture |
-| `ui_script`：无人值守下误用 `confirm` 即判失败 | 未实装 → 计划 P0 | 现状人工交互不自动回答；这条能把「无人值守误用 confirm 卡死整批」变成回归门禁 |
-| `must_visit_states` / `forbid_states` 断言 | 未实装 → 计划 P0 | 现状只在 `result.json` 输出 `visited_states`/`visited_edges`，没有断言 |
-| 失败红绿 Diff 标注图 | 未实装 → 计划 P1 | 若做必须复用诊断方案的坐标语义（请求坐标≠实际落点、几何不可信只出文字） |
-| 两档 OCR 缓存（`--ocr-cache` / 发布门禁强制真推理） | 未实装 → 计划 P1 | 键至少要含模型 hash、OCR 清洗版本与布局；报告须标 `cached`，不进发版门禁 |
-| Profile 初始切片 + `profile_expected` 断言 | 不采纳；能力前置见计划 P2 | profile账本未建模；真实用户数据不入仓，只能走 `environment.attributes` 显式只读快照 |
-| 注入虚拟 clock 即可模拟跨小时/quota/每日刷新 | 未实装 → 计划 P2 | 现状只有显式 `wait`/输入时长推进虚拟时间；`datetime` 类逻辑未建模，会走 unsupported |
+| `ui_script`：无人值守下误用 `confirm` 即判失败 | 已实装 | 复刻 `unattended.py` 契约，未在 `ui_script.responses` 授权的弹窗直接判失败并定位行号 |
+| `must_visit_states` / `forbid_states` 断言 | 已实装 | `expectations.must_visit` / `forbid` 纳入通过判定 |
+| 失败红绿 Diff 标注图 | 已实装 | `diff_overlay.py` 生成 `mismatch_diff.png`，GUI 右侧自动展示 |
+| 两档 OCR 缓存（`--ocr-cache` / 发布门禁强制真推理） | 已实装 | `ocr_cache.py` 键含模型 hash/清洗版本/布局 hash/图与裁剪框，`result.json` 标 `cached`；CI 门禁走 `--no-ocr-cache` |
+| Profile 启动快照隔离与历史聚合重放 | 已实装（`profile_expected` 留 P2） | `ProfilePort` 采用启动快照 + 隔离副本 + `profile_history_aggregate` 按调用重放，不污染真实库 |
+| 注入虚拟墙钟与随机源 | 已实装 | `runtime_clock.wall_time()` 按 `start_wall_time + 虚拟经过时间` 推进，`engine.rng` 收口随机源 |
 | 「彻底替代现有全 Mock 假测试」 | 不采纳 | 二者互补：mock 覆盖 DSL 控制流与未录分支的异常路径，模拟只覆盖录过的画面路径 |
-| GitHub LFS 私有仓作为前置 | 不采纳为前置，存储策略见计划 P2 | 仓库当前无 LFS 配置；现状用合成小图 |
+| GitHub LFS 私有仓作为前置 | 不采纳为前置（P2 远期） | 真实游戏 fixture 存储与脱敏策略待样本规模扩大后统一确定 |
 | `sanitize` 一键打码后即可安全提交 | 不采纳为承诺 | 固定区域遮罩会破坏被测识别，且不能保证删尽敏感像素；只能做人工辅助 + 人工复核并注明已遮区域 |
 | 12MB / 长边 1280 / Q75、整份夹具 8–18MB、1.5–2 天工期、30 秒抓出、4 Worker 连续 3 轮 100% | 不采纳为事实 | 前者属诊断方案的候选参数，其余均未实测；本文只写工具参数与可复现结论 |
 
 
-## 11. 未完成与验收
+## 11. 验收状态与后续
 
-分阶段验收：
-
-1. 保持单元/契约测试；工具层验证全量超过100帧、稳定副本、限额不完整、哈希校验、动作不匹配不前进、终态/业务结果与取消超时。
-2. 合成PNG通过真实OCR+真实WF闭环，两个进程并行且结果/状态/配置不串；不把synthetic来源改为recorded。
-3. 桌面改为工具菜单的可选最近帧诊断；全量采集仍保留CLI/显式宿主接口。真实游戏fixture仍需后续授权采集，检查窗口/ROI/布局/参数版本，补已观察分支和失败反例。
-4. WF依赖打包已支持；逐步为其他领域能力补真实隔离适配。每个WF/目标/分支明确supported或unsupported，批量覆盖表不能把unsupported当成功。
-5. 用真实中文游戏画面和Windows测量OCR、小字保真、采集吞吐/队列、峰值RSS/磁盘/并行上限。尚未做此测量，不承诺性能或成功率。
-
-没有真机fixture时，第3步真实采集、第4步全部领域能力及第5步不可勾完成；本次实现不代表100帧诊断FIFO、
-自动反馈上传或AI恢复已完成。[计划](../../../20-plans/04-wf-simulation-hardening.md)（仅源码检出）
-里的门禁增强、OCR 缓存档、宽容匹配档与差异图也都还没实装，不能当现状。
+1. **工具层与门禁回归**：`tests/core/simulation/` 全量通过，覆盖无损录制、配额与完整性校验、动作不匹配粘性失败、无人值守弹窗门禁、`must_visit`/`forbid` 断言、`mismatch_diff.png`、两档 OCR 缓存、宽容匹配与 `stay` 策略及多进程隔离。
+2. **真机端到端闭环**：已在真实 Android 设备完成 `daily/daily_checkin.wf` 全量录制（`logs/sim/daily_checkin_20261228_191200/`，15 帧 2800×1260，含真实 `profile_snapshot` 与参数上下文），经 `--auto --box-pad 60` 原地编译后，直连当前工作树多文件 `.wf` 树，在离线真 RapidOCR（`--no-ocr-cache`，`cached: 0`）与本地缓存档（`--ocr-cache`，`cached: 29`）下均 100% 跑通（`status: passed`）。
+3. **后续扩展**：剩余可选远期增量（`profile_expected` 终态记账断言、图片内容寻址去重、真实游戏 fixture 存储与脱敏策略）统一登记在 [全局待办](../../../20-plans/01-backlog.md#10-可选远期增量)，不再单独维护计划文档。

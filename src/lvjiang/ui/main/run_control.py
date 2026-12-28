@@ -1,6 +1,7 @@
 """运行控制混入类 - 用户/布局选择器、启停控制、工作流通用执行"""
 
 import copy
+import os
 import threading
 from datetime import datetime
 from pathlib import Path
@@ -1785,6 +1786,38 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
                     previous=engine.execution_scope)
             elif not request.standby:
                 logger.warning("任务诊断已开启，但当前没有可用的执行引擎；本次不记录最近帧")
+        sim_env_dir = os.environ.get("LVJIANG_SIM_RECORD_DIR", "").strip()
+        sim_env_flag = os.environ.get("LVJIANG_SIM_RECORD", "").strip().lower() in {
+            "1",
+            "true",
+            "yes",
+            "on",
+        }
+        sim_enabled = bool(
+            (diagnostics is not None and diagnostics.sim_record_enabled)
+            or sim_env_flag
+            or sim_env_dir
+        )
+        if sim_enabled:
+            engine = getattr(self, "_current_engine", None)
+            if engine is not None:
+                from ... import constants
+                from ...runtime.simulation.host import recording_scope
+
+                sim_root = (
+                    Path(sim_env_dir)
+                    if sim_env_dir
+                    else (constants.PROJECT_ROOT / "logs" / "sim_recordings")
+                )
+                engine.execution_scope = recording_scope(
+                    sim_root,
+                    task_run_id=run_context.task_run_id,
+                    target_scope=run_context.target_id,
+                    params=params if isinstance(params, dict) else None,
+                    previous=engine.execution_scope,
+                )
+            else:
+                logger.warning("离线仿真录制已开启，但当前没有可用的执行引擎；本次不录制仿真包")
         worker = WorkflowWorker(
             flow_id,
             execute_authorized,

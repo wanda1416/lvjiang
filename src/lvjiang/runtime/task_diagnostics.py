@@ -357,6 +357,7 @@ class TaskDiagnostics:
         self._last_session_dir: Path | None = None
         self._live_stack: list[_LiveScope] = []
         self._dumper = DiagnosticFrameDumper(base_dir=dump_base_dir)
+        self._sim_record_enabled = False
 
     def configure_dump_root(self, base_dir: Path) -> None:
         self._dumper.set_base_dir(base_dir)
@@ -379,6 +380,15 @@ class TaskDiagnostics:
     @property
     def memory_enabled(self) -> bool:
         return self.options.enabled
+
+    @property
+    def sim_record_enabled(self) -> bool:
+        with self._lock:
+            return self._sim_record_enabled
+
+    def set_sim_record_enabled(self, enabled: bool) -> None:
+        with self._lock:
+            self._sim_record_enabled = bool(enabled)
 
     @property
     def task_dump_armed(self) -> bool:

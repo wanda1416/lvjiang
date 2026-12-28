@@ -6,7 +6,7 @@ import hashlib
 import json
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -22,16 +22,19 @@ def recording_scope(
     batch_run_id: str = "",
     target_scope: str = "",
     provenance: str = "recorded",
+    params: dict[str, Any] | None = None,
+    previous: Any = None,
 ):
     """Freeze identity at launch; scope invoked only in the task worker."""
     identity = (str(task_run_id), str(batch_run_id), str(target_scope))
+    captured_params = dict(params) if isinstance(params, dict) else None
 
     @contextmanager
     def scope(engine: Any, source: Any):
         # A launch option is one-shot even when the host reuses this engine.
         # Never carry the previous task identity into a later unrecorded execute.
         if getattr(engine, "execution_scope", None) is scope:
-            engine.execution_scope = None
+            engine.execution_scope = previous
         task_id, batch_id, target = identity
         recorder = None
         profile_recorder = None
@@ -171,7 +174,8 @@ def recording_scope(
             except Exception as exc:
                 status.update(state="incomplete", reason=f"setup:{type(exc).__name__}")
                 logger.warning("全任务采集启动失败，不影响任务: {}", type(exc).__name__)
-            yield
+            with previous(engine, source) if previous is not None else nullcontext():
+                yield
             from ...workflows.result_protocol import return_failure_message
 
             status["task_status"] = (
@@ -235,6 +239,15 @@ def recording_scope(
                                 if clean_session:
                                     env_ctx["session"] = clean_session
                             ctx_payload: dict[str, Any] = {"environment": env_ctx}
+                            if captured_params:
+                                clean_params = {
+                                    str(k): v
+                                    for k, v in captured_params.items()
+                                    if isinstance(v, (str, int, float, bool))
+                                    or v is None
+                                }
+                                if clean_params:
+                                    ctx_payload["params"] = clean_params
                             run_env_val = getattr(engine, "run_env", "")
                             if run_env_val in {"desktop", "android"}:
                                 ctx_payload["run_env"] = run_env_val

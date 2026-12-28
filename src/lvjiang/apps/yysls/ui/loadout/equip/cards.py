@@ -10,8 +10,16 @@ from functools import partial
 from math import ceil
 from typing import Literal
 
-from PyQt6.QtCore import QRectF, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QPainter, QPaintEvent, QPalette, QPen
+from PyQt6.QtCore import QRect, QRectF, QSize, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import (
+    QColor,
+    QFont,
+    QFontMetrics,
+    QPainter,
+    QPaintEvent,
+    QPalette,
+    QPen,
+)
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -27,6 +35,9 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSizePolicy,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
     QVBoxLayout,
     QWidget,
 )
@@ -37,6 +48,7 @@ from ......ui.widgets.button_styles import (
     apply_dialog_button_box_style,
 )
 from ......ui.widgets.presentation import make_tag
+from ......ui.widgets.theme import current_tokens
 from ....core.affix_cap import affix_dict_cap_pct, equip_affix_cap_pcts
 from ....core.equip_parser.constants import ASSUME_CHENGYIN_KEY
 from ....core.equip_parser.dingyin_parser import (
@@ -428,6 +440,126 @@ def _equipment_properties_text(
                      _equipment_property_rows(equip, referenced_plans))
 
 
+class _DingyinCandidateDelegate(QStyledItemDelegate):
+    """互换定音候选装备的双行圆角卡片委托。"""
+
+    _CARD_HEIGHT = 64
+    _DISPLAY_ROLE = Qt.ItemDataRole.UserRole + 1
+
+    def sizeHint(self, option: QStyleOptionViewItem, index) -> QSize:  # noqa: N802
+        return QSize(0, self._CARD_HEIGHT)
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:  # noqa: N802
+        meta = index.data(self._DISPLAY_ROLE)
+        if not isinstance(meta, dict):
+            super().paint(painter, option, index)
+            return
+
+        t = current_tokens()
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
+
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+        card = QRectF(option.rect.adjusted(2, 3, -2, -3))
+        if selected:
+            fill = QColor(t.accent)
+            fill.setAlpha(28 if not t.is_dark else 48)
+            border_color = QColor(t.accent)
+            border_width = 1.5
+        elif hovered:
+            fill = QColor(t.surface_hover)
+            border_color = QColor(t.border_strong)
+            border_width = 1.0
+        else:
+            fill = QColor(t.surface)
+            border_color = QColor(t.border)
+            border_color.setAlpha(150)
+            border_width = 1.0
+
+        painter.setPen(QPen(border_color, border_width))
+        painter.setBrush(fill)
+        painter.drawRoundedRect(card, 7.0, 7.0)
+
+        inner = option.rect.adjusted(14, 10, -14, -10)
+        top_h = 22
+        bot_h = 18
+
+        right_text = str(meta.get("meta") or "")
+        right_font = QFont(option.font)
+        right_font.setPointSizeF(9.0)
+        right_fm = QFontMetrics(right_font)
+        right_w = right_fm.horizontalAdvance(right_text) if right_text else 0
+        right_edge = inner.right()
+        if right_text:
+            right_rect = QRect(right_edge - right_w, inner.top(), right_w, top_h)
+            painter.setFont(right_font)
+            painter.setPen(QColor(t.text_muted))
+            painter.drawText(
+                right_rect,
+                int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter),
+                right_text,
+            )
+            right_edge = right_rect.left() - 10
+
+        is_mock = bool(meta.get("is_mock"))
+        source_text = str(meta.get("source") or "")
+        badge_font = QFont(option.font)
+        badge_font.setPointSizeF(8.5)
+        badge_fm = QFontMetrics(badge_font)
+        badge_w = badge_fm.horizontalAdvance(source_text) + 14 if source_text else 0
+        badge_h = 19
+
+        name_text = str(meta.get("name") or "")
+        title_font = QFont(option.font)
+        title_font.setPointSizeF(10.5)
+        title_font.setWeight(QFont.Weight.DemiBold)
+        title_fm = QFontMetrics(title_font)
+        max_title_w = max(40, right_edge - inner.left() - (badge_w + 8 if badge_w else 0))
+        elided_title = title_fm.elidedText(
+            name_text, Qt.TextElideMode.ElideRight, max_title_w
+        )
+        actual_title_w = min(title_fm.horizontalAdvance(elided_title), max_title_w)
+
+        title_rect = QRect(inner.left(), inner.top(), actual_title_w + 2, top_h)
+        painter.setFont(title_font)
+        painter.setPen(QColor(t.text))
+        painter.drawText(
+            title_rect,
+            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+            elided_title,
+        )
+
+        if source_text:
+            badge_x = inner.left() + actual_title_w + 8
+            badge_y = inner.top() + (top_h - badge_h) // 2
+            badge_rect = QRectF(badge_x, badge_y, badge_w, badge_h)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(t.info_surface if is_mock else t.surface_alt))
+            painter.drawRoundedRect(badge_rect, 4.0, 4.0)
+            painter.setFont(badge_font)
+            painter.setPen(QColor(t.info if is_mock else t.text_muted))
+            painter.drawText(badge_rect, int(Qt.AlignmentFlag.AlignCenter), source_text)
+
+        sub_font = QFont(option.font)
+        sub_font.setPointSizeF(9.0)
+        sub_fm = QFontMetrics(sub_font)
+        dingyin_text = str(meta.get("dingyin") or "")
+        elided_sub = sub_fm.elidedText(
+            dingyin_text, Qt.TextElideMode.ElideRight, inner.width()
+        )
+        sub_rect = QRect(inner.left(), inner.bottom() - bot_h, inner.width(), bot_h)
+        painter.setFont(sub_font)
+        painter.setPen(QColor(t.text_muted))
+        painter.drawText(
+            sub_rect,
+            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+            elided_sub,
+        )
+        painter.restore()
+
+
 class _DingyinSwapDialog(QDialog):
     """选择一件同部位装备，与当前装备互换指定定音槽。"""
 
@@ -441,21 +573,39 @@ class _DingyinSwapDialog(QDialog):
         super().__init__(parent)
         self._kind = kind
         self.setWindowTitle(tr("互换普通定音"))
-        self.setMinimumSize(620, 360)
+        self.setMinimumSize(560, 400)
+        self.resize(620, 440)
 
+        t = current_tokens()
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 16, 16, 14)
+        layout.setSpacing(10)
         current_name = str(current.get("name") or tr("未命名装备"))
         explanation = QLabel(tr(
             "选择一件同类型装备，互换两者的普通定音属性。"
             "装备展示的定音类别和备战方案引用不会改变。"))
         explanation.setWordWrap(True)
+        explanation.setStyleSheet(f"color: {t.text_muted}; font-size: 9.5pt;")
         layout.addWidget(explanation)
-        layout.addWidget(QLabel(tr("当前装备：{name}").format(
-            name=current_name)))
+        current_label = QLabel(tr("当前装备：{name}").format(name=current_name))
+        current_label.setStyleSheet(f"color: {t.text}; font-weight: 600;")
+        layout.addWidget(current_label)
 
         self._candidates = QListWidget()
+        self._candidates.setItemDelegate(_DingyinCandidateDelegate(self._candidates))
+        self._candidates.setFrameShape(QFrame.Shape.NoFrame)
+        self._candidates.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._candidates.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self._candidates.setSelectionMode(
             QAbstractItemView.SelectionMode.SingleSelection)
+        self._candidates.setMouseTracking(True)
+        self._candidates.setSpacing(2)
+        self._candidates.setStyleSheet(
+            "QListWidget { background: transparent; border: none; outline: none; }"
+            "QListWidget::item { background: transparent; border: none; padding: 0px; }"
+            "QListWidget::item:selected { background: transparent; }"
+            "QListWidget::item:hover { background: transparent; }"
+        )
         slot_key = "dingyin" if kind == DINGYIN_NORMAL else DINGYIN_ZHIGE_KEY
         ordered = sorted(
             candidates,
@@ -469,21 +619,24 @@ class _DingyinSwapDialog(QDialog):
             fp = str(equip.get("_fp") or "")
             if not fp:
                 continue
-            source = (tr("模拟") if bool((equip.get("_extra") or {}).get("is_mock"))
-                      else tr("扫描"))
+            is_mock = bool((equip.get("_extra") or {}).get("is_mock"))
+            source = tr("模拟") if is_mock else tr("扫描")
             name = str(equip.get("name") or tr("未命名装备"))
             equip_type = str(equip.get("type") or tr("未知类型"))
             level = int(equip.get("level") or 0)
             dingyin = _dingyin_slot_text(equip, slot_key)
-            text = tr("{name}　{type} · {level}级　{dingyin}　[{source}]").format(
-                name=name,
-                type=equip_type,
-                level=level,
-                dingyin=dingyin,
-                source=source,
-            )
-            item = QListWidgetItem(text)
+            item = QListWidgetItem(name)
             item.setData(Qt.ItemDataRole.UserRole, fp)
+            item.setData(
+                _DingyinCandidateDelegate._DISPLAY_ROLE,
+                {
+                    "name": name,
+                    "source": source,
+                    "is_mock": is_mock,
+                    "meta": tr("{type} · {level}级").format(type=equip_type, level=level),
+                    "dingyin": dingyin,
+                },
+            )
             item.setToolTip(_equipment_properties_text(equip))
             self._candidates.addItem(item)
         if self._candidates.count() == 0:

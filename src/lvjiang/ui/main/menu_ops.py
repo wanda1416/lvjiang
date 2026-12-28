@@ -18,8 +18,8 @@ from typing import TypeVar, cast
 
 from loguru import logger
 from PyQt6 import sip
-from PyQt6.QtCore import Qt, QUrl
-from PyQt6.QtGui import QAction, QActionGroup, QDesktopServices
+from PyQt6.QtCore import QCoreApplication, Qt, QUrl
+from PyQt6.QtGui import QAction, QActionGroup, QDesktopServices, QResizeEvent
 from PyQt6.QtWidgets import (
     QDialog,
     QHBoxLayout,
@@ -463,17 +463,30 @@ class MenuOpsMixin(_MainWindowMixinBase):
             f"  background-color: {hover};"
             "}"
         )
-        btn.adjustSize()
+        self._relayout_menubar_corner(btn)
+
+    def _relayout_menubar_corner(self, widget: QWidget) -> None:
+        """在不收缩菜单栏宽度的前提下，按新尺寸右对齐重排右上角 corner 控件。"""
+        widget.adjustSize()
+        corner = widget.parentWidget()
+        if corner is not None and not sip.isdeleted(corner):
+            corner.adjustSize()
         menubar = self.menuBar()
-        if menubar is not None:
-            menubar.adjustSize()
+        if menubar is None or sip.isdeleted(menubar):
+            return
+        # 绝不能调 menubar.adjustSize()：它会瞬间把菜单栏缩到 sizeHint() 宽度，
+        # 导致右上角胶囊闪到「帮助」旁边，下一帧再被 QMainWindow 布局弹回最右侧。
+        menubar.updateGeometry()
+        QCoreApplication.sendEvent(
+            menubar, QResizeEvent(menubar.size(), menubar.size())
+        )
 
     def _update_admin_feedback_button(self, count: int) -> None:
         btn = getattr(self, "_admin_feedback_button", None)
         if btn is None or sip.isdeleted(btn):
             return
         if count > 0:
-            btn.setText(tr("待确认反馈 ({count})").format(count=count))
+            new_text = tr("待确认反馈 ({count})").format(count=count)
             urgent = 0
             try:
                 from ..users.account_dialog import account_holder
@@ -481,39 +494,39 @@ class MenuOpsMixin(_MainWindowMixinBase):
             except Exception:  # noqa: BLE001 — 气泡文案读取加急数失败时仍显示主计数
                 urgent = 0
             if urgent > 0:
-                btn.setToolTip(tr(
+                new_tip = tr(
                     "控制台有 {count} 条待你确认的反馈，其中 {urgent} 条无法定位（加急）。点击打开网页管理控制台"
-                ).format(count=count, urgent=urgent))
+                ).format(count=count, urgent=urgent)
             else:
-                btn.setToolTip(tr("控制台有 {count} 条待你确认的反馈，点击打开网页管理控制台").format(count=count))
+                new_tip = tr("控制台有 {count} 条待你确认的反馈，点击打开网页管理控制台").format(count=count)
+            if not btn.isHidden() and btn.text() == new_text and btn.toolTip() == new_tip:
+                return
+            btn.setText(new_text)
+            btn.setToolTip(new_tip)
             btn.show()
         else:
+            if btn.isHidden():
+                return
             btn.hide()
-        btn.adjustSize()
-        corner = btn.parentWidget()
-        if corner is not None:
-            corner.adjustSize()
-        menubar = self.menuBar()
-        if menubar is not None:
-            menubar.adjustSize()
+        self._relayout_menubar_corner(btn)
 
     def _update_user_feedback_button(self, count: int) -> None:
         btn = self.__dict__.get("_user_feedback_button")
         if btn is None or sip.isdeleted(btn):
             return
         if count > 0:
-            btn.setText(tr("反馈回复 ({count})").format(count=count))
-            btn.setToolTip(tr("你有 {count} 条未读反馈回复，点击打开「我的反馈」").format(count=count))
+            new_text = tr("反馈回复 ({count})").format(count=count)
+            new_tip = tr("你有 {count} 条未读反馈回复，点击打开「我的反馈」").format(count=count)
+            if not btn.isHidden() and btn.text() == new_text and btn.toolTip() == new_tip:
+                return
+            btn.setText(new_text)
+            btn.setToolTip(new_tip)
             btn.show()
         else:
+            if btn.isHidden():
+                return
             btn.hide()
-        btn.adjustSize()
-        corner = btn.parentWidget()
-        if corner is not None:
-            corner.adjustSize()
-        menubar = self.menuBar()
-        if menubar is not None:
-            menubar.adjustSize()
+        self._relayout_menubar_corner(btn)
 
     def _open_admin_console(self) -> None:
         QDesktopServices.openUrl(QUrl("https://lvjiang.wyxj.net/#/console"))
@@ -532,12 +545,9 @@ class MenuOpsMixin(_MainWindowMixinBase):
         action = getattr(self, "_theme_actions", {}).get(spec.key)
         if action is not None and not sip.isdeleted(action):
             action.setChecked(True)
-        btn.adjustSize()
         if refresh_account:
             self._refresh_account_status_button()
-        menubar = self.menuBar()
-        if menubar is not None:
-            menubar.adjustSize()
+        self._relayout_menubar_corner(btn)
 
     def _select_theme(self, theme: str) -> None:
         normalized = get_theme_manager().apply(theme)

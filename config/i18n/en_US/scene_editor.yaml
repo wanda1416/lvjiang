@@ -376,7 +376,8 @@ scene_editor:
   "未找到独立任务包": "No standalone task package found"
   "退出任务场景": "Exit task scene"
   "退出当前任务场景并返回全局主场景": "Exit the current task scene and return to the global main scene"
-  "选择包含 manifest.yaml 的独立任务包以查看和编辑其场景与布局：": "Choose a standalone task package containing manifest.yaml to view and edit its scenes and layouts:"
+  "共 {n} 个": "{n} total"
+  "选择独立任务包以查看和编辑其场景与布局": "Select a standalone task package to view and edit its scenes and layouts"
 story_dialog:
   "」": "”"
 user_manager:

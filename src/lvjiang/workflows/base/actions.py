@@ -56,7 +56,7 @@ class _ActionMixin(_BaseWorkflowMixinBase):
         normalized = normalize_pressable(key)
         before = self._input.before_click_wait if pre_delay is None else pre_delay
         after = self._input.after_click_wait if post_delay is None else post_delay
-        rng = getattr(self, "_rng", None) or random
+        rng = self._rng or random
         if before != (0, 0):
             self._wait_action_delay(rng.uniform(*before))
         engine = require_engine(self, "按键原语")
@@ -338,7 +338,7 @@ class _ActionMixin(_BaseWorkflowMixinBase):
             raise ValueError(
                 f"未知的等待参数: {delay_name}，请先在配置管理→等待参数中定义"
             )
-        rng = getattr(self, "_rng", None) or random
+        rng = self._rng or random
         actual = rng.uniform(*param.range)
         logger.debug(f"等待 {delay_name} = {actual:.2f}s")
         self.wait_seconds(actual)

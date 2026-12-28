@@ -375,7 +375,8 @@ scene_editor:
   "未找到独立任务包": "Không tìm thấy gói tác vụ độc lập"
   "退出任务场景": "Thoát cảnh tác vụ"
   "退出当前任务场景并返回全局主场景": "Thoát cảnh tác vụ hiện tại và quay lại cảnh chính toàn cục"
-  "选择包含 manifest.yaml 的独立任务包以查看和编辑其场景与布局：": "Chọn gói tác vụ độc lập có manifest.yaml để xem và chỉnh sửa cảnh và bố cục của nó:"
+  "共 {n} 个": "Tổng cộng {n}"
+  "选择独立任务包以查看和编辑其场景与布局": "Chọn gói tác vụ độc lập để xem và chỉnh sửa cảnh và bố cục"
 story_dialog:
   」: ”
 user_manager:

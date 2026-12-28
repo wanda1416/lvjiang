@@ -291,6 +291,10 @@
    暴露广泛回归风险时才跑全量，非发布场景先说明原因。代码提交至少跑 Ruff，类型相关跑 mypy；
    改 `config/system` 还要跑 `python scripts/ci/add_content_version.py --check`，并在同一次改动里把
    受影响文件的 `content_version` 加 1（新增文件由脚本补 1）。
+   改 `tr()` / `tr_label()` / `tr_in()`（新增、修改或删除任意字面量文案）时，必须在同一次改动里
+   同步维护对应词表（核心层在 `config/i18n/<lang>/`，插件层在 `config/i18n/apps/<app>/`），
+   删除已无源码引用的死键并补齐全部 12 语种（`zh_CN` 自映射 + 11 个外语词表），同时必跑全部
+   i18n 门禁用例：`pytest tests/core/test_i18n_literal_coverage.py tests/core/test_i18n_stale_keys.py tests/core/test_i18n_table_format.py tests/apps/yysls/test_i18n_tables.py`。
 3. 新增测试必须能回答“它防止哪个真实回归”：会再次触发的场景、受保护的可观察契约、失败时的
    用户影响；答不出就不要写。
    - 禁止为一次性问题新增常驻用例：只复现某次数据/环境/偶发故障且修复后难再现的验证，写成

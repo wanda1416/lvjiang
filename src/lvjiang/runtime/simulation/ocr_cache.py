@@ -95,7 +95,9 @@ class CachedOCREngine(OCREngine):
             ]
             tmp = entry_path.with_suffix(".json.part")
             tmp.write_text(
-                json.dumps(payload, ensure_ascii=False), encoding="utf-8"
+                json.dumps(payload, ensure_ascii=False),
+                encoding="utf-8",
+                newline="\n",
             )
             os.replace(tmp, entry_path)
         except OSError:

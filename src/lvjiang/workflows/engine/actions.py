@@ -879,7 +879,7 @@ class _ActionsMixin(_EngineMixinBase):
                 raise WorkflowUserError(
                     f"{command} {term} 区间下限不能大于上限，"
                     f"实际得到: ({lo}, {hi})")
-            rng = getattr(self, "_rng", None) or random
+            rng = self._rng or random
             duration = rng.uniform(lo, hi)
             logger.debug(
                 f"{command} {term} 随机区间 ({lo}, {hi}) → {duration:.4f}s")
@@ -979,7 +979,7 @@ class _ActionsMixin(_EngineMixinBase):
                 try:
                     # down/up 之间留短暂随机间隔，确保 Windows/目标应用识别为
                     # 一次有效按键（零间隔时部分应用会忽略，认为从未真正按下）
-                    rng = getattr(self, "_rng", None) or random
+                    rng = self._rng or random
                     completed = precise_wait(
                         rng.uniform(0.025, 0.035),
                         stop_check=self._stop_check,
@@ -1039,7 +1039,7 @@ class _ActionsMixin(_EngineMixinBase):
         delay = node.delay
         if isinstance(delay, TupleLiteral):
             # 泛化元组等待：wait ($a, $b) / wait (1, $b) / wait ($a, 2)
-            rng = getattr(self, "_rng", None) or random
+            rng = self._rng or random
             lo_raw = self._resolve(delay.elements[0])
             hi_raw = self._resolve(delay.elements[1])
             if not isinstance(lo_raw, (int, float)) or not isinstance(hi_raw, (int, float)):
@@ -1056,7 +1056,7 @@ class _ActionsMixin(_EngineMixinBase):
             val = self.variables.get(delay.name)
             if isinstance(val, tuple) and len(val) == 2:
                 # 随机范围等待：wait $var 其中 $var = (min, max)
-                rng = getattr(self, "_rng", None) or random
+                rng = self._rng or random
                 lo, hi = float(val[0]), float(val[1])
                 seconds = rng.uniform(lo, hi)
                 logger.debug(f"动态随机等待 ${delay.name} = ({lo}, {hi}) → {seconds:.2f}s")
@@ -1203,7 +1203,7 @@ class _ActionsMixin(_EngineMixinBase):
         cy = canvas_y + (found_region.y_ratio + found_region.h_ratio / 2) * canvas_h
 
         if jitter:
-            rng = getattr(self, "_rng", None) or random
+            rng = self._rng or random
             jitter_ratio = self._input_sim.region_jitter_ratio
             region_w = found_region.w_ratio * canvas_w
             region_h = found_region.h_ratio * canvas_h
@@ -1267,7 +1267,7 @@ class _ActionsMixin(_EngineMixinBase):
         cy = canvas_y + coord_ref.cy * canvas_h
 
         if jitter:
-            rng = getattr(self, "_rng", None) or random
+            rng = self._rng or random
             jitter_ratio = self._input_sim.region_jitter_ratio
             if isinstance(coord_ref, RectCoordRef) and coord_ref.w > 0 and coord_ref.h > 0:
                 # RectCoordRef: 在 w/h 范围内抖动

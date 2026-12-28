@@ -135,10 +135,10 @@ def test_app_and_android_app_controller_injection_offline():
         _android_app_controller=android_ctrl,
         _android_device=None,
     )
-    assert _fn("app_is_running")(engine, "yysls") is True
-    assert _fn("android_wait_stable_frame")(engine, "yysls", 10, 0.5) is True
-    pc_ctrl.is_running.assert_called_once_with("yysls")
-    android_ctrl.wait_stable_frame.assert_called_once_with("yysls", 10.0, 0.5)
+    assert _fn("app_is_running")(engine, "demo_app") is True
+    assert _fn("android_wait_stable_frame")(engine, "demo_app", 10, 0.5) is True
+    pc_ctrl.is_running.assert_called_once_with("demo_app")
+    android_ctrl.wait_stable_frame.assert_called_once_with("demo_app", 10.0, 0.5)
 
 
 def test_clock_and_datetime_use_runtime_clock_wall_time():

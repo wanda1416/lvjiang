@@ -1825,7 +1825,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             flow_name=flow_name,
         )
         run_context.worker = worker
-        run_context.engine = getattr(self, "_current_engine", None)
+        run_context.engine = self._current_engine
         worker.finished.connect(
             lambda run_id=run_context.task_run_id:
             self._on_workflow_finished(run_id)

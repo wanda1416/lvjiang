@@ -547,6 +547,7 @@ def compile_tape(
             != hashlib.sha256(workflow.read_bytes()).hexdigest()
         ):
             raise SimulationError("workflow_identity_missing_or_changed")
+    recorded_layout: dict[str, Any] = {}
     if (recording / "layout.json").exists():
         raw = confined(recording, "layout.json").read_bytes()
         if len(raw) > 2_000_000 or hashlib.sha256(raw).hexdigest() != manifest.get(
@@ -745,6 +746,7 @@ def compile_tape(
             for n, state in enumerate(states.values()):
                 name = f"frames/{n:06d}.png"
                 shutil.copyfile(confined(recording, state["frame"]), target / name)
+                state["frame"] = name
         spec: dict[str, Any] = {
             "format_version": 1,
             "provenance": manifest.get("provenance", "recorded"),
@@ -792,7 +794,6 @@ def compile_tape(
                     )
                 spec["workflow_bundle"] = "workflow_bundle"
         _atomic(target / "scenario.json", _json(spec))
-        Scenario.load(target)
         Scenario.load(target)
     except Exception:
         # Only this exclusive newly created destination belongs to this attempt.

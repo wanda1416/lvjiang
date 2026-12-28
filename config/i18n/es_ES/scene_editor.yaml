@@ -375,7 +375,8 @@ scene_editor:
   "未找到独立任务包": "No se encontró el paquete de tareas independiente"
   "退出任务场景": "Salir de la escena de tarea"
   "退出当前任务场景并返回全局主场景": "Salir de la escena de tarea actual y volver a la escena principal global"
-  "选择包含 manifest.yaml 的独立任务包以查看和编辑其场景与布局：": "Elige un paquete de tareas independiente que contenga manifest.yaml para ver y editar sus escenas y diseños:"
+  "共 {n} 个": "{n} en total"
+  "选择独立任务包以查看和编辑其场景与布局": "Seleccione un paquete de tareas independiente para ver y editar sus escenas y diseños"
 story_dialog:
   」: »
 user_manager:

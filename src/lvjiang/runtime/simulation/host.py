@@ -92,6 +92,9 @@ def recording_scope(
                     provenance=provenance,
                     context=context,
                 )
+                if layout_bytes is not None:
+                    (directory / "layout.json").write_bytes(layout_bytes)
+                    status["layout_status"] = "ready"
                 workflow_entry: str | None = None
                 if workflow is not None:
                     try:

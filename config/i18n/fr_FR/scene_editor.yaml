@@ -375,7 +375,8 @@ scene_editor:
   "未找到独立任务包": "Paquet de tâches autonome introuvable"
   "退出任务场景": "Quitter la scène de tâche"
   "退出当前任务场景并返回全局主场景": "Quitter la scène de tâche actuelle et revenir à la scène principale globale"
-  "选择包含 manifest.yaml 的独立任务包以查看和编辑其场景与布局：": "Choisissez un paquet de tâches autonome contenant manifest.yaml pour voir et modifier ses scènes et mises en page :"
+  "共 {n} 个": "{n} au total"
+  "选择独立任务包以查看和编辑其场景与布局": "Sélectionnez un paquet de tâches autonome pour afficher et modifier ses scènes et mises en page"
 story_dialog:
   」: »
 user_manager:

@@ -15,6 +15,8 @@ from ._host import _BaseWorkflowMixinBase
 class _CoordMixin(_BaseWorkflowMixinBase):
     """region / point / 画布归一化坐标到屏幕坐标的换算"""
 
+    _rng: random.Random | None = None
+
     def _capture_size(self) -> tuple[int, int]:
         """取截屏尺寸，拿不到就抛错"""
         size = self._capture.get_capture_size()

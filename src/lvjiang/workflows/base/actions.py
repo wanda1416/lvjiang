@@ -21,6 +21,8 @@ from .engine_ref import require_engine
 class _ActionMixin(_BaseWorkflowMixinBase):
     """点击、拖拽与等待原语"""
 
+    _rng: random.Random | None = None
+
     def _wait_action_delay(self, seconds: float) -> None:
         """等待动作内部延迟，并保持工作流暂停/停止语义。"""
         completed = precise_wait(

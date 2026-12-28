@@ -68,6 +68,7 @@ def recording_scope(
                 workflow = Path(source) if isinstance(source, (str, Path)) else None
                 directory = _recording_dir_name(task_name_hint, workflow, root)
                 context = {}
+                layout_bytes: bytes | None = None
                 if engine._layout is not None:
                     try:
                         layout_bytes = (

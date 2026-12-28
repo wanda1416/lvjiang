@@ -330,20 +330,30 @@ def _slice(obj, *args) -> list:
 
 # ─── 时间 ──────────────────────────────────────────────────
 
+def _wall_time(_engine=None) -> float:
+    """获取当前墙钟 Unix 时间戳；引擎注入了支持 wall_time() 的时钟时优先使用。"""
+    import time
+
+    clock = getattr(_engine, "runtime_clock", None)
+    wall = getattr(clock, "wall_time", None)
+    if callable(wall):
+        return float(wall())
+    return time.time()
+
+
 @builtin_func(
     "clock",
     group="时间",
     returns="float",
 )
-def _clock() -> float:
+def _clock(_engine=None) -> float:
     """获取当前 Unix 时间戳（秒精度 float）
 
     .wf 用法:
         eval $ts = clock()
         eval $elapsed = clock() - $start_ts
     """
-    import time
-    return time.time()
+    return _wall_time(_engine)
 
 
 @builtin_func(
@@ -354,7 +364,7 @@ def _clock() -> float:
     },
     returns="str",
 )
-def _datetime(*args) -> str:
+def _datetime(_engine=None, *args) -> str:
     """时间格式化：支持当前时间或指定时间戳
 
     - datetime() → 当前时间，默认格式 "YYYY-MM-DD HH:MM:SS"
@@ -372,9 +382,14 @@ def _datetime(*args) -> str:
     from datetime import datetime
     default_fmt = "%Y-%m-%d %H:%M:%S"
 
+    # 兼容直接按位置调用（非引擎注入）：首参为数值或格式串时归回 args
+    if _engine is not None and isinstance(_engine, (int, float, str)):
+        args = (_engine, *args)
+        _engine = None
+
     if not args:
         # datetime() → 当前时间默认格式
-        return datetime.now().strftime(default_fmt)
+        return datetime.fromtimestamp(_wall_time(_engine)).strftime(default_fmt)
 
     first = args[0]
     if isinstance(first, (int, float)):
@@ -384,4 +399,4 @@ def _datetime(*args) -> str:
         return datetime.fromtimestamp(ts).strftime(fmt)
     else:
         # 第一个参数是格式字符串
-        return datetime.now().strftime(str(first))
+        return datetime.fromtimestamp(_wall_time(_engine)).strftime(str(first))

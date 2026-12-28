@@ -73,6 +73,17 @@ def _profile_history_aggregate(
         # 本周期（key 声明的周期）内的净变动
         eval $net = profile_history_aggregate("niaoniao_of_week", "sum", null, null, "all", "current")
     """
+    port = getattr(_engine, "profile_port", None)
+    if port is not None:
+        return float(port.history_aggregate(
+            _get_username(_engine),
+            key,
+            operation=operation,
+            source=source,
+            change_types=change_types,
+            direction=direction,
+            period=period,
+        ))
     from ...core.profile.models import DEFAULT_RESET_TIME, parse_sync_key
     from ...core.profile.periods import current_period_window, key_period
     from ...core.profile.repository import get_profile_db
@@ -171,8 +182,11 @@ def _profile_get(_engine, key: str, username: str | None = None, *args) -> float
         logger.warning("profile_get: key 为空")
         return None
 
-    from ...core.profile.service import profile_read
     target = str(username) if username else _get_username(_engine)
+    port = getattr(_engine, "profile_port", None)
+    if port is not None:
+        return port.get(target, key)
+    from ...core.profile.service import profile_read
     return profile_read(target, key)
 
 
@@ -201,8 +215,11 @@ def _profile_locked(_engine, key: str, username: str | None = None, *args) -> bo
     """
     if not key:
         return False
-    from ...core.profile.service import profile_is_locked
     target = str(username) if username else _get_username(_engine)
+    port = getattr(_engine, "profile_port", None)
+    if port is not None:
+        return bool(port.is_locked(target, key))
+    from ...core.profile.service import profile_is_locked
     return profile_is_locked(target, key)
 
 
@@ -234,12 +251,15 @@ def _profile_set(
         logger.warning("profile_set: key 为空")
         return 0
 
+    username = _get_username(_engine)
+    write_source = str(source).strip() if source else tr("DSL 写入")
+    port = getattr(_engine, "profile_port", None)
+    if port is not None:
+        return port.set_value(username, key, value, write_source)
     from ...core.profile.schema import get_profile_config
     from ...core.profile.service import profile_action
-    username = _get_username(_engine)
     config = get_profile_config()
     model_type = config.get_model_type(key) or ""
-    write_source = str(source).strip() if source else tr("DSL 写入")
 
     # note 模型允许字符串值，不强制转 float
     if model_type == "note":
@@ -282,10 +302,12 @@ def _profile_observe(
     if not key:
         return {"accepted": False, "value": -1, "reason": "undefined"}
 
-    from ...core.profile.service import profile_observe
-
     username = _get_username(_engine)
     write_source = str(source).strip() if source else tr("DSL OCR 观测")
+    port = getattr(_engine, "profile_port", None)
+    if port is not None:
+        return port.observe(username, key, value, write_source)
+    from ...core.profile.service import profile_observe
     return profile_observe(username, key, value, source=write_source)
 
 
@@ -319,6 +341,19 @@ def _profile_inc(
         logger.warning("profile_inc: key 为空")
         return 0
 
+    try:
+        delta_num = float(delta)
+    except (TypeError, ValueError):
+        logger.warning(f"profile_inc: delta 无法转为数字: {delta!r}")
+        return 0
+
+    username = _get_username(_engine)
+    write_source = str(source).strip() if source else tr("DSL 写入")
+    port = getattr(_engine, "profile_port", None)
+    if port is not None:
+        result = port.inc(username, key, delta_num, write_source)
+        return float(result) if not isinstance(result, str) else 0.0
+
     from ...core.profile.schema import get_profile_config
     config = get_profile_config()
     model_type = config.get_model_type(key) or ""
@@ -326,15 +361,7 @@ def _profile_inc(
         logger.warning(f"profile_inc: note 模型 key '{key}' 不支持增量操作")
         return 0
 
-    try:
-        delta_num = float(delta)
-    except (TypeError, ValueError):
-        logger.warning(f"profile_inc: delta 无法转为数字: {delta!r}")
-        return 0
-
     from ...core.profile.service import profile_action
-    username = _get_username(_engine)
-    write_source = str(source).strip() if source else tr("DSL 写入")
     result = profile_action(username, key, delta=delta_num, source=write_source)
     return float(result) if not isinstance(result, str) else 0.0
 
@@ -360,6 +387,9 @@ def _profile_model(_engine, key: str, *args) -> str:
     if not key:
         return ""
 
+    port = getattr(_engine, "profile_port", None)
+    if port is not None:
+        return str(port.model_type(key) or "")
     from ...core.profile.schema import get_profile_config
     config = get_profile_config()
     return config.get_model_type(key) or ""
@@ -399,6 +429,9 @@ def _profile_declare(
         return {"ok": False, "created": False, "key": key,
                 "reason": "definition 必须是字典"}
 
+    port = getattr(_engine, "profile_port", None)
+    if port is not None:
+        return port.declare(model_type, key, definition)
     from ...core.profile.models import parse_key_def
     from ...core.profile.schema import edit_profile_config
     from ...core.profile.transactions import current_transaction, reject_write
@@ -456,8 +489,11 @@ def _profile_all(_engine, *args) -> dict:
         eval $quota = $all.quota
         collect $all as "profile"
     """
-    from ...core.profile.service import profile_read_all
     username = _get_username(_engine)
+    port = getattr(_engine, "profile_port", None)
+    if port is not None:
+        return port.read_all(username)
+    from ...core.profile.service import profile_read_all
     return profile_read_all(username)
 
 
@@ -487,6 +523,10 @@ def _profile_cap(_engine, key: str, *args) -> int | float:
     if not key:
         return 0
 
+    port = getattr(_engine, "profile_port", None)
+    if port is not None:
+        cap = port.cap(str(key))
+        return cap if isinstance(cap, (int, float)) else 0
     from ...core.profile.schema import get_profile_config
     definition = get_profile_config().get_key(str(key))
     cap = getattr(definition, "cap", None) if definition is not None else None

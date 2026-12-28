@@ -23,7 +23,7 @@ if TYPE_CHECKING:
         _window_left: int
         _window_top: int
         _stop_check: Callable[[], bool]
-
+        _rng: Any
         @property
         def reference_recognizer(self) -> ReferenceRecognizer: ...
 

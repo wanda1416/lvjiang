@@ -2,6 +2,7 @@
 
 import hashlib
 import posixpath
+import random
 import sys
 import threading
 import time
@@ -87,6 +88,7 @@ from ..grammar.ast_nodes import (
     WhileLoop,
 )
 from ..grammar.parser import parse_file
+from ..ports import ProfilePort
 from ..progress import TaskProgress
 from . import control_flow
 from .actions import _ActionsMixin
@@ -182,6 +184,10 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
         capture_observer: Callable | None = None,
         runtime_clock: RuntimeClock | None = None,
         active_clock: ActiveClock | None = None,
+        profile_port: ProfilePort | None = None,
+        app_controller: Any = None,
+        android_app_controller: Any = None,
+        rng: random.Random | None = None,
     ):
         # 硬件后端（直接持有）
         self.runtime_clock = runtime_clock
@@ -204,9 +210,10 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
         # 也兼容测试工具和脚本工作台从后端自动发现。
         self._android_device = android_device or getattr(capture, "_device", None) \
             or getattr(input_ctrl, "_device", None)
-        self._android_app_controller = None
-        self._app_controller = None
-        # 本次运行使用的环境快照。工作流执行期间只读此内存值，绝不回读
+        self._android_app_controller = android_app_controller
+        self._app_controller = app_controller
+        self.profile_port: ProfilePort | None = profile_port
+        self._rng: random.Random | None = rng
         # session.json，避免 UI 切换或其他进程写配置污染已启动实例。
         self.run_env = str(run_env)
         self._window_left = window_left
@@ -558,8 +565,8 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
                 pause_event=self._pause_event,
                 reference_recognizer=self._reference_recognizer,
                 runtime_clock=self.runtime_clock,
+                rng=self._rng,
             )
-            # BaseWorkflow 是 WorkflowEngine 公共原语的 Python 门面；
             # 回指当前引擎后，Panel/press 等公共能力不再在
             # Base 层另起一套实现。
             self._workflow._engine = self

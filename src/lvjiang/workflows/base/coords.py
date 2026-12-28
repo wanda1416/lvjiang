@@ -45,7 +45,8 @@ class _CoordMixin(_BaseWorkflowMixinBase):
         bh = rh * region.h_ratio
 
         if jitter:
-            fx, fy = random.uniform(0, bw), random.uniform(0, bh)
+            rng = getattr(self, "_rng", None) or random
+            fx, fy = rng.uniform(0, bw), rng.uniform(0, bh)
         else:
             fx, fy = bw / 2, bh / 2
 
@@ -81,9 +82,10 @@ class _CoordMixin(_BaseWorkflowMixinBase):
         cx = canvas_x + cx_ratio * canvas_w
         cy = canvas_y + cy_ratio * canvas_h
         if jitter:
+            rng = getattr(self, "_rng", None) or random
             r = r_ratio * min(canvas_w, canvas_h)
-            angle = random.uniform(0, 2 * math.pi)
-            dist = random.uniform(0, r)
+            angle = rng.uniform(0, 2 * math.pi)
+            dist = rng.uniform(0, r)
             cx += dist * math.cos(angle)
             cy += dist * math.sin(angle)
         if clamp_to_canvas:

@@ -500,11 +500,12 @@ def _android_apps(_engine):
     """懒创建控制器；DSL 与 Python 工作流共享公共 Android 实现。"""
     from ...core.device_app import AndroidAppController
     from ..engine.signals import WorkflowUserError
-
-    if _engine is None or getattr(_engine, "_android_device", None) is None:
+    if _engine is None:
         raise WorkflowUserError("安卓应用控制仅支持已连接 ADB 设备的 PC 运行模式")
     controller = getattr(_engine, "_android_app_controller", None)
     if controller is None:
+        if getattr(_engine, "_android_device", None) is None:
+            raise WorkflowUserError("安卓应用控制仅支持已连接 ADB 设备的 PC 运行模式")
         controller = AndroidAppController(
             _engine._android_device,
             getattr(_engine, "_android_apps", {}),

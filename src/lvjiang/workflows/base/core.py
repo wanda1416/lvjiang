@@ -1,5 +1,6 @@
 """工作流基类主体 - 生命周期、变量、内置函数调用，组合各操作 Mixin"""
 
+import random
 import threading
 from typing import TYPE_CHECKING, Any, Callable, Optional
 
@@ -60,8 +61,10 @@ class BaseWorkflow(
         pause_event: threading.Event | None = None,
         reference_recognizer: "ReferenceRecognizer | None" = None,
         runtime_clock: RuntimeClock | None = None,
+        rng: random.Random | None = None,
     ):
         self.runtime_clock = runtime_clock
+        self._rng: random.Random | None = rng
         self._capture = capture
         self._ocr = ocr
         self._input = input_ctrl

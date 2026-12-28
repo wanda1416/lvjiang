@@ -36,6 +36,8 @@ if TYPE_CHECKING:
         _window_left: int
         _window_top: int
         _stop_check: Callable[[], bool]
+        _rng: Any
+        profile_port: Any
         _loop_limit: int
         _try_depth: int
         _call_depth: int

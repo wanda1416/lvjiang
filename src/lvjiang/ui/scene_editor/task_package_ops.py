@@ -14,15 +14,21 @@ from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 from loguru import logger
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QRect, QRectF, QSize, Qt
+from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PyQt6.QtWidgets import (
+    QAbstractItemView,
     QDialog,
     QDialogButtonBox,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QListWidget,
     QListWidgetItem,
     QMessageBox,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
     QVBoxLayout,
 )
 
@@ -36,6 +42,7 @@ from ...workflows.package import (
     discover_task_packages,
 )
 from ..widgets.button_styles import apply_button_style, apply_dialog_button_box_style
+from ..widgets.theme import current_tokens
 from ._host import _SceneEditorMixinBase
 from .context import SceneEditorContext
 
@@ -44,33 +51,206 @@ if TYPE_CHECKING:
     from ...core.layout.models import Layout
 
 
+def _format_package_subtitle(pkg: TaskPackage) -> str:
+    """拼装副标题：路径为主，仅当 id 与目录末段不同才补充，避免重复。"""
+    path_hint = (pkg.rel_dir or str(pkg.primary_dir)).replace("\\", "/")
+    tail = path_hint.rstrip("/").rsplit("/", 1)[-1]
+    parts = [path_hint]
+    if pkg.id and pkg.id != tail:
+        parts.append(pkg.id)
+    desc_raw = (pkg.description or "").strip()
+    if desc_raw:
+        parts.append(desc_raw.splitlines()[0].strip())
+    return "  ·  ".join(parts)
+
+
+class _TaskPackageItemDelegate(QStyledItemDelegate):
+    """双行圆角卡片委托：第一行展示名称/来源胶囊/版本，第二行展示路径与元信息。"""
+
+    _CARD_HEIGHT = 64
+
+    def sizeHint(self, option: QStyleOptionViewItem, index) -> QSize:  # noqa: N802
+        return QSize(0, self._CARD_HEIGHT)
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:  # noqa: N802
+        pkg = index.data(Qt.ItemDataRole.UserRole)
+        if not isinstance(pkg, TaskPackage):
+            super().paint(painter, option, index)
+            return
+
+        t = current_tokens()
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
+
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+        card = QRectF(option.rect.adjusted(2, 3, -2, -3))
+        if selected:
+            fill = QColor(t.accent)
+            fill.setAlpha(28 if not t.is_dark else 48)
+            border_color = QColor(t.accent)
+            border_width = 1.5
+        elif hovered:
+            fill = QColor(t.surface_hover)
+            border_color = QColor(t.border_strong)
+            border_width = 1.0
+        else:
+            fill = QColor(t.surface)
+            border_color = QColor(t.border)
+            border_color.setAlpha(150)
+            border_width = 1.0
+
+        painter.setPen(QPen(border_color, border_width))
+        painter.setBrush(fill)
+        painter.drawRoundedRect(card, 7.0, 7.0)
+
+        inner = option.rect.adjusted(16, 10, -16, -10)
+        top_h = 22
+        bot_h = 18
+
+        # 右侧版本号
+        ver_text = f"v{pkg.version}" if pkg.version else ""
+        ver_font = QFont(option.font)
+        ver_font.setPointSizeF(9.0)
+        ver_fm = QFontMetrics(ver_font)
+        ver_w = ver_fm.horizontalAdvance(ver_text) if ver_text else 0
+        right_edge = inner.right()
+        if ver_text:
+            ver_rect = QRect(right_edge - ver_w, inner.top(), ver_w, top_h)
+            painter.setFont(ver_font)
+            painter.setPen(QColor(t.text_muted))
+            painter.drawText(
+                ver_rect,
+                int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter),
+                ver_text,
+            )
+            right_edge = ver_rect.left() - 10
+
+        # 来源胶囊尺寸预估
+        is_local = pkg.layer == LAYER_LOCAL
+        layer_text = tr("本地") if is_local else tr("系统")
+        badge_font = QFont(option.font)
+        badge_font.setPointSizeF(8.5)
+        badge_fm = QFontMetrics(badge_font)
+        badge_w = badge_fm.horizontalAdvance(layer_text) + 14
+        badge_h = 19
+
+        # 第一行左侧：加粗任务名称
+        title_font = QFont(option.font)
+        title_font.setPointSizeF(10.5)
+        title_font.setWeight(QFont.Weight.DemiBold)
+        title_fm = QFontMetrics(title_font)
+        max_title_w = max(40, right_edge - inner.left() - badge_w - 8)
+        elided_title = title_fm.elidedText(
+            pkg.name, Qt.TextElideMode.ElideRight, max_title_w
+        )
+        actual_title_w = min(title_fm.horizontalAdvance(elided_title), max_title_w)
+
+        title_rect = QRect(inner.left(), inner.top(), actual_title_w + 2, top_h)
+        painter.setFont(title_font)
+        painter.setPen(QColor(t.text))
+        painter.drawText(
+            title_rect,
+            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+            elided_title,
+        )
+
+        # 来源胶囊紧跟任务名称右侧
+        badge_x = inner.left() + actual_title_w + 8
+        badge_y = inner.top() + (top_h - badge_h) // 2
+        badge_rect = QRectF(badge_x, badge_y, badge_w, badge_h)
+        badge_bg = QColor(t.info_surface if is_local else t.surface_alt)
+        badge_fg = QColor(t.info if is_local else t.text_muted)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(badge_bg)
+        painter.drawRoundedRect(badge_rect, 4.0, 4.0)
+        painter.setFont(badge_font)
+        painter.setPen(badge_fg)
+        painter.drawText(
+            badge_rect,
+            int(Qt.AlignmentFlag.AlignCenter),
+            layer_text,
+        )
+
+        # 第二行：路径与辅助信息（自动省略号，绝不溢出）
+        sub_font = QFont(option.font)
+        sub_font.setPointSizeF(9.0)
+        sub_fm = QFontMetrics(sub_font)
+        subtitle = _format_package_subtitle(pkg)
+        elided_sub = sub_fm.elidedText(
+            subtitle, Qt.TextElideMode.ElideRight, inner.width()
+        )
+        sub_rect = QRect(inner.left(), inner.bottom() - bot_h, inner.width(), bot_h)
+        painter.setFont(sub_font)
+        painter.setPen(QColor(t.text_muted))
+        painter.drawText(
+            sub_rect,
+            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+            elided_sub,
+        )
+
+        painter.restore()
+
+
 class _TaskPackagePickerDialog(QDialog):
     """选择要加载到场景管理的独立任务包。"""
 
     def __init__(self, packages: list[TaskPackage], parent=None):
         super().__init__(parent)
         self.setWindowTitle(tr("加载任务场景"))
-        self.setMinimumSize(460, 320)
+        self.setMinimumSize(540, 420)
+        self.resize(580, 460)
         self._selected: TaskPackage | None = None
 
+        t = current_tokens()
         layout = QVBoxLayout(self)
-        hint = QLabel(tr("选择包含 manifest.yaml 的独立任务包以查看和编辑其场景与布局："))
-        hint.setWordWrap(True)
-        layout.addWidget(hint)
+        layout.setContentsMargins(16, 16, 16, 14)
+        layout.setSpacing(10)
+
+        header = QHBoxLayout()
+        header.setContentsMargins(2, 0, 2, 0)
+        hint = QLabel(tr("选择独立任务包以查看和编辑其场景与布局"))
+        hint.setStyleSheet(f"color: {t.text_muted}; font-size: 9.5pt;")
+        header.addWidget(hint)
+        header.addStretch()
+        count_lbl = QLabel(tr("共 {n} 个").format(n=len(packages)))
+        count_lbl.setStyleSheet(f"color: {t.text_muted}; font-size: 9pt;")
+        header.addWidget(count_lbl)
+        layout.addLayout(header)
 
         self._list = QListWidget()
+        self._list.setItemDelegate(_TaskPackageItemDelegate(self._list))
+        self._list.setFrameShape(QFrame.Shape.NoFrame)
+        self._list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._list.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self._list.setMouseTracking(True)
+        self._list.setSpacing(2)
+        self._list.setStyleSheet(
+            "QListWidget { background: transparent; border: none; outline: none; }"
+            "QListWidget::item { background: transparent; border: none; padding: 0px; }"
+            "QListWidget::item:selected { background: transparent; }"
+            "QListWidget::item:hover { background: transparent; }"
+        )
         for pkg in packages:
             layer_tag = tr("本地") if pkg.layer == LAYER_LOCAL else tr("系统")
             ver = f" v{pkg.version}" if pkg.version else ""
-            path_hint = pkg.rel_dir or str(pkg.primary_dir)
-            text = f"{pkg.name} ({pkg.id}{ver})  [{layer_tag}]  —  {path_hint}"
-            item = QListWidgetItem(text)
+            path_hint = (pkg.rel_dir or str(pkg.primary_dir)).replace("\\", "/")
+            item = QListWidgetItem(pkg.name)
             item.setData(Qt.ItemDataRole.UserRole, pkg)
+            tip_lines = [
+                f"{pkg.name}{ver}  [{layer_tag}]",
+                f"ID: {pkg.id}",
+                f"路径: {path_hint}",
+            ]
+            if (pkg.description or "").strip():
+                tip_lines.append((pkg.description or "").strip())
+            item.setToolTip("\n".join(tip_lines))
             self._list.addItem(item)
         if self._list.count():
             self._list.setCurrentRow(0)
         self._list.itemDoubleClicked.connect(lambda _item: self._accept_current())
-        layout.addWidget(self._list)
+        layout.addWidget(self._list, 1)
 
         btn_row = QHBoxLayout()
         btn_row.addStretch()
@@ -92,7 +272,6 @@ class _TaskPackagePickerDialog(QDialog):
 
     def selected_package(self) -> TaskPackage | None:
         return self._selected
-
 
 class TaskPackageOpsMixin(_SceneEditorMixinBase):
     """场景编辑器主场景 / 任务场景双模式切换混入。"""

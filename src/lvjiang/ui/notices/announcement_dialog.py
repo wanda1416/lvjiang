@@ -4,16 +4,28 @@ from __future__ import annotations
 from datetime import datetime
 
 from loguru import logger
-from PyQt6.QtCore import QUrl
-from PyQt6.QtGui import QDesktopServices
+from PyQt6.QtCore import QRect, QRectF, QSize, Qt, QUrl
+from PyQt6.QtGui import (
+    QColor,
+    QDesktopServices,
+    QFont,
+    QFontMetrics,
+    QPainter,
+    QPen,
+)
 from PyQt6.QtWidgets import (
+    QAbstractItemView,
     QDialog,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QListWidget,
     QListWidgetItem,
     QPushButton,
     QSplitter,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
     QTextBrowser,
     QVBoxLayout,
     QWidget,
@@ -29,12 +41,113 @@ from ...core.updates.announcement import (
 from ...i18n import tr
 from ..async_ops import AsyncTaskScope
 from ..widgets.button_styles import apply_button_style
+from ..widgets.theme import current_tokens
 
 _LEVEL_LABELS = {
     "critical": "严重",
     "warning": "警告",
     "info": "通知",
 }
+
+
+class _NoticeListDelegate(QStyledItemDelegate):
+    """公告左侧列表的双行圆角卡片委托。"""
+
+    _CARD_HEIGHT = 60
+
+    def sizeHint(self, option: QStyleOptionViewItem, index) -> QSize:  # noqa: N802
+        return QSize(0, self._CARD_HEIGHT)
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:  # noqa: N802
+        notice = index.data(0x0100)
+        if not isinstance(notice, Announcement):
+            super().paint(painter, option, index)
+            return
+
+        t = current_tokens()
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
+
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+        card = QRectF(option.rect.adjusted(2, 2, -2, -2))
+        if selected:
+            fill = QColor(t.accent)
+            fill.setAlpha(28 if not t.is_dark else 48)
+            border_color = QColor(t.accent)
+            border_width = 1.5
+        elif hovered:
+            fill = QColor(t.surface_hover)
+            border_color = QColor(t.border_strong)
+            border_width = 1.0
+        else:
+            fill = QColor(t.surface)
+            border_color = QColor(t.border)
+            border_color.setAlpha(140)
+            border_width = 1.0
+
+        painter.setPen(QPen(border_color, border_width))
+        painter.setBrush(fill)
+        painter.drawRoundedRect(card, 6.0, 6.0)
+
+        inner = option.rect.adjusted(12, 9, -12, -9)
+        top_h = 20
+        bot_h = 20
+
+        # 级别胶囊
+        level_key = str(notice.level or "")
+        level_text = tr(_LEVEL_LABELS.get(level_key, "通知"))
+        pill_font = QFont(option.font)
+        pill_font.setPointSizeF(8.0)
+        pill_fm = QFontMetrics(pill_font)
+        pill_w = pill_fm.horizontalAdvance(level_text) + 12
+        pill_rect = QRectF(inner.left(), inner.top(), pill_w, 18)
+        if level_key == "critical":
+            bg, fg = t.danger_surface, t.danger
+        elif level_key == "warning":
+            bg, fg = t.warning_surface, t.warning
+        else:
+            bg, fg = t.info_surface, t.info
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(bg))
+        painter.drawRoundedRect(pill_rect, 4.0, 4.0)
+        painter.setFont(pill_font)
+        painter.setPen(QColor(fg))
+        painter.drawText(pill_rect, int(Qt.AlignmentFlag.AlignCenter), level_text)
+
+        # 日期靠右
+        date_text = AnnouncementDialog._format_date(notice.published_at)
+        if date_text:
+            date_font = QFont(option.font)
+            date_font.setPointSizeF(8.5)
+            date_fm = QFontMetrics(date_font)
+            date_w = date_fm.horizontalAdvance(date_text)
+            painter.setFont(date_font)
+            painter.setPen(QColor(t.text_muted))
+            painter.drawText(
+                QRect(inner.right() - date_w, inner.top(), date_w, top_h),
+                int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter),
+                date_text,
+            )
+
+        # 标题
+        title_font = QFont(option.font)
+        title_font.setPointSizeF(9.5)
+        if selected:
+            title_font.setWeight(QFont.Weight.DemiBold)
+        title_fm = QFontMetrics(title_font)
+        elided_title = title_fm.elidedText(
+            notice.title, Qt.TextElideMode.ElideRight, inner.width()
+        )
+        painter.setFont(title_font)
+        painter.setPen(QColor(t.text))
+        painter.drawText(
+            QRect(inner.left(), inner.bottom() - bot_h, inner.width(), bot_h),
+            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+            elided_title,
+        )
+        painter.restore()
 
 
 class AnnouncementDialog(QDialog):
@@ -73,7 +186,19 @@ class AnnouncementDialog(QDialog):
 
         splitter = QSplitter()
         self._list = QListWidget()
-        self._list.setMinimumWidth(230)
+        self._list.setItemDelegate(_NoticeListDelegate(self._list))
+        self._list.setFrameShape(QFrame.Shape.NoFrame)
+        self._list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._list.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self._list.setMouseTracking(True)
+        self._list.setSpacing(2)
+        self._list.setStyleSheet(
+            "QListWidget { background: transparent; border: none; outline: none; }"
+            "QListWidget::item { background: transparent; border: none; padding: 0px; }"
+            "QListWidget::item:selected { background: transparent; }"
+            "QListWidget::item:hover { background: transparent; }"
+        )
+        self._list.setMinimumWidth(250)
         self._list.currentRowChanged.connect(self._show_notice)
         splitter.addWidget(self._list)
 

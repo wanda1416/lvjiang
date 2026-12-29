@@ -202,3 +202,75 @@ def test_compact_panel_fits_narrow_sidebar(qtbot):
     })
     panel.load(item, draft, user_attrs=_attrs())
     assert panel.minimumSizeHint().width() <= 290
+
+
+def test_context_menu_restores_defaults_and_inverts(qtbot):
+    panel = BatchUnitSelectorPanel()
+    qtbot.addWidget(panel)
+    item = BatchConfigItem(
+        id="grp1",
+        name="测试组",
+        task_ids=["t1"],
+        usernames=["u1", "u2", "u3"],
+        default_task_ids=["t1"],
+        default_usernames=["u1", "u3"],
+        workflows=BatchWorkflows(select_user="batch/select_user.wf"),
+    )
+    draft = BatchRunDraft.from_dict({
+        "execution_unit_key": "user",
+        "users": {"order": ["u3", "u2", "u1"], "checked": ["u2"]},
+    })
+    panel.load(item, draft, user_attrs=_attrs())
+
+    menu = panel._build_context_menu()
+    assert menu is not None
+    actions = {a.text(): a for a in menu.actions() if a.text()}
+    assert "恢复默认顺序" in actions
+    assert "随机打乱顺序" in actions
+    assert "反选" in actions
+
+    actions["恢复默认顺序"].trigger()
+    assert panel.user_selection().order == ["u1", "u2", "u3"]
+    assert panel.checked_usernames() == ["u1", "u3"]
+
+    actions["反选"].trigger()
+    assert panel.checked_usernames() == ["u2"]
+
+    # 只读模式下不展示修改类菜单项，仅在聚合模式下提供展开/折叠
+    panel.load(
+        item,
+        BatchRunDraft.from_dict({
+            "execution_unit_key": "account",
+            "users": {"order": ["u1", "u2", "u3"], "checked": ["u1", "u3"]},
+            "units": {"account": {"order": ["acc1", "acc2"], "checked": ["acc1", "acc2"]}},
+        }),
+        user_attrs=_attrs(),
+        read_only=True,
+        plan_unit_key="account",
+        plan_entries=["acc1", "acc2"],
+        plan_candidate_users=["u1", "u2", "u3"],
+    )
+    ro_menu = panel._build_context_menu()
+    assert ro_menu is not None
+    ro_texts = [a.text() for a in ro_menu.actions() if a.text()]
+    assert ro_texts == ["展开全部", "折叠全部"]
+
+
+def test_shift_range_check_updates_contiguous_rows(qtbot):
+    panel = BatchUnitSelectorPanel()
+    qtbot.addWidget(panel)
+    item = _make_item()
+    draft = BatchRunDraft.from_dict({
+        "execution_unit_key": "user",
+        "users": {"order": ["u1", "u2", "u3"], "checked": []},
+    })
+    panel.load(item, draft, user_attrs=_attrs())
+
+    first = panel.tree.topLevelItem(0)
+    last = panel.tree.topLevelItem(2)
+    assert first is not None and last is not None
+    panel._apply_range_check(first, last, Qt.CheckState.Checked.value)
+    assert panel.checked_usernames() == ["u1", "u2", "u3"]
+
+    panel._apply_range_check(last, first, Qt.CheckState.Unchecked.value)
+    assert panel.checked_usernames() == []

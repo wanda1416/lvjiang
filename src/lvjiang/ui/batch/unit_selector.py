@@ -3,17 +3,21 @@ from __future__ import annotations
 
 import random
 from pathlib import Path
+from typing import cast
 
 from loguru import logger
-from PyQt6.QtCore import QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QDropEvent
+from PyQt6.QtCore import QEvent, QObject, QPoint, QRect, QSize, Qt, pyqtSignal
+from PyQt6.QtGui import QAction, QDropEvent, QMouseEvent
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QFormLayout,
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QMenu,
     QPushButton,
+    QStyle,
+    QStyleOptionViewItem,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -36,9 +40,72 @@ _ROLE_PREV_STATE = Qt.ItemDataRole.UserRole + 2
 
 
 class _UnitTreeWidget(QTreeWidget):
-    """支持同级拖拽排序的树控件（禁止跨父级拖放）。"""
+    """支持同级拖拽排序与 Shift 区间勾选的树控件（禁止跨父级拖放）。"""
 
     order_changed = pyqtSignal()
+    #: Shift+点击勾选框区间勾选：anchor_item, target_item, target_state（Qt.CheckState.value）
+    range_check_requested = pyqtSignal(object, object, int)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._check_anchor: QTreeWidgetItem | None = None
+        viewport = self.viewport()
+        if viewport is not None:
+            viewport.installEventFilter(self)
+
+    def reset_check_anchor(self) -> None:
+        """清空区间勾选锚点：整表刷新、重排或批量勾选后调用。"""
+        self._check_anchor = None
+
+    def _check_indicator_rect(self, item: QTreeWidgetItem) -> QRect:
+        option = QStyleOptionViewItem()
+        option.initFrom(self)
+        option.rect = self.visualItemRect(item)
+        option.viewItemPosition = QStyleOptionViewItem.ViewItemPosition.OnlyOne
+        option.features |= QStyleOptionViewItem.ViewItemFeature.HasCheckIndicator
+        option.checkState = item.checkState(0)
+        style = self.style()
+        if style is None:
+            return QRect()
+        return style.subElementRect(
+            QStyle.SubElement.SE_ItemViewItemCheckIndicator, option, self,
+        )
+
+    def eventFilter(self, watched: QObject | None, event: QEvent | None) -> bool:
+        if watched is None or event is None:
+            return super().eventFilter(watched, event)
+        try:
+            viewport = self.viewport()
+        except RuntimeError:
+            return False
+        if watched is viewport and event.type() == QEvent.Type.MouseButtonPress:
+            mouse = cast(QMouseEvent, event)
+            if mouse.button() == Qt.MouseButton.LeftButton:
+                item = self.itemAt(mouse.position().toPoint())
+                if (
+                    item is not None
+                    and bool(item.flags() & Qt.ItemFlag.ItemIsUserCheckable)
+                    and item.data(0, _ROLE_KIND) != "unassigned"
+                    and self._check_indicator_rect(item).contains(mouse.position().toPoint())
+                ):
+                    shift = bool(mouse.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+                    anchor = self._check_anchor
+                    if (
+                        shift
+                        and anchor is not None
+                        and anchor is not item
+                        and anchor.parent() is item.parent()
+                    ):
+                        target = (
+                            Qt.CheckState.Unchecked
+                            if item.checkState(0) == Qt.CheckState.Checked
+                            else Qt.CheckState.Checked
+                        )
+                        self.range_check_requested.emit(anchor, item, target.value)
+                        self._check_anchor = item
+                        return True
+                    self._check_anchor = item
+        return super().eventFilter(watched, event)
 
     def dropEvent(self, event: QDropEvent | None) -> None:
         if event is None:
@@ -66,6 +133,7 @@ class _UnitTreeWidget(QTreeWidget):
             return
         super().dropEvent(event)
         if event.isAccepted():
+            self._check_anchor = None
             self.order_changed.emit()
 
 
@@ -258,7 +326,10 @@ class BatchUnitSelectorPanel(QWidget):
         self._tree.setColumnWidth(1, _four_cjk_column_width(self._tree))
         self._tree.itemChanged.connect(self._on_item_changed)
         self._tree.order_changed.connect(self._on_tree_reordered)
+        self._tree.range_check_requested.connect(self._apply_range_check)
         self._tree.itemSelectionChanged.connect(self._sync_move_buttons)
+        self._tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self._tree.customContextMenuRequested.connect(self._on_tree_context_menu)
         layout.addWidget(self._tree, 1)
 
     @property
@@ -492,6 +563,7 @@ class BatchUnitSelectorPanel(QWidget):
     def _rebuild_tree(self, *, plan_entries: list[str] | None = None) -> None:
         unit_key = self.unit_key()
         row_h = _batch_list_row_height(self._tree)
+        self._tree.reset_check_anchor()
         self._updating = True
         try:
             self._tree.clear()
@@ -797,6 +869,130 @@ class BatchUnitSelectorPanel(QWidget):
                 user_order.append(uname)
         self._draft.units[unit_key] = BatchSelection(order=unit_order, checked=unit_checked)
         self._draft.users = BatchSelection(order=user_order, checked=user_checked)
+
+    def _apply_range_check(
+        self,
+        anchor_item: QTreeWidgetItem,
+        target_item: QTreeWidgetItem,
+        target_value: int,
+    ) -> None:
+        """Shift 区间勾选：把同父级闭区间统一设为目标状态，只写一次草稿。"""
+        if self._read_only:
+            return
+        parent = anchor_item.parent()
+        if parent is not target_item.parent():
+            return
+        if parent is None:
+            start = self._tree.indexOfTopLevelItem(anchor_item)
+            end = self._tree.indexOfTopLevelItem(target_item)
+            if start < 0 or end < 0:
+                return
+            siblings = [
+                self._tree.topLevelItem(i)
+                for i in range(min(start, end), max(start, end) + 1)
+            ]
+        else:
+            start = parent.indexOfChild(anchor_item)
+            end = parent.indexOfChild(target_item)
+            if start < 0 or end < 0:
+                return
+            siblings = [
+                parent.child(i)
+                for i in range(min(start, end), max(start, end) + 1)
+            ]
+
+        target_state = Qt.CheckState(target_value)
+        self._updating = True
+        try:
+            for item in siblings:
+                if item is None or item.data(0, _ROLE_KIND) == "unassigned":
+                    continue
+                if item.childCount() > 0:
+                    for j in range(item.childCount()):
+                        c = item.child(j)
+                        if c is not None:
+                            c.setCheckState(0, target_state)
+                    self._sync_parent_item_state(item)
+                else:
+                    item.setCheckState(0, target_state)
+            if parent is not None:
+                self._sync_parent_item_state(parent)
+            self._refresh_order_column_and_summary()
+        finally:
+            self._updating = False
+        self._sync_draft_from_tree()
+        self.changed.emit()
+
+    def _profile_sort_menu_status(self) -> tuple[bool, str]:
+        """实时判定右键「指定顺序排序」是否可用，返回 (enabled, reason)。"""
+        if not self._sort_key_value:
+            return False, ""
+        try:
+            from ...core.profile.schema import get_profile_config
+
+            exists = get_profile_config().get_key(self._sort_key_value) is not None
+        except (OSError, ValueError) as exc:
+            logger.warning(f"读取 Profile 定义失败，指定排序不可用: {exc}")
+            exists = False
+        if not exists:
+            return False, tr("Profile 定义已不存在")
+        return True, ""
+
+    def _build_context_menu(self) -> QMenu | None:
+        """构建单元树右键菜单（恢复默认顺序、随机打乱、反选、指定排序、展开/折叠）。"""
+        menu = QMenu(self)
+        movable = self._movable_top_count()
+        is_attr = self.unit_key() != "user"
+
+        if not self._read_only:
+            act_restore = QAction(tr("恢复默认顺序"), menu)
+            act_restore.setEnabled(movable > 0)
+            act_restore.triggered.connect(lambda _c=False: self.restore_defaults())
+            menu.addAction(act_restore)
+
+            act_shuffle = QAction(tr("随机打乱顺序"), menu)
+            act_shuffle.setEnabled(movable > 1)
+            act_shuffle.triggered.connect(lambda _c=False: self.shuffle_order())
+            menu.addAction(act_shuffle)
+
+            act_invert = QAction(tr("反选"), menu)
+            act_invert.setEnabled(movable > 0)
+            act_invert.triggered.connect(lambda _c=False: self.invert_checks())
+            menu.addAction(act_invert)
+
+            if self._sort_key_value:
+                enabled, reason = self._profile_sort_menu_status()
+                text = tr("指定顺序排序")
+                if reason:
+                    text += f"（{reason}）"
+                act_profile = QAction(text, menu)
+                act_profile.setEnabled(movable > 0 and enabled)
+                if reason:
+                    act_profile.setToolTip(reason)
+                    menu.setToolTipsVisible(True)
+                act_profile.triggered.connect(lambda _c=False: self.sort_by_profile())
+                menu.addAction(act_profile)
+
+        if is_attr and self._tree.topLevelItemCount() > 0:
+            if menu.actions():
+                menu.addSeparator()
+            act_expand = QAction(tr("展开全部"), menu)
+            act_expand.triggered.connect(lambda _c=False: self.expand_all())
+            menu.addAction(act_expand)
+
+            act_collapse = QAction(tr("折叠全部"), menu)
+            act_collapse.triggered.connect(lambda _c=False: self.collapse_all())
+            menu.addAction(act_collapse)
+
+        return menu if menu.actions() else None
+
+    def _on_tree_context_menu(self, pos: QPoint) -> None:
+        menu = self._build_context_menu()
+        if menu is None:
+            return
+        viewport = self._tree.viewport()
+        target = viewport if viewport is not None else self._tree
+        menu.exec(target.mapToGlobal(pos))
 
     def _on_unit_combo_changed(self, _index: int) -> None:
         new_key = str(self._unit_combo.currentData() or "user").strip() or "user"

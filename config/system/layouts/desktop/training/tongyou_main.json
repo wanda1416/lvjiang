@@ -1,5 +1,5 @@
 {
-  "content_version": 5,
+  "content_version": 6,
   "regions": [
     {
       "key": "shijian",
@@ -69,6 +69,34 @@
       "y_ratio": 0.9063,
       "w_ratio": 0.1372,
       "h_ratio": 0.052
+    },
+    {
+      "key": "zhige_notice_text",
+      "x_ratio": 0.3336,
+      "y_ratio": 0.3909,
+      "w_ratio": 0.5092,
+      "h_ratio": 0.0725
+    },
+    {
+      "key": "zhige_notice_label",
+      "x_ratio": 0.3639,
+      "y_ratio": 0.4603,
+      "w_ratio": 0.116,
+      "h_ratio": 0.057
+    },
+    {
+      "key": "zhige_notice_check",
+      "x_ratio": 0.3423,
+      "y_ratio": 0.4663,
+      "w_ratio": 0.0188,
+      "h_ratio": 0.0428
+    },
+    {
+      "key": "zhige_notice_cancel",
+      "x_ratio": 0.0452,
+      "y_ratio": 0.6447,
+      "w_ratio": 0.116,
+      "h_ratio": 0.0777
     },
     {
       "key": "huaruizhi_total",

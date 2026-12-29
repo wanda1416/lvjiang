@@ -1,4 +1,4 @@
-content_version: 10
+content_version: 11
 key: tongyou_main
 name: 同游
 views:
@@ -16,6 +16,10 @@ views:
   name: 止戈境界
 - key: zhige_map_select
   name: 选择地图
+  kind: modal
+  owner: /zhige
+- key: zhige_notice
+  name: 止戈赛季提醒
   kind: modal
   owner: /zhige
 - key: chuangdang
@@ -87,6 +91,30 @@ regions:
   is_text: false
   is_clickable: true
   view: zhige_map_select
+- key: zhige_notice_text
+  name: 止戈赛季提醒·正文
+  type: attr
+  is_text: true
+  is_clickable: false
+  view: zhige_notice
+- key: zhige_notice_label
+  name: 止戈赛季提醒·不再提醒文案
+  type: attr
+  is_text: true
+  is_clickable: false
+  view: zhige_notice
+- key: zhige_notice_check
+  name: 止戈赛季提醒·本赛季不再提醒复选框
+  type: func
+  is_text: false
+  is_clickable: true
+  view: zhige_notice
+- key: zhige_notice_cancel
+  name: 止戈赛季提醒·取消
+  type: func
+  is_text: false
+  is_clickable: true
+  view: zhige_notice
 - key: huaruizhi_total
   name: 总计花蕊织
   type: func

@@ -59,7 +59,9 @@ class _FeedbackListDelegate(QStyledItemDelegate):
     def sizeHint(self, option: QStyleOptionViewItem, index) -> QSize:  # noqa: N802
         return QSize(0, self._CARD_HEIGHT)
 
-    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:  # noqa: N802
+    def paint(self, painter: QPainter | None, option: QStyleOptionViewItem, index) -> None:  # noqa: N802
+        if painter is None:
+            return
         meta = index.data(self._META_ROLE)
         if not isinstance(meta, dict):
             super().paint(painter, option, index)
@@ -112,7 +114,7 @@ class _FeedbackListDelegate(QStyledItemDelegate):
             painter.setFont(badge_font)
             painter.setPen(QColor(t.danger))
             painter.drawText(badge_rect, int(Qt.AlignmentFlag.AlignCenter), badge_text)
-            right_edge = badge_rect.left() - 8
+            right_edge = int(badge_rect.left() - 8)
 
         # 第一行左侧：反馈标题
         title_text = str(meta.get("title") or meta.get("id") or "")
@@ -156,7 +158,7 @@ class _FeedbackListDelegate(QStyledItemDelegate):
             painter.setFont(st_font)
             painter.setPen(QColor(fg))
             painter.drawText(st_rect, int(Qt.AlignmentFlag.AlignCenter), status_text)
-            bot_right = st_rect.left() - 8
+            bot_right = int(st_rect.left() - 8)
 
         # 第二行左侧：工单 ID
         fid_text = str(meta.get("id") or "")

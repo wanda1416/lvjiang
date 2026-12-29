@@ -91,7 +91,9 @@ class _PlaystyleItemDelegate(QStyledItemDelegate):
     def sizeHint(self, option: QStyleOptionViewItem, index) -> QSize:  # noqa: N802
         return QSize(0, self._ROW_HEIGHT)
 
-    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:  # noqa: N802
+    def paint(self, painter: QPainter | None, option: QStyleOptionViewItem, index) -> None:  # noqa: N802
+        if painter is None:
+            return
         label = index.data(self._LABEL_ROLE)
         if label is None:
             super().paint(painter, option, index)

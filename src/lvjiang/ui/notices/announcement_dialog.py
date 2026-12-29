@@ -58,7 +58,9 @@ class _NoticeListDelegate(QStyledItemDelegate):
     def sizeHint(self, option: QStyleOptionViewItem, index) -> QSize:  # noqa: N802
         return QSize(0, self._CARD_HEIGHT)
 
-    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:  # noqa: N802
+    def paint(self, painter: QPainter | None, option: QStyleOptionViewItem, index) -> None:  # noqa: N802
+        if painter is None:
+            return
         notice = index.data(0x0100)
         if not isinstance(notice, Announcement):
             super().paint(painter, option, index)

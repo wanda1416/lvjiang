@@ -1,5 +1,5 @@
 {
-  "content_version": 10,
+  "content_version": 12,
   "regions": [
     {
       "key": "shijian",
@@ -128,17 +128,17 @@
     },
     {
       "key": "zhige_of_season",
-      "x_ratio": 0.22796311429319807,
-      "y_ratio": 0.25815340453552055,
-      "w_ratio": 0.07938335435829871,
-      "h_ratio": 0.05770103156925627
+      "x_ratio": 0.275,
+      "y_ratio": 0.244,
+      "w_ratio": 0.2,
+      "h_ratio": 0.045
     },
     {
       "key": "zhige_of_week",
-      "x_ratio": 0.8542126658635196,
-      "y_ratio": 0.4579295910425306,
-      "w_ratio": 0.07726427203195063,
-      "h_ratio": 0.06401455767555653
+      "x_ratio": 0.275,
+      "y_ratio": 0.2845457287316255,
+      "w_ratio": 0.2,
+      "h_ratio": 0.04159378737378849
     },
     {
       "key": "zhige_jingjie",
@@ -162,13 +162,6 @@
       "h_ratio": 0.05437005993469504
     },
     {
-      "key": "xianqu_items",
-      "x_ratio": 0.0571,
-      "y_ratio": 0.4286,
-      "w_ratio": 0.5,
-      "h_ratio": 0.3571
-    },
-    {
       "key": "xianqu_jianghuyi",
       "x_ratio": 0.057599148144562504,
       "y_ratio": 0.55556,
@@ -181,6 +174,13 @@
       "y_ratio": 0.88889,
       "w_ratio": 0.16489150530091323,
       "h_ratio": 0.07829482632559448
+    },
+    {
+      "key": "xianqu_items",
+      "x_ratio": 0.0571,
+      "y_ratio": 0.4286,
+      "w_ratio": 0.5,
+      "h_ratio": 0.3571
     },
     {
       "key": "xianqu_items",

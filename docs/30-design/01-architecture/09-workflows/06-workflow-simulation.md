@@ -108,7 +108,7 @@ finally:
 工具菜单打开非模态「任务诊断」对话框，包含两个页签：
 
 - **诊断调试**：两个开关（「开启内存记录截屏」「开启任务实时落盘」）与「开始落盘 / 停止落盘」按钮，默认全关；内存上限默认 100 帧、50 MB（十进制 50,000,000 bytes）。只存本进程，不写用户配置；重启恢复关闭。详情见[反馈与任务诊断合流](../../../30-design/02-decisions/04-platform/33-feedback-diagnostics-channel.md)。
-- **模拟运行**（[simulation_panel.py](../../../../src/lvjiang/ui/simulation_panel.py)）：
+- **模拟运行**（[simulation_panel.py](../../../../src/lvjiang/ui/simulation_panel.py)（仅源码检出））：
   - **全量录制开关**：开启后，下次真实任务运行通过 `host.recording_scope` 全量无损录制到 `logs/sim/<task_id>_<YYYYMMDD_HHMMSS>/`（也支持环境变量 `LVJIANG_SIM_RECORD=1`）。
   - **一键原地编译与离线回放**：直接列举 `logs/sim/` 下的用例目录，支持 `--auto` 原地编译（默认 `box_pad = 60 px` 适配真机点击随机偏移，CLI 默认仍为 `0` 严格校验）、可选 OCR 缓存与离线运行。
   - **实时逐帧预览**：回放子进程通过事件流实时推送当前状态帧，右侧预览区随步骤逐帧刷新当前画面；若发生动作不匹配失败，自动切换展示 `mismatch_diff.png` 红绿标注图。
@@ -261,7 +261,7 @@ Windows将解释器路径换为 `.venv\Scripts\python.exe`。以下数字均为�
 ## 10. 对外部「全量录制 + 并行帧跳转」方案的取舍
 
 外部曾提出 v1.0「一次录制 → 状态机建模 → 多进程并行回放」方案。本表落定**采纳/不采纳**与最终实现状态；
-暂缓的 P2 远期扩展已收口至 [全局待办（可选远期增量）](../../../20-plans/01-backlog.md#10-可选远期增量)：
+暂缓的 P2 远期扩展已收口至 [全局待办（可选远期增量）](../../../20-plans/01-backlog.md#10-可选远期增量)（仅源码检出）：
 
 | 外部建议 | 处置 | 理由与现状 |
 |---|---|---|
@@ -287,4 +287,4 @@ Windows将解释器路径换为 `.venv\Scripts\python.exe`。以下数字均为�
 
 1. **工具层与门禁回归**：`tests/core/simulation/` 全量通过，覆盖无损录制、配额与完整性校验、动作不匹配粘性失败、无人值守弹窗门禁、`must_visit`/`forbid` 断言、`mismatch_diff.png`、两档 OCR 缓存、宽容匹配与 `stay` 策略及多进程隔离。
 2. **真机端到端闭环**：已在真实 Android 设备完成 `daily/daily_checkin.wf` 全量录制（`logs/sim/daily_checkin_20261228_191200/`，15 帧 2800×1260，含真实 `profile_snapshot` 与参数上下文），经 `--auto --box-pad 60` 原地编译后，直连当前工作树多文件 `.wf` 树，在离线真 RapidOCR（`--no-ocr-cache`，`cached: 0`）与本地缓存档（`--ocr-cache`，`cached: 29`）下均 100% 跑通（`status: passed`）。
-3. **后续扩展**：剩余可选远期增量（`profile_expected` 终态记账断言、图片内容寻址去重、真实游戏 fixture 存储与脱敏策略）统一登记在 [全局待办](../../../20-plans/01-backlog.md#10-可选远期增量)，不再单独维护计划文档。
+3. **后续扩展**：剩余可选远期增量（`profile_expected` 终态记账断言、图片内容寻址去重、真实游戏 fixture 存储与脱敏策略）统一登记在 [全局待办](../../../20-plans/01-backlog.md#10-可选远期增量)（仅源码检出），不再单独维护计划文档。

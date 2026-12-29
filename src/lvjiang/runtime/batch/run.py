@@ -115,17 +115,24 @@ class BatchSelection:
         )
 
 
+def _sort_direction(value: object) -> str:
+    return "desc" if str(value or "asc").strip().lower() == "desc" else "asc"
+
+
 @dataclass
 class BatchRunDraft:
     """一个配置组的本次执行草稿。
 
-    ``units`` 按属性键分别保存：调度单元在定义层可以改来改去，切回去时还能记得
-    上次在那个键下勾了哪些。
+    ``units`` 按属性键分别保存：调度单元在运行草稿中可随时切换，切回去时还能记得
+    上次在那个键下勾了哪些；``users`` 在所有模式下都保存实际用户的顺序与勾选。
     """
 
     tasks: BatchSelection = field(default_factory=BatchSelection)
     users: BatchSelection = field(default_factory=BatchSelection)
     units: dict[str, BatchSelection] = field(default_factory=dict)
+    execution_unit_key: str = "user"
+    profile_sort_key: str = ""
+    profile_sort_direction: str = "asc"
     rounds: int = 1
     switch_mode: str = "auto"
     unattended: bool = False
@@ -133,11 +140,12 @@ class BatchRunDraft:
     #: 换工作流后由快照按实际声明的参数名过滤，不会有残留值生效。
     workflow_params: dict[str, dict] = field(default_factory=dict)
 
-    def entry_selection(self, unit_key: str) -> BatchSelection:
-        """当前调度单元对应的条目选择（用户名或属性值）。"""
-        if unit_key == "user":
+    def entry_selection(self, unit_key: str | None = None) -> BatchSelection:
+        """指定或当前调度单元对应的条目选择（用户名或属性值）。"""
+        key = str(unit_key or self.execution_unit_key or "user").strip() or "user"
+        if key == "user":
             return self.users
-        return self.units.setdefault(unit_key, BatchSelection())
+        return self.units.setdefault(key, BatchSelection())
 
     def reconcile(
         self,
@@ -146,10 +154,27 @@ class BatchRunDraft:
         task_defaults: list[str],
         entry_candidates: list[str],
         entry_defaults: list[str],
-        unit_key: str,
+        unit_key: str | None = None,
+        user_candidates: list[str] | None = None,
+        user_defaults: list[str] | None = None,
     ) -> None:
+        resolved_key = str(unit_key or self.execution_unit_key or "user").strip() or "user"
+        self.execution_unit_key = resolved_key
         self.tasks.reconcile(task_candidates, task_defaults)
-        self.entry_selection(unit_key).reconcile(entry_candidates, entry_defaults)
+        if resolved_key == "user":
+            self.users.reconcile(entry_candidates, entry_defaults)
+        else:
+            if user_candidates is not None:
+                self.users.reconcile(
+                    user_candidates,
+                    user_defaults if user_defaults is not None else user_candidates,
+                )
+            self.entry_selection(resolved_key).reconcile(
+                entry_candidates, entry_defaults,
+            )
+        if not isinstance(self.profile_sort_key, str):
+            self.profile_sort_key = ""
+        self.profile_sort_direction = _sort_direction(self.profile_sort_direction)
         if not isinstance(self.rounds, int) or isinstance(self.rounds, bool):
             self.rounds = 1
         self.rounds = min(999, max(1, self.rounds))
@@ -158,12 +183,16 @@ class BatchRunDraft:
         self.workflow_params = _workflow_params(self.workflow_params)
 
     def to_dict(self) -> dict:
+        unit_key = str(self.execution_unit_key or "user").strip() or "user"
         return {
             "tasks": self.tasks.to_dict(),
             "users": self.users.to_dict(),
             "units": {
                 key: value.to_dict() for key, value in self.units.items()
             },
+            "execution_unit_key": unit_key,
+            "profile_sort_key": self.profile_sort_key if isinstance(self.profile_sort_key, str) else "",
+            "profile_sort_direction": _sort_direction(self.profile_sort_direction),
             "rounds": self.rounds,
             "switch_mode": _switch_mode(self.switch_mode),
             "unattended": self.unattended,
@@ -183,10 +212,23 @@ class BatchRunDraft:
             if isinstance(key, str) and key
         } if isinstance(raw_units, dict) else {}
         rounds = source.get("rounds", 1)
+        tasks_sel = BatchSelection.from_dict(source.get("tasks"))
+        users_sel = BatchSelection.from_dict(source.get("users"))
+        raw_unit_key = source.get("execution_unit_key")
+        if isinstance(raw_unit_key, str) and raw_unit_key.strip():
+            unit_key = raw_unit_key.strip()
+        elif units and not users_sel.order:
+            unit_key = next(iter(units))
+        else:
+            unit_key = "user"
+        raw_sort_key = source.get("profile_sort_key")
         return BatchRunDraft(
-            tasks=BatchSelection.from_dict(source.get("tasks")),
-            users=BatchSelection.from_dict(source.get("users")),
+            tasks=tasks_sel,
+            users=users_sel,
             units=units,
+            execution_unit_key=unit_key,
+            profile_sort_key=str(raw_sort_key) if isinstance(raw_sort_key, str) else "",
+            profile_sort_direction=_sort_direction(source.get("profile_sort_direction")),
             rounds=rounds if isinstance(rounds, int)
             and not isinstance(rounds, bool) else 1,
             switch_mode=_switch_mode(source.get("switch_mode")),

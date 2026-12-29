@@ -115,9 +115,10 @@ def build_batch_run_spec_prune_only(
         else set(list_user_names())
     )
     valid_users = [u for u in item.usernames if u in users_pool]
-    attr_mode = item.execution_unit_key != "user"
+    unit_key = str(draft.execution_unit_key or "user").strip() or "user"
+    attr_mode = unit_key != "user"
     unit_wf_err = validate_unit_workflows(
-        item.execution_unit_key,
+        unit_key,
         item.workflows,
         group_name=item.name,
     )
@@ -125,24 +126,33 @@ def build_batch_run_spec_prune_only(
         raise ValueError(unit_wf_err)
 
     if attr_mode:
+        selected_users, dropped_users = _prune_selection(
+            draft.users,
+            set(valid_users),
+            fallback_order=list(item.default_usernames or valid_users),
+        )
+        if dropped_users:
+            msg = f"批量配置组「{item.name}」已剔除失效用户: {', '.join(dropped_users)}"
+            logger.warning(msg)
+            warnings.append(msg)
+        if not selected_users:
+            raise ValueError(f"批量配置组「{item.name}」没有可执行用户")
         unit_candidates: list[str] = []
-        for u in valid_users:
+        for u in selected_users:
             meta = load_user_metadata(u, users_dir)
             val = (
-                str(meta.attributes.get(item.execution_unit_key, "")).strip()
+                str(meta.attributes.get(unit_key, "")).strip()
                 if meta is not None else ""
             )
             if val and val not in unit_candidates:
                 unit_candidates.append(val)
-        unit_sel = draft.units.get(item.execution_unit_key, BatchSelection())
+        unit_sel = draft.units.get(unit_key, BatchSelection())
         entries, dropped_entries = _prune_selection(
             unit_sel,
             set(unit_candidates),
-            fallback_order=list(
-                item.default_units.get(item.execution_unit_key) or unit_candidates
-            ),
+            fallback_order=list(unit_candidates),
         )
-        candidate_usernames: list[str] | None = valid_users
+        candidate_usernames: list[str] | None = selected_users
     else:
         entries, dropped_entries = _prune_selection(
             draft.users,
@@ -159,7 +169,7 @@ def build_batch_run_spec_prune_only(
         raise ValueError(f"批量配置组「{item.name}」没有可执行单元")
 
     excluded = collect_exclusions(
-        valid_users if attr_mode else entries,
+        candidate_usernames if attr_mode and candidate_usernames is not None else entries,
         selected_task_ids,
         users_dir,
     )

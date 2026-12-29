@@ -82,15 +82,6 @@ class BatchConfigItem:
     #: 默认勾选：配置组首次使用、或用户点「恢复默认」时勾上哪些
     default_task_ids: list[str] = field(default_factory=list)
     default_usernames: list[str] = field(default_factory=list)
-    #: 属性单元的默认勾选，按属性键分开存
-    default_units: dict[str, list[str]] = field(default_factory=dict)
-    #: 调度单元。它决定主页面候选列表的内容、生命周期契约和准备 wf 的合法性，
-    #: 属于配置组定义，不是单次选择。
-    execution_unit_key: str = "user"
-    #: 右键「按 Profile 排序」用哪个键、什么方向。定义的是排序**能力**，
-    #: 排完的实际顺序属于运行草稿。
-    profile_sort_key: str = ""
-    profile_sort_direction: str = "asc"
     workflows: BatchWorkflows = field(default_factory=BatchWorkflows)
     #: 生命周期参数属于本次执行，存在运行草稿里；定义层不再保存，也不再读取
     #: 旧文件里的 workflow_params 字段——下次保存配置组时自然消失。
@@ -123,18 +114,6 @@ class BatchConfigItem:
             name for name in _unique_strings(self.default_usernames)
             if name in visible_users
         ]
-        value = self.default_units
-        self.default_units = {
-            key: _unique_strings(items)
-            for key, items in value.items()
-            if isinstance(key, str) and key and isinstance(items, list)
-        } if isinstance(value, dict) else {}
-        if not isinstance(self.execution_unit_key, str) or not self.execution_unit_key:
-            self.execution_unit_key = "user"
-        if not isinstance(self.profile_sort_key, str):
-            self.profile_sort_key = ""
-        if self.profile_sort_direction not in ("asc", "desc"):
-            self.profile_sort_direction = "asc"
         if not isinstance(self.skip_lifecycle_for_single_item, bool):
             self.skip_lifecycle_for_single_item = True
 
@@ -147,32 +126,25 @@ class BatchConfigItem:
             "usernames": list(self.usernames),
             "default_task_ids": list(self.default_task_ids),
             "default_usernames": list(self.default_usernames),
-            "default_units": {
-                key: list(value) for key, value in self.default_units.items()
-            },
-            "execution_unit_key": self.execution_unit_key,
-            "profile_sort_key": self.profile_sort_key,
-            "profile_sort_direction": self.profile_sort_direction,
             "workflows": self.workflows.to_dict(),
             "skip_lifecycle_for_single_item": self.skip_lifecycle_for_single_item,
         }
 
     @staticmethod
     def from_dict(name: str, data: object) -> "BatchConfigItem":
-        """只读取当前配置组字段。"""
+        """只读取当前配置组字段；静默忽略已迁移到运行草稿的历史字段。"""
         source = data if isinstance(data, dict) else {}
         obsolete = {"selected_task_ids", "selected_usernames", "selected_units"} & source.keys()
         if obsolete:
             logger.warning(
                 f"批量配置组 {name} 的旧字段 {', '.join(sorted(obsolete))} 不再读取；"
-                "v2 请使用 default_task_ids/default_usernames/default_units")
+                "v2 请使用 default_task_ids/default_usernames")
         raw_workflows = source.get("workflows")
         workflow_source = (
             raw_workflows if isinstance(raw_workflows, dict) else {}
         )
         default_tasks = source.get("default_task_ids")
         default_users = source.get("default_usernames")
-        default_units = source.get("default_units")
         item = BatchConfigItem(
             id=str(source.get("id") or "") or uuid4().hex,
             name=name,
@@ -180,10 +152,6 @@ class BatchConfigItem:
             usernames=_unique_strings(source.get("usernames")),
             default_task_ids=_unique_strings(default_tasks),
             default_usernames=_unique_strings(default_users),
-            default_units=default_units if isinstance(default_units, dict) else {},
-            execution_unit_key=source.get("execution_unit_key", "user"),
-            profile_sort_key=source.get("profile_sort_key", ""),
-            profile_sort_direction=source.get("profile_sort_direction", "asc"),
             workflows=BatchWorkflows.from_dict(workflow_source),
             skip_lifecycle_for_single_item=(
                 source.get("skip_lifecycle_for_single_item", True)

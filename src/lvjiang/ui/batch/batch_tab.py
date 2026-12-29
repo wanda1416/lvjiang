@@ -35,7 +35,6 @@ from lvjiang.ui.execution.feedback import (
 )
 from lvjiang.ui.widgets.combo_box import AutoWidthComboBox
 
-from ...core.profile.schema import get_profile_config
 from ...i18n import tr, tr_label
 from ...runtime.batch.config import (
     BatchConfigItem,
@@ -53,7 +52,6 @@ from ...runtime.batch.run import (
 from ..widgets.button_styles import (
     apply_button_style,
     apply_execution_button_style,
-    fit_button_width,
 )
 from ..widgets.misc import add_top_aligned_row
 from ..widgets.theme import get_theme_manager
@@ -82,7 +80,6 @@ from .batch_runner import (
 )
 from .batch_widgets import (
     _TABLE_VIEWPORT_SAFETY_MARGIN,
-    ProfileOrderStatus,
     _batch_list_row_height,
     _BatchProgressState,
     _four_cjk_column_width,
@@ -93,6 +90,7 @@ from .batch_widgets import (
 )
 from .lifecycle_params import LifecycleParamsPanel
 from .task_params_page import TaskParamsPage
+from .unit_selector import BatchUnitSelectorPanel
 
 
 class _EqualWidthTabBar(QTabBar):
@@ -260,18 +258,7 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         # 起点会错开，读起来像两张表。
         summary_form.setLabelAlignment(
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        # 调度单元与指定排序属于配置组定义（它们决定候选列表的内容和生命周期
-        # 契约），在「批量配置」里改；这里只如实显示本次用的是什么。
-        self._unit_value = QLabel()
-        self._unit_value.setTextInteractionFlags(
-            Qt.TextInteractionFlag.TextSelectableByMouse)
-        summary_form.addRow(tr_label('调度单元'), self._unit_value)
-        self._profile_sort_value = QLabel()
-        self._profile_sort_value.setTextInteractionFlags(
-            Qt.TextInteractionFlag.TextSelectableByMouse)
-        self._profile_sort_label = QLabel(tr_label('指定排序'))
         self._summary_form = summary_form
-        summary_form.addRow(self._profile_sort_label, self._profile_sort_value)
         self._switch_mode_combo = AutoWidthComboBox()
         self._switch_mode_combo.addItem(tr("同用户免切"), "auto")
         self._switch_mode_combo.addItem(tr("每次必切"), "always")
@@ -552,77 +539,17 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         return super().eventFilter(watched, event)
 
     def _build_config_page(self) -> QWidget:
-        """用户页：勾选当前配置组实际执行的用户。"""
+        """单元页：动态选择调度单元、排序与两级过滤。"""
         widget = QWidget()
         layout = QVBoxLayout(widget)
         layout.setContentsMargins(4, 4, 4, 4)
 
-        # 全选/反选行
-        select_row = QHBoxLayout()
-        self._unit_label = QLabel(tr("<b>选择执行单元</b>"))
-        self._unit_label.setToolTip(tr("拖动可临时调整实际执行顺序"))
-        select_row.addWidget(self._unit_label)
-        select_row.addStretch()
-        self._btn_user_all = QPushButton(tr("全选"))
-        self._btn_user_all.setFixedWidth(60)
-        self._btn_user_all.clicked.connect(
-            lambda: self._set_all_entries_checked(True))
-        select_row.addWidget(self._btn_user_all)
-        self._btn_user_invert = QPushButton(tr("反选"))
-        self._btn_user_invert.setFixedWidth(60)
-        self._btn_user_invert.clicked.connect(self._invert_entry_checks)
-        select_row.addWidget(self._btn_user_invert)
-        apply_button_style(
-            self._btn_user_all, self._btn_user_invert, variant="neutral")
-        fit_button_width(
-            self._btn_user_all, self._btn_user_invert, minimum=60)
-        layout.addLayout(select_row)
-
-        self._user_list = _ReorderTreeWidget(profile_order=True)
-        self._user_list.setColumnCount(2)
-        self._user_list.setHeaderLabels([tr("单元候选"), tr("执行顺序")])
-        self._user_list.setRootIsDecorated(False)
-        self._user_list.setUniformRowHeights(True)
-        self._user_list.setIndentation(0)
-        self._user_list.setSelectionBehavior(
-            QAbstractItemView.SelectionBehavior.SelectRows)
-        self._user_list.setEditTriggers(
-            QAbstractItemView.EditTrigger.NoEditTriggers)
-        self._user_list.setDragDropMode(
-            QAbstractItemView.DragDropMode.InternalMove)
-        self._user_list.setDefaultDropAction(Qt.DropAction.MoveAction)
-        self._user_list.setToolTip(
-            tr("拖动可调整实际执行顺序；右键可恢复默认或随机打乱；"
-               "批量配置中的顺序仅作为初始顺序"))
-        # 与脚本页一致：候选列拉伸占满剩余宽度，顺序列固定四字宽，
-        # 两列合计始终等于面板宽度，不产生横向滚动。
-        self._user_list.setHorizontalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        header = self._user_list.header()
-        assert header is not None
-        header.setMinimumHeight(32)
-        header.setMinimumSectionSize(48)
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
-        header.setStretchLastSection(False)
-        self._user_list.setColumnWidth(
-            1, _four_cjk_column_width(self._user_list))
-        self._user_list.itemChanged.connect(self._on_user_item_changed)
-        self._user_list.range_check_requested.connect(
-            self._apply_user_range_check)
-        self._user_list.order_changed.connect(self._on_user_rows_moved)
-        self._user_list.restore_order_requested.connect(
-            self._restore_user_order)
-        self._user_list.shuffle_order_requested.connect(
-            self._shuffle_user_order)
-        self._user_list.profile_order_requested.connect(
-            self._sort_user_order_by_profile)
-        self._user_list.profile_order_status = self._profile_order_status
-        layout.addWidget(self._user_list, stretch=1)
+        self._unit_selector = BatchUnitSelectorPanel(self, compact=True)
+        self._unit_selector.changed.connect(self._on_unit_selector_changed)
+        self._user_list = self._unit_selector.tree
+        layout.addWidget(self._unit_selector, stretch=1)
 
         self._user_order: list[str] = []
-        self._user_candidate_order: list[str] = []
-        self._updating_user_list = False
         return widget
 
     # ─── 配置选择 ─────────────────────────────────────────
@@ -641,26 +568,28 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         item = self._item
         if item is None:
             return
+        unit_key = self._draft.execution_unit_key or "user"
+        if unit_key != "user" and not str(item.workflows.select_user or "").strip():
+            unit_key = "user"
+            self._draft.execution_unit_key = "user"
         self._draft.reconcile(
             task_candidates=list(item.task_ids),
             task_defaults=list(item.default_task_ids),
-            entry_candidates=self._unit_candidates(item),
-            entry_defaults=self._entry_defaults(item),
-            unit_key=item.execution_unit_key,
+            entry_candidates=self._unit_candidates(item, unit_key),
+            entry_defaults=self._entry_defaults(item, unit_key),
+            unit_key=unit_key,
+            user_candidates=list(item.usernames),
+            user_defaults=list(item.default_usernames),
         )
 
-    def _entry_defaults(self, item: BatchConfigItem) -> list[str]:
+    def _entry_defaults(self, item: BatchConfigItem, unit_key: str = "user") -> list[str]:
         """当前调度单元的默认勾选。属性单元没配过默认值时按全选处理。"""
-        if item.execution_unit_key == "user":
+        if unit_key == "user":
             return list(item.default_usernames)
-        configured = item.default_units.get(item.execution_unit_key)
-        if configured is None:
-            return self._unit_candidates(item)
-        return list(configured)
+        return self._unit_candidates(item, unit_key)
 
     def _entry_selection(self) -> BatchSelection:
-        key = self._item.execution_unit_key if self._item is not None else "user"
-        return self._draft.entry_selection(key)
+        return self._draft.entry_selection()
 
     def _save_draft(self) -> None:
         """草稿立即落 session。它从不写 batch.json——定义层只由配置窗口改。"""
@@ -721,46 +650,12 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         )
 
     def _task_param_usernames(self) -> list[str]:
-        """任务参数可切换的用户：用户模式取勾选用户，属性模式取所选单元的成员。"""
-        config = self._item
-        if config is None:
-            return []
-        if config.execution_unit_key == "user":
-            return [name for name in self._user_order if name]
-        selected = set(self._user_order)
-        manager = getattr(self._host, "_user_manager", None)
-        if manager is None:
-            return list(config.usernames)
-        key = config.execution_unit_key
-        names: list[str] = []
-        for username in config.usernames:
-            user = manager.get_user(username)
-            value = (str(user.attributes.get(key, "")).strip()
-                     if user is not None else "")
-            if value in selected:
-                names.append(username)
-        return names
+        """任务参数可切换的用户：始终取实际勾选的真实用户名列表。"""
+        return self._unit_selector.checked_usernames()
 
     def _refresh_params(self) -> None:
         item = self._item
-        unit_key = item.execution_unit_key if item is not None else "user"
-        self._unit_value.setText(
-            tr("用户名") if unit_key == "user" else unit_key)
-        self._unit_value.setToolTip(
-            tr("调度单元属于配置组定义，在「工具 → 批量配置」中修改"))
-        user_unit = unit_key == "user"
-        sort_key = item.profile_sort_key if item is not None else ""
-        if sort_key:
-            direction = tr("升序") if (
-                item is not None and item.profile_sort_direction == "asc"
-            ) else tr("降序")
-            self._profile_sort_value.setText(f"{sort_key}（{direction}）")
-        else:
-            self._profile_sort_value.setText(tr("不指定"))
-        self._profile_sort_value.setToolTip(
-            tr("排序键属于配置组定义；在用户列表右键「按 Profile 排序」执行一次，"
-               "排完的顺序只属于本次运行"))
-        self._summary_form.setRowVisible(self._profile_sort_label, user_unit)
+        user_unit = self._draft.execution_unit_key == "user"
         recover_wf = (item.workflows.recover_unattended
                       if item is not None else "")
         self._switch_mode_combo.blockSignals(True)
@@ -809,7 +704,7 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         只有属性单元模式用得上；用户模式返回空列表，条目准备照旧靠手填的
         ``profile_key``。
         """
-        if self._item is None or self._item.execution_unit_key == "user":
+        if self._item is None or self._draft.execution_unit_key == "user":
             return []
         keys: list[str] = []
         for script in self._checked_scripts():
@@ -825,7 +720,7 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         并写回草稿），候选为空才退回手填值。两者都没有才在**开始时**报错——
         这是唯一会拦人的地方，勾选/刷新阶段从不报错。
         """
-        if self._item is None or self._item.execution_unit_key == "user":
+        if self._item is None or self._draft.execution_unit_key == "user":
             return ""
         candidates = self._unit_profile_key_candidates()
         params = self._draft.workflow_params
@@ -877,8 +772,9 @@ class BatchTab(_BatchExecutionMixin, QWidget):
     def _on_unattended_toggled(self, checked: bool) -> None:
         self._draft.unattended = bool(checked)
         self._save_draft()
-    def _unit_candidates(self, config: BatchConfigItem) -> list[str]:
-        if config.execution_unit_key == "user":
+    def _unit_candidates(self, config: BatchConfigItem, unit_key: str | None = None) -> list[str]:
+        resolved_key = str(unit_key or self._draft.execution_unit_key or "user").strip() or "user"
+        if resolved_key == "user":
             return list(config.usernames)
         manager = getattr(self._host, "_user_manager", None)
         if manager is None:
@@ -886,7 +782,7 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         values: dict[str, None] = {}
         for username in config.usernames:
             user = manager.get_user(username)
-            value = (str(user.attributes.get(config.execution_unit_key, "")).strip()
+            value = (str(user.attributes.get(resolved_key, "")).strip()
                      if user is not None else "")
             if value:
                 values[value] = None
@@ -936,246 +832,36 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         ]
 
     def _refresh_entry_list(self):
-        """刷新用户页的勾选列表。
-
-        与脚本页同理：重建本次执行顺序后自己重算开始状态，调用方先落盘再刷新
-        才不会残留上一次的「至少勾选一个执行单元」提示。
-        """
+        """刷新单元页的勾选与树形列表。"""
         config = self._item
-        self._updating_user_list = True
-        self._user_list.clear()
-        self._user_list.reset_check_anchor()
-        if not config:
-            self._user_order = []
-            self._user_candidate_order = []
-            self._updating_user_list = False
-            self._refresh_start_feedback()
-            return
-
-        key = config.execution_unit_key
-        self._user_list.setToolTip(
-            tr("拖动可调整实际执行顺序；右键可恢复默认、随机打乱或按 Profile 排序；"
-               "批量配置中的顺序仅作为初始顺序")
-            if key == "user" else
-            tr("拖动可调整实际执行顺序；右键可恢复默认或随机打乱；"
-               "批量配置中的顺序仅作为初始顺序"))
-        candidate_label = tr("单元候选（用户名）") if key == "user" else (
-            tr("单元候选（{key}）").format(key=key))
-        self._user_list.headerItem().setText(0, candidate_label)
-        header = self._user_list.header()
-        assert header is not None
-        self._user_list.setColumnWidth(
-            0, max(self._user_list.columnWidth(0),
-                   header.fontMetrics().horizontalAdvance(candidate_label) + 24))
-        # 顺序与勾选都取本次草稿：草稿已按定义层协调过（见 _load_group_state）
-        selection = self._entry_selection()
-        display_order = list(selection.order)
-        selected = set(selection.checked)
-        self._user_candidate_order = list(display_order)
-        self._user_order = selection.execution_order()
-        row_height = _batch_list_row_height(self._user_list)
-        for username in display_order:
-            item = QTreeWidgetItem([username, ""])
-            item.setData(0, Qt.ItemDataRole.UserRole, username)
-            item.setFlags(
-                (item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-                & ~Qt.ItemFlag.ItemIsDropEnabled
-            )
-            item.setCheckState(
-                0, Qt.CheckState.Checked
-                if username in selected else Qt.CheckState.Unchecked)
-            item.setSizeHint(0, QSize(0, row_height))
-            item.setSizeHint(1, QSize(0, row_height))
-            item.setTextAlignment(1, Qt.AlignmentFlag.AlignCenter)
-            self._user_list.addTopLevelItem(item)
-        self._updating_user_list = False
-        self._refresh_user_order_column()
+        manager = getattr(self._host, "_user_manager", None)
+        users_dir = getattr(manager, "_users_dir", None)
+        self._unit_selector.load(config, self._draft, users_dir=users_dir)
+        self._user_order = self._unit_selector.checked_entries()
         self._refresh_start_feedback()
 
+    def _on_unit_selector_changed(self) -> None:
+        self._unit_selector.apply_to_draft(self._draft)
+        self._user_order = self._unit_selector.checked_entries()
+        self._save_draft()
+        self._refresh_params()
+        self._refresh_task_params_page()
+
     def _set_all_entries_checked(self, checked: bool):
-        """全选行"""
-        self._user_list.reset_check_anchor()
-        self._updating_user_list = True
-        try:
-            for index in range(self._user_list.topLevelItemCount()):
-                item = self._user_list.topLevelItem(index)
-                if item is None:
-                    continue
-                item.setCheckState(
-                    0, Qt.CheckState.Checked
-                    if checked else Qt.CheckState.Unchecked)
-        finally:
-            self._updating_user_list = False
-        self._user_order = list(self._user_candidate_order) if checked else []
-        self._refresh_user_order_column()
-        self._store_entry_selection()
+        self._unit_selector.set_all_checked(checked)
 
     def _invert_entry_checks(self) -> None:
-        """反选：逐行翻转勾选状态，执行顺序按当前行序重建。"""
-        self._user_list.reset_check_anchor()
-        self._updating_user_list = True
-        try:
-            for index in range(self._user_list.topLevelItemCount()):
-                item = self._user_list.topLevelItem(index)
-                if item is None:
-                    continue
-                checked = item.checkState(0) == Qt.CheckState.Checked
-                item.setCheckState(
-                    0, Qt.CheckState.Unchecked if checked else Qt.CheckState.Checked)
-        finally:
-            self._updating_user_list = False
-        self._sync_user_order_from_rows()
-
-    @staticmethod
-    def _user_name(item: QTreeWidgetItem | None) -> str:
-        if item is None:
-            return ""
-        value = item.data(0, Qt.ItemDataRole.UserRole)
-        return value if isinstance(value, str) else ""
-
-    def _on_user_item_changed(self, _item: QTreeWidgetItem, column: int) -> None:
-        if self._updating_user_list or column != 0:
-            return
-        self._sync_user_order_from_rows()
-
-    def _on_user_rows_moved(self, *_args) -> None:
-        if not self._updating_user_list:
-            self._sync_user_order_from_rows()
-
-    def _apply_user_range_check(self, start: int, end: int, target: int) -> None:
-        """Shift 区间勾选：把 [start, end] 闭区间统一设成目标状态，只写一次草稿。"""
-        state = Qt.CheckState(target)
-        self._updating_user_list = True
-        try:
-            for index in range(min(start, end), max(start, end) + 1):
-                item = self._user_list.topLevelItem(index)
-                if item is not None:
-                    item.setCheckState(0, state)
-        finally:
-            self._updating_user_list = False
-        self._sync_user_order_from_rows()
+        self._unit_selector.invert_checks()
 
     def _restore_user_order(self) -> None:
-        """恢复默认：顺序回到定义层初始顺序，勾选回到默认勾选。"""
-        item = self._item
-        if item is None:
-            return
-        defaults = BatchSelection.from_defaults(
-            self._unit_candidates(item), self._entry_defaults(item))
-        key = item.execution_unit_key
-        if key == "user":
-            self._draft.users = defaults
-        else:
-            self._draft.units[key] = defaults
-        self._save_draft()
-        self._refresh_entry_list()
+        self._unit_selector.restore_defaults()
 
     def _shuffle_user_order(self) -> None:
-        order = self._tree_order(self._user_list, self._user_name)
-        random.shuffle(order)
-        self._updating_user_list = True
-        try:
-            self._apply_tree_order(self._user_list, order, self._user_name)
-        finally:
-            self._updating_user_list = False
-        self._user_list.reset_check_anchor()
-        self._sync_user_order_from_rows()
-
-    def _profile_order_status(self) -> ProfileOrderStatus:
-        """右键菜单弹出时判定「指定顺序排序」是否可用。
-
-        不缓存：Profile 定义可能在定义编辑器里被删掉，而批量页收不到通知。
-        """
-        group = self._item
-        if group is None or group.execution_unit_key != "user":
-            return ProfileOrderStatus()
-        key = group.profile_sort_key
-        if not key:
-            # 当前配置组没有指定排序，这个动作无从谈起。
-            return ProfileOrderStatus()
-        try:
-            exists = get_profile_config().get_key(key) is not None
-        except (OSError, ValueError) as exc:
-            logger.warning(f"读取 Profile 定义失败，指定排序不可用: {exc}")
-            exists = False
-        if not exists:
-            return ProfileOrderStatus(
-                visible=True, enabled=False,
-                reason=tr("Profile 定义已不存在"))
-        return ProfileOrderStatus(visible=True, enabled=True)
-
-    def _sort_user_order_by_profile(self) -> None:
-        """按当前配置的 Profile 数值对用户行执行一次稳定排序。"""
-        group = self._item
-        if group is None or not group.profile_sort_key:
-            return
-        if group.execution_unit_key != "user":
-            return
-        schema = get_profile_config()
-        key = group.profile_sort_key
-        if schema.get_key(key) is None:
-            logger.warning(f"指定顺序排序已取消：Profile 定义不存在: {key}")
-            return
-        order = self._tree_order(self._user_list, self._user_name)
-        from ...runtime.batch.run import profile_user_order
-        sorted_order, missing = profile_user_order(order, key, group.profile_sort_direction)
-        self._updating_user_list = True
-        try:
-            self._apply_tree_order(self._user_list, sorted_order, self._user_name)
-        finally:
-            self._updating_user_list = False
-        self._user_list.reset_check_anchor()
-        self._sync_user_order_from_rows()
-        message = tr("已按 Profile 排序用户") + f": {key} ({len(order)} " + tr("人") + ")"
-        if missing:
-            message += f"；{missing} " + tr("人无数值，置于末尾")
-        logger.info(message)
-        append_log = getattr(self._host, "append_log", None)
-        if callable(append_log):
-            append_log(message)
-
-    def _sync_user_order_from_rows(self) -> None:
-        self._user_candidate_order = []
-        self._user_order = []
-        for index in range(self._user_list.topLevelItemCount()):
-            item = self._user_list.topLevelItem(index)
-            if item is None:
-                continue
-            username = self._user_name(item)
-            if not username:
-                continue
-            self._user_candidate_order.append(username)
-            if item.checkState(0) == Qt.CheckState.Checked:
-                self._user_order.append(username)
-        self._refresh_user_order_column()
-        self._store_entry_selection()
-
-    def _refresh_user_order_column(self) -> None:
-        order_by_name = {
-            username: str(index)
-            for index, username in enumerate(self._user_order, start=1)
-        }
-        self._updating_user_list = True
-        try:
-            for index in range(self._user_list.topLevelItemCount()):
-                item = self._user_list.topLevelItem(index)
-                if item is None:
-                    continue
-                item.setText(1, order_by_name.get(self._user_name(item), ""))
-        finally:
-            self._updating_user_list = False
-
-    def _store_entry_selection(self) -> None:
-        """把列表当前的顺序与勾选写回本次草稿。**不碰配置组定义。**"""
-        selection = self._entry_selection()
-        selection.order = list(self._user_candidate_order)
-        selection.checked = list(self._user_order)
-        self._save_draft()
-        self._refresh_task_params_page()
+        self._unit_selector.shuffle_order()
 
     def _get_enabled_usernames(self) -> list[str]:
         """本次实际执行顺序（用户名或属性值）。"""
-        return list(self._user_order)
+        return self._unit_selector.checked_entries()
 
     # ─── 脚本列表 ─────────────────────────────────────────
 

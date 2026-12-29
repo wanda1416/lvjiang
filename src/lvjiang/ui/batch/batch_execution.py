@@ -121,7 +121,8 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
             return
 
         config = self._item
-        if config is not None and config.execution_unit_key != "user":
+        unit_key = self._draft.execution_unit_key or "user"
+        if config is not None and unit_key != "user":
             from PyQt6.QtWidgets import QMessageBox
             select_wf = str(config.workflows.select_user or "").strip()
             if not select_wf:
@@ -129,7 +130,7 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
                 QMessageBox.warning(
                     self, tr("无法开始批量任务"),
                     tr("当前按属性「{key}」调度，请先在「工具 → 批量配置」中配置用户选择流程。").format(
-                        key=config.execution_unit_key),
+                        key=unit_key),
                 )
                 return
             from ...core.config.resolver import get_root_resolver
@@ -175,18 +176,22 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
         # 用户资料并冻结；运行中改声明不会改变本批。
         from ...runtime.batch.exclusions import collect_exclusions
 
-        attr_mode = config.execution_unit_key != "user"
+        attr_mode = self._draft.execution_unit_key != "user"
         manager = getattr(self._host, "_user_manager", None)
+        selector = getattr(self, "_unit_selector", None)
+        candidate_users = (
+            selector.checked_usernames()
+            if (attr_mode and selector is not None)
+            else (list(config.usernames) if attr_mode else None)
+        )
         excluded = collect_exclusions(
-            list(config.usernames) if attr_mode else usernames,
+            candidate_users if (attr_mode and candidate_users is not None) else usernames,
             [script.id for script in scripts],
             getattr(manager, "_users_dir", None),
         )
         spec = BatchRunSpec.build(
             config, self._draft, entries=usernames, scripts=scripts,
-            candidate_usernames=(
-                list(config.usernames)
-                if attr_mode else None),
+            candidate_usernames=candidate_users,
             excluded=excluded,
             rounds=rounds,
         )
@@ -208,7 +213,7 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
         轮次不展开成额外行：同一批行复用，历史轮结果存在运行状态里按轮索引。
         这样 20 用户 × 5 脚本 × 10 轮也不会变成 1000 行。
         """
-        attr_mode = config is not None and config.execution_unit_key != "user"
+        attr_mode = self._draft.execution_unit_key != "user"
         entries = list(usernames)
         script_pairs = [(str(script.id), str(script.name)) for script in scripts]
         rounds_total = max(1, int(rounds))

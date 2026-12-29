@@ -1,7 +1,6 @@
 """批量配置对话框：选择用户、排列顺序并配置生命周期工作流。"""
 from __future__ import annotations
 
-from loguru import logger
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor
 from PyQt6.QtWidgets import (
@@ -34,7 +33,6 @@ from ...runtime.batch.config import (
     save_batch_config,
 )
 from ..widgets.button_styles import apply_button_style
-from ..widgets.layout_helpers import fit_combo_popup_to_contents
 from ..widgets.theme import get_theme_manager
 from .compact_fields import CompactFields
 from .workflow_selector import browse_workflow_file, create_workflow_selector
@@ -132,42 +130,10 @@ class BatchConfigDialog(QDialog):
             + task_header.sizeHint().height() + task_layout.spacing())
         layout.addWidget(choices, 1)
 
-        scope_form = CompactFields(self)
-        self._unit_combo = AutoWidthComboBox()
-        self._unit_combo.currentIndexChanged.connect(self._on_unit_changed)
-        self._unit_combo.setToolTip(tr(
-            "按用户名调度，还是按用户资料的某个属性调度。它决定主页面候选列表的"
-            "内容、调度流程契约和用户准备流程的合法性，所以属于配置组定义"))
-        scope_form.add_field(tr_label('调度单元'), self._unit_combo)
-        sort_row = QHBoxLayout()
-        # 去掉内边距：外层包了一个 QWidget 才能放两个控件，默认边距会让这一行
-        # 比上下行的输入框整体右缩一截，左边缘就对不齐了。
-        sort_row.setContentsMargins(0, 0, 0, 0)
-        # key 用和「用户总览 → 替换当前列」同一套单选（类型 → 分组 → 定义）：
-        # Profile key 多起来之后，平铺的下拉框根本看不完也选不动。
-        self._sort_key_slot = QHBoxLayout()
-        self._sort_key_slot.setContentsMargins(0, 0, 0, 0)
-        self._profile_sort_key_value = ""
-        self._profile_sort_key: QPushButton | None = None
-        self._profile_sort_direction = AutoWidthComboBox()
-        self._profile_sort_direction.addItem(tr("升序"), "asc")
-        self._profile_sort_direction.addItem(tr("降序"), "desc")
-        fit_combo_popup_to_contents(self._profile_sort_direction)
-        sort_row.addLayout(self._sort_key_slot, 1)
-        sort_row.addWidget(self._profile_sort_direction)
-        self._profile_sort_label = QLabel(tr_label('指定排序'))
-        self._profile_sort_widget = QWidget()
-        self._profile_sort_widget.setLayout(sort_row)
-        self._profile_sort_widget.setToolTip(tr(
-            "定义主页面右键「按 Profile 排序」用哪个键、什么方向。排完的顺序只属于"
-            "本次运行，不写回这里"))
-        scope_form.add_field(self._profile_sort_label, self._profile_sort_widget)
-        self._scope_form = scope_form
-
-        wf_form = scope_form
-        # 调度单元／生命周期工作流这些行高度固定：Maximum 让 splitter 把表单
-        # pane 限制在内容 sizeHint 内，富余高度全部给上方任务用户列表，
-        # 条目准备等行紧贴调度单元块，pane 底部不留空白带。
+        wf_form = CompactFields(self)
+        self._scope_form = wf_form
+        # 生命周期工作流这些行高度固定：Maximum 让 splitter 把表单
+        # pane 限制在内容 sizeHint 内，富余高度全部给上方任务用户列表。
         wf_form.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         self._selectors = {}
         for key, label in (
@@ -297,8 +263,6 @@ class BatchConfigDialog(QDialog):
                 row.setCheckState(1, Qt.CheckState.Unchecked)
             finally:
                 self._updating_choices = False
-        if row.treeWidget() is self._user_list:
-            self._refresh_unit_candidates_from_choices()
 
     @staticmethod
     def _choice_key(row: QTreeWidgetItem | None) -> str:
@@ -403,9 +367,10 @@ class BatchConfigDialog(QDialog):
             combo.blockSignals(True)
             combo.setCurrentText(getattr(item.workflows, key))
             combo.blockSignals(False)
-        # 勾选状态统一由 _apply_unit_dependent_state 决定（它要按调度单元
-        # 判断是否适用），这里不再单独设一次，免得两处争同一个控件。
-        self._refresh_scope_controls(item)
+        self._skip_single_lifecycle.blockSignals(True)
+        self._skip_single_lifecycle.setChecked(item.skip_lifecycle_for_single_item)
+        self._skip_single_lifecycle.setEnabled(True)
+        self._skip_single_lifecycle.blockSignals(False)
 
     def eventFilter(self, watched, event) -> bool:  # noqa: N802 - Qt API
         from PyQt6.QtCore import QEvent, QTimer
@@ -433,137 +398,6 @@ class BatchConfigDialog(QDialog):
         finally:
             self._clamping_form_pane = False
 
-    def _refresh_scope_controls(self, item: BatchConfigItem | None) -> None:
-        """填充调度单元与 Profile 排序：两者都是配置组定义。"""
-
-        self._refresh_unit_candidates(
-            item, current_key=(
-                item.execution_unit_key if item is not None else "user"))
-
-        self._profile_sort_key_value = (
-            item.profile_sort_key if item is not None else "")
-        self._rebuild_sort_key_picker()
-        self._profile_sort_direction.blockSignals(True)
-        direction = item.profile_sort_direction if item is not None else "asc"
-        self._profile_sort_direction.setCurrentIndex(
-            max(0, self._profile_sort_direction.findData(direction)))
-        self._profile_sort_direction.blockSignals(False)
-        self._apply_unit_dependent_state()
-
-    def _refresh_unit_candidates(
-        self,
-        item: BatchConfigItem | None,
-        usernames: list[str] | None = None,
-        current_key: str | None = None,
-    ) -> None:
-        """按当前可见用户刷新调度单元候选，并保留正在编辑的选择。"""
-        if current_key is None:
-            current_key = str(self._unit_combo.currentData() or "")
-            if not current_key:
-                current_key = (
-                    item.execution_unit_key if item is not None else "user")
-        self._unit_combo.blockSignals(True)
-        self._unit_combo.clear()
-        self._unit_combo.addItem(tr("用户名"), "user")
-        keys: dict[str, None] = {}
-        if item is not None:
-            for username in (item.usernames if usernames is None else usernames):
-                user = self._users.get_user(username)
-                if user is None:
-                    continue
-                keys.update({
-                    key: None for key, value in user.attributes.items()
-                    if key and str(value).strip()
-                })
-            keys.setdefault(current_key, None)
-        for key in keys:
-            if key != "user":
-                self._unit_combo.addItem(key, key)
-        self._unit_combo.setCurrentIndex(
-            max(0, self._unit_combo.findData(current_key)))
-        self._unit_combo.blockSignals(False)
-
-    def _refresh_unit_candidates_from_choices(self) -> None:
-        """可见用户尚未保存时，也应立即提供其属性作为调度单元。"""
-        item = self._cfg.configs.get(self._current_id)
-        if item is None:
-            return
-        usernames, _defaults = self._collect_choices(self._user_list)
-        self._refresh_unit_candidates(item, usernames)
-        self._apply_unit_dependent_state()
-
-    def _rebuild_sort_key_picker(self) -> None:
-        """重建 key 选择按钮。
-
-        定义可能在 Profile 编辑器里被增删，而菜单结构是建按钮时一次性生成的，
-        所以每次载入配置组都重建一次，而不是缓存一个过期的菜单。
-        """
-        from ...core.profile.schema import get_profile_config
-        from ..profile.key_picker import create_profile_key_picker
-
-        while self._sort_key_slot.count():
-            taken = self._sort_key_slot.takeAt(0)
-            widget = taken.widget() if taken is not None else None
-            if widget is not None:
-                widget.deleteLater()
-        try:
-            config = get_profile_config()
-            all_keys = list(config.get_all_keys())
-        except (OSError, ValueError) as exc:
-            logger.warning(f"读取 Profile 定义失败，指定排序不可用: {exc}")
-            button = QPushButton(tr("Profile 定义不可用"))
-            button.setEnabled(False)
-            self._profile_sort_key = button
-            self._sort_key_slot.addWidget(button, 1)
-            return
-
-        def _remember(key: str) -> None:
-            self._profile_sort_key_value = key
-
-        button = create_profile_key_picker(
-            config, all_keys, self._profile_sort_key_value, _remember,
-            empty_label=tr("不指定"))
-        self._profile_sort_key = button
-        self._sort_key_slot.addWidget(button, 1)
-
-    def _on_unit_changed(self, _index: int) -> None:
-        self._apply_unit_dependent_state()
-
-    def _apply_unit_dependent_state(self) -> None:
-        """调度单元决定另外两项是否适用，就地禁用并说明原因。
-
-        禁用的同时**取消勾选**：属性单元下生命周期始终执行，一个灰着却勾着的
-        框字面意思正好相反。但这只是展示——存储值不能被它带走，否则切回用户名
-        时用户原来存的选择就被悄悄抹掉了（写回由 _save_current_config 把门）。
-        """
-        user_unit = str(self._unit_combo.currentData() or "user") == "user"
-        item = self._cfg.configs.get(self._current_id)
-        stored = (item.skip_lifecycle_for_single_item
-                  if item is not None else True)
-        self._skip_single_lifecycle.blockSignals(True)
-        self._skip_single_lifecycle.setChecked(stored if user_unit else False)
-        self._skip_single_lifecycle.blockSignals(False)
-        self._skip_single_lifecycle.setEnabled(user_unit)
-        self._skip_single_lifecycle.setToolTip(tr(
-            "实际只选择一个用户单元时，直接执行任务，不调用调度流程"
-        ) if user_unit else tr(
-            "按属性调度时不适用：一个属性值可能对应多名用户，必须由用户准备"
-            "流程选定并回传用户名，所以调度流程始终执行。切回「用户名」会恢复"
-            "你原来的选择"))
-        self._scope_form.set_field_visible(self._profile_sort_widget, user_unit)
-        select_combo = self._selectors.get("select_user")
-        if select_combo is not None:
-            line_edit = select_combo.lineEdit()
-            if line_edit is not None:
-                line_edit.setPlaceholderText(
-                    tr("默认（直接使用单元用户名）") if user_unit else ""
-                )
-            select_combo.setToolTip(
-                tr("留空时直接使用当前单元用户名")
-                if user_unit
-                else tr("按属性调度时必须配置用户选择流程，用于从当前属性单元中选出执行用户")
-            )
-
     def _on_workflow_changed(self, *_args) -> None:
         """wf 选择属于配置组定义；参数由主页面按文件头实时展示。"""
         item = self._cfg.configs.get(self._current_id)
@@ -580,9 +414,7 @@ class BatchConfigDialog(QDialog):
         self._user_list.clear()
         for combo in self._selectors.values():
             combo.setCurrentText("")
-        self._refresh_scope_controls(None)
-        # 没有配置组时没什么可编辑的；要放在 _refresh_scope_controls 之后，
-        # 否则会被它按"用户名单元"重新启用。
+        self._skip_single_lifecycle.setChecked(False)
         self._skip_single_lifecycle.setEnabled(False)
 
     def _save_current_config(self) -> None:
@@ -596,16 +428,8 @@ class BatchConfigDialog(QDialog):
             key: combo.currentText().strip()
             for key, combo in self._selectors.items()
         })
-        item.execution_unit_key = str(
-            self._unit_combo.currentData() or "user")
-        # 非用户名单元时这个框被强制显示为未勾选，那是展示而不是用户意图——
-        # 原值留着，切回用户名还要用。
-        if item.execution_unit_key == "user":
-            item.skip_lifecycle_for_single_item = (
-                self._skip_single_lifecycle.isChecked())
-        item.profile_sort_key = self._profile_sort_key_value
-        item.profile_sort_direction = str(
-            self._profile_sort_direction.currentData() or "asc")
+        item.skip_lifecycle_for_single_item = (
+            self._skip_single_lifecycle.isChecked())
 
     def _populate_user_list(self, item: BatchConfigItem) -> None:
         candidates = self._users.list_users()

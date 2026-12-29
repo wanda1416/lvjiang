@@ -142,6 +142,7 @@ class BatchRunSpec:
         rounds: int | None = None,
     ) -> "BatchRunSpec":
         resolved_rounds = max(1, int(draft.rounds if rounds is None else rounds))
+        resolved_unit_key = str(draft.execution_unit_key or "user").strip() or "user"
         return BatchRunSpec(
             group_id=item.id,
             name=item.name,
@@ -149,7 +150,7 @@ class BatchRunSpec:
             candidate_usernames=tuple(
                 entries if candidate_usernames is None else candidate_usernames),
             scripts=tuple(copy.deepcopy(scripts)),
-            execution_unit_key=item.execution_unit_key,
+            execution_unit_key=resolved_unit_key,
             rounds=resolved_rounds,
             workflows=copy.deepcopy(item.workflows),
             workflow_params=copy.deepcopy(draft.workflow_params),

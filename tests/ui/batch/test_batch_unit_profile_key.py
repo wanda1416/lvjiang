@@ -19,10 +19,12 @@ class _Stub:
     _unit_profile_key_candidates = BatchTab._unit_profile_key_candidates
 
     def __init__(self, *, unit: str, scripts, profile_key: str):
-        self._item = SimpleNamespace(execution_unit_key=unit)
+        self._item = SimpleNamespace()
         self._scripts = list(scripts)
         self._draft = SimpleNamespace(
-            workflow_params={"select_user": {"profile_key": profile_key}})
+            execution_unit_key=unit,
+            workflow_params={"select_user": {"profile_key": profile_key}},
+        )
         self._host = None
         self.saved = 0
 

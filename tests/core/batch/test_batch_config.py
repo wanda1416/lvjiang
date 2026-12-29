@@ -30,10 +30,6 @@ def test_group_round_trip_preserves_definition(tmp_path):
         usernames=["用户B", "用户A"],
         default_task_ids=["a"],
         default_usernames=["用户A"],
-        default_units={"account": ["acc1"]},
-        execution_unit_key="account",
-        profile_sort_key="weekly_work",
-        profile_sort_direction="desc",
         skip_lifecycle_for_single_item=False,
     )
     store = BatchConfigStore(path)
@@ -46,11 +42,26 @@ def test_group_round_trip_preserves_definition(tmp_path):
     assert restored.usernames == ["用户B", "用户A"]
     assert restored.default_task_ids == ["a"]
     assert restored.default_usernames == ["用户A"]
-    assert restored.default_units == {"account": ["acc1"]}
-    assert restored.execution_unit_key == "account"
-    assert restored.profile_sort_key == "weekly_work"
-    assert restored.profile_sort_direction == "desc"
     assert restored.skip_lifecycle_for_single_item is False
+
+
+def test_legacy_unit_and_sort_fields_are_ignored_on_load():
+    """旧版 batch.json 中的 execution_unit_key/profile_sort_key/default_units 静默忽略。"""
+    item = BatchConfigItem.from_dict("旧组", {
+        "task_ids": ["a"],
+        "usernames": ["用户A"],
+        "execution_unit_key": "account",
+        "profile_sort_key": "weekly_work",
+        "profile_sort_direction": "desc",
+        "default_units": {"account": ["acc1"]},
+    })
+    assert not hasattr(item, "execution_unit_key")
+    assert not hasattr(item, "profile_sort_key")
+    assert not hasattr(item, "profile_sort_direction")
+    assert not hasattr(item, "default_units")
+    dumped = item.to_dict()
+    for field in ("execution_unit_key", "profile_sort_key", "profile_sort_direction", "default_units"):
+        assert field not in dumped
 
 
 def test_legacy_workflow_params_are_ignored_and_dropped_on_save():
@@ -102,10 +113,6 @@ def test_single_user_lifecycle_skip_defaults_true_and_rejects_invalid_value():
     assert BatchConfigItem.from_dict(
         "非法", {"skip_lifecycle_for_single_item": "false"}
     ).skip_lifecycle_for_single_item is True
-    assert BatchConfigItem.from_dict("默认", {}).profile_sort_direction == "asc"
-    assert BatchConfigItem.from_dict(
-        "非法", {"profile_sort_direction": "invalid"}
-    ).profile_sort_direction == "asc"
 
 
 def test_old_session_batch_shape_is_not_accepted(tmp_path):
@@ -187,7 +194,6 @@ def test_v2_does_not_interpret_v1_selection_fields(monkeypatch):
     assert item is not None
     assert item.default_task_ids == ["b"]
     assert item.default_usernames == []
-    assert item.default_units == {}
     assert any("v2 请使用 default_" in message for message in messages)
 
 

@@ -85,15 +85,17 @@ def _discover_all_scripts() -> list[dict[str, Any]]:
 def _discover_batches() -> list[dict[str, Any]]:
     """发现全部批量配置组（config/session/batch.json）。"""
     from ..batch.config import load_batch_config
+    from ..batch.run import load_draft
 
     cfg = load_batch_config()
     items: list[dict[str, Any]] = []
     for item in cfg.configs.values():
+        draft = load_draft(item.id)
         items.append({
             "id": item.id,
             "name": item.name,
             "kind": "batch",
-            "execution_unit_key": item.execution_unit_key,
+            "execution_unit_key": draft.execution_unit_key,
             "task_ids": list(item.task_ids),
             "default_task_ids": list(item.default_task_ids),
             "default_usernames": list(item.default_usernames),
@@ -451,26 +453,29 @@ def _execute_batch(
             emit("log", {"level": "WARNING", "message": warning})
     else:
         all_users = [name for name in item.usernames if name in available_users] or sorted(available_users)
-        if item.execution_unit_key == "user":
+        draft = load_draft(item.id)
+        unit_key = draft.execution_unit_key or "user"
+        if unit_key == "user":
             entry_candidates = all_users
             entry_defaults = item.default_usernames
         else:
             members: dict[str, list[str]] = {}
             for name in all_users:
                 metadata = load_user_metadata(name)
-                val = str(metadata.attributes.get(item.execution_unit_key, "")).strip() if metadata else ""
+                val = str(metadata.attributes.get(unit_key, "")).strip() if metadata else ""
                 if val:
                     members.setdefault(val, []).append(name)
             entry_candidates = list(members)
-            entry_defaults = item.default_units.get(item.execution_unit_key, entry_candidates)
+            entry_defaults = entry_candidates
 
-        draft = load_draft(item.id)
         draft.reconcile(
             task_candidates=[tid for tid in item.task_ids if tid in catalog],
             task_defaults=item.default_task_ids,
             entry_candidates=entry_candidates,
             entry_defaults=entry_defaults,
-            unit_key=item.execution_unit_key,
+            unit_key=unit_key,
+            user_candidates=all_users,
+            user_defaults=item.default_usernames,
         )
 
         # CLI 覆盖：users / tasks / rounds / unattended
@@ -478,7 +483,7 @@ def _execute_batch(
         if isinstance(override_users, list) and override_users:
             entries = [str(u).strip() for u in override_users if str(u).strip()]
         else:
-            entries = draft.entry_selection(item.execution_unit_key).execution_order()
+            entries = draft.entry_selection(unit_key).execution_order()
 
         override_tasks = payload.get("tasks")
         if isinstance(override_tasks, list) and override_tasks:
@@ -520,7 +525,7 @@ def _execute_batch(
             )
             for tid in selected_task_ids
         ]
-        candidates = entries if item.execution_unit_key == "user" else all_users
+        candidates = entries if unit_key == "user" else draft.users.execution_order()
         excluded = collect_exclusions(candidates, selected_task_ids, constants.USERS_DIR)
         spec = BatchRunSpec.build(
             item,

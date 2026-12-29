@@ -111,8 +111,12 @@ def test_running_batch_blocks_single_task_and_draft_edits(batch_state):
 
 
 def test_attribute_unit_requires_preparation_protocol(batch_state):
+    from lvjiang.runtime.batch.run import load_draft, save_draft
+
     item, _ = batch_state
-    item.execution_unit_key = "role"
+    draft = load_draft(item.id)
+    draft.execution_unit_key = "role"
+    save_draft(item.id, draft)
     data = json.loads(batch.view(item.id))
     assert data["entries"][0]["members"] == ["viewer"]
     result = json.loads(batch.prepare(item.id))

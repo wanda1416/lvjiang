@@ -106,29 +106,37 @@ def _state(group_id: str = ""):
         raise ValueError("尚无批量配置组，可新建配置或从电脑同步")
     available_users = set(task_runner.local_user_names())
     usernames = [name for name in item.usernames if name in available_users]
+    draft = load_draft(key)
+    unit_key = str(draft.execution_unit_key or "user").strip() or "user"
     members: dict[str, list[str]] = {}
-    if item.execution_unit_key == "user":
+    if unit_key == "user":
         entries = usernames
         defaults = item.default_usernames
     else:
         for name in usernames:
             metadata = load_user_metadata(name)
-            value = str(metadata.attributes.get(item.execution_unit_key, "")).strip() if metadata else ""
+            value = str(metadata.attributes.get(unit_key, "")).strip() if metadata else ""
             if value:
                 members.setdefault(value, []).append(name)
         entries = list(members)
-        defaults = item.default_units.get(item.execution_unit_key, entries)
-    draft = load_draft(key)
+        defaults = entries
     candidates = [i for i in item.task_ids if i in tasks]
-    draft.reconcile(task_candidates=candidates, task_defaults=item.default_task_ids,
-                    entry_candidates=entries, entry_defaults=defaults, unit_key=item.execution_unit_key)
+    draft.reconcile(
+        task_candidates=candidates,
+        task_defaults=item.default_task_ids,
+        entry_candidates=entries,
+        entry_defaults=defaults,
+        unit_key=unit_key,
+        user_candidates=usernames,
+        user_defaults=item.default_usernames,
+    )
     if not item.workflows.recover_unattended:
         draft.unattended = False
     view = {"ok": True, "group_id": key, "groups": [{"id": g.id, "name": g.name} for g in groups.values()],
-            "name": item.name, "unit_key": item.execution_unit_key, "entry_candidates": entries, "draft": draft.to_dict(),
+            "name": item.name, "unit_key": unit_key, "entry_candidates": entries, "draft": draft.to_dict(),
             "tasks": [{"id": i, "name": script_display_name(tasks[i])} for i in draft.tasks.order],
             "entries": [{"id": i, "name": i, "members": members.get(i, [i])}
-                        for i in draft.entry_selection(item.execution_unit_key).order],
+                        for i in draft.entry_selection(unit_key).order],
             "workflows": item.workflows.to_dict(), "can_unattended": bool(item.workflows.recover_unattended),
             "readonly": task_runner.is_running(),
             "unavailable_tasks": [i for i in item.task_ids if i not in tasks],
@@ -157,10 +165,10 @@ def _state(group_id: str = ""):
             "values": params,
         }
     view["lifecycle"] = lifecycle
-    if item.execution_unit_key == "user" and item.profile_sort_key:
+    if unit_key == "user" and draft.profile_sort_key:
         from ...core.profile.schema import get_profile_config
         try:
-            definition = get_profile_config().get_key(item.profile_sort_key)
+            definition = get_profile_config().get_key(draft.profile_sort_key)
         except (OSError, ValueError) as exc:
             logger.warning(f"批量指定排序的资料定义不可用：{exc}")
             definition = None
@@ -235,10 +243,30 @@ def save(group_id: str, payload: str, reset: bool = False) -> str:
                 draft = BatchRunDraft.from_dict(values)
                 if draft.unattended and not item.workflows.recover_unattended:
                     raise ValueError("配置组未设置异常恢复工作流，不能开启无人值守")
-            draft.reconcile(task_candidates=[i for i in item.task_ids if i in tasks],
-                            task_defaults=item.default_task_ids, entry_candidates=current["entry_candidates"],
-                            entry_defaults=(item.default_usernames if item.execution_unit_key == "user" else item.default_units.get(item.execution_unit_key, [e["id"] for e in current["entries"]])),
-                            unit_key=item.execution_unit_key)
+            unit_key = str(draft.execution_unit_key or "user").strip() or "user"
+            entry_candidates = current["entry_candidates"]
+            if unit_key != current.get("unit_key"):
+                if unit_key == "user":
+                    entry_candidates = users
+                else:
+                    from ...core.users.document import load_user_metadata
+
+                    vals: dict[str, None] = {}
+                    for uname in users:
+                        meta = load_user_metadata(uname)
+                        val = str(meta.attributes.get(unit_key, "")).strip() if meta else ""
+                        if val:
+                            vals[val] = None
+                    entry_candidates = list(vals)
+            draft.reconcile(
+                task_candidates=[i for i in item.task_ids if i in tasks],
+                task_defaults=item.default_task_ids,
+                entry_candidates=entry_candidates,
+                entry_defaults=(item.default_usernames if unit_key == "user" else entry_candidates),
+                unit_key=unit_key,
+                user_candidates=users,
+                user_defaults=item.default_usernames,
+            )
             _validate_workflow_params(item, draft)
             save_draft(item.id, draft)
             set_active_group_id(item.id)
@@ -252,12 +280,13 @@ def _plan(group_id: str):
     from ...workflows.discovery import script_display_name
     from .task_settings import validate_for_run
     item, draft, catalog, users, current = _state(group_id)
-    entries = draft.entry_selection(item.execution_unit_key).execution_order()
+    unit_key = str(draft.execution_unit_key or "user").strip() or "user"
+    entries = draft.entry_selection(unit_key).execution_order()
     selected = draft.tasks.execution_order()
     if not entries or not selected:
         raise ValueError("请至少选择一个任务和一个执行单元")
     unit_wf_err = validate_unit_workflows(
-        item.execution_unit_key, item.workflows, group_name=item.name,
+        unit_key, item.workflows, group_name=item.name,
     )
     if unit_wf_err:
         raise ValueError(unit_wf_err)
@@ -272,7 +301,7 @@ def _plan(group_id: str):
                            unit_profile_keys=tuple(
                                str(key) for key in (
                                    catalog[i].get("batch_unit_profile_keys") or []))) for i in selected]
-    candidates = entries if item.execution_unit_key == "user" else users
+    candidates = entries if unit_key == "user" else draft.users.execution_order()
     for username in candidates:
         for i in selected:
             validate_for_run(catalog[i], username, None)
@@ -457,8 +486,6 @@ def editor(group_id: str = "") -> str:
                 for key, value in attributes[name].items():
                     if value:
                         fields.setdefault(key, key)
-            if item:
-                fields.setdefault(item.execution_unit_key, item.execution_unit_key)
             workflows = []
             for file in list_workflow_files():
                 path = get_root_resolver().resolve_read(f"workflows/{file.rel_path}")
@@ -536,8 +563,6 @@ def save_definition(group_id: str, token: str, payload: str) -> str:
             users = {x["id"] for x in catalog.get("users", [])} | set(current.usernames if current else [])
             if set(item.task_ids) - tasks or set(item.usernames) - users:
                 raise ValueError("任务或用户已变化，请重新加载")
-            if item.execution_unit_key not in {x["id"] for x in catalog.get("unit_keys", [])}:
-                raise ValueError("调度单元不可用，请重新选择")
             paths = {x["id"] for x in catalog.get("workflows", [])}
             if any(path and path not in paths for path in item.workflows.to_dict().values()):
                 raise ValueError("生命周期工作流不可用，请重新选择")
@@ -581,9 +606,9 @@ def sort_users(group_id: str) -> str:
             if task_runner.is_running():
                 raise ValueError("结束执行后可调整顺序")
             item, draft, _, _, _ = _state(group_id)
-            if item.execution_unit_key != "user" or not item.profile_sort_key:
+            if draft.execution_unit_key != "user" or not draft.profile_sort_key:
                 raise ValueError("当前配置组没有设置用户指定排序")
-            draft.users.order, missing = profile_user_order(draft.users.order, item.profile_sort_key, item.profile_sort_direction)
+            draft.users.order, missing = profile_user_order(draft.users.order, draft.profile_sort_key, draft.profile_sort_direction)
             save_draft(item.id, draft)
             set_active_group_id(item.id)
             return _json({"ok": True, "message": "已调整本次用户顺序" + (f"，{missing} 个缺失值放在末尾" if missing else "")})

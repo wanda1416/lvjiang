@@ -44,7 +44,6 @@ def test_cross_process_target_lease_isolation():
 
 def test_open_adb_target_with_leases_waits_for_busy_target_and_avoids_deadlock(monkeypatch, tmp_path):
     """目标忙时 CLI 排队等待（不调 capture.start），用户锁忙时先放目标锁防死锁，手机端忙时释放租约重排。"""
-    monkeypatch.setattr("lvjiang.runtime.task_cli.time.sleep", lambda _s: None)
     monkeypatch.setattr("lvjiang.runtime.task_cli._wait_step", lambda ev, _s: bool(ev and ev.is_set()))
 
     tid = android_target_id("dev-wait-1")
@@ -117,19 +116,18 @@ def test_open_adb_target_with_leases_waits_for_busy_target_and_avoids_deadlock(m
     held_user = access.acquire_user("alice", users_dir=users_dir)
     saw_target_free_while_user_held = {"ok": False}
 
-    def _check_and_release():
-        time.sleep(0.08)
-        # 在 alice 仍持锁期间，target 锁不能被 CLI 占死
-        if not access.is_target_held_in_process(tid):
-            saw_target_free_while_user_held["ok"] = True
-        held_user.release()
+    def _on_wait_while_user_held(_message: str) -> None:
+        # 进入等待回调时 CLI 已释放目标锁；此时检查可排除线程调度竞态
+        if not saw_target_free_while_user_held["ok"]:
+            saw_target_free_while_user_held["ok"] = (
+                not access.is_target_held_in_process(tid)
+            )
+            held_user.release()
 
-    t_rel = threading.Thread(target=_check_and_release, daemon=True)
-    t_rel.start()
     target_obj, t_lease, u_lease = task_cli.open_adb_target_with_leases(
         "auto", user_cfg, username="alice", on_busy="wait",
+        on_wait=_on_wait_while_user_held,
     )
-    t_rel.join(timeout=3.0)
     assert saw_target_free_while_user_held["ok"] is True
     assert u_lease is not None and u_lease.acquired
     u_lease.release()

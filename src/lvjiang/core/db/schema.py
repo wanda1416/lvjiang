@@ -14,12 +14,28 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
+import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from loguru import logger
+
+_ENSURE_LOCKS: dict[str, threading.RLock] = {}
+_ENSURE_LOCKS_GUARD = threading.Lock()
+
+
+def _ensure_lock(path: Path) -> threading.RLock:
+    """同一库文件的进程内初始化串行锁，避免多线程同时首次建库/迁移竞态。"""
+    key = os.path.normcase(str(path.resolve()))
+    with _ENSURE_LOCKS_GUARD:
+        lock = _ENSURE_LOCKS.get(key)
+        if lock is None:
+            lock = threading.RLock()
+            _ENSURE_LOCKS[key] = lock
+        return lock
 
 
 @dataclass(frozen=True)
@@ -81,29 +97,30 @@ class Schema:
         不接受已经处于事务中的连接。
         """
         path.parent.mkdir(parents=True, exist_ok=True)
-        conn = connect()
-        try:
-            # 备份要在 BEGIN 之前：不能对已持有写事务的连接调用 backup。
-            previous = read_version(conn)
-            if 0 < previous < self.current_version and self._backup is not None:
-                self._backup(conn, path)
-            conn.execute("BEGIN IMMEDIATE")
+        with _ensure_lock(path):
+            conn = connect()
             try:
-                conn.execute(
-                    "CREATE TABLE IF NOT EXISTS schema_version "
-                    "(version INTEGER PRIMARY KEY)")
-                current = read_version(conn)
-                for migration in self.pending(current):
-                    migration.apply(conn)
+                # 备份要在 BEGIN 之前：不能对已持有写事务的连接调用 backup。
+                previous = read_version(conn)
+                if 0 < previous < self.current_version and self._backup is not None:
+                    self._backup(conn, path)
+                conn.execute("BEGIN IMMEDIATE")
+                try:
                     conn.execute(
-                        "INSERT OR REPLACE INTO schema_version VALUES (?)",
-                        (migration.version,))
-                    logger.info(
-                        f"{self.label} 迁移 v{migration.version}: "
-                        f"{migration.description}")
-                conn.commit()
-            except BaseException:
-                conn.rollback()
-                raise
-        finally:
-            conn.close()
+                        "CREATE TABLE IF NOT EXISTS schema_version "
+                        "(version INTEGER PRIMARY KEY)")
+                    current = read_version(conn)
+                    for migration in self.pending(current):
+                        migration.apply(conn)
+                        conn.execute(
+                            "INSERT OR REPLACE INTO schema_version VALUES (?)",
+                            (migration.version,))
+                        logger.info(
+                            f"{self.label} 迁移 v{migration.version}: "
+                            f"{migration.description}")
+                    conn.commit()
+                except BaseException:
+                    conn.rollback()
+                    raise
+            finally:
+                conn.close()

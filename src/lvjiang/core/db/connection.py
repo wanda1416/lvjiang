@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import threading
 from collections.abc import Callable
@@ -55,8 +56,15 @@ def connect_database(
         conn.execute("PRAGMA busy_timeout=5000")
         if foreign_keys:
             conn.execute("PRAGMA foreign_keys=ON")
-        if ensure_wal:
-            with _SETUP_LOCK:
+        # WAL 的 -wal / -shm 在最后一个连接关闭时会被 SQLite 删除；多个新连接
+        # 同时从冷状态首次打开并开会话时，Windows 上可能撞出 SQLITE_READONLY。
+        # 在全局 setup 锁内确认一次 WAL 已就绪，避免并发创建侧车文件。
+        with _SETUP_LOCK:
+            wal_ready = os.path.exists(f"{path}-wal")
+            if wal_ready and ensure_wal:
+                row = conn.execute("PRAGMA journal_mode").fetchone()
+                wal_ready = bool(row and str(row[0]).lower() == "wal")
+            if not wal_ready:
                 conn.execute("PRAGMA journal_mode=WAL")
     except Exception:
         conn.close()

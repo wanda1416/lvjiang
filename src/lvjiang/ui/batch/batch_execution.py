@@ -178,7 +178,7 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
 
         attr_mode = self._draft.execution_unit_key != "user"
         manager = getattr(self._host, "_user_manager", None)
-        selector = getattr(self, "_unit_selector", None)
+        selector = self.__dict__.get("_unit_selector")
         candidate_users = (
             selector.checked_usernames()
             if (attr_mode and selector is not None)
@@ -213,7 +213,10 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
         轮次不展开成额外行：同一批行复用，历史轮结果存在运行状态里按轮索引。
         这样 20 用户 × 5 脚本 × 10 轮也不会变成 1000 行。
         """
-        attr_mode = self._draft.execution_unit_key != "user"
+        draft = self.__dict__.get("_draft")
+        attr_mode = bool(
+            draft is not None and getattr(draft, "execution_unit_key", "user") != "user"
+        )
         entries = list(usernames)
         script_pairs = [(str(script.id), str(script.name)) for script in scripts]
         rounds_total = max(1, int(rounds))

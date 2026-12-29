@@ -1,14 +1,11 @@
 batch:
   "* 表示当前用户使用独立参数\n": "* biểu thị người dùng hiện tại đang dùng tham số riêng\n"
-  <b>选择执行单元</b>: <b>Chọn đơn vị thực thi</b>
   <b>选择执行脚本</b>: <b>Chọn kịch bản thực thi</b>
   Profile 定义不可用: Định nghĩa Profile không khả dụng
   Profile 定义已不存在: Định nghĩa Profile không còn tồn tại
   '[批量] 以下已勾选脚本当前不可用，本次不会执行：': '[Hàng loạt] Các kịch bản đã chọn sau hiện không khả dụng và sẽ không chạy trong lượt này:'
   '{name}（已失效）': '{name} (đã mất hiệu lực)'
   不指定: Không chỉ định
-  人: người
-  人无数值，置于末尾: người không có giá trị, xếp ở cuối
   全局任务参数: Tham số tác vụ toàn cục
   单元: Đơn vị
   单元候选: Danh sách đơn vị
@@ -16,10 +13,8 @@ batch:
   单元候选（用户名）: Danh sách đơn vị (tên người dùng)
   可见任务: Tác vụ hiển thị
   可见用户: Người dùng hiển thị
-  定义主页面右键「按 Profile 排序」用哪个键、什么方向。排完的顺序只属于本次运行，不写回这里: Xác định khóa và chiều sắp xếp khi nhấp chuột phải "Sắp xếp theo Profile" ở trang chính. Thứ tự sau khi sắp xếp chỉ áp dụng cho lượt chạy này và không ghi ngược lại đây
   对应的任务脚本已不存在；取消勾选并保存即可从列表移除: Kịch bản tác vụ tương ứng không còn tồn tại; bỏ chọn và lưu để xóa khỏi danh sách
   工作流文件 (*.wf): Tệp quy trình (*.wf)
-  已按 Profile 排序用户: Đã sắp xếp người dùng theo Profile
   异常恢复: Khôi phục sự cố
   恢复默认顺序: Khôi phục thứ tự mặc định
   手机端正在执行任务，请暂停或者结束任务: Điện thoại đang chạy tác vụ, vui lòng tạm dừng hoặc kết thúc tác vụ trước
@@ -30,11 +25,8 @@ batch:
   批量设置: Cài đặt hàng loạt
   批量配置: Cấu hình hàng loạt
   拖动可临时调整实际执行顺序: Kéo để tạm thời điều chỉnh thứ tự thực thi thực tế
-  拖动可调整实际执行顺序；右键可恢复默认、随机打乱或按 Profile 排序；批量配置中的顺序仅作为初始顺序: Kéo để điều chỉnh thứ tự thực thi thực tế; nhấp chuột phải để khôi phục mặc định, xáo trộn ngẫu nhiên hoặc sắp xếp theo Profile; thứ tự trong cấu hình hàng loạt chỉ là thứ tự ban đầu
   拖动可调整实际执行顺序；右键可恢复默认或随机打乱顺序；批量配置中的顺序仅作为初始顺序: Kéo để điều chỉnh thứ tự thực thi thực tế; nhấp chuột phải để khôi phục mặc định hoặc xáo trộn ngẫu nhiên; thứ tự trong cấu hình hàng loạt chỉ là thứ tự ban đầu
-  拖动可调整实际执行顺序；右键可恢复默认或随机打乱；批量配置中的顺序仅作为初始顺序: Kéo để điều chỉnh thứ tự thực thi thực tế; nhấp chuột phải để khôi phục mặc định hoặc xáo trộn ngẫu nhiên; thứ tự trong cấu hình hàng loạt chỉ là thứ tự ban đầu
   指定顺序排序: Sắp xếp theo thứ tự chỉ định
-  排序键属于配置组定义；在用户列表右键「按 Profile 排序」执行一次，排完的顺序只属于本次运行: Khóa sắp xếp thuộc định nghĩa nhóm cấu hình; nhấp chuột phải vào danh sách người dùng và chọn "Sắp xếp theo Profile" để chạy một lần — thứ tự sau khi sắp xếp chỉ áp dụng cho lượt chạy này
   新建配置: Tạo cấu hình mới
   无法开始批量任务: Không thể bắt đầu tác vụ hàng loạt
   暂无启用的单元，请到「单元」页勾选: Chưa có đơn vị nào được bật, vui lòng chọn ở trang "Đơn vị"
@@ -51,7 +43,6 @@ batch:
   请到「脚本」页至少勾选一个脚本: Vui lòng chọn ít nhất một kịch bản ở trang "Kịch bản"
   请至少勾选一个脚本: Vui lòng chọn ít nhất một kịch bản
   请选择 workflows 目录下的 .wf 文件: Vui lòng chọn tệp .wf trong thư mục workflows
-  调度单元属于配置组定义，在「工具 → 批量配置」中修改: Đơn vị điều phối thuộc định nghĩa nhóm cấu hình, hãy chỉnh sửa trong "Công cụ → Cấu hình hàng loạt"
   选择工作流文件: Chọn tệp quy trình
   配置名称已存在: Tên cấu hình đã tồn tại
   重命名配置: Đổi tên cấu hình
@@ -71,18 +62,13 @@ batch:
   用户收尾: Kết thúc người dùng
   单个执行单元时跳过上述调度流程: Bỏ qua các luồng điều phối trên khi chỉ có một đơn vị
   实际只选择一个用户单元时，直接执行任务；属性单元始终运行调度流程: Chạy trực tiếp khi chỉ chọn một đơn vị người dùng; đơn vị theo thuộc tính luôn chạy luồng điều phối
-  实际只选择一个用户单元时，直接执行任务，不调用调度流程: Khi chỉ chọn một đơn vị người dùng, chạy thẳng tác vụ không gọi luồng điều phối
-  按属性调度时不适用：一个属性值可能对应多名用户，必须由用户准备流程选定并回传用户名，所以调度流程始终执行。切回「用户名」会恢复你原来的选择: 'Không áp dụng khi điều phối theo thuộc tính: một giá trị thuộc tính có thể ứng với nhiều người dùng nên luồng Chuẩn bị người dùng phải chọn và trả về tên người dùng, do đó luồng điều phối luôn chạy. Chuyển lại sang Tên người dùng sẽ khôi phục lựa chọn cũ.'
-  按用户名调度，还是按用户资料的某个属性调度。它决定主页面候选列表的内容、调度流程契约和用户准备流程的合法性，所以属于配置组定义: Điều phối theo tên người dùng hay theo một thuộc tính hồ sơ. Nó quyết định danh sách ứng viên, hợp đồng luồng điều phối và tính hợp lệ của luồng Chuẩn bị người dùng nên thuộc định nghĩa nhóm cấu hình.
   占用目标 {target}，用户 {user}: Mục tiêu {target} đang được giữ bởi {user}
-  留空时直接使用当前单元用户名: Để trống để dùng trực tiếp tên người dùng của đơn vị
   用户选择: Chọn người dùng
   用户选择流程不存在，请到批量配置中修改: Luồng chọn người dùng không tồn tại; hãy sửa trong Cấu hình hàng loạt
   配置的用户选择「{wf}」不存在，请到「工具 → 批量配置」中重新选择。: Luồng chọn người dùng đã cấu hình "{wf}" không tồn tại. Hãy chọn lại trong Công cụ -> Cấu hình hàng loạt.
   默认（直接使用单元用户名）: Mặc định (Dùng tên người dùng của đơn vị)
   属性单元需要选人键：让任务文件头声明 batch_unit_profile_keys，或在「用户选择」参数里填写 profile_key: 'Đơn vị thuộc tính cần khóa chọn: khai báo batch_unit_profile_keys ở đầu tác vụ hoặc điền profile_key trong tham số "Chọn người dùng"'
   当前按属性「{key}」调度，请先在「工具 → 批量配置」中配置用户选择流程。: Hiện đang lập lịch theo thuộc tính "{key}". Vui lòng cấu hình quy trình Chọn người dùng trong Công cụ -> Cấu hình hàng loạt trước.
-  按属性调度时必须配置用户选择流程，用于从当前属性单元中选出执行用户: Bắt buộc khi lập lịch theo thuộc tính để chọn người dùng thực thi từ đơn vị thuộc tính hiện tại
   请在「工具 → 批量配置」中配置用户选择流程: Vui lòng cấu hình quy trình Chọn người dùng trong Công cụ -> Cấu hình hàng loạt
   同用户免切: Bỏ chuyển (cùng người dùng)
   不切换直跑: Chạy thẳng không chuyển
@@ -91,6 +77,16 @@ batch:
   无人值守撞上异常暂停后，用它把目标恢复到公共初始界面。主页面的「无人值守」要等这里配好才能勾选: Dùng để đưa mục tiêu về màn hình khởi đầu chung sau khi tạm dừng bất thường ở chế độ tự động. Cần cấu hình trước khi bật Tự động
   本次长时间无人看守时勾选：任务遇到异常暂停时不再等人，该任务按失败记录并跳过，随后由配置组的「异常恢复 wf」把目标恢复到公共初始界面，再继续下一个任务。确认、输入和选择仍等待用户交互: 'Chọn khi chạy tự động dài hạn: khi tạm dừng bất thường, tác vụ sẽ ghi thất bại và bỏ qua, luồng khôi phục đưa mục tiêu về màn hình khởi đầu chung rồi chạy tác vụ kế tiếp. Xác nhận, nhập liệu và lựa chọn vẫn chờ người dùng'
   需要先在「工具 → 批量配置」为本配置组配置「异常恢复 wf」：无人值守撞上异常暂停后要靠它把目标恢复到公共初始界面: Cần cấu hình luồng khôi phục cho nhóm này trong Công cụ → Cấu hình hàng loạt trước để đưa mục tiêu về màn hình khởi đầu chung sau tạm dừng bất thường
+  "{name}（{checked}/{total} 用户）": "{name} ({checked}/{total} người dùng)"
+  "展开全部": "Mở rộng tất cả"
+  "已命中": "Đã khớp"
+  "已选 {cg}/{tg} 单元 · {cu}/{tu} 用户": "Đã chọn {cg}/{tg} đơn vị · {cu}/{tu} người dùng"
+  "已选 {checked}/{total} 用户": "Đã chọn {checked}/{total} người dùng"
+  "折叠全部": "Thu gọn tất cả"
+  "按属性调度需先在「工具 → 批量配置」中配置「用户选择」工作流": "Để lập lịch theo thuộc tính, hãy cấu hình quy trình Chọn người dùng trong Công cụ → Cấu hình hàng loạt trước"
+  "未分配 {key}（{count}）": "Chưa gán {key} ({count})"
+  "这些用户未设置「{key}」属性，不参与按该属性调度": "Những người dùng này chưa đặt thuộc tính \"{key}\", không tham gia lập lịch theo thuộc tính đó"
+  "需在批量配置中配置「用户选择」工作流后才能按该属性调度": "Cần cấu hình quy trình Chọn người dùng trong Cấu hình hàng loạt trước khi lập lịch theo thuộc tính này"
 batch_report:
   （执行通道中断，整批中止）: ' (kênh thực thi bị gián đoạn, toàn bộ lô đã hủy)'
   （用户中断）: (Người dùng ngắt)

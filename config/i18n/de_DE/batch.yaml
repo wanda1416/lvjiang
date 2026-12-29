@@ -1,14 +1,11 @@
 batch:
   "* 表示当前用户使用独立参数\n": "* bedeutet, dass dieser Benutzer eigene Parameter verwendet\n"
-  <b>选择执行单元</b>: <b>Ausführungseinheiten auswählen</b>
   <b>选择执行脚本</b>: <b>Skripte auswählen</b>
   Profile 定义不可用: Profildefinitionen nicht verfügbar
   Profile 定义已不存在: Profildefinitionen existieren nicht mehr
   '[批量] 以下已勾选脚本当前不可用，本次不会执行：': '[Stapel] Die folgenden ausgewählten Skripte sind derzeit nicht verfügbar und werden nicht ausgeführt:'
   '{name}（已失效）': '{name} (veraltet)'
   不指定: Nicht festgelegt
-  人: Benutzer
-  人无数值，置于末尾: Benutzer ohne Wert werden ans Ende gestellt
   全局任务参数: Globale Aufgabenparameter
   单元: Einheiten
   单元候选: Einheitenkandidaten
@@ -16,10 +13,8 @@ batch:
   单元候选（用户名）: Einheitenkandidaten (Benutzername)
   可见任务: Sichtbare Aufgaben
   可见用户: Sichtbare Benutzer
-  定义主页面右键「按 Profile 排序」用哪个键、什么方向。排完的顺序只属于本次运行，不写回这里: Legt fest, welchen Profilschlüssel und welche Richtung „Nach Profil sortieren“ im Kontextmenü des Hauptfensters verwendet. Die sortierte Reihenfolge gilt nur für diesen Lauf und wird hier nicht zurückgeschrieben
   对应的任务脚本已不存在；取消勾选并保存即可从列表移除: Das zugehörige Aufgabenskript existiert nicht mehr; Häkchen entfernen und speichern, um es aus der Liste zu entfernen
   工作流文件 (*.wf): Workflow-Dateien (*.wf)
-  已按 Profile 排序用户: Benutzer nach Profil sortiert
   异常恢复: Fehlerwiederherstellung
   恢复默认顺序: Standardreihenfolge wiederherstellen
   手机端正在执行任务，请暂停或者结束任务: Auf dem Telefon läuft gerade eine Aufgabe; bitte pausieren oder beenden Sie sie zuerst
@@ -30,11 +25,8 @@ batch:
   批量设置: Stapeleinstellungen
   批量配置: Stapelkonfiguration
   拖动可临时调整实际执行顺序: Ziehen, um die tatsächliche Ausführungsreihenfolge vorübergehend anzupassen
-  拖动可调整实际执行顺序；右键可恢复默认、随机打乱或按 Profile 排序；批量配置中的顺序仅作为初始顺序: Ziehen, um die tatsächliche Ausführungsreihenfolge anzupassen; Rechtsklick zum Wiederherstellen der Standardreihenfolge, Mischen oder Sortieren nach Profil; die Reihenfolge in der Stapelkonfiguration dient nur als Startreihenfolge
   拖动可调整实际执行顺序；右键可恢复默认或随机打乱顺序；批量配置中的顺序仅作为初始顺序: Ziehen, um die tatsächliche Ausführungsreihenfolge anzupassen; Rechtsklick zum Wiederherstellen der Standardreihenfolge oder zum zufälligen Mischen; die Reihenfolge in der Stapelkonfiguration dient nur als Startreihenfolge
-  拖动可调整实际执行顺序；右键可恢复默认或随机打乱；批量配置中的顺序仅作为初始顺序: Ziehen, um die tatsächliche Ausführungsreihenfolge anzupassen; Rechtsklick zum Wiederherstellen der Standardreihenfolge oder zum Mischen; die Reihenfolge in der Stapelkonfiguration dient nur als Startreihenfolge
   指定顺序排序: Nach festgelegter Reihenfolge sortieren
-  排序键属于配置组定义；在用户列表右键「按 Profile 排序」执行一次，排完的顺序只属于本次运行: Der Sortierschlüssel gehört zur Konfigurationsgruppe; im Kontextmenü der Benutzerliste „Nach Profil sortieren“ einmalig ausführen – die sortierte Reihenfolge gilt nur für diesen Lauf
   新建配置: Neue Konfiguration
   无法开始批量任务: Stapellauf kann nicht gestartet werden
   暂无启用的单元，请到「单元」页勾选: Keine aktivierten Einheiten; wählen Sie auf der Seite „Einheiten“ welche aus
@@ -51,7 +43,6 @@ batch:
   请到「脚本」页至少勾选一个脚本: Wählen Sie auf der Seite „Skripte“ mindestens ein Skript aus
   请至少勾选一个脚本: Bitte mindestens ein Skript auswählen
   请选择 workflows 目录下的 .wf 文件: Bitte eine .wf-Datei im Verzeichnis workflows auswählen
-  调度单元属于配置组定义，在「工具 → 批量配置」中修改: Die Planungseinheit gehört zur Konfigurationsgruppe und wird unter „Werkzeuge → Stapelkonfiguration“ geändert
   选择工作流文件: Workflow-Datei auswählen
   配置名称已存在: Konfigurationsname existiert bereits
   重命名配置: Konfiguration umbenennen
@@ -71,18 +62,13 @@ batch:
   用户收尾: Benutzer-Abschluss
   单个执行单元时跳过上述调度流程: Obige Ablaufprozesse bei einzelner Ausführungseinheit überspringen
   实际只选择一个用户单元时，直接执行任务；属性单元始终运行调度流程: Bei nur einer Benutzereinheit Aufgaben direkt ausführen; Attributeinheiten führen Ablaufprozesse immer aus
-  实际只选择一个用户单元时，直接执行任务，不调用调度流程: Bei nur einer Benutzereinheit Aufgaben direkt ohne Ablaufprozesse ausführen
-  按属性调度时不适用：一个属性值可能对应多名用户，必须由用户准备流程选定并回传用户名，所以调度流程始终执行。切回「用户名」会恢复你原来的选择: 'Bei Attribut-Planung nicht anwendbar: Ein Attributwert kann mehreren Benutzern entsprechen, daher muss der Ablauf Benutzer-Vorbereitung einen Benutzernamen auswählen und zurückgeben; Ablaufprozesse laufen immer. Beim Wechsel zurück zu Benutzername wird Ihre Auswahl wiederhergestellt.'
-  按用户名调度，还是按用户资料的某个属性调度。它决定主页面候选列表的内容、调度流程契约和用户准备流程的合法性，所以属于配置组定义: Planung nach Benutzername oder Profilattribut. Bestimmt die Kandidatenliste, den Ablaufvertrag und die Gültigkeit der Benutzer-Vorbereitung und gehört daher zur Gruppendefinition.
   占用目标 {target}，用户 {user}: Ziel {target} belegt durch Benutzer {user}
-  留空时直接使用当前单元用户名: Leer lassen, um den Benutzernamen der Einheit direkt zu verwenden
   用户选择: Benutzerauswahl
   用户选择流程不存在，请到批量配置中修改: Benutzerauswahl-Workflow existiert nicht; in der Stapelkonfiguration ändern
   配置的用户选择「{wf}」不存在，请到「工具 → 批量配置」中重新选择。: Der konfigurierte Benutzerauswahl-Workflow „{wf}“ existiert nicht. Bitte unter „Werkzeuge → Stapelkonfiguration“ neu wählen.
   默认（直接使用单元用户名）: Standard (Einheiten-Benutzernamen direkt verwenden)
   属性单元需要选人键：让任务文件头声明 batch_unit_profile_keys，或在「用户选择」参数里填写 profile_key: 'Attributeinheit erfordert einen Auswahlschlüssel: batch_unit_profile_keys im Aufgabenkopf deklarieren oder profile_key in den Parametern von Benutzerauswahl angeben'
   当前按属性「{key}」调度，请先在「工具 → 批量配置」中配置用户选择流程。: Derzeit wird nach Attribut "{key}" geplant. Bitte konfigurieren Sie zuerst einen Benutzerauswahl-Workflow unter Werkzeuge -> Stapelkonfiguration.
-  按属性调度时必须配置用户选择流程，用于从当前属性单元中选出执行用户: Bei Planung nach Attribut erforderlich, um den Ausführungsbenutzer aus der aktuellen Attributeinheit auszuwählen
   请在「工具 → 批量配置」中配置用户选择流程: Bitte konfigurieren Sie einen Benutzerauswahl-Workflow unter Werkzeuge -> Stapelkonfiguration
   同用户免切: Wechsel überspringen (gleicher Benutzer)
   不切换直跑: Ohne Wechsel starten
@@ -91,6 +77,16 @@ batch:
   无人值守撞上异常暂停后，用它把目标恢复到公共初始界面。主页面的「无人值守」要等这里配好才能勾选: Setzt das Ziel nach einer unerwarteten Pause im unbeaufsichtigten Modus auf die gemeinsame Startoberfläche zurück. Erst danach lässt sich „Unbeaufsichtigt“ aktivieren
   本次长时间无人看守时勾选：任务遇到异常暂停时不再等人，该任务按失败记录并跳过，随后由配置组的「异常恢复 wf」把目标恢复到公共初始界面，再继续下一个任务。确认、输入和选择仍等待用户交互: 'Für längeren unbeaufsichtigten Betrieb aktivieren: Bei einer Fehlerpause wird die Aufgabe als fehlgeschlagen übersprungen, der Wiederherstellungs-Workflow setzt das Ziel auf die gemeinsame Startoberfläche zurück und die nächste Aufgabe startet. Bestätigungen, Eingaben und Auswahlen warten weiterhin'
   需要先在「工具 → 批量配置」为本配置组配置「异常恢复 wf」：无人值守撞上异常暂停后要靠它把目标恢复到公共初始界面: Konfigurieren Sie zuerst den Wiederherstellungs-Workflow dieser Gruppe unter „Werkzeuge → Batch-Konfiguration“, damit das Ziel nach einer Fehlerpause auf die gemeinsame Startoberfläche zurückgesetzt werden kann
+  "{name}（{checked}/{total} 用户）": "{name} ({checked}/{total} Benutzer)"
+  "展开全部": "Alle ausklappen"
+  "已命中": "Treffer"
+  "已选 {cg}/{tg} 单元 · {cu}/{tu} 用户": "Ausgewählt: {cg}/{tg} Einheiten · {cu}/{tu} Benutzer"
+  "已选 {checked}/{total} 用户": "Ausgewählt: {checked}/{total} Benutzer"
+  "折叠全部": "Alle einklappen"
+  "按属性调度需先在「工具 → 批量配置」中配置「用户选择」工作流": "Für die Planung nach Attribut konfigurieren Sie zuerst einen Benutzerauswahl-Workflow unter „Werkzeuge → Stapelkonfiguration“"
+  "未分配 {key}（{count}）": "Nicht zugewiesen {key} ({count})"
+  "这些用户未设置「{key}」属性，不参与按该属性调度": "Diese Benutzer haben kein Attribut „{key}“ und werden bei der Planung nach diesem Attribut nicht berücksichtigt"
+  "需在批量配置中配置「用户选择」工作流后才能按该属性调度": "Konfigurieren Sie zuerst einen Benutzerauswahl-Workflow in der Stapelkonfiguration, um nach diesem Attribut zu planen"
 batch_report:
   （执行通道中断，整批中止）: ' (Ausführungskanal unterbrochen, Stapel abgebrochen)'
   （用户中断）: (Vom Benutzer unterbrochen)

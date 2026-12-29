@@ -1,14 +1,11 @@
 batch:
   "* 表示当前用户使用独立参数\n": "* indique que cet utilisateur utilise des paramètres dédiés\n"
-  <b>选择执行单元</b>: <b>Sélectionner les unités d'exécution</b>
   <b>选择执行脚本</b>: <b>Sélectionner les scripts</b>
   Profile 定义不可用: Définitions de profil indisponibles
   Profile 定义已不存在: Les définitions de profil n'existent plus
   '[批量] 以下已勾选脚本当前不可用，本次不会执行：': '[Lot] Les scripts cochés suivants sont indisponibles et ne seront pas exécutés :'
   '{name}（已失效）': '{name} (obsolète)'
   不指定: Non spécifié
-  人: utilisateurs
-  人无数值，置于末尾: utilisateurs sans valeur placés en dernier
   全局任务参数: Paramètres globaux des tâches
   单元: Unités
   单元候选: Unités candidates
@@ -16,10 +13,8 @@ batch:
   单元候选（用户名）: Unités candidates (nom d'utilisateur)
   可见任务: Tâches visibles
   可见用户: Utilisateurs visibles
-  定义主页面右键「按 Profile 排序」用哪个键、什么方向。排完的顺序只属于本次运行，不写回这里: Définit la clé de profil et le sens utilisés par « Trier par profil » dans le menu contextuel de la fenêtre principale. L'ordre trié ne s'applique qu'à cette exécution et n'est pas enregistré ici
   对应的任务脚本已不存在；取消勾选并保存即可从列表移除: Le script de tâche correspondant n'existe plus ; décochez-le et enregistrez pour le retirer de la liste
   工作流文件 (*.wf): Fichiers de workflow (*.wf)
-  已按 Profile 排序用户: Utilisateurs triés par profil
   异常恢复: Récupération autonome
   恢复默认顺序: Rétablir l'ordre par défaut
   手机端正在执行任务，请暂停或者结束任务: Le téléphone exécute actuellement une tâche ; mettez-la en pause ou arrêtez-la d'abord
@@ -30,11 +25,8 @@ batch:
   批量设置: Paramètres par lots
   批量配置: Configuration par lots
   拖动可临时调整实际执行顺序: Faites glisser pour ajuster temporairement l'ordre d'exécution réel
-  拖动可调整实际执行顺序；右键可恢复默认、随机打乱或按 Profile 排序；批量配置中的顺序仅作为初始顺序: Faites glisser pour ajuster l'ordre d'exécution réel ; cliquez avec le bouton droit pour rétablir par défaut, mélanger ou trier par profil ; l'ordre dans la configuration par lots sert uniquement d'ordre initial
   拖动可调整实际执行顺序；右键可恢复默认或随机打乱顺序；批量配置中的顺序仅作为初始顺序: Faites glisser pour ajuster l'ordre d'exécution réel ; cliquez avec le bouton droit pour rétablir par défaut ou mélanger ; l'ordre dans la configuration par lots sert uniquement d'ordre initial
-  拖动可调整实际执行顺序；右键可恢复默认或随机打乱；批量配置中的顺序仅作为初始顺序: Faites glisser pour ajuster l'ordre d'exécution réel ; cliquez avec le bouton droit pour rétablir par défaut ou mélanger ; l'ordre dans la configuration par lots sert uniquement d'ordre initial
   指定顺序排序: Trier selon l'ordre défini
-  排序键属于配置组定义；在用户列表右键「按 Profile 排序」执行一次，排完的顺序只属于本次运行: La clé de tri appartient au groupe de configuration ; cliquez avec le bouton droit sur la liste des utilisateurs et choisissez « Trier par profil » pour trier une fois — l'ordre ne s'applique qu'à cette exécution
   新建配置: Nouvelle configuration
   无法开始批量任务: Impossible de démarrer le lot
   暂无启用的单元，请到「单元」页勾选: Aucune unité activée ; cochez-en dans l'onglet « Unités »
@@ -51,7 +43,6 @@ batch:
   请到「脚本」页至少勾选一个脚本: Cochez au moins un script dans l'onglet « Scripts »
   请至少勾选一个脚本: Cochez au moins un script
   请选择 workflows 目录下的 .wf 文件: Sélectionnez un fichier .wf dans le dossier workflows
-  调度单元属于配置组定义，在「工具 → 批量配置」中修改: L'unité de planification appartient au groupe de configuration ; modifiez-la dans « Outils → Configuration par lots »
   选择工作流文件: Sélectionner un fichier de workflow
   配置名称已存在: Ce nom de configuration existe déjà
   重命名配置: Renommer la configuration
@@ -71,18 +62,13 @@ batch:
   用户收尾: Clôturer l'utilisateur
   单个执行单元时跳过上述调度流程: Ignorer les flux de planification ci-dessus pour une seule unité
   实际只选择一个用户单元时，直接执行任务；属性单元始终运行调度流程: Exécute directement les tâches pour une seule unité utilisateur ; les unités d'attribut exécutent toujours les flux
-  实际只选择一个用户单元时，直接执行任务，不调用调度流程: Avec une seule unité utilisateur, exécute directement les tâches sans appeler les flux de planification
-  按属性调度时不适用：一个属性值可能对应多名用户，必须由用户准备流程选定并回传用户名，所以调度流程始终执行。切回「用户名」会恢复你原来的选择: 'Non applicable à la planification par attribut : une valeur peut correspondre à plusieurs utilisateurs, le flux Préparer l''utilisateur doit donc choisir et renvoyer un nom d''utilisateur et les flux s''exécutent toujours. Revenir à Nom d''utilisateur restaure votre choix.'
-  按用户名调度，还是按用户资料的某个属性调度。它决定主页面候选列表的内容、调度流程契约和用户准备流程的合法性，所以属于配置组定义: Planifier par nom d'utilisateur ou par attribut de profil. Cela détermine la liste des candidats, le contrat des flux et la validité de Préparer l'utilisateur, et appartient donc à la définition du groupe.
   占用目标 {target}，用户 {user}: Cible {target} occupée par l'utilisateur {user}
-  留空时直接使用当前单元用户名: Laisser vide pour utiliser directement le nom d'utilisateur de l'unité
   用户选择: Sélection d'utilisateur
   用户选择流程不存在，请到批量配置中修改: Le flux de sélection est introuvable ; modifiez-le dans Configuration par lots
   配置的用户选择「{wf}」不存在，请到「工具 → 批量配置」中重新选择。: Le flux de sélection configuré « {wf} » n'existe pas. Veuillez le resélectionner dans Outils -> Configuration par lots.
   默认（直接使用单元用户名）: Par défaut (Utiliser l'utilisateur de l'unité)
   属性单元需要选人键：让任务文件头声明 batch_unit_profile_keys，或在「用户选择」参数里填写 profile_key: 'L''unité d''attribut nécessite une clé de sélection : déclarez batch_unit_profile_keys dans l''en-tête de la tâche ou renseignez profile_key dans les paramètres de Sélection d''utilisateur'
   当前按属性「{key}」调度，请先在「工具 → 批量配置」中配置用户选择流程。: Planification actuelle par attribut « {key} ». Veuillez d'abord configurer un workflow de Sélection d'utilisateur dans Outils -> Configuration par lots.
-  按属性调度时必须配置用户选择流程，用于从当前属性单元中选出执行用户: Requis lors de la planification par attribut pour sélectionner l'utilisateur d'exécution dans l'unité d'attribut actuelle
   请在「工具 → 批量配置」中配置用户选择流程: Veuillez configurer un workflow de Sélection d'utilisateur dans Outils -> Configuration par lots
   同用户免切: Ignorer le changement (même utilisateur)
   不切换直跑: Lancer sans changer
@@ -91,6 +77,16 @@ batch:
   无人值守撞上异常暂停后，用它把目标恢复到公共初始界面。主页面的「无人值守」要等这里配好才能勾选: Ramène la cible vers l'écran initial commun après une pause anormale sans surveillance. Doit être configuré avant de cocher « Sans surveillance »
   本次长时间无人看守时勾选：任务遇到异常暂停时不再等人，该任务按失败记录并跳过，随后由配置组的「异常恢复 wf」把目标恢复到公共初始界面，再继续下一个任务。确认、输入和选择仍等待用户交互: 'À cocher pour une exécution sans surveillance : en cas de pause anormale, la tâche est marquée en échec et ignorée, le flux de récupération ramène la cible à l''écran initial commun puis passe à la suite. Confirmations, saisies et choix restent interactifs'
   需要先在「工具 → 批量配置」为本配置组配置「异常恢复 wf」：无人值守撞上异常暂停后要靠它把目标恢复到公共初始界面: Configurez d'abord le flux de récupération de ce groupe dans « Outils → Configuration par lot » pour ramener la cible à l'écran initial commun après une pause anormale
+  "{name}（{checked}/{total} 用户）": "{name} ({checked}/{total} utilisateurs)"
+  "展开全部": "Tout développer"
+  "已命中": "Correspond"
+  "已选 {cg}/{tg} 单元 · {cu}/{tu} 用户": "Sélection : {cg}/{tg} unités · {cu}/{tu} utilisateurs"
+  "已选 {checked}/{total} 用户": "Sélection : {checked}/{total} utilisateurs"
+  "折叠全部": "Tout réduire"
+  "按属性调度需先在「工具 → 批量配置」中配置「用户选择」工作流": "Pour planifier par attribut, configurez d'abord un workflow de Sélection d'utilisateur dans Outils → Configuration par lots"
+  "未分配 {key}（{count}）": "Non attribué {key} ({count})"
+  "这些用户未设置「{key}」属性，不参与按该属性调度": "Ces utilisateurs n'ont pas l'attribut « {key} » et ne participent pas à la planification par cet attribut"
+  "需在批量配置中配置「用户选择」工作流后才能按该属性调度": "Configurez un workflow de Sélection d'utilisateur dans Configuration par lots pour planifier par cet attribut"
 batch_report:
   （执行通道中断，整批中止）: ' (canal d''exécution interrompu, lot annulé)'
   （用户中断）: (Interrompu par l'utilisateur)

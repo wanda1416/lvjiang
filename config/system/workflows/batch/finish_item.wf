@@ -5,7 +5,7 @@
 #%     type: bool
 #%     default: false
 #%   - name: stop_app_timeout
-#%     label: 停止等待时间（秒）
+#%     label: 停止后等待时间（秒）
 #%     require: $stop_app
 #%     type: number
 #%     default: 15
@@ -18,7 +18,7 @@
 #
 # 参数：
 #   stop_app         — true=直接停止应用并把 page_state 记为 0；false=走 exit_to_login 回登录页
-#   stop_app_timeout — 直接停止应用时等待进程退出的超时秒数（仅 stop_app=true 时生效，PC 端设 0 可直接强杀）
+#   stop_app_timeout — 直接停止应用后额外等待的秒数（仅 stop_app=true 时生效）
 # 前置：该用户的任务已执行完，客户端仍在运行。
 # 后置：已在登录页（stop_app=false）或应用已停止（stop_app=true），角色字段已清空。
 # 返回：{"status": "success", "message": "", "state": $batch_state}
@@ -27,8 +27,9 @@ import "subcall/login.wf"
 
 default $stop_app_timeout = 15
 if $stop_app
-    app stop "yyslscn" timeout $stop_app_timeout
+    app stop "yyslscn"
     eval $batch_state.page_state = 0
+    wait $stop_app_timeout
 else
     if has_key($batch_state, "page_state") and $batch_state.page_state == 1
         log "已在登录主页，跳过退出登录"

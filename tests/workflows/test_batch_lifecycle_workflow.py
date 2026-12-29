@@ -48,6 +48,7 @@ class _Device:
         self.manual_recovery = manual_recovery
         self.started = False
         self.calls: list[tuple] = []
+        self.waits: list[float] = []
 
     def install(self, engine) -> None:
         workflow = engine._ensure_workflow()
@@ -72,7 +73,7 @@ class _Device:
         workflow.match_region_templates = self._match_templates
         workflow.click_region = self._click
         workflow.ocr_scene_by = self._ocr
-        workflow.wait_seconds = lambda seconds: None
+        workflow.wait_seconds = lambda seconds: self.waits.append(seconds)
 
     def _click(self, scene, key, **kwargs):
         self.calls.append(("click", scene, key))
@@ -220,6 +221,7 @@ def test_finish_item_defaults_to_exit_to_login():
 
     assert ("mark_exit",) in device.calls
     assert "app_stop" not in device.names()
+    assert device.waits == []
     assert result["state"]["page_state"] == 1
     assert result["state"]["role"] == ""
 
@@ -230,7 +232,8 @@ def test_finish_item_can_stop_app_instead_of_exiting():
 
     assert ("mark_exit",) not in device.calls
     assert device.names() == ["app_stop"]
-    assert ("app_stop", "yyslscn", 3) in device.calls
+    assert ("app_stop", "yyslscn", 15.0) in device.calls
+    assert device.waits == [3.0]
     assert result["state"]["page_state"] == 0
     assert result["state"]["role"] == ""
 

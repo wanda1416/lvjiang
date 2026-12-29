@@ -1,5 +1,5 @@
 {
-  "content_version": 4,
+  "content_version": 5,
   "regions": [
     {
       "key": "shijian",
@@ -37,11 +37,38 @@
       "h_ratio": 0.051992969061883415
     },
     {
-      "key": "zhige_menu",
-      "x_ratio": 0.6704173367784165,
-      "y_ratio": 0.11287097380574986,
-      "w_ratio": 0.3004573349756227,
-      "h_ratio": 0.7632068452380949
+      "key": "zhige_map_card",
+      "x_ratio": 0.66,
+      "y_ratio": 0.56,
+      "w_ratio": 0.32,
+      "h_ratio": 0.32,
+      "click_rect": [
+        0.61,
+        0.608,
+        0.13,
+        0.04
+      ]
+    },
+    {
+      "key": "zhige_map_title",
+      "x_ratio": 0.06,
+      "y_ratio": 0.02,
+      "w_ratio": 0.16,
+      "h_ratio": 0.16
+    },
+    {
+      "key": "zhige_map_ai",
+      "x_ratio": 0.864,
+      "y_ratio": 0.39,
+      "w_ratio": 0.081,
+      "h_ratio": 0.073
+    },
+    {
+      "key": "zhige_map_confirm",
+      "x_ratio": 0.8625,
+      "y_ratio": 0.9063,
+      "w_ratio": 0.1372,
+      "h_ratio": 0.052
     },
     {
       "key": "huaruizhi_total",

@@ -1,4 +1,4 @@
-content_version: 9
+content_version: 10
 key: tongyou_main
 name: 同游
 views:
@@ -14,6 +14,10 @@ views:
   owner: /base
 - key: zhige_jingjie
   name: 止戈境界
+- key: zhige_map_select
+  name: 选择地图
+  kind: modal
+  owner: /zhige
 - key: chuangdang
   name: 闯荡
   kind: page
@@ -59,12 +63,30 @@ regions:
   is_text: true
   is_clickable: true
   view: zhige
-- key: zhige_menu
-  name: 菜单区域
-  type: attr
+- key: zhige_map_card
+  name: 止戈·选择地图卡片
+  type: func
   is_text: true
   is_clickable: true
   view: zhige
+- key: zhige_map_title
+  name: 选择地图弹窗·标题
+  type: attr
+  is_text: true
+  is_clickable: false
+  view: zhige_map_select
+- key: zhige_map_ai
+  name: 选择地图弹窗·竞技(AI)
+  type: func
+  is_text: false
+  is_clickable: true
+  view: zhige_map_select
+- key: zhige_map_confirm
+  name: 选择地图弹窗·确认
+  type: func
+  is_text: false
+  is_clickable: true
+  view: zhige_map_select
 - key: huaruizhi_total
   name: 总计花蕊织
   type: func

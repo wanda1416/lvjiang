@@ -18,7 +18,7 @@ from typing import TypeVar, cast
 
 from loguru import logger
 from PyQt6 import sip
-from PyQt6.QtCore import QCoreApplication, Qt, QUrl
+from PyQt6.QtCore import QCoreApplication, Qt, QTimer, QUrl
 from PyQt6.QtGui import QAction, QActionGroup, QDesktopServices, QResizeEvent
 from PyQt6.QtWidgets import (
     QDialog,
@@ -234,20 +234,16 @@ class MenuOpsMixin(_MainWindowMixinBase):
         }
 
         # ── 插件菜单（一个插件一个菜单，插在帮助之前）──
-        builders = get_plugin_host().menu_builders()
-        for builder in builders:
-            try:
-                builder(self, menubar)
-            except Exception:  # noqa: BLE001
-                logger.exception("menu builder 执行失败")
-
-        # 插件 menu_builders 可能通过 register_menu_action 登记快捷键条目，
-        # 统一在插件菜单构建完成后一次性应用用户覆盖与默认快捷键。
+        # 插件菜单会把各插件的 UI 模块整体导入，是启动路径上最大的一块同步开销。
+        # 菜单栏与宿主动作先建好、窗口先显示，插件菜单等事件循环跑起来后再补。
         self._apply_menu_shortcuts(
             getattr(getattr(self, "_user_config", None), "menu_shortcuts", {}) or {})
+        QTimer.singleShot(0, lambda: self._build_plugin_menus(menubar))
 
         # ── 帮助 ──
         help_menu = menubar.addMenu(tr("帮助"))
+        # 插件菜单在事件循环启动后补建、再挪回这里之前，用引用定位插入点。
+        self._help_menu = help_menu
 
         announcements = QAction(tr("查看公告"), self)
         announcements.triggered.connect(self._open_announcements)
@@ -291,6 +287,16 @@ class MenuOpsMixin(_MainWindowMixinBase):
         help_menu.addAction(about)
 
         # ── 右上角：用户反馈回复气泡 + 管理员待确认反馈气泡 + 账号状态胶囊 + 主题切换（固定在菜单栏最右侧）──
+        # 角标控件会触发首次字体与 QSS 初始化，耗时不稳定；窗口先显示，再补这一行。
+        if getattr(self, "_defer_menu_corner", False):
+            QTimer.singleShot(0, lambda: self._build_menubar_corner(menubar))
+        else:
+            self._build_menubar_corner(menubar)
+
+    def _build_menubar_corner(self, menubar) -> None:
+        """构建右上角反馈角标、账号胶囊与主题按钮（可延后到窗口显示后）。"""
+        if sip.isdeleted(cast(QWidget, self)) or sip.isdeleted(menubar):
+            return
         corner = QWidget(menubar)
         corner_layout = QHBoxLayout(corner)
         corner_layout.setContentsMargins(0, 0, 4, 0)
@@ -913,6 +919,48 @@ class MenuOpsMixin(_MainWindowMixinBase):
         user_info_tab = getattr(self, "_user_info_tab", None)
         if user_info_tab is not None:
             user_info_tab.apply_content_font_size(font_sizes.user_info)
+
+    def _build_plugin_menus(self, menubar) -> None:
+        """把插件菜单补进菜单栏（事件循环启动后调用，避免拖慢窗口显示）。
+
+        每个 builder 单独占一个事件循环轮次：窗口先能响应，菜单再逐个补齐。
+        """
+        if sip.isdeleted(cast(QWidget, self)) or sip.isdeleted(menubar):
+            return
+        queue = list(get_plugin_host().menu_builders())
+
+        def build_next() -> None:
+            if sip.isdeleted(cast(QWidget, self)) or sip.isdeleted(menubar):
+                return
+            if queue:
+                builder = queue.pop(0)
+                try:
+                    builder(self, menubar)
+                except Exception:  # noqa: BLE001
+                    logger.exception("menu builder 执行失败")
+                QTimer.singleShot(0, build_next)
+                return
+            self._finish_plugin_menus(menubar)
+
+        build_next()
+
+    def _finish_plugin_menus(self, menubar) -> None:
+        """插件菜单全部到位后恢复顺序并应用快捷键。"""
+        # 插件菜单是晚到的，先统一挪回「帮助」之前，保持菜单顺序稳定。
+        help_menu = getattr(self, "_help_menu", None)
+        if help_menu is not None and not sip.isdeleted(help_menu):
+            help_action = help_menu.menuAction()
+            actions = list(menubar.actions())
+            if help_action in actions:
+                trailing = actions[actions.index(help_action) + 1:]
+                for action in trailing:
+                    menubar.removeAction(action)
+                for action in trailing:
+                    menubar.insertAction(help_action, action)
+        # 插件 menu_builders 可能通过 register_menu_action 登记快捷键条目，
+        # 统一在插件菜单构建完成后一次性应用用户覆盖与默认快捷键。
+        self._apply_menu_shortcuts(
+            getattr(getattr(self, "_user_config", None), "menu_shortcuts", {}) or {})
 
     def _apply_menu_shortcuts(self, overrides: dict[str, str]) -> None:
         """把键位写到已登记的菜单动作上；保存后即时生效，无需重启。"""

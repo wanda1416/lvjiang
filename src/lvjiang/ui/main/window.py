@@ -16,7 +16,7 @@ import threading
 import time
 from collections.abc import Callable
 from copy import deepcopy
-from typing import Any
+from typing import Any, cast
 
 from loguru import logger
 from PyQt6.QtCore import QEvent, QObject, QSize, Qt, QTimer, pyqtSignal
@@ -392,6 +392,8 @@ class MainWindow(
         self._workflow_configs: list[dict[str, Any]] = []
 
         # ── 构建 UI ──
+        # 右上角角标延后到窗口显示后构建：它触发首次字体与 QSS 初始化，耗时不稳定。
+        self._defer_menu_corner = True
         self._setup_menu()
         self._setup_ui()
         self._init_plugin_lifecycle()
@@ -1175,9 +1177,11 @@ class MainWindow(
         self._left_tabs.addTab(daily_scroll, tr("日常"))
 
         # ── Tab 2: 批量 ──
-        from ..batch import BatchTab
-        self._batch_tab = BatchTab(host=self)
-        self._left_tabs.addTab(self._batch_tab, tr("批量"))
+        # 批量页控件多、构建慢，默认页是「日常」，首次切到「批量」时才真正构建。
+        self._batch_tab: Any = None
+        self._batch_tab_placeholder = self._deferred_page_placeholder()
+        self._left_tabs.addTab(self._batch_tab_placeholder, tr("批量"))
+        self._left_tabs.currentChanged.connect(self._maybe_build_batch_tab)
 
         # ── 插件注入的左侧 Tab（按 -reg 顺序追加）──
         self._add_plugin_tabs(self._left_tabs, "left_tab_builders")
@@ -1238,7 +1242,6 @@ class MainWindow(
             get_or_create_script_runner,
             stop_script_runner,
         )
-        from ..profile import ProfileTab, UserInfoTab
         from ..profile.engine import get_or_create_engine, stop_engine
 
         profile_engine = get_or_create_engine(self._user_manager)
@@ -1248,16 +1251,97 @@ class MainWindow(
         get_or_create_script_runner(self._user_manager.users_dir)
         self.register_cleanup(stop_script_runner)
 
-        self._profile_tab = ProfileTab(self)
-        self._user_info_tab = UserInfoTab(self)
-        self.tabs.addTab(self._profile_tab, tr("用户总览"))
-        self.tabs.addTab(self._user_info_tab, tr("用户信息"))
+        # 用户总览/信息页控件多，默认停在「运行日志」，首次切到该页时才构建。
+        self._profile_tab: Any = None
+        self._user_info_tab: Any = None
+        self._profile_placeholder = self._deferred_page_placeholder()
+        self._user_info_placeholder = self._deferred_page_placeholder()
+        self.tabs.addTab(self._profile_placeholder, tr("用户总览"))
+        self.tabs.addTab(self._user_info_placeholder, tr("用户信息"))
+        self.tabs.currentChanged.connect(self._maybe_build_profile_tabs)
 
         # ── 插件注入的右侧 Tab（按 -reg 顺序追加）──
         self._add_plugin_tabs(self.tabs, "right_tab_builders")
 
         # 连接 Tab 切换信号，保存当前页签
         self.tabs.currentChanged.connect(self._save_tab_indices)
+
+    def _deferred_page_placeholder(self) -> QLabel:
+        """延迟构建页的占位页：真实内容构建前先显示这句。"""
+        placeholder = QLabel(tr("正在加载…"))
+        placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        placeholder.setStyleSheet("color: palette(mid);")
+        return placeholder
+
+    def _replace_deferred_page(
+        self, tabs: QTabWidget, placeholder, widget, label: str,
+    ) -> None:
+        """把占位页原位换成真实内容：页签顺序与当前选中项都保持不变。"""
+        position = tabs.indexOf(placeholder)
+        if position < 0:
+            return
+        was_current = tabs.currentWidget() is placeholder
+        tabs.blockSignals(True)
+        try:
+            tabs.removeTab(position)
+            tabs.insertTab(position, widget, label)
+        finally:
+            tabs.blockSignals(False)
+        if was_current:
+            tabs.setCurrentIndex(position)
+
+    def _maybe_build_batch_tab(self, index: int) -> None:
+        placeholder = getattr(self, "_batch_tab_placeholder", None)
+        if placeholder is None:
+            return
+        if cast(QTabWidget, self._left_tabs).widget(index) is placeholder:
+            self._ensure_batch_tab()
+
+    def _ensure_batch_tab(self):
+        """批量页首次打开或批量流程需要时构建。"""
+        if self._batch_tab is not None:
+            return self._batch_tab
+        from ..batch import BatchTab
+
+        self._batch_tab = BatchTab(host=self)
+        self._replace_deferred_page(
+            self._left_tabs, self._batch_tab_placeholder, self._batch_tab, tr("批量"))
+        self._batch_tab_placeholder = None
+        return self._batch_tab
+
+    def _maybe_build_profile_tabs(self, index: int) -> None:
+        widget = self.tabs.widget(index)
+        if widget is getattr(self, "_profile_placeholder", None):
+            self._ensure_profile_tab()
+        elif widget is getattr(self, "_user_info_placeholder", None):
+            self._ensure_user_info_tab()
+
+    def _ensure_profile_tab(self):
+        """用户总览首次打开时才构建；字号按当前配置补一次。"""
+        if self._profile_tab is not None:
+            return self._profile_tab
+        from ..profile import ProfileTab
+
+        self._profile_tab = ProfileTab(self)
+        self._replace_deferred_page(
+            self.tabs, self._profile_placeholder, self._profile_tab, tr("用户总览"))
+        self._profile_placeholder = None
+        self._profile_tab.apply_content_font_size(
+            load_user_config().font_sizes.user_overview)
+        return self._profile_tab
+
+    def _ensure_user_info_tab(self):
+        if self._user_info_tab is not None:
+            return self._user_info_tab
+        from ..profile import UserInfoTab
+
+        self._user_info_tab = UserInfoTab(self)
+        self._replace_deferred_page(
+            self.tabs, self._user_info_placeholder, self._user_info_tab, tr("用户信息"))
+        self._user_info_placeholder = None
+        self._user_info_tab.apply_content_font_size(
+            load_user_config().font_sizes.user_info)
+        return self._user_info_tab
 
     def _add_plugin_tabs(self, tab_widget: QTabWidget, registry_key: str):
         """消费宿主中的插件 Tab 贡献；单个失败只记日志不中断。
@@ -1272,32 +1356,70 @@ class MainWindow(
             if registry_key == "left_tab_builders"
             else host.right_tabs()
         )
+        pending = getattr(tab_widget, "_deferred_plugin_tabs", None)
+        if pending is None:
+            pending = {}
+            tab_widget._deferred_plugin_tabs = pending  # type: ignore[attr-defined]
+            tab_widget.currentChanged.connect(self._materialize_plugin_tab_at)
         for tab in typed_tabs:
             if tab.builder in added:
                 continue
-            try:
-                widget = tab.builder(self)
-            except Exception as exc:  # noqa: BLE001
-                logger.exception(
-                    "[plugin] 插件 {} 的 Tab「{}」(id={}) 构建失败",
-                    tab.plugin_id or "unknown",
-                    tab.label,
-                    tab.id or "-",
-                )
-                if tab.plugin_id:
-                    host.record_failure(
-                        tab.plugin_id,
-                        tab.plugin_id,
-                        "ui_tab",
-                        f"Tab {tab.id or tab.label}: {exc}",
-                    )
-                continue
-            if widget is not None:
-                if tab.id and not getattr(widget, "ui_page_key", ""):
-                    widget.ui_page_key = tab.id
-                tab_widget.addTab(widget, tr(tab.label))
-                added.add(tab.builder)
+            # 插件页签先放占位页，首次切到它时才导入插件 UI 模块并构建内容：
+            # 这些导入与控件构建是启动路径上最大的一块同步开销，窗口先显示。
+            placeholder = self._deferred_page_placeholder()
+            if tab.id:
+                cast(Any, placeholder).ui_page_key = tab.id
+            tab_widget.addTab(placeholder, tr(tab.label))
+            pending[placeholder] = tab
+            added.add(tab.builder)
         tab_widget._plugin_tab_builders = added  # type: ignore[attr-defined]
+
+    def _materialize_plugin_tab_at(self, index: int) -> None:
+        """当前页签是插件占位页时，现场构建真正的内容。"""
+        tab_widget = self.sender()
+        if isinstance(tab_widget, QTabWidget):
+            self._materialize_plugin_tab(tab_widget, tab_widget.widget(index))
+
+    def _materialize_plugin_tab(self, tab_widget: QTabWidget, placeholder) -> None:
+        pending = getattr(tab_widget, "_deferred_plugin_tabs", None)
+        if not pending or placeholder not in pending:
+            return
+        tab = pending.pop(placeholder)
+        host = get_plugin_host()
+        try:
+            widget = tab.builder(self)
+        except Exception as exc:  # noqa: BLE001
+            logger.exception(
+                "[plugin] 插件 {} 的 Tab「{}」(id={}) 构建失败",
+                tab.plugin_id or "unknown",
+                tab.label,
+                tab.id or "-",
+            )
+            if tab.plugin_id:
+                host.record_failure(
+                    tab.plugin_id,
+                    tab.plugin_id,
+                    "ui_tab",
+                    f"Tab {tab.id or tab.label}: {exc}",
+                )
+            widget = None
+        position = tab_widget.indexOf(placeholder)
+        if position < 0:
+            return
+        if widget is None:
+            tab_widget.removeTab(position)
+            return
+        if tab.id and not getattr(widget, "ui_page_key", ""):
+            widget.ui_page_key = tab.id
+        was_current = tab_widget.currentWidget() is placeholder
+        tab_widget.blockSignals(True)
+        try:
+            tab_widget.removeTab(position)
+            tab_widget.insertTab(position, widget, tr(tab.label))
+        finally:
+            tab_widget.blockSignals(False)
+        if was_current:
+            tab_widget.setCurrentIndex(position)
 
     # ─── 宿主 API（供插件页面使用）──────────────────────
 
@@ -1689,8 +1811,7 @@ class MainWindow(
         )
         run_context.worker = worker
         run_context.metadata["batch_worker"] = worker
-        batch_tab = self._batch_tab
-        assert batch_tab is not None
+        batch_tab = self._batch_tab or self._ensure_batch_tab()
         batch_tab.bind_run(run_context.task_run_id)
         batch_tab.apply_run_task_plan(
             run_context.task_run_id, worker.task_plan_snapshot())
@@ -1760,8 +1881,7 @@ class MainWindow(
             logger.error(f"批量完成时找不到运行实例: {task_run_id}")
             return
         worker.wait()
-        batch_tab = self._batch_tab
-        assert batch_tab is not None
+        batch_tab = self._batch_tab or self._ensure_batch_tab()
         if run_context is None:
             batch_tab.on_batch_finished({})
             self._end_automation(tr("批量执行"))
@@ -1780,7 +1900,7 @@ class MainWindow(
         """工具菜单 → 批量配置：打开配置对话框"""
         from ..batch import BatchConfigDialog
         dlg = BatchConfigDialog(self._user_manager, self)
-        dlg.saved.connect(self._batch_tab.refresh_config)
+        dlg.saved.connect((self._batch_tab or self._ensure_batch_tab()).refresh_config)
         dlg.exec()
 
     # ─── 快捷键 + 关闭 ───────────────────────────────────────

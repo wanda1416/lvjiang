@@ -16,8 +16,8 @@
 
 | 层 | 载体 | 事实归属 |
 |---|---|---|
-| 清单 | `config/system/yysls/lingering.yaml` | 游戏事实（地区 / 条目 / 枚数 / 来源文案），随版本下发 |
-| 覆盖 | `config/local/yysls/lingering.yaml` | 用户对清单的新增 / 修改 / 隐藏；与 system 同名同结构的覆盖层 |
+| 清单 | `config/system/yysls_linger/lingering.yaml` | 游戏事实（地区 / 条目 / 枚数 / 来源文案），随版本下发 |
+| 覆盖 | `config/local/yysls_linger/lingering.yaml` | 用户对清单的新增 / 修改 / 隐藏；与 system 同名同结构的覆盖层 |
 | 记录 | `users/<用户名>.linger.json` | 用户事实（每条已得多少枚），云端 `kind=linger` |
 | 定义 | `config/session/profile.yaml` | key 及它的周期、上限，唯一来源 |
 | 账本 | `profile.db` + 云端 | 打开「同步记账」之后写入的差额 |
@@ -42,7 +42,7 @@
   `revision` + `mark_dirty`）。
 - `apps/yysls/runtime/assembly/sync_documents.py` 登记 `linger` → `.linger.json`：云端键是
   `(账号, 用户名, linger)`，服务端不校验 kind 枚举，网页文档页可直接看明文 JSON。
-- `config/system/yysls/lingering.yaml`：一份文件 9 个地区（顶层直接以地区 id 为键），
+- `config/system/yysls_linger/lingering.yaml`：一份文件 9 个地区（顶层直接以地区 id 为键），
   当前共 107 条 / 总枚 224（含周期 10）/ 常驻分母 214，已登记为版本化文件并进入
   PC→手机配置白名单。
 - 菜单「燕云 → 袅袅之音」打开非模态窗口：左栏地区进度，右侧条目表（地区 / 类型 /
@@ -101,7 +101,7 @@
 | 字段 | 袅袅之音 |
 |---|---|
 | `id` / 文档 kind | `linger`（云端已有数据，不可改） |
-| 清单文件 | `yysls/lingering.yaml` |
+| 清单文件 | `yysls_linger/lingering.yaml` |
 | 记录后缀 | `.linger.json` |
 | 默认目标 | `stock:niaoniao`（用户可在覆盖层改 `default_target`） |
 | `sync_models` | 只有 `quota`。库存入账 `trigger_sync=False` |

@@ -1,4 +1,4 @@
-content_version: 38
+content_version: 39
 qinghe:
   label: 清河
   order: 10
@@ -516,6 +516,8 @@ jiangnan:
     label: 相逢恰是少年时
     count: 1
     source: 剧情奖励
+    category: 主章
+    detail: ''
   - id: a4688b96
     category: 兑换
     label: 平澜门籍

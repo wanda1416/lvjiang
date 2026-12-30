@@ -29,6 +29,7 @@ class _Host:
     _target_has_active_run = WindowOpsMixin._target_has_active_run
     _target_is_actively_driving = WindowOpsMixin._target_is_actively_driving
     _rebind_run_window = staticmethod(WindowOpsMixin._rebind_run_window)
+    _window_multi_open_block_reason = WindowOpsMixin._window_multi_open_block_reason
     _on_locate_window = WindowOpsMixin._on_locate_window
     _on_connect_device = WindowOpsMixin._on_connect_device
 
@@ -123,12 +124,12 @@ def test_connecting_an_already_connected_device_cannot_steal_the_target() -> Non
 
 
 def test_idle_locate_still_replaces_the_window_target() -> None:
-    """反向契约：空闲时定位照旧生效，锁不能把正常路径一起堵死。"""
+    """反向契约：空闲时重连同一窗口照旧生效，锁不能把正常路径一起堵死。"""
     old_capture = MagicMock()
     host = _Host(running=False)
     host._execution_targets.put(_window_target(old_capture))
     host.window_combo.currentData.return_value = {
-        "hwnd": 2, "title": "游戏", "left": 0, "top": 0,
+        "hwnd": 1, "title": "游戏", "left": 0, "top": 0,
         "width": 100, "height": 100,
     }
     new_target = _window_target(MagicMock())
@@ -143,12 +144,12 @@ def test_idle_locate_still_replaces_the_window_target() -> None:
 
 
 def test_paused_task_allows_locate_and_rebinds_window() -> None:
-    """暂停后允许重新定位窗口，并把新句柄/坐标同步给暂停中的运行实例。"""
+    """暂停后允许重新连接同一窗口，并把新坐标同步给暂停中的运行实例。"""
     old_capture = MagicMock()
     host = _Host(running=True, run_state="paused")
     host._execution_targets.put(_window_target(old_capture))
     new_window = {
-        "hwnd": 2, "title": "游戏", "left": 50, "top": 60,
+        "hwnd": 1, "title": "游戏", "left": 50, "top": 60,
         "width": 1280, "height": 720,
     }
     host.window_combo.currentData.return_value = new_window
@@ -172,6 +173,65 @@ def test_paused_task_allows_locate_and_rebinds_window() -> None:
     assert host._execution_targets.get(WINDOW_TARGET_ID) is new_target
     assert rebound == [new_window]
 
+
+def test_multi_window_allowed_in_background_and_blocked_in_foreground() -> None:
+    """全后台模式允许同时连接多个 Windows 窗口；前台模式禁止连接第二个窗口。"""
+    from types import SimpleNamespace
+
+    from lvjiang.ui.main.execution_targets import window_target_id
+
+    host = _Host(running=False)
+    win1 = {"hwnd": 101, "pid": 1001, "title": "游戏1", "left": 0, "top": 0, "width": 800, "height": 600}
+    win2 = {"hwnd": 202, "pid": 2002, "title": "游戏2", "left": 100, "top": 0, "width": 800, "height": 600}
+
+    def _bg_target(w: dict) -> ExecutionTarget:
+        return ExecutionTarget(
+            id=window_target_id(w),
+            kind="windows",
+            display_name=f"WINDOWS:{w['pid']}",
+            capture=MagicMock(),
+            input_ctrl=SimpleNamespace(background_mode=True),
+            window=dict(w),
+            capture_method="wgc",
+        )
+
+    host._get_window_dpi_ratio = lambda _hwnd: 1.0
+    host._build_window_execution_target = _bg_target
+
+    # 1) 全后台模式：依次连接两个窗口，注册表同时保留两者
+    host._window_connection_draft = SimpleNamespace(background_input=True, background_capture=True)
+    host.window_combo.currentData.return_value = win1
+    host._on_locate_window()
+    host.window_combo.currentData.return_value = win2
+    host._on_locate_window()
+    assert [t.id for t in host._execution_targets.windows()] == ["windows:101", "windows:202"]
+
+    # 2) 前台模式尝试再连第三个窗口：被拦截提示
+    win3 = {"hwnd": 303, "pid": 3003, "title": "游戏3", "left": 200, "top": 0, "width": 800, "height": 600}
+    host._window_connection_draft = SimpleNamespace(background_input=False, background_capture=False)
+    host.window_combo.currentData.return_value = win3
+    host._on_locate_window()
+    assert [t.id for t in host._execution_targets.windows()] == ["windows:101", "windows:202"]
+
+    # 3) 已有前台窗口时，即使新窗口勾选后台也禁止多开
+    fg_host = _Host(running=False)
+    fg_host._get_window_dpi_ratio = lambda _hwnd: 1.0
+    fg_host._execution_targets.put(
+        ExecutionTarget(
+            id="windows:101",
+            kind="windows",
+            display_name="WINDOWS:1001",
+            capture=MagicMock(),
+            input_ctrl=SimpleNamespace(background_mode=False),
+            window=dict(win1),
+            capture_method="mss",
+        )
+    )
+    fg_host._window_connection_draft = SimpleNamespace(background_input=True, background_capture=True)
+    fg_host._build_window_execution_target = _bg_target
+    fg_host.window_combo.currentData.return_value = win2
+    fg_host._on_locate_window()
+    assert [t.id for t in fg_host._execution_targets.windows()] == ["windows:101"]
 
 # ─── 红框归属 ────────────────────────────────────────────
 

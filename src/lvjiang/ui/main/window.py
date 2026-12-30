@@ -839,7 +839,7 @@ class MainWindow(
 
         action_row.addSpacing(16)
 
-        self.btn_locate = QPushButton(tr("定位"))
+        self.btn_locate = QPushButton(tr("连接"))
         self.btn_locate.setFixedWidth(90)
         self.btn_locate.setEnabled(False)
         self.btn_locate.clicked.connect(self._on_locate_window)
@@ -893,7 +893,7 @@ class MainWindow(
         self.chk_red_box = QCheckBox(tr("红框标定"))
         self.chk_red_box.setVisible(False)
         self.chk_red_box.setChecked(False)
-        self.chk_red_box.setToolTip(tr("定位成功后红框显示 1 秒；勾选后持续显示至断连，仅本次运行期间生效"))
+        self.chk_red_box.setToolTip(tr("连接成功后红框显示 1 秒；勾选后持续显示至断连，仅本次运行期间生效"))
         self.chk_red_box.stateChanged.connect(self._on_red_box_changed)
         option_slot_3_layout.addWidget(self.chk_red_box)
 
@@ -956,7 +956,7 @@ class MainWindow(
         preview_layout.setContentsMargins(0, 0, 0, 0)
         preview_layout.setSpacing(6)
 
-        self.preview_label = QLabel(tr("定位窗口后自动截屏"))
+        self.preview_label = QLabel(tr("连接窗口后自动截屏"))
         self.preview_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.preview_label.setStyleSheet("background-color: #1c1c22; color: #9b968c; font-size: 14px;")
         preview_layout.addWidget(self.preview_label, stretch=1)
@@ -1715,7 +1715,7 @@ class MainWindow(
             elif self._backend == "adb":
                 self._log_append(tr("[错误] 请先连接设备"))
             else:
-                self._log_append(tr("[错误] 请先定位窗口"))
+                self._log_append(tr("[错误] 请先连接窗口"))
             return False
 
         from ...workflows.discovery import script_supports_env

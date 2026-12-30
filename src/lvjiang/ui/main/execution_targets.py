@@ -41,6 +41,17 @@ TargetKind = Literal["windows", "adb"]
 WINDOW_TARGET_ID = "window"
 
 
+def window_target_id(window: dict[str, Any] | None) -> str:
+    """为 Windows 窗口生成实例级稳定 ID：`windows:<hwnd>`。"""
+    hwnd = int((window or {}).get("hwnd") or 0)
+    if hwnd:
+        return f"windows:{hwnd}"
+    pid = int((window or {}).get("pid") or 0)
+    if pid:
+        return f"windows:pid:{pid}"
+    return WINDOW_TARGET_ID
+
+
 def window_target_label(window: dict[str, Any] | None) -> str:
     """窗口目标的默认名称：`WINDOWS:<pid>`。
 
@@ -209,6 +220,16 @@ class ExecutionTarget:
         return self.status == "connected" and self.capture is not None \
             and self.input_ctrl is not None
 
+    @property
+    def is_background_window(self) -> bool:
+        """窗口目标是否同时启用了后台输入与后台截图（多窗口并行前提）。"""
+        if self.kind != "windows":
+            return False
+        return (
+            bool(getattr(self.input_ctrl, "background_mode", False))
+            and self.capture_method == "wgc"
+        )
+
     def snapshot(self) -> ExecutionTargetSnapshot:
         handle = self.handle or TargetHandle(self)
         self.handle = handle
@@ -228,20 +249,44 @@ class ExecutionTarget:
 
 
 class ExecutionTargetRegistry:
-    """保存一个窗口目标和任意数量的 Android 目标。"""
+    """保存任意数量的 Windows 窗口目标与 Android 目标。"""
 
     def __init__(self) -> None:
         self._targets: dict[str, ExecutionTarget] = {}
         self.active_target_id: str | None = None
 
     def all(self) -> list[ExecutionTarget]:
-        window = self._targets.get(WINDOW_TARGET_ID)
+        windows = sorted(
+            (target for target in self._targets.values()
+             if target.kind == "windows"),
+            key=lambda target: (target.display_name.casefold(), target.id),
+        )
         devices = sorted(
             (target for target in self._targets.values()
              if target.kind == "adb"),
             key=lambda target: (target.display_name.casefold(), target.id),
         )
-        return ([window] if window is not None else []) + devices
+        return windows + devices
+
+    def windows(self) -> list[ExecutionTarget]:
+        """返回全部已登记的 Windows 窗口目标（按名称与 ID 排序）。"""
+        return sorted(
+            (target for target in self._targets.values()
+             if target.kind == "windows"),
+            key=lambda target: (target.display_name.casefold(), target.id),
+        )
+
+    def window_by_hwnd(self, hwnd: int) -> ExecutionTarget | None:
+        """按窗口 HWND 查找已连接的 Windows 目标。"""
+        target_hwnd = int(hwnd or 0)
+        if not target_hwnd:
+            return None
+        return next(
+            (target for target in self._targets.values()
+             if target.kind == "windows"
+             and int((target.window or {}).get("hwnd") or 0) == target_hwnd),
+            None,
+        )
 
     def get(self, target_id: str | None) -> ExecutionTarget | None:
         if not target_id:
@@ -253,8 +298,6 @@ class ExecutionTargetRegistry:
 
     def put(self, target: ExecutionTarget) -> ExecutionTarget | None:
         """登记目标，返回同 ID 的旧目标；首个目标自动成为执行目标。"""
-        if target.kind == "windows" and target.id != WINDOW_TARGET_ID:
-            raise ValueError("窗口目标必须使用固定 ID")
         old = self._targets.get(target.id)
         if old is not None and target.launch_draft is None:
             target.launch_draft = old.launch_draft

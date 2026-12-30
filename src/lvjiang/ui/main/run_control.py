@@ -382,7 +382,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
                 self._refresh_execution_targets_ui()
                 self._sync_active_target_compat()
                 self._refresh_run_button()
-                message = tr("窗口已消失或句柄失效，请重新定位")
+                message = tr("窗口已消失或句柄失效，请重新连接")
                 self.statusBar().showMessage(message)
                 self.append_log(
                     tr("[启动失败] {name}：{message}").format(
@@ -1385,13 +1385,13 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             target = self._current_execution_target()
             if target is None:
                 self.append_log(tr("[错误] 请先连接并选择执行目标"))
-                self.statusBar().showMessage(tr("未连接 | 请先定位窗口或连接设备"))
+                self.statusBar().showMessage(tr("未连接 | 请先连接窗口或设备"))
             elif self._backend == "adb":
                 self.append_log(tr("[错误] 请先连接设备"))
                 self.statusBar().showMessage(tr("未连接设备 | 请先扫描并连接设备"))
             else:
-                self.append_log(tr("[错误] 请先定位窗口"))
-                self.statusBar().showMessage(tr("未定位窗口 | 请先扫描窗口并点击定位"))
+                self.append_log(tr("[错误] 请先连接窗口"))
+                self.statusBar().showMessage(tr("未连接窗口 | 请先扫描窗口并点击连接"))
             return
 
         # 连接方式确定之后才谈得上方案支不支持。
@@ -1648,7 +1648,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             self._last_start_denial = "target_unavailable"
             message = tr("当前没有可执行目标")
             self.append_log(f"[错误] {message}")
-            self.statusBar().showMessage(tr("未连接 | 请先定位窗口或连接设备"))
+            self.statusBar().showMessage(tr("未连接 | 请先连接窗口或设备"))
             return
         display_name = self._resolve_hook_display_name(
             hook_wf=hook_wf, label=label, username=username, variables=variables,
@@ -2392,7 +2392,7 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             elif self._backend == "adb":
                 self.append_log(tr("[错误] 请先连接设备"))
             else:
-                self.append_log(tr("[错误] 请先定位窗口"))
+                self.append_log(tr("[错误] 请先连接窗口"))
             return
 
         if not self._begin_automation(

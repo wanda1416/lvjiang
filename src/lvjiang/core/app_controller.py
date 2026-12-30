@@ -25,12 +25,13 @@ _connected_apps_lock = threading.Lock()
 _active_connection_platform = ""
 
 
-def record_connected_window(window: dict) -> None:
-    """记录最近一次窗口模式定位到的真实窗口身份与位置。"""
+def record_connected_window(window: dict, *, target_id: str = "") -> None:
+    """记录最近一次窗口模式连接到的真实窗口身份与位置。"""
     global _observed_window, _active_connection_platform
     _observed_window = dict(window)
+    key = str(target_id or "").strip() or "window"
     with _connected_apps_lock:
-        _connected_apps["window"] = {
+        _connected_apps[key] = {
             "platform": "pc",
             "executable": str(window.get("executable") or ""),
             "window_title": str(window.get("title") or ""),
@@ -42,7 +43,7 @@ def record_connected_window(window: dict) -> None:
             "height": window.get("height"),
         }
         if _active_connection_platform not in _connected_apps:
-            _active_connection_platform = "window"
+            _active_connection_platform = key
 
 
 def record_connected_android(

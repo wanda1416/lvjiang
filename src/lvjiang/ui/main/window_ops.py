@@ -89,12 +89,28 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
         self._apply_locate_lock()
 
     def _apply_locate_lock(self) -> None:
-        """活跃运行中禁止定位/连接；暂停后允许重新定位。"""
+        """活跃运行中禁止重连同一目标；暂停后允许重新连接。"""
         allowed = getattr(self, "_locate_allowed_by_candidate", False)
         busy = False
         if self._candidate_backend == "windows":
-            from .execution_targets import WINDOW_TARGET_ID
-            busy = self._target_is_actively_driving(WINDOW_TARGET_ID)
+            candidate = self.window_combo.currentData()
+            if isinstance(candidate, dict) and candidate.get("hwnd"):
+                existing = self._execution_targets.window_by_hwnd(
+                    int(candidate["hwnd"]))
+                busy = bool(
+                    existing is not None
+                    and self._target_is_actively_driving(existing.id)
+                )
+            else:
+                windows = self._execution_targets.windows()
+                if windows:
+                    busy = all(
+                        self._target_is_actively_driving(t.id)
+                        for t in windows
+                    )
+                else:
+                    from .execution_targets import WINDOW_TARGET_ID
+                    busy = self._target_is_actively_driving(WINDOW_TARGET_ID)
         elif self._candidate_backend == "adb":
             candidate = self.window_combo.currentData()
             if isinstance(candidate, dict):
@@ -106,7 +122,7 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
                 )
         self.btn_locate.setEnabled(allowed and not busy)
         self.btn_locate.setToolTip(
-            tr("该目标正在执行任务，不能重新定位或连接") if busy else "")
+            tr("该目标正在执行任务，不能重新连接") if busy else "")
 
     def _sync_active_target_compat(self) -> None:
         """把当前执行目标投影到既有单目标字段。
@@ -260,9 +276,7 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
                     "设备标识未确认：只能按当前连接地址区分，重启或换用另一种"
                     "连接方式后会被视为新目标"))
             item.setTextAlignment(4, Qt.AlignmentFlag.AlignCenter)
-            item.setToolTip(
-                4, tr("断开定位") if target.kind == "windows"
-                else tr("断开连接"))
+            item.setToolTip(4, tr("断开连接"))
             tree.addTopLevelItem(item)
             if target.id == selected_id:
                 selected_item = item
@@ -442,10 +456,11 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
             marker_action = menu.addAction(tr("红框标定"))
             assert marker_action is not None
             marker_action.setCheckable(True)
-            marker_action.setChecked(self.chk_red_box.isChecked())
+            marker_action.setChecked(
+                bool(target.metadata.get("marker_enabled", False)))
             menu.addSeparator()
             refresh_action = menu.addAction(tr("刷新位置"))
-            disconnect_action = menu.addAction(tr("断开定位"))
+            disconnect_action = menu.addAction(tr("断开连接"))
             assert refresh_action is not None
             assert disconnect_action is not None
             chosen = menu.exec(
@@ -636,12 +651,9 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
     # ─── 后端模式切换 ──────────────────────────────────────
 
     def _apply_backend_ui(self, mode: str):
-        """根据当前候选类型调整连接按钮；不改变执行目标。"""
+        """根据当前候选类型调整连接选项；按钮统一为「连接」。"""
         self._candidate_backend = mode
-        if mode == "adb":
-            self.btn_locate.setText(tr("连接"))
-        else:
-            self.btn_locate.setText(tr("定位"))
+        self.btn_locate.setText(tr("连接"))
         self._refresh_connection_draft_ui(mode)
 
     # ─── 窗口扫描 ──────────────────────────────────────────
@@ -664,7 +676,7 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
 
         if not self._scanned_windows:
             self.append_log(tr("[错误] 未找到可见窗口"))
-            self.statusBar().showMessage(tr("未定位窗口 | 未找到可见窗口"))
+            self.statusBar().showMessage(tr("未连接窗口 | 未找到可见窗口"))
             return
 
         for w in self._scanned_windows:
@@ -689,7 +701,7 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
         else:
             self.append_log(f"[扫描] 找到 {len(self._scanned_windows)} 个窗口，请下拉选择目标窗口")
         self._set_locate_enabled(True)
-        self.statusBar().showMessage(tr("已扫描窗口 | 请下拉选择目标窗口并点击定位"))
+        self.statusBar().showMessage(tr("已扫描窗口 | 请下拉选择目标窗口并点击连接"))
 
     def _on_window_selected(self, index):
         """下拉框选择了某项时，启用定位按钮"""
@@ -697,28 +709,60 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
 
     # ─── 窗口定位 ──────────────────────────────────────────
 
+    def _window_multi_open_block_reason(
+        self, candidate_hwnd: int, *, want_background: bool,
+    ) -> str:
+        """检查多窗口连接的前后台约束：全后台放行，任一方为前台则拦下。"""
+        others = [
+            target for target in self._execution_targets.windows()
+            if int((target.window or {}).get("hwnd") or 0) != int(candidate_hwnd or 0)
+        ]
+        if not others:
+            return ""
+        if not want_background:
+            return tr(
+                "已连接其他窗口；前台模式仅支持单窗口，请先勾选后台输入与后台截图，或先断开已有窗口"
+            )
+        fg = [target for target in others if not target.is_background_window]
+        if fg:
+            return tr(
+                "已连接前台模式窗口（{name}），多窗口需全部使用后台模式"
+            ).format(name=fg[0].display_name)
+        return ""
+
     def _on_locate_window(self):
-        """连接当前候选；窗口单例替换，Android 按 serial 累加。"""
+        """连接当前候选；全后台窗口支持多开累加，前台模式仅允许单窗口，Android 按 serial 累加。"""
         if self._candidate_backend == "adb":
             self._on_connect_device()
-            return
-        from .execution_targets import WINDOW_TARGET_ID
-        if self._target_is_actively_driving(WINDOW_TARGET_ID):
-            self.append_log(
-                tr("[提示] 窗口目标正在执行任务，不能重新定位"))
             return
         w = self.window_combo.currentData()
         if not w:
             return
+        hwnd = int(w.get("hwnd") or 0)
+        existing = self._execution_targets.window_by_hwnd(hwnd)
+        if existing is not None and self._target_is_actively_driving(existing.id):
+            self.append_log(
+                tr("[提示] 该窗口目标正在执行任务，不能重新连接"))
+            return
+        draft = getattr(self, "_window_connection_draft", None)
+        want_bg = bool(
+            draft is not None
+            and getattr(draft, "background_input", False)
+            and getattr(draft, "background_capture", False)
+        )
+        block_reason = self._window_multi_open_block_reason(
+            hwnd, want_background=want_bg,
+        )
+        if block_reason:
+            self.statusBar().showMessage(block_reason)
+            self.append_log(tr("[连接受限] {message}").format(message=block_reason))
+            return
         if not self._refresh_window_rect(w):
             message = tr("所选窗口已消失，请重新扫描窗口")
             self.statusBar().showMessage(message)
-            self.append_log(tr("[定位失败] {message}").format(
+            self.append_log(tr("[连接失败] {message}").format(
                 message=message))
             return
-        from ...core.app_controller import record_connected_window
-        from .execution_targets import WINDOW_TARGET_ID
-        record_connected_window(w)
 
         ratio = self._get_window_dpi_ratio(w["hwnd"])
         logger.info(
@@ -726,34 +770,48 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
             f" DPI={ratio}"
         )
 
+        target = self._build_window_execution_target(w)
+        other_windows = [
+            t for t in self._execution_targets.windows() if t.id != target.id
+        ]
+        if other_windows and not target.is_background_window:
+            self._dispose_execution_target(target)
+            message = tr("后台截图附着失败，多窗口模式下不允许回退为前台截图")
+            self.statusBar().showMessage(message)
+            self.append_log(tr("[连接失败] {message}").format(message=message))
+            return
+
+        from ...core.app_controller import record_connected_window
+        record_connected_window(w, target_id=target.id)
+
         self.append_log(
-            f"[定位成功] {w['title']}  "
+            f"[连接成功] {w['title']}  "
             f"({w['width']}x{w['height']} @ {w['left']},{w['top']})"
             + (f" DPI={ratio:.1f}x" if ratio != 1.0 else "")
         )
         self._red_box_flash_timer.stop()
         self._overlay.show_border(w['left'], w['top'], w['width'], w['height'])
         self._overlay.set_color("red")
+        self._overlay_target_id = target.id
         if not self.chk_red_box.isChecked():
             self._red_box_flash_timer.start(1000)
-        target = self._build_window_execution_target(w)
         old = self._execution_targets.put(target)
         if old is not None:
             self._dispose_execution_target(old)
         manager = self._run_manager if hasattr(self, "_run_manager") else None
         if manager is not None:
-            self._rebind_run_window(manager.run_for_target(WINDOW_TARGET_ID), w)
+            self._rebind_run_window(manager.run_for_target(target.id), w)
         self._activate_connected_target(target, old)
         self._refresh_execution_targets_ui()
         self._refresh_active_target_ui()
         self._refresh_run_button()
-        if (self._execution_targets.active_target_id == WINDOW_TARGET_ID
+        if (self._execution_targets.active_target_id == target.id
                 and self._preview_enabled):
             self._capture_preview()
 
     def _build_window_execution_target(self, w: dict):
-        """为已定位窗口建立独占截图/输入资源。"""
-        # 窗口目标有自己的截图和输入实例；连接它不触碰当前 Android 目标。
+        """为已连接窗口建立独占截图/输入资源。"""
+        # 每个窗口目标有自己的截图和输入实例；连接它不触碰其他窗口或 Android 目标。
         from ...core.desktop import (
             DesktopCapture,
             PostMessageInput,
@@ -761,10 +819,12 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
             WgcCapture,
         )
         from .execution_targets import (
-            WINDOW_TARGET_ID,
             ExecutionTarget,
+            window_target_id,
             window_target_label,
         )
+        existing = self._execution_targets.window_by_hwnd(int(w.get("hwnd") or 0))
+        tid = existing.id if existing is not None else window_target_id(w)
         want_bg_capture = (
             self._window_connection_draft.background_input
             and self._window_connection_draft.background_capture)
@@ -790,7 +850,7 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
                 target_hwnd=w["hwnd"],
             )
         return ExecutionTarget(
-            id=WINDOW_TARGET_ID,
+            id=tid,
             kind="windows",
             display_name=window_target_label(w),
             capture=capture,
@@ -824,8 +884,13 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
         复选框当前全程 setVisible(False)（唯一入口是目标列表的右键菜单），
         这里保持与右键菜单同源，是为了将来放开它时不必再想一遍。
         """
-        from .execution_targets import WINDOW_TARGET_ID
-        self._set_window_target_marker(WINDOW_TARGET_ID, bool(state))
+        active = self._execution_targets.active()
+        target = (
+            active if (active is not None and active.kind == "windows")
+            else (self._execution_targets.windows()[0] if self._execution_targets.windows() else None)
+        )
+        if target is not None:
+            self._set_window_target_marker(target.id, bool(state))
 
     def _on_bg_mode_changed(self, state):
         """修改下一次窗口定位使用的输入方式。"""
@@ -980,7 +1045,7 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
                 return img, None
             return None, tr("截图失败")
         if not self._target_window:
-            return None, tr("请先在主窗口定位窗口")
+            return None, tr("请先在主窗口连接窗口")
         try:
             capture = self._rebuild_desktop_capture()
             img = capture.capture() if capture is not None else None
@@ -1296,9 +1361,10 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
         removed = self._execution_targets.remove(target.id)
         if removed is not None:
             self._dispose_execution_target(removed)
-        if target.kind == "windows":
+        if target.kind == "windows" and getattr(self, "_overlay_target_id", None) in (None, target.id):
             self._red_box_flash_timer.stop()
             self._overlay.hide_border()
+            self._overlay_target_id = None
         from ...core.app_controller import remove_connected_target
         remove_connected_target(target.id)
         self._refresh_execution_targets_ui()
@@ -1330,18 +1396,20 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
             "left", "top", "width", "height"))
         if not self._refresh_window_rect(window):
             target.status = "offline"
-            self._red_box_flash_timer.stop()
-            self._overlay.hide_border()
+            if getattr(self, "_overlay_target_id", None) in (None, target.id):
+                self._red_box_flash_timer.stop()
+                self._overlay.hide_border()
+                self._overlay_target_id = None
             from ...core.app_controller import remove_connected_target
             remove_connected_target(target.id)
             self._refresh_execution_targets_ui()
             if self._execution_targets.active_target_id == target.id:
                 self._sync_active_target_compat()
                 self._refresh_run_button()
-            message = tr("窗口已消失或句柄失效，请重新定位")
+            message = tr("窗口已消失或句柄失效，请重新连接")
             self.statusBar().showMessage(message)
             self.append_log(
-                tr("[定位失效] {name}：{message}").format(
+                tr("[连接失效] {name}：{message}").format(
                     name=target.display_name, message=message))
             return
         target.status = "connected"
@@ -1355,7 +1423,7 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
                 target.height,
             )
         marker_ok = True
-        if self.chk_red_box.isChecked():
+        if bool(target.metadata.get("marker_enabled", False)):
             marker_ok = self._overlay.show_border(
                 int(window.get("left") or 0),
                 int(window.get("top") or 0),
@@ -1365,7 +1433,7 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
         if target.handle is not None:
             target.handle.update_window(window)
         from ...core.app_controller import record_connected_window
-        record_connected_window(window)
+        record_connected_window(window, target_id=target.id)
         if self._execution_targets.active_target_id == target.id:
             self._sync_active_target_compat()
             if self._preview_enabled:
@@ -1379,7 +1447,7 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
             tr("已刷新窗口位置") if marker_ok
             else tr("窗口位置已刷新，但红框移动失败"))
         self.append_log(
-            tr("[定位刷新] {name} · {old} → {new} · {details}").format(
+            tr("[连接刷新] {name} · {old} → {new} · {details}").format(
                 name=target.display_name, old=old_rect, new=new_rect,
                 details=self._target_details(target)))
 
@@ -1391,6 +1459,9 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
             return
         if self._target_is_actively_driving(target.id):
             self.append_log(tr("[提示] 该目标正在执行任务，不能切换输入方式"))
+            return
+        if not enabled and len(self._execution_targets.windows()) > 1:
+            self.append_log(tr("[提示] 当前已连接多个窗口，不能切回前台模式；请先断开其他窗口"))
             return
         if not enabled:
             from ...core.desktop import WgcCapture
@@ -1424,10 +1495,14 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
 
     def _set_window_target_marker(
             self, target_id: str, enabled: bool) -> None:
-        """控制唯一窗口目标的持续红框，不改变执行目标。"""
+        """控制指定窗口目标的持续红框，不改变执行目标。"""
         target = self._execution_targets.get(target_id)
         if target is None or target.kind != "windows" or target.window is None:
             return
+        for win_target in self._execution_targets.windows():
+            win_target.metadata["marker_enabled"] = (
+                enabled and win_target.id == target_id
+            )
         self.chk_red_box.blockSignals(True)
         self.chk_red_box.setChecked(enabled)
         self.chk_red_box.blockSignals(False)
@@ -1438,8 +1513,10 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
                 window["left"], window["top"],
                 window["width"], window["height"])
             self._overlay.set_color("red")
+            self._overlay_target_id = target_id
         else:
             self._overlay.hide_border()
+            self._overlay_target_id = None
 
     def _set_window_target_background_capture(
             self, target_id: str, enabled: bool) -> None:
@@ -1449,6 +1526,9 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
             return
         if self._target_is_actively_driving(target.id):
             self.append_log(tr("[提示] 该目标正在执行任务，不能切换截图方式"))
+            return
+        if not enabled and len(self._execution_targets.windows()) > 1:
+            self.append_log(tr("[提示] 当前已连接多个窗口，不能切回前台模式；请先断开其他窗口"))
             return
         if enabled and not bool(
                 getattr(target.input_ctrl, "background_mode", False)):

@@ -27,6 +27,7 @@ cli:
   注册并加载插件：NAME（内置或 plugins/）或 NAME@PATH（任意目录）；可多次使用: 註冊並載入外掛：NAME（內建或 plugins/）或 NAME@PATH（任意目錄）；可多次使用
   通用视觉 RPA 引擎（支持插件扩展）: 通用視覺 RPA 引擎（支援外掛擴充套件）
   额外加载内置插件与 plugins/ 默认目录中的全部插件，无需逐个 -reg: 額外載入內建外掛與 plugins/ 預設目錄中的全部外掛，無需逐個 -reg
+  "从清单文件逐行读取额外外置插件或插件父目录（供 dev 模式使用）": "從清單檔案逐行讀取額外外置外掛或外掛父目錄（供 dev 模式使用）"
 common:
   基于 PyQt6 · RapidOCR · OpenCV: 基於 PyQt6 · RapidOCR · OpenCV
   画面异常: 畫面異常

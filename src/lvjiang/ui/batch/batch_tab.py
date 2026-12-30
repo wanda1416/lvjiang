@@ -834,7 +834,7 @@ class BatchTab(_BatchExecutionMixin, QWidget):
     def _script_name_map(self) -> dict[str, str]:
         from ...workflows.discovery import script_display_name
 
-        configs = getattr(self, "_script_configs_by_id", None) or {}
+        configs = self._script_configs_by_id or {}
         return {sid: script_display_name(cfg) for sid, cfg in configs.items()}
 
     def _refresh_entry_list(self):

@@ -82,8 +82,8 @@ Action performed on PC or phone
 | Anonymous telemetry | `src/lvjiang/core/telemetry/` | Anonymous tuning data collection, field allow-list validation and transport |
 | i18n | `src/lvjiang/i18n/`, `config/i18n/` | Runtime `tr()` translation, 12 language tables and Qt standard-dialog translations |
 | UI | `src/lvjiang/ui/` | PyQt6 main window, scene editor, recognition test, script workbench, batch, mobile device, account dialogs and run control |
-| Plugins | `src/lvjiang/apps/<name>/` | Game/scenario plugins (recognizers, workflows, UI tabs) |
-| Where Winds Meet plugin | `src/lvjiang/apps/yysls/` | Gear management, scoring, tuning, material recognition, graduation rate, loadouts, smart tuning and its UI (config/ + core/ + workflows/ + sync/ + ui/) |
+| Plugins | `src/lvjiang/apps/<name>/`, `plugins/` | Built-in core plugins (`mobile_device`, `script_editor`, `task_history`) and external/submodule plugins |
+| Where Winds Meet plugins | `plugins/yysls-plugins/` | Public submodule: `yysls`, `yysls_tuning`, `yysls_story`, `yysls_linger`, `yysls_chess`, `yysls_gomoku`, `yysls_quiz` |
 | On-device | `src/lvjiang/runtime/ondevice/`, `android/` | Android standalone runtime: accessibility capture/gesture bridge, device-side rapidocr adapter, Kotlin host project |
 
 See the [architecture docs](docs/30-design/01-architecture/README.md) and the [DSL grammar reference](docs/40-reference/02-dsl/README.md) for more detail. (Both are in Chinese.)

@@ -38,7 +38,7 @@
 三份不是替代关系：
 
 - **A 和 B 是同一个 schema**（`yysls.tuning_session`，定义见
-  [`schemas.py`](../../../../src/lvjiang/apps/yysls_tuning/runtime/assembly/telemetry_schemas.py)）：
+  [`schemas.py`](../../../../plugins/yysls-plugins/yysls_tuning/runtime/assembly/telemetry_schemas.py)）：
   **一条 = 一件装备从进调律页面到离开**，带初始词条、逐轮产出序列、
   结束原因与最终评级。A 只是 B 的一小片，适合先把脚本跑通、确认输出长
   什么样，再去动生产数据。
@@ -209,7 +209,7 @@ CI 内一致说明槽位不影响词条池。
 local 层覆盖过这个文件时，分母就不是同一把尺子了。
 
 `game_config_customized` 这个字段**就是为了让下游筛掉这部分样本而存在的**
-（见 [`vocab.py`](../../../../src/lvjiang/apps/yysls_tuning/core/tuning_rules/telemetry_vocab.py) 的
+（见 [`vocab.py`](../../../../plugins/yysls-plugins/yysls_tuning/core/tuning_rules/telemetry_vocab.py) 的
 `game_config_customized()`）。脚本在第 2 节排除、第 1 节保留——词条**名**不受
 cap 影响。
 

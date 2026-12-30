@@ -28,10 +28,18 @@ from pathlib import Path
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO_ROOT / "src"))
 
+from lvjiang.runtime.plugins import _mount_app  # noqa: E402
+
+for _plug in ("yysls", "yysls_tuning"):
+    _plug_dir = _REPO_ROOT / "plugins" / "yysls-plugins" / _plug
+    if _plug_dir.is_dir():
+        _mount_app(_plug, _plug_dir)
+
 from lvjiang.apps.yysls.core.config import get_game_config  # noqa: E402
 from lvjiang.apps.yysls_tuning.core.tuning_rules import (  # noqa: E402
     telemetry_vocab as vocab,
 )
+
 from lvjiang.core.json_files import formatted_json_bytes  # noqa: E402
 
 _OUT_PATH = _REPO_ROOT / "ops/stats-client/vocab/telemetry_vocab.json"

@@ -122,8 +122,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if not args.source.is_dir():
-        print(f"[preinstall] 源目录不存在，跳过: {args.source}")
-        return 0
+        print(f"[preinstall] 错误：插件源目录不存在: {args.source}（请确认已拉取 git submodule）", file=sys.stderr)
+        return 1
 
     include = tuple(p.strip() for p in args.include.split(",") if p.strip())
     records = preinstall(
@@ -135,8 +135,14 @@ def main(argv: list[str] | None = None) -> int:
         include=include,
     )
     if not records:
-        print(f"[preinstall] 未在 {args.source} 中找到可预置插件，跳过")
-        return 0
+        print(f"[preinstall] 错误：未在 {args.source} 中找到可预置插件（请确认 submodule 已初始化）", file=sys.stderr)
+        return 1
+    if include:
+        installed_ids = {rec.id for rec in records}
+        missing = [pid for pid in include if pid not in installed_ids]
+        if missing:
+            print(f"[preinstall] 错误：缺少预期预置插件: {', '.join(missing)}", file=sys.stderr)
+            return 1
     for rec in records:
         print(f"[preinstall] {rec.id} {rec.version} -> {rec.directory}")
     return 0

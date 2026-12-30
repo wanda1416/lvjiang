@@ -94,10 +94,9 @@ PC 端或手机端执行操作
 | 匿名统计 | `src/lvjiang/core/telemetry/` | 匿名调律数据收集、字段白名单校验与传输 |
 | 国际化 | `src/lvjiang/i18n/`、`config/i18n/` | `tr()` 运行时翻译、12 种语言表与 Qt 标准对话框翻译装载 |
 | 界面 | `src/lvjiang/ui/` | PyQt6 通用主窗口、场景编辑器、识别测试、脚本工作台、批量、移动设备、账户与运行控制 |
-| 插件宿主 | `src/lvjiang/runtime/plugins/` | `plugin.toml` 清单解析、版本与能力门禁（`0.16.2` 基线 / `0.16.3` 预览）、三阶段装配容器 `PluginHost` 与第三方 Git 源 |
-| 插件 | `src/lvjiang/apps/<name>/`、`plugins/<name>/` | 内置与外置插件（按 `plugin.toml` 挂载识别器、工作流、配置策略、变更钩子与 UI Tab/菜单） |
-| 燕云插件 | `src/lvjiang/apps/yysls/` | 装备管理、评分、调律、材料识别、毕业率、出装搭配、智能调律、专属 UI（config/ + core/ + workflows/ + sync/ + ui/） |
-| 燕云剧情插件 | `src/lvjiang/apps/yysls_story/` | 剧情选项文案库匹配、`story_*` 内置函数与文案编辑对话框（依赖 yysls，入口在「燕云」菜单） |
+| 插件宿主 | `src/lvjiang/runtime/plugins/` | `plugin.toml` 清单解析、版本与能力门禁、三阶段装配容器 `PluginHost`、预置种子（`data/plugins_seed`）与第三方 Git 源 |
+| 插件 | `src/lvjiang/apps/<name>/`、`plugins/` | 内置通用插件（`mobile_device` / `script_editor` / `task_history`）与外置/子模块插件（`plugins/yysls-plugins/`、`plugins/installed/`） |
+| 燕云插件集 | `plugins/yysls-plugins/` | 公开子模块：`yysls`、`yysls_tuning`、`yysls_story`、`yysls_linger`、`yysls_chess`、`yysls_gomoku`、`yysls_quiz` |
 | 设备端 | `src/lvjiang/runtime/ondevice/`、`android/` | 安卓独立执行端：无障碍截图/手势桥接、rapidocr 设备端适配、Kotlin 宿主工程 |
 
 更多细节见 [插件中心](docs/90-plugins/README.md)、[架构文档](docs/30-design/01-architecture/README.md) 与 [DSL 语法文档](docs/40-reference/02-dsl/README.md)。

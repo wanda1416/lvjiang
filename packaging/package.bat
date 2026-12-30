@@ -41,10 +41,8 @@ rem degrades the language picker to Chinese only (0.15.11 shipped without it).
 xcopy /e /i /y config\i18n dist\lvjiang\config\i18n >nul
 if errorlevel 1 exit /b 1
 rem Pre-install official public Yysls plugins from submodule as hot-updatable managed seeds
-if exist plugins\yysls-plugins (
-    uv run python packaging\preinstall_plugins.py --source plugins\yysls-plugins --output dist\lvjiang\data\plugins_seed --git-url https://github.com/wanda1416/yysls-plugins.git --include yysls,yysls_tuning,yysls_story,yysls_linger
-    if errorlevel 1 exit /b 1
-)
+uv run python packaging\preinstall_plugins.py --source plugins\yysls-plugins --output dist\lvjiang\data\plugins_seed --git-url https://github.com/wanda1416/yysls-plugins.git --include yysls,yysls_tuning,yysls_story,yysls_linger
+if errorlevel 1 exit /b 1
 rem External plugins ship as one zip per plugin inside plugins\: the host expands
 rem <name>.zip into the neighboring <name>\ on load. A public build has no
 rem plugins\ checkout, so the released package carries built-in plugins only.

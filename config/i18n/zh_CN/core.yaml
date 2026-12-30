@@ -27,6 +27,7 @@ cli:
   "注册并加载插件：NAME（内置或 plugins/）或 NAME@PATH（任意目录）；可多次使用": "注册并加载插件：NAME（内置或 plugins/）或 NAME@PATH（任意目录）；可多次使用"
   "通用视觉 RPA 引擎（支持插件扩展）": "通用视觉 RPA 引擎（支持插件扩展）"
   "额外加载内置插件与 plugins/ 默认目录中的全部插件，无需逐个 -reg": "额外加载内置插件与 plugins/ 默认目录中的全部插件，无需逐个 -reg"
+  "从清单文件逐行读取额外外置插件或插件父目录（供 dev 模式使用）": "从清单文件逐行读取额外外置插件或插件父目录（供 dev 模式使用）"
 common:
   "基于 PyQt6 · RapidOCR · OpenCV": "基于 PyQt6 · RapidOCR · OpenCV"
   "画面异常": "画面异常"

@@ -15,6 +15,8 @@ jobs:
       PYTHONIOENCODING: utf-8  # runner 默认 GBK 代码页，避免中文日志 UnicodeEncodeError
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - uses: actions/setup-python@v5
         with:
@@ -24,13 +26,13 @@ jobs:
       - name: Install dependencies
         run: pip install -e .[dev]
 
-      # ruff 覆盖源码、测试、辅助脚本；若检出了 plugins/mcp_server 则一并检查。
+      # ruff 覆盖源码、测试、辅助脚本与公开 submodule 插件；若检出了私有插件仓则一并检查。
       - name: Lint (ruff)
         shell: pwsh
         run: |
           $targets = @("src", "tests", "scripts")
-          if (Test-Path "plugins/mcp_server") { $targets += "plugins/mcp_server" }
-          if (Test-Path "plugins/tests/mcp_server") { $targets += "plugins/tests/mcp_server" }
+          if (Test-Path "plugins/yysls-plugins") { $targets += "plugins/yysls-plugins" }
+          if (Test-Path "plugins/lvjiang-plugins") { $targets += "plugins/lvjiang-plugins" }
           python -m ruff check @targets
 
       # mypy 覆盖 src；Mixin 架构的全局错误码豁免见 pyproject.toml。
@@ -45,8 +47,8 @@ jobs:
         run: |
           python scripts/ci/docs_check.py
           python scripts/ci/docs_index.py --check
-          if (Test-Path "plugins/mcp_server/build_bundle.py") {
-            python plugins/mcp_server/build_bundle.py --output "${{ runner.temp }}/lvjiang-docs-check"
+          if (Test-Path "plugins/lvjiang-plugins/mcp_server/build_bundle.py") {
+            python plugins/lvjiang-plugins/mcp_server/build_bundle.py --output "${{ runner.temp }}/lvjiang-docs-check"
             python scripts/ci/docs_check.py --bundle "${{ runner.temp }}/lvjiang-docs-check"
           }
 
@@ -72,7 +74,8 @@ jobs:
         shell: pwsh
         run: |
           $testPaths = @("tests")
-          if (Test-Path "plugins/tests") { $testPaths += "plugins/tests" }
+          if (Test-Path "plugins/yysls-plugins/tests") { $testPaths += "plugins/yysls-plugins/tests" }
+          if (Test-Path "plugins/lvjiang-plugins/tests") { $testPaths += "plugins/lvjiang-plugins/tests" }
           python -m pytest @testPaths -n auto --durations=20 --junitxml=pytest-results.xml
 
       - name: Annotate test failures
@@ -106,6 +109,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - uses: actions/setup-java@v4
         with:

@@ -14,7 +14,7 @@
 
 import sys
 from collections.abc import Callable
-from typing import TypeVar, cast
+from typing import Any, TypeVar, cast
 
 from loguru import logger
 from PyQt6 import sip
@@ -45,6 +45,9 @@ class MenuOpsMixin(_MainWindowMixinBase):
     """菜单栏与对话框入口混入类"""
 
     _account_status_button: QPushButton | None = None
+    _defer_menu_corner: bool = False
+    _help_menu: Any = None
+    _user_config: Any = None
 
     def _show_modeless_tool(
         self,
@@ -288,7 +291,7 @@ class MenuOpsMixin(_MainWindowMixinBase):
 
         # ── 右上角：用户反馈回复气泡 + 管理员待确认反馈气泡 + 账号状态胶囊 + 主题切换（固定在菜单栏最右侧）──
         # 角标控件会触发首次字体与 QSS 初始化，耗时不稳定；窗口先显示，再补这一行。
-        if getattr(self, "_defer_menu_corner", False):
+        if self._defer_menu_corner:
             QTimer.singleShot(0, lambda: self._build_menubar_corner(menubar))
         else:
             self._build_menubar_corner(menubar)
@@ -947,7 +950,7 @@ class MenuOpsMixin(_MainWindowMixinBase):
     def _finish_plugin_menus(self, menubar) -> None:
         """插件菜单全部到位后恢复顺序并应用快捷键。"""
         # 插件菜单是晚到的，先统一挪回「帮助」之前，保持菜单顺序稳定。
-        help_menu = getattr(self, "_help_menu", None)
+        help_menu = self._help_menu
         if help_menu is not None and not sip.isdeleted(help_menu):
             help_action = help_menu.menuAction()
             actions = list(menubar.actions())
@@ -960,7 +963,7 @@ class MenuOpsMixin(_MainWindowMixinBase):
         # 插件 menu_builders 可能通过 register_menu_action 登记快捷键条目，
         # 统一在插件菜单构建完成后一次性应用用户覆盖与默认快捷键。
         self._apply_menu_shortcuts(
-            getattr(getattr(self, "_user_config", None), "menu_shortcuts", {}) or {})
+            getattr(self._user_config, "menu_shortcuts", {}) or {})
 
     def _apply_menu_shortcuts(self, overrides: dict[str, str]) -> None:
         """把键位写到已登记的菜单动作上；保存后即时生效，无需重启。"""

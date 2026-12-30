@@ -21,6 +21,8 @@ jobs:
       PYTHONIOENCODING: utf-8  # runner 默认 GBK 代码页，避免中文日志 UnicodeEncodeError
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - uses: actions/setup-python@v5
         with:
@@ -35,7 +37,7 @@ jobs:
         # 覆盖率让整套测试贵 2.36 倍，正常也要二十分钟量级；闸门只拦挂死。
         timeout-minutes: 60
         run: >-
-          python -m pytest tests
+          python -m pytest tests plugins/yysls-plugins/tests
           -n auto
           --cov=lvjiang
           --cov-branch

@@ -26,6 +26,7 @@ cli:
   注册并加载插件：NAME（内置或 plugins/）或 NAME@PATH（任意目录）；可多次使用: '플러그인 등록 및 로드: NAME(내장 또는 plugins/) 또는 NAME@PATH(임의 디렉터리), 여러 번 지정 가능'
   通用视觉 RPA 引擎（支持插件扩展）: 범용 비전 RPA 엔진 (플러그인 확장 지원)
   额外加载内置插件与 plugins/ 默认目录中的全部插件，无需逐个 -reg: 개별 -reg 지정 없이 내장 플러그인과 plugins/ 기본 디렉터리의 모든 플러그인을 추가로 로드
+  "从清单文件逐行读取额外外置插件或插件父目录（供 dev 模式使用）": "매니페스트 파일에서 추가 외부 플러그인 경로 또는 상위 디렉터리를 한 줄씩 읽기(dev 모드용)"
 common:
   基于 PyQt6 · RapidOCR · OpenCV: PyQt6 · RapidOCR · OpenCV 기반
   画面异常: 화면 오류

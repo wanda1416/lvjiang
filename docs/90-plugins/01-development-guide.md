@@ -2,21 +2,23 @@
 
 ## 架构概述
 
-律匠采用「通用引擎 + 插件」的单包架构，统一以宿主 **`0.16.2`**（`plugin_api = 2`）作为基线版本，当前开发预览版为 **`0.16.3`**：
+律匠采用「通用引擎 + 插件」的架构，统一以宿主 **`0.16.2`**（`plugin_api = 2`）作为基线版本，当前版本为 **`0.16.5`**：
 
 - `src/lvjiang/`：通用视觉 RPA 引擎（截图、OCR、输入、场景、DSL 引擎、通用 GUI、`runtime/plugins/` 宿主容器）
-- `src/lvjiang/apps/<name>/`：内置插件，随主包分发
-- `plugins/<name>/`、`plugins/<name>.zip` 或 `plugins/installed/<name>/`：外置插件默认目录与受管安装槽位（含插件中心与第三方 Git 仓库安装，公开仓库不含）
+- `src/lvjiang/apps/<name>/`：内置通用插件（`mobile_device`、`script_editor`、`task_history`），随主包分发
+- `plugins/yysls-plugins/`：公开业务插件子模块（桌面发行包以 `data/plugins_seed/` 预置并在首次启动时种子化到 `plugins/installed/`，支持插件中心热更新；Android 构建期按 `build.gradle.kts` 暂存 `yysls` / `yysls_tuning` / `yysls_story`）
+- `plugins/<name>/`、`plugins/<name>.zip`、`plugins/installed/<name>/` 或 `--plugins-file`（如 `.plugins`）：外置插件目录、受管安装槽位与开发挂载清单
 - `config/`、`data/`：全局共享，所有插件共用
 
 启动方式：
 
 ```bash
-python -m lvjiang                      # 纯通用（场景编辑 + 识别测试）
-python -m lvjiang -reg yysls           # 通用 + 内置燕云插件
-python -m lvjiang -reg foo -reg bar    # 多插件同时加载
-python -m lvjiang -reg foo@../foo      # NAME@PATH：加载任意目录的外置插件
-python -m lvjiang --all-plugins        # 内置插件 + plugins/ 默认目录全部插件
+python -m lvjiang                              # 纯通用（场景编辑 + 识别测试）
+python -m lvjiang -reg yysls                   # 通用 + 燕云插件（来自受管存储或外置目录）
+python -m lvjiang -reg foo -reg bar            # 多插件同时加载
+python -m lvjiang -reg foo@../foo              # NAME@PATH：加载任意目录或 .zip 外置插件
+python -m lvjiang --plugins-file .plugins      # 从清单文件逐行加载额外外置插件/父目录
+python -m lvjiang --all-plugins                # 内置插件 + plugins/ 默认目录与受管存储全部插件
 ```
 
 ## 声明方式与版本基线

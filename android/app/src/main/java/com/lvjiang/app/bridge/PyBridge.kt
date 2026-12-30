@@ -22,9 +22,8 @@ import java.io.File
 object PyBridge {
 
     private const val TAG = "PyBridge"
-    // 顺序即加载顺序：yysls_tuning 声明依赖 yysls，必须排在其后；
-    // yysls_linger / yysls_story 仅桌面端有效，不随 APK 加载。
-    private const val CONFIGURED_APPS = "task_history,yysls,yysls_tuning"
+    // 与 build.gradle.kts 中的 androidSubmoduleApps 保持单一真源，避免两处清单漂移。
+    private val CONFIGURED_APPS: String = BuildConfig.CONFIGURED_APPS
     private const val MODULE = "lvjiang.runtime.ondevice.task_runner"
     private const val SETTINGS_MODULE = "lvjiang.runtime.ondevice.task_settings"
     private const val USER_SETTINGS_MODULE = "lvjiang.runtime.ondevice.user_settings"

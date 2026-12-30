@@ -45,9 +45,16 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
+from lvjiang.runtime.plugins import _mount_app  # noqa: E402
+
+_yysls_dir = ROOT / "plugins" / "yysls-plugins" / "yysls"
+if _yysls_dir.is_dir():
+    _mount_app("yysls", _yysls_dir)
+
 from lvjiang.apps.yysls.core.graduation.excel_formula import (  # noqa: E402
     FormulaModel,
 )
+
 from lvjiang.core.config import dump_yaml  # noqa: E402
 
 SITE_ENV = "LVJIANG_REFERENCE_SITE"

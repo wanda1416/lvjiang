@@ -259,7 +259,11 @@ def _bootstrap(
     from lvjiang.runtime.plugins.store import seed_managed_plugins
 
     # 发行包首次启动或升级时将只读 data/plugins_seed 按需种子化到可写 plugins/ 受管存储。
-    seed_managed_plugins()
+    # 启动期种子化失败只记日志不中断主程序启动（如只读目录、磁盘满或并发冲突）。
+    try:
+        seed_managed_plugins()
+    except Exception:  # noqa: BLE001
+        logger.exception("[plugin] 预置插件种子初始化失败，跳过并继续启动")
 
     # -reg 保持出现顺序；--plugins-file 优先于默认扫描；--all-plugins 追加内置与默认目录。
     explicit_specs = tuple(getattr(args, "apps", None) or ())

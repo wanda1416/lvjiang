@@ -492,9 +492,9 @@ verify: equip_tune_detail.tune_btn contains 词库预览
 - 公共导航：[navigation.wf](../../../config/system/workflows/subcall/navigation.wf)（仅源码检出）
 - 页面检测：[page_detection.wf](../../../config/system/workflows/subcall/page_detection.wf)（仅源码检出）
 - 通用确认：[page_action.wf](../../../config/system/workflows/subcall/page_action.wf)（仅源码检出）
-- 自动调律编排：[auto_tuning.py](../../../src/lvjiang/apps/yysls_tuning/workflows/implementations/auto_tuning.py)（仅源码检出）
-- 平台路径策略：[route_strategy.py](../../../src/lvjiang/apps/yysls_tuning/workflows/implementations/tuning/route_strategy.py)（仅源码检出）
-- 单轮执行：[executor.py](../../../src/lvjiang/apps/yysls_tuning/workflows/implementations/tuning/executor.py)（仅源码检出）
-- 重置处理：[resetter.py](../../../src/lvjiang/apps/yysls_tuning/workflows/implementations/tuning/resetter.py)（仅源码检出）
-- 回收处理：[recycler.py](../../../src/lvjiang/apps/yysls_tuning/workflows/implementations/tuning/recycler.py)（仅源码检出）
+- 自动调律编排：[auto_tuning.py](../../../plugins/yysls-plugins/yysls_tuning/workflows/implementations/auto_tuning.py)（仅源码检出）
+- 平台路径策略：[route_strategy.py](../../../plugins/yysls-plugins/yysls_tuning/workflows/implementations/tuning/route_strategy.py)（仅源码检出）
+- 单轮执行：[executor.py](../../../plugins/yysls-plugins/yysls_tuning/workflows/implementations/tuning/executor.py)（仅源码检出）
+- 重置处理：[resetter.py](../../../plugins/yysls-plugins/yysls_tuning/workflows/implementations/tuning/resetter.py)（仅源码检出）
+- 回收处理：[recycler.py](../../../plugins/yysls-plugins/yysls_tuning/workflows/implementations/tuning/recycler.py)（仅源码检出）
 - 自动调律完整需求：[01-auto-tuning.md](../../30-design/02-decisions/06-tuning/01-auto-tuning.md)

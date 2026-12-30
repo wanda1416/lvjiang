@@ -68,6 +68,8 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
 
     # 流式截图态的类级兜底：连接成功前被读也有明确默认值
     _scrcpy_streaming = False
+    _window_connection_draft: Any = None
+    _overlay_target_id: str | None = None
 
     if TYPE_CHECKING:
         def _refresh_current_progress_ui(self) -> None: ...
@@ -744,7 +746,7 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
             self.append_log(
                 tr("[提示] 该窗口目标正在执行任务，不能重新连接"))
             return
-        draft = getattr(self, "_window_connection_draft", None)
+        draft = self._window_connection_draft
         want_bg = bool(
             draft is not None
             and getattr(draft, "background_input", False)
@@ -1361,7 +1363,7 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
         removed = self._execution_targets.remove(target.id)
         if removed is not None:
             self._dispose_execution_target(removed)
-        if target.kind == "windows" and getattr(self, "_overlay_target_id", None) in (None, target.id):
+        if target.kind == "windows" and self._overlay_target_id in (None, target.id):
             self._red_box_flash_timer.stop()
             self._overlay.hide_border()
             self._overlay_target_id = None
@@ -1396,7 +1398,7 @@ class WindowOpsMixin(_AdbDeviceOpsMixin):
             "left", "top", "width", "height"))
         if not self._refresh_window_rect(window):
             target.status = "offline"
-            if getattr(self, "_overlay_target_id", None) in (None, target.id):
+            if self._overlay_target_id in (None, target.id):
                 self._red_box_flash_timer.stop()
                 self._overlay.hide_border()
                 self._overlay_target_id = None

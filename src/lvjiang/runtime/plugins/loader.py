@@ -325,8 +325,13 @@ def _ensure_mounted(item: PluginPlanItem) -> None:
     mounted_dir: Path | None = None
     mount_target: Path | None = None
     if path is not None:
-        mounted_dir = path if path.is_absolute() else Path.cwd() / path
-        mount_target = path
+        resolved = path if path.is_absolute() else Path.cwd() / path
+        if resolved.is_file() and resolved.suffix.lower() == ".zip":
+            mounted_dir = materialize(name, resolved, root=resolved.parent)
+            mount_target = mounted_dir
+        else:
+            mounted_dir = resolved
+            mount_target = path
     elif item.manifest.source == "managed":
         managed_dir = item.manifest.root_path or active_managed_plugin_dir(
             name, root=_DEFAULT_PLUGINS_ROOT

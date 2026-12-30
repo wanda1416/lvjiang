@@ -681,6 +681,11 @@ def discover_all_manifests(spec: str) -> tuple[PluginManifest, ...]:
     name, path = parse_app_spec(spec)
     if path is not None:
         target = path if path.is_absolute() else Path.cwd() / path
+        if target.is_file() and target.suffix.lower() == ".zip":
+            zip_manifest = _read_zip_manifest(target, name)
+            if zip_manifest is not None:
+                return (zip_manifest,)
+            return ()
         manifest_file = target / MANIFEST_FILENAME
         if manifest_file.is_file():
             return (

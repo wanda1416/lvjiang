@@ -20,6 +20,12 @@ val prepareNativeOpenCv by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("native-opencv"))
 }
 
+// Android 端打包与加载的公开 submodule 插件清单（单一真源，供 Gradle 打包与 BuildConfig 共享）。
+// 顺序即加载顺序：yysls_tuning / yysls_story 均声明依赖 yysls，必须排在其后；
+// yysls_linger 仅桌面端有效，不随 APK 打包。
+val androidSubmoduleApps = listOf("yysls", "yysls_tuning", "yysls_story")
+val androidConfiguredApps = (listOf("task_history") + androidSubmoduleApps).joinToString(",")
+
 android {
     namespace = "com.lvjiang.app"
     compileSdk = 35
@@ -31,8 +37,9 @@ android {
         minSdk = 26
         targetSdk = 35
         // versionCode 每次对外发布（含测试/预发布）递增；versionName 与应用版本同步。
-        versionCode = 105
-        versionName = "0.16.4"
+        versionCode = 106
+        versionName = "0.16.5"
+        buildConfigField("String", "CONFIGURED_APPS", "\"$androidConfiguredApps\"")
         // 正式默认仍为 arm64；软件模拟器验收可显式 -PlvjiangAbi=x86_64。
         ndk { abiFilters += listOf(providers.gradleProperty("lvjiangAbi").orElse("arm64-v8a").get()) }
         externalNativeBuild {
@@ -210,18 +217,25 @@ chaquopy {
     }
 }
 
-// 将公开 submodule（plugins/yysls-plugins）中的设备端必需插件（yysls、yysls_tuning）
-// 在构建期暂存为 lvjiang/apps/<name> 供 Chaquopy 打包；yysls_story / yysls_linger 不进 APK。
+// 将公开 submodule（plugins/yysls-plugins）中的设备端必需插件暂存为 lvjiang/apps/<name>
+// 供 Chaquopy 打包；缺失 submodule 目录时直接失败，防止 CI 静默产出残缺 APK。
 val submoduleAppsDir = layout.buildDirectory.dir("generated/submoduleApps")
 val prepareSubmoduleApps by tasks.registering(Sync::class) {
     val yyslsRoot = rootProject.file("../plugins/yysls-plugins")
-    for (pluginName in listOf("yysls", "yysls_tuning")) {
+    doFirst {
+        val missing = androidSubmoduleApps.filterNot { File(yyslsRoot, it).isDirectory }
+        if (missing.isNotEmpty()) {
+            throw GradleException(
+                "缺少必需的公开插件目录: ${missing.joinToString(", ")}（查找根目录: $yyslsRoot）。" +
+                    "请先执行 git submodule update --init --recursive。"
+            )
+        }
+    }
+    for (pluginName in androidSubmoduleApps) {
         val srcPlugin = File(yyslsRoot, pluginName)
-        if (srcPlugin.isDirectory) {
-            from(srcPlugin) {
-                into("lvjiang/apps/$pluginName")
-                exclude("**/__pycache__/**", "**/*.pyc", "**/*.pyo", "**/.pytest_cache/**")
-            }
+        from(srcPlugin) {
+            into("lvjiang/apps/$pluginName")
+            exclude("**/__pycache__/**", "**/*.pyc", "**/*.pyo", "**/.pytest_cache/**")
         }
     }
     into(submoduleAppsDir)

@@ -151,11 +151,12 @@ def prepare_copy(source: Path, root: Path) -> Path:
 
 def phase_startup(root: Path, session: Path, report: Report) -> None:
     report.phase("startup")
-    from lvjiang import constants
-    from lvjiang.apps.task_history.core import repository as daily_history
     from lvjiang.apps.yysls_tuning.core.tuning_history import (
         repository as tuning_repository,
     )
+
+    from lvjiang import constants
+    from lvjiang.apps.task_history.core import repository as daily_history
     from lvjiang.core.profile import repository as profile_repository
 
     report.check(constants.PROJECT_ROOT == root, "startup.project_root",
@@ -329,7 +330,6 @@ def phase_history_io(root: Path, report: Report) -> None:
     report.phase("history_io")
     from datetime import datetime
 
-    from lvjiang.apps.task_history.core.repository import TaskHistoryRepository
     from lvjiang.apps.yysls_tuning.core.tuning_history import (
         TuningHistoryRepository,
     )
@@ -339,6 +339,8 @@ def phase_history_io(root: Path, report: Report) -> None:
         TuningEquipmentResult,
         TuningRunSummary,
     )
+
+    from lvjiang.apps.task_history.core.repository import TaskHistoryRepository
     from lvjiang.core.history.daily import (
         BatchRunRecord,
         TaskRunRecord,
@@ -415,16 +417,17 @@ def phase_history_io(root: Path, report: Report) -> None:
 
 
 def phase_fresh_schema(root: Path, session: Path, report: Report) -> None:
-    from lvjiang.apps.task_history.core.repository import (
-        CURRENT_SCHEMA_VERSION as TASK_VERSION,
-    )
-    from lvjiang.apps.task_history.core.repository import TaskHistoryRepository
     from lvjiang.apps.yysls_tuning.core.tuning_history import (
         TuningHistoryRepository,
     )
     from lvjiang.apps.yysls_tuning.core.tuning_history import (
         repository as tuning_repository,
     )
+
+    from lvjiang.apps.task_history.core.repository import (
+        CURRENT_SCHEMA_VERSION as TASK_VERSION,
+    )
+    from lvjiang.apps.task_history.core.repository import TaskHistoryRepository
     from lvjiang.core.profile.repository import CURRENT_VERSION as PROFILE_VERSION
     from lvjiang.core.profile.repository import ProfileDB
 
@@ -616,6 +619,7 @@ def phase_tuning_migration(root: Path, report: Report) -> None:
     from lvjiang.apps.yysls_tuning.core.tuning_history import (
         repository as tuning_repository,
     )
+
     from lvjiang.core.db import Migration, Schema, connect_database
 
     directory = root / "verify" / "migrate"

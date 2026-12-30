@@ -273,6 +273,9 @@ class MainWindow(
     # 由主线程的槽去切换窗口可见性。
     toggle_window_requested = pyqtSignal()
     _pause_acknowledged = pyqtSignal(str)
+    _batch_tab_placeholder: Any = None
+    _profile_placeholder: Any = None
+    _user_info_placeholder: Any = None
     _scrcpy_frame_ready = pyqtSignal(str, object)
     # pynput 监听器在后台线程启动；(新监听器, 被替换的旧监听器)，None 表示未就绪。
     _hotkey_listener_ready = pyqtSignal(object, object)
@@ -1291,7 +1294,7 @@ class MainWindow(
             tabs.setCurrentIndex(position)
 
     def _maybe_build_batch_tab(self, index: int) -> None:
-        placeholder = getattr(self, "_batch_tab_placeholder", None)
+        placeholder = self._batch_tab_placeholder
         if placeholder is None:
             return
         if cast(QTabWidget, self._left_tabs).widget(index) is placeholder:
@@ -1311,9 +1314,9 @@ class MainWindow(
 
     def _maybe_build_profile_tabs(self, index: int) -> None:
         widget = self.tabs.widget(index)
-        if widget is getattr(self, "_profile_placeholder", None):
+        if widget is self._profile_placeholder:
             self._ensure_profile_tab()
-        elif widget is getattr(self, "_user_info_placeholder", None):
+        elif widget is self._user_info_placeholder:
             self._ensure_user_info_tab()
 
     def _ensure_profile_tab(self):

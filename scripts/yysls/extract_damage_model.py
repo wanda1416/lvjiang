@@ -28,10 +28,21 @@ from pathlib import Path
 import openpyxl
 import yaml
 
-from lvjiang.apps.yysls.core.graduation.model_registry import level_dirname
-from lvjiang.core.paths import data_directory, get_config_system_dir
-
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
+
+from lvjiang.runtime.plugins import _mount_app  # noqa: E402
+
+_yysls_dir = ROOT / "plugins" / "yysls-plugins" / "yysls"
+if _yysls_dir.is_dir():
+    _mount_app("yysls", _yysls_dir)
+
+from lvjiang.apps.yysls.core.graduation.model_registry import (  # noqa: E402
+    level_dirname,
+)
+
+from lvjiang.core.paths import data_directory, get_config_system_dir  # noqa: E402
+
 EXCEL_DIR = data_directory() / "excel"
 SCHEME_DIR = get_config_system_dir() / "yysls" / "graduation"
 TARGET_DIR = get_config_system_dir() / "yysls" / "damage_model"

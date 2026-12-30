@@ -73,9 +73,12 @@ _STATE_LOCK = threading.RLock()
 
 
 @contextmanager
-def store_state_lock() -> Iterator[None]:
-    """保护受管插件 ``state.json`` 读-改-写原子性的进程内可重入锁。"""
-    with _STATE_LOCK:
+def store_state_lock(root: Path | None = None) -> Iterator[None]:
+    """保护受管插件 ``state.json`` 读-改-写与槽位替换原子性的进程内+跨进程锁。"""
+    from ...core.fs_util import interprocess_lock
+
+    lock_path = default_store_root(root) / ".state.lock"
+    with _STATE_LOCK, interprocess_lock(lock_path, timeout=15.0):
         yield
 
 
@@ -1079,7 +1082,7 @@ def seed_managed_plugins(
     builtin_ids = set(builtin_app_ids())
     seeded: list[str] = []
 
-    with store_state_lock():
+    with store_state_lock(target_root):
         target_state = load_store_state(target_root)
         target_installed: dict[str, Any] = target_state["installed"]
         seeded_versions: dict[str, str] = target_state.setdefault("seeded_versions", {})

@@ -526,7 +526,11 @@ def load_config_policies(app_specs: Iterable[str]) -> None:
 
                 mount_dir: Path | None = None
                 if path is not None:
-                    mount_dir = path if path.is_absolute() else Path.cwd() / path
+                    resolved = path if path.is_absolute() else Path.cwd() / path
+                    if resolved.is_file() and resolved.suffix.lower() == ".zip":
+                        mount_dir = materialize(name, resolved, root=resolved.parent)
+                    else:
+                        mount_dir = resolved
                 elif name not in builtin_app_ids():
                     managed_dir = active_managed_plugin_dir(name, root=_DEFAULT_PLUGINS_ROOT)
                     if managed_dir is not None:
@@ -541,7 +545,7 @@ def load_config_policies(app_specs: Iterable[str]) -> None:
                     vendor_path = mount_dir / vendor_rel
                     if vendor_path.is_dir():
                         _mount_vendor_dir(vendor_path, plugin_id=manifest.id)
-                    _mount_app(name, path if path is not None else mount_dir)
+                    _mount_app(name, mount_dir)
                 ep = manifest.entrypoints.config_policy
                 mod_path, _, attr = ep.partition(":")
                 module = importlib.import_module(mod_path)

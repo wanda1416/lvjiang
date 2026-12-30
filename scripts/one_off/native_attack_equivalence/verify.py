@@ -16,7 +16,6 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import yaml
-
 from lvjiang.apps.yysls.core.combat.affix_rules import normal_affix_candidates
 from lvjiang.apps.yysls.core.config import get_game_config
 from lvjiang.apps.yysls.core.equip_parser.models import Affix, EquipmentData

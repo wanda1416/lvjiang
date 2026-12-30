@@ -26,6 +26,7 @@ cli:
   "注册并加载插件：NAME（内置或 plugins/）或 NAME@PATH（任意目录）；可多次使用": "Đăng ký và tải tiện ích bổ sung: NAME (tích hợp sẵn hoặc trong plugins/) hoặc NAME@PATH (thư mục bất kỳ); có thể dùng nhiều lần"
   通用视觉 RPA 引擎（支持插件扩展）: Công cụ RPA thị giác đa năng (hỗ trợ mở rộng bằng tiện ích)
   "额外加载内置插件与 plugins/ 默认目录中的全部插件，无需逐个 -reg": "Tải thêm tất cả tiện ích tích hợp sẵn và mọi tiện ích trong thư mục mặc định plugins/ mà không cần truyền từng cờ -reg"
+  "从清单文件逐行读取额外外置插件或插件父目录（供 dev 模式使用）": "Đọc từng dòng đường dẫn hoặc thư mục cha của plugin ngoài bổ sung từ tệp danh sách (dùng cho chế độ dev)"
 common:
   基于 PyQt6 · RapidOCR · OpenCV: Xây dựng trên PyQt6 · RapidOCR · OpenCV
   画面异常: Màn hình bất thường

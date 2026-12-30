@@ -111,15 +111,14 @@ def _populate_factory_assets(target_root: Path, version: str, adb_bin: Path | No
     # 3. 公开 Yysls submodule 插件以受管种子形态预置到 data/plugins_seed/，
     #    用户首次启动时种子化到可写 plugins/，后续可通过插件中心独立热更新。
     yysls_submodule = ROOT / "plugins/yysls-plugins"
-    if yysls_submodule.is_dir():
-        _run([
-            sys.executable,
-            str(ROOT / "packaging/preinstall_plugins.py"),
-            "--source", str(yysls_submodule),
-            "--output", str(target_root / "data/plugins_seed"),
-            "--git-url", "https://github.com/wanda1416/yysls-plugins.git",
-            "--include", "yysls,yysls_tuning,yysls_story,yysls_linger",
-        ])
+    _run([
+        sys.executable,
+        str(ROOT / "packaging/preinstall_plugins.py"),
+        "--source", str(yysls_submodule),
+        "--output", str(target_root / "data/plugins_seed"),
+        "--git-url", "https://github.com/wanda1416/yysls-plugins.git",
+        "--include", "yysls,yysls_tuning,yysls_story,yysls_linger",
+    ])
 
     # 3b. 兼容旧版平铺外置插件目录（无平铺插件目录时 build_plugins 自动空跑）
     plugins_dir = ROOT / "plugins"

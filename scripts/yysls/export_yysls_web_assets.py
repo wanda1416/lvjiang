@@ -33,6 +33,12 @@ from pathlib import Path
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO_ROOT / "src"))
 
+from lvjiang.runtime.plugins import _mount_app  # noqa: E402
+
+_yysls_dir = _REPO_ROOT / "plugins" / "yysls-plugins" / "yysls"
+if _yysls_dir.is_dir():
+    _mount_app("yysls", _yysls_dir)
+
 from lvjiang.apps.yysls.core.attr_model.base_attributes import (  # noqa: E402
     get_base_attribute_presets,
 )

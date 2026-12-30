@@ -1,0 +1,4 @@
+[submodule "plugins/yysls-plugins"]
+	path = plugins/yysls-plugins
+	url = https://github.com/wanda1416/yysls-plugins.git
+	branch = dev

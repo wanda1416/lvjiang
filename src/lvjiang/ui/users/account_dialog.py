@@ -676,7 +676,7 @@ class AccountHolder(QObject):
                 self.apply(result)
                 # 登录成功不再自动同步：同步必须先经「初始同步」建立状态
         else:
-            if self.session.last_auth_rejection_code:
+            if op_tag != "login" and self.session.last_auth_rejection_code:
                 self._handle_session_invalidated(
                     self.session.last_auth_rejection_code,
                     self.session.last_auth_rejection_message,
@@ -689,6 +689,7 @@ class AccountHolder(QObject):
                     self._schedule_restore_retry()
                 self.changed.emit(self.summary)
             else:
+                logger.warning("[account] 操作失败（{}）：{}", op_tag or "unknown", result)
                 self.operation_finished.emit(False, result)
 
     # ─── 对外入口 ───────────────────────────────────────
@@ -712,7 +713,7 @@ class AccountHolder(QObject):
             self.local_account = None
             self.offline_error = ""
             self._stop_restore_retry()
-            self.apply(None)                   # 凭据库无登录态：不联网
+            self.apply(None)                   # 无本地登录态：不联网
             return
         self.local_account = _local_account_snapshot()
         self._restore_retry_timer.stop()
@@ -723,6 +724,7 @@ class AccountHolder(QObject):
     def login_async(self, login_name: str, password: str) -> bool:
         if readonly_instance() or self.busy:
             return False
+        self.session.clear_auth_rejection()
         self.session_invalid_notice = ""
         self.offline_error = ""
         self._operation_tag = "login"

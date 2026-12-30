@@ -133,10 +133,9 @@ def cached_access_token() -> str:
 def access_token() -> str:
     """当前登录态的 access 令牌；未登录或只读实例未恢复时返回空串（匿名提交用）。
 
-    优先直接复用内存里已有的 ``access_token``；仅主实例在内存无令牌时才走
-    ``AccountSession.refresh_token_for``（复用进程内刷新锁），只读实例绝不主动
-    触发 ``/api/refresh`` 避免顶掉同目录主实例的会话。
-    这里**不**抛错也不清本地登录态：拿不到令牌只说明「这次以匿名身份提交」。
+    优先直接复用内存里已有的 ``access_token``；主实例若尚未从 ``account.json``
+    装载则做一次纯本地恢复（0 次网络请求）。这里**不**抛错也不清本地登录态：
+    拿不到令牌只说明「这次以匿名身份提交」。
     """
     try:
         from .. import access
@@ -146,7 +145,8 @@ def access_token() -> str:
             return session.access_token
         if access.is_readonly():
             return ""
-        return session.refresh_token_for("") or ""
+        session.restore(fetch_summary=False)
+        return session.access_token or ""
     except Exception as error:  # noqa: BLE001 — 登录态只是附加信息
         logger.debug("反馈提交：取登录态失败，按匿名提交（{}）", error)
         return ""

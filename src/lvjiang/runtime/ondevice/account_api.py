@@ -16,10 +16,8 @@ from ...core.account.service import (
     AccountError,
     AccountSession,
     current_instance_id,
-    current_keyring_user,
     get_session,
     load_profile,
-    stored_token_owner,
 )
 
 # 进程内唯一会话由 core.account.service.get_session() 提供：新建第二个持有者会与
@@ -90,12 +88,6 @@ def _probe_status() -> dict:
             status["login"] = summary["account"]["login"]
             status["display_name"] = summary["account"].get("display_name") or ""
         return status
-    owner = stored_token_owner()
-    if owner:
-        logger.warning("登录态与当前实例不匹配：令牌属于 {}，当前实例 {}",
-                       owner, current_keyring_user())
-        return {"ok": True, "logged_in": False, "orphaned": True,
-                "message": "本机登录记录与当前实例不匹配（实例标识变了），请重新登录"}
     return {"ok": True, "logged_in": False}
 
 

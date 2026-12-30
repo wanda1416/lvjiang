@@ -1,9 +1,4 @@
-"""同步通道遇 401：换一枚令牌重试一次，仍失败才交给界面报错。
-
-事故（2026-11-11）：账号同步直接用内存里的 access 令牌发请求，不像账户层那样
-在 401 时刷新重试。令牌一旦被别处刷新轮换掉，每分钟自动同步和手动「立即同步」
-就会一直报「未登录或会话已失效」，直到心跳把它刷回来。
-"""
+"""同步通道遇认证拒绝：单 Token 永久会话下直接标记会话失效并抛出 SyncError，不重试。"""
 from __future__ import annotations
 
 import io
@@ -20,66 +15,66 @@ def _http_error(status: int, body: dict) -> urlerror.HTTPError:
         "https://account.invalid", status, "err", {}, io.BytesIO(json.dumps(body).encode()))
 
 
-def _install(monkeypatch, script: list) -> None:
-    """让下一次（及后续）HTTP 调用按 script 顺序返回或抛错。"""
+def _install(monkeypatch, script: list) -> list[int]:
+    """让下一次（及后续）HTTP 调用按 script 顺序返回或抛错，并记录调用次数。"""
     pending = list(script)
+    calls: list[int] = []
 
     def fake_open_bytes(_request, *, timeout=30, max_bytes=None, reuse_connection=True,
                         ssl_context=None, follow_redirects=True):
+        calls.append(1)
         action = pending.pop(0)
         if isinstance(action, Exception):
             raise action
         return json.dumps(action).encode("utf-8")
 
     monkeypatch.setattr(client, "open_bytes", fake_open_bytes)
+    return calls
 
 
-def test_retries_once_after_refreshing_the_token(monkeypatch):
-    stale_seen = []
-    monkeypatch.setattr(client, "_fresh_token",
-                        lambda stale: stale_seen.append(stale) or "fresh")
-    _install(monkeypatch, [_http_error(401, {"error": "unauthorized"}), {"users": []}])
+@pytest.mark.parametrize("code", [
+    "unauthorized",
+    "token_expired",
+    "account_disabled",
+    "device_revoked",
+])
+def test_auth_rejection_marks_session_invalid_without_retry(monkeypatch, code: str):
+    from lvjiang.core.account import service
 
-    assert client.post("/api/sync/users/pull", {}, "stale") == {"users": []}
-    assert stale_seen == ["stale"]
+    service.reset_session()
+    session = service.get_session()
+    session.access_token = "tok-1"
+    monkeypatch.setattr(service, "_clear_stored_session", lambda s=None: None)
 
-
-def test_gives_up_after_one_retry(monkeypatch):
-    fresh_calls = []
-    monkeypatch.setattr(client, "_fresh_token",
-                        lambda stale: fresh_calls.append(stale) or "fresh")
-    _install(monkeypatch, [
-        _http_error(401, {"error": "unauthorized"}),
-        _http_error(401, {"error": "unauthorized"}),
-    ])
+    calls = _install(monkeypatch, [_http_error(401, {"error": code})])
 
     with pytest.raises(client.SyncError) as info:
-        client.post("/api/sync/users/pull", {}, "stale")
-    assert info.value.code == "unauthorized"
-    assert str(info.value) == "未登录或会话已失效"
-    assert len(fresh_calls) == 1          # 只换一次，不无限重试
+        client.post("/api/sync/users/pull", {}, "tok-1")
+
+    assert info.value.code == code
+    assert len(calls) == 1
+    assert session.access_token == ""
+    assert session.last_auth_rejection_code == code
+    service.reset_session()
 
 
-def test_no_retry_when_refresh_returns_nothing(monkeypatch):
-    """刷新不出来（服务端拒绝 / 凭据库异常）：直接把原错误报上去。"""
-    monkeypatch.setattr(client, "_fresh_token", lambda stale: "")
-    _install(monkeypatch, [_http_error(401, {"error": "token_expired"})])
+def test_non_auth_errors_are_not_retried_and_keep_session(monkeypatch):
+    from lvjiang.core.account import service
 
-    with pytest.raises(client.SyncError) as info:
-        client.post("/api/sync/users/pull", {}, "stale")
-    assert info.value.code == "token_expired"
+    service.reset_session()
+    session = service.get_session()
+    session.access_token = "tok-1"
 
-
-def test_non_auth_errors_are_not_retried(monkeypatch):
-    fresh_calls = []
-    monkeypatch.setattr(client, "_fresh_token",
-                        lambda stale: fresh_calls.append(stale) or "fresh")
-    _install(monkeypatch, [_http_error(503, {"error": "service_unavailable"})])
+    calls = _install(monkeypatch, [_http_error(503, {"error": "service_unavailable"})])
 
     with pytest.raises(client.SyncError) as info:
-        client.post("/api/sync/users/pull", {}, "stale")
+        client.post("/api/sync/users/pull", {}, "tok-1")
+
     assert info.value.code == "service_unavailable"
-    assert fresh_calls == []
+    assert len(calls) == 1
+    assert session.access_token == "tok-1"
+    assert session.last_auth_rejection_code == ""
+    service.reset_session()
 
 
 def test_426_without_error_body_asks_for_client_upgrade(monkeypatch):

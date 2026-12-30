@@ -11,7 +11,6 @@ def _make_holder(monkeypatch):
     from lvjiang.ui.users import account_dialog
 
     service.reset_session()
-    monkeypatch.setattr(service, "_store_refresh_token", lambda token: None)
     monkeypatch.setattr(service, "_clear_stored_session", lambda session=None: None)
     monkeypatch.setattr(account_dialog, "readonly_instance", lambda: False)
     monkeypatch.setattr(account_dialog, "sync_paused", lambda: True)

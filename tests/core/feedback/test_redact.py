@@ -29,13 +29,17 @@ def test_posix_user_dir_is_masked():
 def test_tokens_are_masked():
     text = (
         'header authorization: Bearer 1234567890abcdef\n'
-        'payload {"refresh_token": "abcdef123456", "access_token":"zzz999"}\n'
+        'payload {"refresh_token": "abcdef123456", "access_token":"zzz999", '
+        '"e2e_key": "deadbeef00112233", "session_token": "feedface44556677"}\n'
         "参数 token=deadbeef password=hunter2\n"
     )
     result = redact_text(text)
-    for secret in ("1234567890abcdef", "abcdef123456", "zzz999", "deadbeef", "hunter2"):
+    for secret in (
+        "1234567890abcdef", "abcdef123456", "zzz999",
+        "deadbeef00112233", "feedface44556677", "deadbeef", "hunter2",
+    ):
         assert secret not in result
-    assert result.count("<已隐藏>") >= 5
+    assert result.count("<已隐藏>") >= 7
 
 
 def test_adb_serial_is_masked_but_plain_ids_survive():

@@ -42,7 +42,8 @@
   工作副本并行时先确认目录、分支、远端 tip 与工作区归属，不得用 reset、checkout 或整文件覆盖
   解决并行冲突。用户真实姓名、账号、角色、设备信息、API key、`config/session` 内容等私人
   设定不得写入源码、测试、提交信息、公开文档或 `AGENTS.md`；真实数据只可本地复现，提交前
-  检查 staged diff。
+  检查 staged diff。`config/session/account.json` 包含用户登录 `token` 与口令派生的 `e2e_key`，
+  属于纯本机私密运行态；任何情况下禁止被云同步、PC→Android 离线包、诊断包、反馈包、导出包或日志上传。
 - **禁止擅自引入新依赖与新模块**：新增任何第三方/外部依赖（含 `pyproject.toml`、`uv.lock`、
   `android/app/build.gradle.kts` 的 Python/Gradle 依赖等）或新增代码模块（新文件/新子包/新插件
   模块），**必须事先取得开发者明确同意**；未经同意禁止擅自添加，须优先复用现有模块与标准库。

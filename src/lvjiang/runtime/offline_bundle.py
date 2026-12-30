@@ -51,7 +51,7 @@ _DATABASE_FILES: tuple[str, ...] = ()
 #: 都不碰——否则一次 PC→手机同步就会把登录态连根拔掉。
 LOCAL_ONLY_CONFIG_FILES: tuple[str, ...] = (
     "session/instance.id",
-    "session/account_token",
+    "session/account_token",  # 历史兼容排除：防止老版本 Android 残留文件进入离线包
     "session/account.json",
 )
 #: 同步域里按**镜像**处理的层：包中没有的文件与空目录要先删掉，否则上游删除或

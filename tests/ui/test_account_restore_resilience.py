@@ -11,7 +11,6 @@ def _make_holder(monkeypatch, *, has_session: bool = True, profile: dict | None 
     from lvjiang.ui.users import account_dialog
 
     service.reset_session()
-    monkeypatch.setattr(service, "_store_refresh_token", lambda token: None)
     monkeypatch.setattr(service, "_clear_stored_session", lambda session=None: None)
     monkeypatch.setattr(account_dialog, "readonly_instance", lambda: False)
     monkeypatch.setattr(account_dialog, "sync_paused", lambda: True)
@@ -83,6 +82,7 @@ def test_offline_dialog_recovers_to_online_when_restore_succeeds(qtbot, monkeypa
     monkeypatch.setattr(account_dialog, "_holder", holder)
     dialog = account_dialog.AccountManagerDialog()
     qtbot.addWidget(dialog)
+    dialog.show()
     assert dialog.reconnect_button.isVisibleTo(dialog)
 
     online_summary = {
@@ -135,6 +135,7 @@ def test_explicit_server_rejection_logs_out_with_clear_reason(
     monkeypatch.setattr(account_dialog, "_holder", holder)
     dialog = account_dialog.AccountManagerDialog()
     qtbot.addWidget(dialog)
+    dialog.show()
 
     assert dialog.form_host.isVisibleTo(dialog)
     assert not dialog.tabs.isVisibleTo(dialog)
@@ -233,6 +234,62 @@ def test_external_mark_auth_rejected_notifies_holder_from_worker_thread(qtbot, m
     qtbot.waitUntil(lambda: holder.summary is None, timeout=3000)
     assert holder.local_account is None
     assert invalidated == ["当前登录状态已失效，请重新登录"]
+
+
+def test_relogin_after_session_invalidation_surfaces_real_error_instead_of_invalidated(
+    qtbot, monkeypatch,
+):
+    """登录失效后再重新登录失败，必须展示本次真实错误，不能被陈旧失效码劫持。"""
+    account_dialog, holder = _make_holder(monkeypatch)
+    holder.session.mark_auth_rejected("invalid_credentials")
+    holder._handle_session_invalidated(
+        holder.session.last_auth_rejection_code,
+        holder.session.last_auth_rejection_message,
+    )
+
+    invalidated: list[str] = []
+    failed: list[str] = []
+    holder.session_invalidated.connect(invalidated.append)
+    holder.operation_finished.connect(
+        lambda ok, err: failed.append(str(err)) if not ok else None,
+    )
+
+    monkeypatch.setattr(account_dialog, "_holder", holder)
+    dialog = account_dialog.AccountManagerDialog()
+    qtbot.addWidget(dialog)
+    dialog.show()
+
+    err_msg = "连接账号服务超时，请检查网络后重试"
+    monkeypatch.setattr(
+        holder.session,
+        "login",
+        lambda login_name, password: _raise(
+            AccountError(err_msg, code="network")
+        ),
+    )
+    monkeypatch.setattr(
+        holder,
+        "_start",
+        lambda action, kind: _run_sync_action(holder, action, kind),
+    )
+
+    holder.login_async("wang", "secret")
+
+    assert invalidated == []
+    assert failed == [err_msg]
+    assert dialog.status.text() == err_msg
+    assert "当前登录状态已失效" not in dialog.status.text()
+
+    # 即使在 login 期间外部/陈旧状态仍残留 last_auth_rejection_code，op_tag == "login" 也不得误报失效
+    failed.clear()
+    holder.session.last_auth_rejection_code = "invalid_credentials"
+    holder.session.last_auth_rejection_message = "当前登录状态已失效，请重新登录"
+    holder._operation_tag = "login"
+    holder._finished("operation", False, AccountError("账户名或密码不正确", code="invalid_credentials"))
+
+    assert invalidated == []
+    assert failed == ["账户名或密码不正确"]
+    assert dialog.status.text() == "账户名或密码不正确"
 
 
 def _raise(exc: BaseException):

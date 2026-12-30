@@ -14,9 +14,6 @@
 
 两个标识都**每次现算、不落盘**（同 ``license.hardware`` 的原则）：存下来等于给了
 一个可以直接改的文件，而且换机器后会残留上一台的值。唯一落盘的是随机的实例 uuid。
-
-``keyring`` 的凭据键也必须带实例维度：Windows 凭据管理器是机器级共享的，键里不带
-实例标识时，源码版登录一次，安装版启动就能读到同一个 refresh 令牌。
 """
 from __future__ import annotations
 
@@ -62,13 +59,6 @@ def instance_id(instance_uuid: str) -> str:
         raise ValueError("实例标识不能为空")
     material = "\n".join((_machine_component(), instance_uuid))
     return hashlib.sha256(_INSTANCE_SALT + material.encode("utf-8")).hexdigest()[:32]
-
-
-def keyring_user(instance_uuid: str) -> str:
-    """凭据库里的实例隔离键；无实例标识时返回空串（调用方据此判定无登录态）。"""
-    if not instance_uuid:
-        return ""
-    return f"session:{instance_uuid}"
 
 
 def device_author_id() -> str:

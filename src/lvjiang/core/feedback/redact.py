@@ -30,7 +30,7 @@ _WIN_HOME = re.compile(r"[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s\"']+", re.IGNORECASE)
 _POSIX_HOME = re.compile(r"/(?:home|Users)/[^/\s\"']+")
 
 #: 键值形态的敏感项：``token=...`` / ``"refresh_token": "..."`` / ``serial: ...``。
-_SECRET_KEY = (r"(?:access_token|refresh_token|token|cookie|password|passwd|secret"
+_SECRET_KEY = (r"(?:access_token|refresh_token|session_token|token|e2e_key|cookie|password|passwd|secret"
                r"|authorization|api_key|apikey)")
 _SECRET_PAIR = re.compile(
     rf"""(["']?{_SECRET_KEY}["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;&]+)""", re.IGNORECASE)

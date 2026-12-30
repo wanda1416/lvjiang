@@ -116,24 +116,24 @@ def test_readonly_instance_can_run_manual_sync(qtbot, monkeypatch):
 
 
 def test_readonly_instance_feedback_never_triggers_refresh(monkeypatch):
-    """只读实例与启动期未读反馈检查绝不主动触发 /api/refresh，避免顶掉同目录主实例会话。"""
+    """只读实例与启动期未读反馈检查绝不主动联网，避免影响主实例会话。"""
     from lvjiang.core.account import service
     from lvjiang.core.feedback import client as feedback_client
 
     service.reset_session()
     session = service.get_session()
-    refresh_calls: list[str] = []
+    restore_calls: list[bool] = []
     monkeypatch.setattr(
-        session, "refresh_token_for",
-        lambda stale: refresh_calls.append(stale) or "should-not-happen",
+        session, "restore",
+        lambda *, fetch_summary=True: restore_calls.append(fetch_summary) or None,
     )
 
-    # 1. 只读实例下 access_token() 不触发 refresh
+    # 1. 只读实例下 access_token() 不触发 restore
     monkeypatch.setattr(access, "_readonly", True)
     assert feedback_client.access_token() == ""
-    assert refresh_calls == []
+    assert restore_calls == []
 
-    # 2. 主实例启动期未读检查（内存尚无 access_token）也不触发 refresh
+    # 2. 主实例启动期未读检查（内存尚无 access_token）也不触发网络刷新
     monkeypatch.setattr(access, "_readonly", False)
     posted_tokens: list[str] = []
     monkeypatch.setattr(
@@ -144,13 +144,13 @@ def test_readonly_instance_feedback_never_triggers_refresh(monkeypatch):
     )
     feedback_client.unread_my_feedback()
     assert posted_tokens == [""]
-    assert refresh_calls == []
 
-    # 3. 内存已有 access_token 时直接复用，不触发 refresh
+    # 3. 内存已有 access_token 时直接复用，不触发 restore
+    restore_calls.clear()
     session.access_token = "cached-acc"
     assert feedback_client.access_token() == "cached-acc"
     assert feedback_client.cached_access_token() == "cached-acc"
-    assert refresh_calls == []
+    assert restore_calls == []
     service.reset_session()
 
 

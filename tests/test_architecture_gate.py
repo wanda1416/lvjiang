@@ -31,8 +31,6 @@ PYPROJECT_PATH = REPO_ROOT / "pyproject.toml"
 
 THREE_ARG_GETATTR_SELF_RATCHET: dict[str, int] = {
     "ui/main": 251,
-    "apps/yysls": 28,
-    "apps/yysls_tuning": 17,
     "ui/scene_editor": 24,
     "workflows": 20,
     "ui/settings": 11,
@@ -49,7 +47,7 @@ THREE_ARG_GETATTR_SELF_RATCHET: dict[str, int] = {
     "core/scene": 1,
 }
 
-MAX_UNTYPED_APP_UI_COUNT = 30
+MAX_UNTYPED_APP_UI_COUNT = 6
 
 UNTYPED_CORE_UI_RATCHET: frozenset[str] = frozenset({
     "lvjiang.ui.batch.batch_execution",

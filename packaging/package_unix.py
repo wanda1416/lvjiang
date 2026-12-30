@@ -108,8 +108,20 @@ def _populate_factory_assets(target_root: Path, version: str, adb_bin: Path | No
     # 2. UI 翻译表（缺了会导致语言选择器退化为仅中文）
     _copy_tree(ROOT / "config/i18n", target_root / "config/i18n")
 
-    # 3. 外部插件目录（公开构建无 plugins/ 时跳过）：一个插件一个压缩包，
-    #    宿主加载时展开成同名目录。
+    # 3. 公开 Yysls submodule 插件以受管种子形态预置到 data/plugins_seed/，
+    #    用户首次启动时种子化到可写 plugins/，后续可通过插件中心独立热更新。
+    yysls_submodule = ROOT / "plugins/yysls-plugins"
+    if yysls_submodule.is_dir():
+        _run([
+            sys.executable,
+            str(ROOT / "packaging/preinstall_plugins.py"),
+            "--source", str(yysls_submodule),
+            "--output", str(target_root / "data/plugins_seed"),
+            "--git-url", "https://github.com/wanda1416/yysls-plugins.git",
+            "--include", "yysls,yysls_tuning,yysls_story,yysls_linger",
+        ])
+
+    # 3b. 兼容旧版平铺外置插件目录（无平铺插件目录时 build_plugins 自动空跑）
     plugins_dir = ROOT / "plugins"
     if plugins_dir.is_dir():
         _run([
@@ -139,8 +151,10 @@ def _populate_factory_assets(target_root: Path, version: str, adb_bin: Path | No
     else:
         print("[package_unix] 警告：未提供平台 adb，运行时将回退到系统 PATH / SDK 路径", flush=True)
 
-    # 5. 文档包（仅在检出 plugins/mcp_server 时构建）
-    bundle_script = ROOT / "plugins/mcp_server/build_bundle.py"
+    # 5. 文档包（仅在检出 mcp_server 时构建，优先读 plugins/lvjiang-plugins/mcp_server）
+    bundle_script = ROOT / "plugins/lvjiang-plugins/mcp_server/build_bundle.py"
+    if not bundle_script.is_file():
+        bundle_script = ROOT / "plugins/mcp_server/build_bundle.py"
     if bundle_script.is_file():
         _run([
             sys.executable,

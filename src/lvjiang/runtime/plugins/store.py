@@ -147,6 +147,7 @@ def load_store_state(root: Path | None = None) -> dict[str, Any]:
             "installed": {},
             "pending_gc": [],
             "git_sources": [],
+            "seeded_versions": {},
         }
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -155,6 +156,7 @@ def load_store_state(root: Path | None = None) -> dict[str, Any]:
         installed = data.get("installed")
         pending_gc = data.get("pending_gc")
         git_sources = data.get("git_sources")
+        seeded_versions = data.get("seeded_versions")
         return {
             "schema_version": STATE_SCHEMA_VERSION,
             "installed": dict(installed) if isinstance(installed, dict) else {},
@@ -162,6 +164,11 @@ def load_store_state(root: Path | None = None) -> dict[str, Any]:
             "git_sources": [dict(x) for x in git_sources if isinstance(x, dict)]
             if isinstance(git_sources, list)
             else [],
+            "seeded_versions": {
+                str(k): str(v) for k, v in seeded_versions.items()
+            }
+            if isinstance(seeded_versions, dict)
+            else {},
         }
     except Exception as exc:  # noqa: BLE001
         logger.warning("[plugin-store] 读取 {} 失败，回退空状态: {}", path, exc)
@@ -170,6 +177,7 @@ def load_store_state(root: Path | None = None) -> dict[str, Any]:
             "installed": {},
             "pending_gc": [],
             "git_sources": [],
+            "seeded_versions": {},
         }
 
 
@@ -1025,3 +1033,113 @@ def is_offer_update_available(
             if offer.git_ref != record.git_ref:
                 return True
     return is_update_available(record.version, offer.version)
+
+
+def default_seed_root(seed_root: Path | None = None) -> Path:
+    """随发行包携带的只读预置插件种子目录（默认 ``<PROJECT_ROOT>/data/plugins_seed``）。"""
+    if seed_root is not None:
+        return Path(seed_root)
+    from ...constants import PROJECT_ROOT
+
+    return PROJECT_ROOT / "data" / "plugins_seed"
+
+
+def _version_gte(left: str, right: str) -> bool:
+    try:
+        return Version(left or "0.0.0") >= Version(right or "0.0.0")
+    except Exception:  # noqa: BLE001
+        return (left or "") == (right or "")
+
+
+def seed_managed_plugins(
+    seed_root: Path | None = None,
+    *,
+    store_root: Path | None = None,
+) -> tuple[str, ...]:
+    """将发行包随附的只读 ``data/plugins_seed`` 按需种子化到可写受管存储 ``plugins/``。
+
+    幂等且不破坏用户状态：
+    - 无种子目录或无 ``state.json`` 时立即返回空元组（开发环境零开销）；
+    - 用户已通过插件中心热更新到同版本或更高版本时保留用户槽位；
+    - 用户主动卸载过同版本或更高版本种子时（记录在 ``seeded_versions``）不再强制重装；
+    - 仅当新安装包携带更低版本未安装或更高版本种子时才原子写入新槽位。
+    """
+    from . import builtin_app_ids
+
+    src_root = default_seed_root(seed_root)
+    if not _state_path(src_root).is_file():
+        return ()
+
+    seed_state = load_store_state(src_root)
+    seed_entries = seed_state.get("installed") or {}
+    if not isinstance(seed_entries, dict) or not seed_entries:
+        return ()
+
+    target_root = default_store_root(store_root)
+    builtin_ids = set(builtin_app_ids())
+    seeded: list[str] = []
+
+    with store_state_lock():
+        target_state = load_store_state(target_root)
+        target_installed: dict[str, Any] = target_state["installed"]
+        seeded_versions: dict[str, str] = target_state.setdefault("seeded_versions", {})
+        pending_gc: list[str] = target_state["pending_gc"]
+        dirty = False
+
+        for pid, raw_entry in sorted(seed_entries.items(), key=lambda kv: kv[0].lower()):
+            if pid in builtin_ids or not isinstance(raw_entry, dict):
+                continue
+            active = str(raw_entry.get("active") or "").strip()
+            version = str(raw_entry.get("version") or "0.0.0").strip()
+            if not active or "/" in active or "\\" in active or active in {".", ".."}:
+                continue
+            src_slot = src_root / "installed" / pid / active
+            if not src_slot.is_dir() or not (src_slot / "__init__.py").is_file():
+                continue
+
+            existing = target_installed.get(pid)
+            if isinstance(existing, dict):
+                existing_ver = str(existing.get("version") or "0.0.0")
+                existing_dir = active_managed_plugin_dir(pid, root=target_root)
+                if existing_dir is not None and _version_gte(existing_ver, version):
+                    if not _version_gte(seeded_versions.get(pid, ""), version):
+                        seeded_versions[pid] = version
+                        dirty = True
+                    continue
+            else:
+                prev_seeded = seeded_versions.get(pid, "")
+                if prev_seeded and _version_gte(prev_seeded, version):
+                    continue
+
+            plugin_base = target_root / "installed" / pid
+            plugin_base.mkdir(parents=True, exist_ok=True)
+            dst_slot = plugin_base / active
+            if not (dst_slot.is_dir() and (dst_slot / "__init__.py").is_file()):
+                staging = _make_staging_dir(plugin_base, f".seed-{pid}-")
+                try:
+                    staged_slot = staging / active
+                    _copy_plugin_dir_safe(src_slot, staged_slot)
+                    if dst_slot.exists():
+                        shutil.rmtree(dst_slot, ignore_errors=True)
+                    os.replace(staged_slot, dst_slot)
+                finally:
+                    shutil.rmtree(staging, ignore_errors=True)
+
+            if isinstance(existing, dict):
+                old_active = str(existing.get("active") or "").strip()
+                if old_active and old_active != active:
+                    rel = f"{pid}/{old_active}"
+                    if rel not in pending_gc:
+                        pending_gc.append(rel)
+
+            target_installed[pid] = dict(raw_entry)
+            seeded_versions[pid] = version
+            seeded.append(pid)
+            dirty = True
+
+        if dirty:
+            save_store_state(target_state, target_root)
+
+    if seeded:
+        logger.info("[plugin-store] 已从预置种子初始化受管插件: {}", ", ".join(seeded))
+    return tuple(seeded)

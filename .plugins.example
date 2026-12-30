@@ -6,5 +6,5 @@
 # - 若路径本身就是一个插件目录（含 plugin.toml + __init__.py），则直接挂载该插件。
 #
 # 示例：
-# yysls-plugins
-# C:\Users\you\Projects\lvjiang-plugins
+# plugins/yysls-plugins
+# plugins/lvjiang-plugins

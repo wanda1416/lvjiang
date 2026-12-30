@@ -39,8 +39,9 @@ logs/
 /build-*.log
 /pip-*.log
 
-# 外置插件默认目录（纯运行时安装/缓存目录）与本地开发插件路径清单
-/plugins/
+# 外置插件目录（公开 submodule yysls-plugins 受追踪；私有检出与运行时安装/缓存全部忽略）
+/plugins/*
+!/plugins/yysls-plugins
 /.plugins
 
 # Private administration checkout and its nested public site repository.

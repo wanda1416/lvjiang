@@ -256,6 +256,10 @@ def _bootstrap(
         preload_plugin_i18n,
         resolve_app_specs,
     )
+    from lvjiang.runtime.plugins.store import seed_managed_plugins
+
+    # 发行包首次启动或升级时将只读 data/plugins_seed 按需种子化到可写 plugins/ 受管存储。
+    seed_managed_plugins()
 
     # -reg 保持出现顺序；--plugins-file 优先于默认扫描；--all-plugins 追加内置与默认目录。
     explicit_specs = tuple(getattr(args, "apps", None) or ())

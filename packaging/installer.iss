@@ -63,6 +63,8 @@ Type: filesandordirs; Name: "{app}\config\system"
 ; 界面词表同属随包官方内容，`config/i18n` 没有 local 覆盖层（`get_config_i18n_dir`
 ; 只读这一处）：删掉的语种或模块不能留在用户机器上继续被加载。
 Type: filesandordirs; Name: "{app}\config\i18n"
+; 随包预置插件只读种子目录：覆盖安装前刷新，绝不触碰用户可写的 {app}\plugins\（保留热更新与自装插件）。
+Type: filesandordirs; Name: "{app}\data\plugins_seed"
 Type: filesandordirs; Name: "{app}\_internal"
 Type: filesandordirs; Name: "{app}\agent"
 Type: filesandordirs; Name: "{app}\docs\10-game"

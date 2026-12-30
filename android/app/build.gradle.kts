@@ -205,7 +205,30 @@ chaquopy {
     sourceSets {
         getByName("main") {
             srcDir("../../src")
+            srcDir(layout.buildDirectory.dir("generated/submoduleApps"))
         }
+    }
+}
+
+// 将公开 submodule（plugins/yysls-plugins）中的设备端必需插件（yysls、yysls_tuning）
+// 在构建期暂存为 lvjiang/apps/<name> 供 Chaquopy 打包；yysls_story / yysls_linger 不进 APK。
+val submoduleAppsDir = layout.buildDirectory.dir("generated/submoduleApps")
+val prepareSubmoduleApps by tasks.registering(Sync::class) {
+    val yyslsRoot = rootProject.file("../plugins/yysls-plugins")
+    for (pluginName in listOf("yysls", "yysls_tuning")) {
+        val srcPlugin = File(yyslsRoot, pluginName)
+        if (srcPlugin.isDirectory) {
+            from(srcPlugin) {
+                into("lvjiang/apps/$pluginName")
+                exclude("**/__pycache__/**", "**/*.pyc", "**/*.pyo", "**/.pytest_cache/**")
+            }
+        }
+    }
+    into(submoduleAppsDir)
+}
+tasks.configureEach {
+    if (name == "preBuild" || (name.startsWith("merge") && name.endsWith("PythonSources"))) {
+        dependsOn(prepareSubmoduleApps)
     }
 }
 

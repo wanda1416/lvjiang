@@ -19,7 +19,7 @@ import shutil
 import sys
 from pathlib import Path
 
-_BUNDLE_SYNC_DIRS = ("config/system", "config/i18n", "data/adb", "docs", "plugins")
+_BUNDLE_SYNC_DIRS = ("config/system", "config/i18n", "data/adb", "data/plugins_seed", "docs")
 _BUNDLE_SYNC_FILES = ("LICENSE.txt",)
 
 

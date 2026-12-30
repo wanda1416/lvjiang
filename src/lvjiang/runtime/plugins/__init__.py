@@ -127,6 +127,7 @@ __all__ = [
     "check_manifest_compatibility",
     "discover_app_ids",
     "discover_manifest",
+    "discover_specs_from_file",
     "get_plugin_host",
     "get_registered_app_ids",
     "inspect_installed_plugins",
@@ -353,14 +354,102 @@ def order_plugins_by_dependencies(
     return [item_list[i] for i in ordered_indices]
 
 
+def _manifest_plugin_id(entry: Path) -> str | None:
+    """从插件目录的 plugin.toml 读取插件 id；缺少有效清单或 __init__.py 时返回 None。"""
+    if not entry.is_dir():
+        return None
+    if not (entry / "__init__.py").is_file():
+        return None
+    manifest_file = entry / MANIFEST_FILENAME
+    if not manifest_file.is_file():
+        return None
+    try:
+        manifest = parse_manifest_toml(
+            manifest_file.read_text(encoding="utf-8"),
+            root_path=entry,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[plugin] 解析插件清单失败，跳过 {}: {}", manifest_file, exc)
+        return None
+    pid = str(manifest.id or "").strip()
+    if not _is_valid_app_name(pid):
+        logger.warning("[plugin] 插件清单 id 非法，跳过 {}: {!r}", manifest_file, pid)
+        return None
+    return pid
+
+
+def discover_specs_from_file(plugins_file: Path | str) -> tuple[str, ...]:
+    """从本地开发插件清单文件（如 ``.plugins``）解析插件 ``NAME@PATH`` 列表。
+
+    文件格式：每行一个路径，忽略空行与 ``#`` 开头注释，支持相对清单文件所在目录
+    的相对路径、绝对路径与 ``~`` 展开。每条路径自动识别两种形态：
+    - 单个插件目录（同时含 ``__init__.py`` 与 ``plugin.toml``）或 ``.zip`` 归档；
+    - 插件父目录（扫描其直接子目录中同时含 ``__init__.py`` 与 ``plugin.toml`` 的插件，
+      以及直接子 ``.zip`` 归档，自动忽略 ``tests/``、``docs/`` 等非插件目录）。
+    """
+    list_path = Path(plugins_file).expanduser()
+    if not list_path.is_file():
+        return ()
+    base_dir = list_path.resolve().parent
+    ordered: dict[str, str] = {}
+    try:
+        raw_lines = list_path.read_text(encoding="utf-8").splitlines()
+    except OSError as exc:
+        logger.warning("[plugin] 读取插件路径文件失败 {}: {}", list_path, exc)
+        return ()
+    for raw in raw_lines:
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if len(line) >= 2 and line[0] == line[-1] and line[0] in ("'", '"'):
+            line = line[1:-1].strip()
+        if not line:
+            continue
+        target = Path(line).expanduser()
+        if not target.is_absolute():
+            target = (base_dir / target).resolve()
+        else:
+            target = target.resolve()
+        if not target.exists():
+            logger.warning("[plugin] .plugins 中的路径不存在，已跳过: {}", target)
+            continue
+        if target.is_file():
+            if target.suffix.lower() == ".zip" and _is_valid_app_name(target.stem):
+                ordered.setdefault(target.stem, f"{target.stem}@{target}")
+            continue
+        single_id = _manifest_plugin_id(target)
+        if single_id is not None:
+            ordered.setdefault(single_id, f"{single_id}@{target}")
+            continue
+        for child in _root_entries(target):
+            if child.is_file():
+                if child.suffix.lower() == ".zip" and _is_valid_app_name(child.stem):
+                    ordered.setdefault(child.stem, f"{child.stem}@{child}")
+                continue
+            child_id = _manifest_plugin_id(child)
+            if child_id is not None:
+                ordered.setdefault(child_id, f"{child_id}@{child}")
+    return tuple(ordered.values())
+
+
 def resolve_app_specs(
-    specs: Iterable[str], *, all_plugins: bool = False,
+    specs: Iterable[str],
+    *,
+    all_plugins: bool = False,
+    plugins_file: Path | str | None = None,
 ) -> tuple[str, ...]:
-    """把 ``-reg`` 与 ``--all-plugins`` 展开成最终按序加载的参数名册。"""
+    """把 ``-reg``、``--plugins-file`` 与 ``--all-plugins`` 展开成最终按序加载的参数名册。
+
+    优先级：显式 ``-reg`` > ``--plugins-file`` 源码清单 > ``--all-plugins`` 默认扫描。
+    """
     ordered: dict[str, str] = {}
     for spec in specs:
         name, _ = parse_app_spec(spec)
         ordered.setdefault(name, spec)
+    if plugins_file is not None:
+        for spec in discover_specs_from_file(plugins_file):
+            name, _ = parse_app_spec(spec)
+            ordered.setdefault(name, spec)
     if all_plugins:
         for name in discover_app_ids():
             ordered.setdefault(name, name)

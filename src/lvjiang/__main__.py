@@ -170,6 +170,13 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help=tr("额外加载内置插件与 plugins/ 默认目录中的全部插件，无需逐个 -reg"),
     )
     parser.add_argument(
+        "--plugins-file",
+        default=None,
+        dest="plugins_file",
+        metavar="FILE",
+        help=tr("从清单文件逐行读取额外外置插件或插件父目录（供 dev 模式使用）"),
+    )
+    parser.add_argument(
         "--headless-server",
         action="store_true",
         dest="headless_server",
@@ -250,11 +257,12 @@ def _bootstrap(
         resolve_app_specs,
     )
 
-    # -reg 保持出现顺序；--all-plugins 追加内置与 plugins/ 目录扫描结果。
+    # -reg 保持出现顺序；--plugins-file 优先于默认扫描；--all-plugins 追加内置与默认目录。
     explicit_specs = tuple(getattr(args, "apps", None) or ())
     app_specs = resolve_app_specs(
         explicit_specs,
         all_plugins=bool(getattr(args, "all_plugins", False)),
+        plugins_file=getattr(args, "plugins_file", None),
     )
     disabled_ids = load_disabled_plugins()
 

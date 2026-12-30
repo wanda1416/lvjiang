@@ -43,6 +43,7 @@ shift
 goto parse_args
 :add_all
 set "EXTRA_APPS=--all-plugins"
+if exist "%~dp0.plugins" set EXTRA_APPS=--all-plugins --plugins-file "%~dp0.plugins"
 set "HAS_REG=1"
 shift
 goto parse_args

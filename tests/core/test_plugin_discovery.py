@@ -229,3 +229,51 @@ def test_legacy_app_hooks_exports_are_removed():
     ):
         assert not hasattr(apps, legacy_name), legacy_name
         assert not hasattr(apps_ns, legacy_name), legacy_name
+
+
+def test_discover_specs_from_file_supports_roots_single_dirs_and_comments(tmp_path, monkeypatch):
+    """`.plugins` 支持父目录扫描、单插件目录、相对路径、注释与去重，且优先于默认扫描。"""
+    from lvjiang.runtime.plugins import discover_specs_from_file
+
+    repo_a = tmp_path / "repo_a"
+    p1 = _write_plugin(repo_a, "alpha_plugin", "alpha_plugin")
+    # tests/ 目录下即使有 __init__.py 但无 plugin.toml，不应被扫成插件
+    (repo_a / "tests").mkdir(parents=True)
+    (repo_a / "tests" / "__init__.py").write_text("", encoding="utf-8")
+
+    # 单个插件目录（文件夹名与 manifest id 不同）
+    single_dir = _write_plugin(tmp_path / "external", "custom-folder", "beta_plugin")
+
+    # 默认 plugins/ 下的同名插件应让位于 .plugins 中的源码目录
+    default_root = tmp_path / "default_plugins"
+    _write_plugin(default_root, "alpha_plugin", "alpha_plugin")
+    monkeypatch.setattr(apps, "_DEFAULT_PLUGINS_ROOT", default_root)
+
+    plugins_file = tmp_path / ".plugins"
+    plugins_file.write_text(
+        "\n".join([
+            "# 注释行",
+            "",
+            "repo_a",
+            f'"{single_dir}"',
+            "non_existent_dir",
+        ]),
+        encoding="utf-8",
+    )
+
+    specs = discover_specs_from_file(plugins_file)
+    assert specs == (
+        f"alpha_plugin@{p1.resolve()}",
+        f"beta_plugin@{single_dir.resolve()}",
+    )
+
+    resolved = resolve_app_specs(
+        ["explicit_one"],
+        all_plugins=True,
+        plugins_file=plugins_file,
+    )
+    assert resolved[0] == "explicit_one"
+    assert f"alpha_plugin@{p1.resolve()}" in resolved
+    assert "alpha_plugin" not in resolved  # 被 .plugins 的源码路径优先覆盖
+    assert f"beta_plugin@{single_dir.resolve()}" in resolved
+

@@ -1,0 +1,10 @@
+# 本地开发插件路径清单（复制为 .plugins 后生效，.plugins 已被 .gitignore 忽略）
+# 执行 dev.bat --all / dev.sh --all 时会自动读取本文件并挂载对应插件。
+#
+# 每行一个路径（支持相对仓库根路径、绝对路径与 ~ 展开；# 开头为注释）：
+# - 若路径是插件父目录，会自动扫描其下所有含 plugin.toml + __init__.py 的插件目录（忽略 tests/docs 等）；
+# - 若路径本身就是一个插件目录（含 plugin.toml + __init__.py），则直接挂载该插件。
+#
+# 示例：
+# yysls-plugins
+# C:\Users\you\Projects\lvjiang-plugins

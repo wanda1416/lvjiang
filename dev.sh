@@ -109,6 +109,9 @@ main() {
                 ;;
             --all)
                 extra_apps=(--all-plugins)
+                if [[ -f "$PWD/.plugins" ]]; then
+                    extra_apps+=(--plugins-file "$PWD/.plugins")
+                fi
                 has_reg=1
                 ;;
             --all-plugins)

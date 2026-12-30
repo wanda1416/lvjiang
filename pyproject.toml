@@ -60,7 +60,7 @@ lvjiang = ["workflows/grammar/*.lark", "assets/*.png", "assets/*.ico", "apps/*/p
 
 [tool.pytest.ini_options]
 minversion = "7.0"
-testpaths = ["tests", "plugins/yysls-plugins/tests"]
+testpaths = ["tests", "plugins/yysls-plugins/tests", "plugins/lvjiang-plugins/tests"]
 # 让裸检出（未 pip install -e .）也能直接跑 pytest：把源根加进 sys.path
 pythonpath = ["src"]
 python_files = ["test_*.py"]

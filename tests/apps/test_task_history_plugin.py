@@ -1,10 +1,7 @@
-"""内置「任务历史」插件测试：发现、版本/能力门禁、旧库迁移、无插件降级、菜单/打开器与 flow_schedule 依赖。"""
+"""内置「任务历史」插件测试：发现、版本/能力门禁、旧库迁移、无插件降级与菜单/打开器。"""
 from __future__ import annotations
 
 from datetime import datetime
-from pathlib import Path
-
-import pytest
 
 from lvjiang.apps.task_history.core.repository import (
     TaskHistoryRepository,
@@ -259,24 +256,3 @@ def test_task_history_plugin_mounts_tools_menu_shortcut_and_opener(qtbot, monkey
     assert runtime.open_task_history("run-42") is True
     assert win.opened_run_id == "run-42"
     clear_plugin_menu_items()
-
-
-def test_flow_schedule_requires_task_history(monkeypatch):
-    if not (Path("plugins") / "flow_schedule" / "plugin.toml").is_file():
-        pytest.skip("未检出 flow_schedule 外置插件")
-
-    host = use_plugin_host(monkeypatch, PluginHost())
-    with pytest.raises(RuntimeError, match="task_history"):
-        plan_plugins(
-            ["flow_schedule"],
-            explicit_specs=["flow_schedule"],
-            host=host,
-        )
-
-    plan = plan_plugins(
-        ["flow_schedule", "task_history"],
-        explicit_specs=["flow_schedule", "task_history"],
-        host=host,
-    )
-    ids = [item.id for item in plan.items]
-    assert ids.index("task_history") < ids.index("flow_schedule")

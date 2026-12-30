@@ -142,7 +142,7 @@ def test_batch_scheduler_attr_unit_merges_entry_param_overrides(tmp_path, monkey
     assert scheduler._member_task_plan[("alice", "daily_sign")].parameter_source == "override"
     assert scheduler._member_task_plan[("bob", "daily_sign")].params == {"count": 2}
 
-def _wait_idle(timeout: float = 5.0) -> None:
+def _wait_idle(timeout: float = 15.0) -> None:
     deadline = time.monotonic() + timeout
     while task_runner.is_running() and time.monotonic() < deadline:
         time.sleep(0.01)

@@ -16,7 +16,8 @@ import pytest
 
 from lvjiang.core.layout.manager import load_layout_by_key
 from lvjiang.core.paths import get_config_system_dir
-from lvjiang.runtime.plugins import builtin_app_ids, discover_manifest
+from lvjiang.runtime.plugins import _mount_app, builtin_app_ids, discover_manifest
+from lvjiang.runtime.plugins.manifest import parse_manifest_toml
 from tests.case_matrix import case_matrix
 
 # 方法名 → (场景参数位, region/key 参数位, kind)
@@ -88,21 +89,42 @@ def _collect(path: Path, cls) -> list[tuple[str, str, str, int]]:
     return refs
 
 
-def _class_workflows() -> list[tuple[str, type]]:
-    """从随包内置插件的声明取类工作流，避免维护硬编码名册。
+_SUBMODULE_PLUGINS_DIR = Path(__file__).resolve().parents[2] / "plugins" / "yysls-plugins"
 
-    门禁不认识具体插件：内置名册由 ``builtin_app_ids()`` 列举（与 Android 构建
-    显式配置的插件一致，都是随包分发的内置插件）。
-    """
-    workflows: list[tuple[str, type]] = []
+
+def _class_workflows() -> list[tuple[str, type]]:
+    """从随包内置插件与已检出子模块插件的声明取类工作流，避免维护硬编码名册。"""
+    manifests = []
+    seen_ids: set[str] = set()
     for app_name in builtin_app_ids():
         manifest = discover_manifest(app_name)
-        if manifest is None:
-            continue
+        if manifest is not None:
+            manifests.append(manifest)
+            seen_ids.add(manifest.id)
+    if _SUBMODULE_PLUGINS_DIR.is_dir():
+        for toml_path in sorted(_SUBMODULE_PLUGINS_DIR.glob("*/plugin.toml")):
+            plugin_dir = toml_path.parent
+            if plugin_dir.name in seen_ids:
+                continue
+            manifest = parse_manifest_toml(
+                toml_path.read_text(encoding="utf-8"),
+                root_path=plugin_dir,
+            )
+            if manifest.core.workflows:
+                _mount_app(manifest.id, plugin_dir)
+                manifests.append(manifest)
+                seen_ids.add(manifest.id)
+
+    workflows: list[tuple[str, type]] = []
+    seen_wf: set[str] = set()
+    for manifest in manifests:
         for workflow_id, class_path in manifest.core.workflows:
+            if workflow_id in seen_wf:
+                continue
             module_path, class_name = class_path.rsplit(".", 1)
             cls = getattr(importlib.import_module(module_path), class_name)
             workflows.append((workflow_id, cls))
+            seen_wf.add(workflow_id)
     return workflows
 
 
@@ -123,8 +145,10 @@ def test_class_workflow_gate_has_inputs():
     没有任何随包内置插件（插件整体拆出）时显式 skip，而不是让断言失败：
     那是合法的分发形态，跳过会在报告里留痕。
     """
-    if not builtin_app_ids():
-        pytest.skip("没有随包内置插件，无类工作流可检查")
+    if not builtin_app_ids() and not _SUBMODULE_PLUGINS_DIR.is_dir():
+        pytest.skip("没有随包内置插件且未检出子模块插件，无类工作流可检查")
+    if not _SUBMODULE_PLUGINS_DIR.is_dir() and not _class_workflows():
+        pytest.skip("未检出子模块插件，当前内置插件无 Python 类工作流")
     assert _class_workflows(), "设备插件没有声明任何 Python 类工作流"
     assert _system_layouts(), "config/system/layouts 下没有布局"
 

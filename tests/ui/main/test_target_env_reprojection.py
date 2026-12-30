@@ -327,6 +327,8 @@ def _make_batch(host, qtbot):
         _env_filtered_script_ids=[],
         _updating_script_list=False,
         _group_id="group",
+        _unit_selector=SimpleNamespace(set_checked_tasks=lambda *_a, **_kw: None),
+        _script_name_map=lambda: {},
     )
     for name in ("_script_id", "_refresh_script_list", "_warn_missing_scripts",
                  "_refresh_script_order_column", "_merged_script_ids",

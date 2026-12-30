@@ -971,7 +971,7 @@ def list_git_sources(*, root: Path | None = None) -> tuple[GitSourceRecord, ...]
 
 def _upsert_git_source(record: GitSourceRecord, *, root: Path | None = None) -> None:
     target_root = default_store_root(root)
-    with store_state_lock():
+    with store_state_lock(target_root):
         state = load_store_state(target_root)
         sources: list[dict[str, Any]] = [
             dict(item) for item in (state.get("git_sources") or []) if isinstance(item, dict)
@@ -991,7 +991,7 @@ def _upsert_git_source(record: GitSourceRecord, *, root: Path | None = None) -> 
 def _update_existing_git_source(record: GitSourceRecord, *, root: Path | None = None) -> bool:
     """仅更新仍存在于 ``state.json`` 中的源记录；若已被移除或切换分支则放弃写入。"""
     target_root = default_store_root(root)
-    with store_state_lock():
+    with store_state_lock(target_root):
         state = load_store_state(target_root)
         sources: list[dict[str, Any]] = [
             dict(item) for item in (state.get("git_sources") or []) if isinstance(item, dict)
@@ -1008,7 +1008,7 @@ def _update_existing_git_source(record: GitSourceRecord, *, root: Path | None = 
 def _replace_git_source(old_id: str, record: GitSourceRecord, *, root: Path | None = None) -> None:
     """把旧源记录原地替换为新源记录，保持列表顺序且只写一次状态。"""
     target_root = default_store_root(root)
-    with store_state_lock():
+    with store_state_lock(target_root):
         state = load_store_state(target_root)
         sources: list[dict[str, Any]] = [
             dict(item) for item in (state.get("git_sources") or []) if isinstance(item, dict)
@@ -1107,7 +1107,7 @@ def _remove_repo_cache(source_id: str, *, root: Path | None = None) -> None:
 def remove_git_source(source_id: str, *, root: Path | None = None) -> bool:
     """移除 Git 仓库源记录并删除本地缓存目录（不影响已安装到 ``installed/`` 的插件）。"""
     target_root = default_store_root(root)
-    with store_state_lock():
+    with store_state_lock(target_root):
         state = load_store_state(target_root)
         before = list(state.get("git_sources") or [])
         after = [item for item in before if isinstance(item, dict) and str(item.get("id") or "") != source_id]

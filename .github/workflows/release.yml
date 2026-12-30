@@ -81,7 +81,7 @@ jobs:
         run: python scripts/ci/add_content_version.py --check
 
       - name: Lint
-        run: python -m ruff check src tests scripts
+        run: python -m ruff check src tests scripts plugins/yysls-plugins
 
       - name: Type check
         run: python -m mypy
@@ -89,7 +89,7 @@ jobs:
       - name: Test
         # 单进程跑，比 CI 的 -n auto 慢；闸门只拦挂死，不拦正常回归。
         timeout-minutes: 45
-        run: python -m pytest tests
+        run: python -m pytest tests plugins/yysls-plugins/tests
 
       - name: Build Windows packages
         shell: pwsh

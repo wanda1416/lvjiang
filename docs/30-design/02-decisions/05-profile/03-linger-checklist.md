@@ -37,10 +37,10 @@
 
 ## 3. 已实现
 
-- `apps/yysls/core/linger/`：清单模型与校验、`config/system` 加载（坏文件逐份隔离）、
+- `plugins/yysls-plugins/yysls_linger/core/linger/`：清单模型与校验、`config/system` 加载（坏文件逐份隔离）、
   每个用户一份记录的仓储（`user_write_access` + 线程锁 + `locked_paths` + 原子替换 +
   `revision` + `mark_dirty`）。
-- `apps/yysls/runtime/assembly/sync_documents.py` 登记 `linger` → `.linger.json`：云端键是
+- `plugins/yysls-plugins/yysls_linger/runtime/assembly/sync_documents.py` 登记 `linger` → `.linger.json`：云端键是
   `(账号, 用户名, linger)`，服务端不校验 kind 枚举，网页文档页可直接看明文 JSON。
 - `config/system/yysls_linger/lingering.yaml`：一份文件 9 个地区（顶层直接以地区 id 为键），
   当前共 107 条 / 总枚 224（含周期 10）/ 常驻分母 214，已登记为版本化文件并进入

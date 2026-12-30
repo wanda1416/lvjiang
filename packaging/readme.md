@@ -16,12 +16,13 @@ tree hash 校验和精确 `--force-with-lease` 流程执行；本文件继续作
 ## 前置条件
 
 - 所有功能代码已提交并推送到 master 分支
+- 子模块已同步检出：`git submodule update --init --recursive`（确保 `plugins/yysls-plugins` 就绪；CI 与 Release 工作流均已配置 `submodules: recursive`）
 - 本地全量 CI 门禁全部通过（与 `.github/workflows/ci.yml`、`release.yml` 对齐，一律在仓库 `.venv` 内执行）：
-  1. **Lint（ruff）**：`python -m ruff check src tests scripts`（若检出 `plugins/mcp_server`、`plugins/tests/mcp_server` 一并纳入）
+  1. **Lint（ruff）**：`python -m ruff check src tests scripts plugins/yysls-plugins`（若检出 `plugins/mcp_server`、`plugins/tests/mcp_server` 一并纳入）
   2. **类型检查（mypy）**：必须**裸跑** `python -m mypy`（不要传单文件路径，传路径会覆盖 `pyproject.toml` 中的 `[tool.mypy] files` 清单，导致漏检其他源码文件）
   3. **文档门禁**：`python scripts/ci/docs_check.py` 与 `python scripts/ci/docs_index.py --check`；若存在 `plugins/mcp_server/build_bundle.py`，同时构建临时发行目录并执行 `python scripts/ci/docs_check.py --bundle <临时目录>`
   4. **配置版本完整性**：`python scripts/ci/add_content_version.py --check`
-  5. **全量测试（pytest）**：`python -m pytest tests plugins/tests -n auto`（未检出 `plugins/tests` 时仅跑 `tests`；子进程环境需保留 `USERPROFILE`/`HOME`）
+  5. **全量测试（pytest）**：`python -m pytest tests plugins/yysls-plugins/tests plugins/tests -n auto`（未检出 `plugins/tests` 时仅跑 `tests plugins/yysls-plugins/tests`；子进程环境需保留 `USERPROFILE`/`HOME`）
 - 当前工作区无未提交的变更（除待发布的版本号变更外）
 
 ---
@@ -239,7 +240,7 @@ APK 由发布流水线产出（`dist/lvjiang-vX.Y.Z.apk`），本地排障用
 打包脚本会自动：
 1. 从 `pyproject.toml` 读取版本号注入到 `src/lvjiang/_version.py`
 2. 调用 PyInstaller 构建
-3. 复制配置、ADB、scrcpy 等运行时依赖；若检出 `plugins/mcp_server`，构建明确收录的
+3. 复制配置、ADB、scrcpy 等运行时依赖，并调用 `packaging/preinstall_plugins.py` 从 `plugins/yysls-plugins` 生成预装插件种子目录 `dist/lvjiang/plugins_seed`（首次启动自动播种到受管插件库）；若检出 `plugins/mcp_server`，构建明确收录的
    Agent 文档与 schema，放入 `dist/lvjiang/docs` 并输出独立 Agent ZIP（公开构建不含），
    保留 `10-game`、`30-architecture`、`guide`、`70-agent` 的原目录；安装升级清理这些官方文档目录与旧 `agent` 目录
    - **`config/system` 之外还要带 `config/i18n`**：界面语言下拉框扫描

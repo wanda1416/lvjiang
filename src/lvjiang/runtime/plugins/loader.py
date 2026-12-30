@@ -303,7 +303,7 @@ def _mount_vendor_dir(vendor_path: Path, *, plugin_id: str = "") -> None:
         )
 
 
-def _ensure_mounted(item: PluginPlanItem) -> None:
+def _ensure_mounted(item: PluginPlanItem) -> Path | None:
     from . import (
         _DEFAULT_PLUGINS_ROOT,
         _default_plugin_archive,
@@ -373,6 +373,7 @@ def _ensure_mounted(item: PluginPlanItem) -> None:
 
     if mount_target is not None:
         _mount_app(name, mount_target)
+    return mounted_dir
 
 
 def _format_failure_context(manifest: PluginManifest | None) -> str:
@@ -629,10 +630,13 @@ def preload_plugin_i18n(plan: PluginPlan) -> None:
         directory: Path | None = None
         if item.manifest.i18n_dir:
             if item.manifest.source == "external_zip":
-                _ensure_mounted(item)
-                from . import _DEFAULT_PLUGINS_ROOT
+                mounted_dir = _ensure_mounted(item)
+                if mounted_dir is not None:
+                    directory = mounted_dir / item.manifest.i18n_dir
+                else:
+                    from . import _DEFAULT_PLUGINS_ROOT
 
-                directory = _DEFAULT_PLUGINS_ROOT / item.id / item.manifest.i18n_dir
+                    directory = _DEFAULT_PLUGINS_ROOT / item.id / item.manifest.i18n_dir
             elif item.manifest.root_path is not None:
                 directory = item.manifest.root_path / item.manifest.i18n_dir
         try:

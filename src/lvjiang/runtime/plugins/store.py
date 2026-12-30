@@ -261,7 +261,7 @@ def cleanup_pending_gc(*, root: Path | None = None) -> int:
     installed_base = (target_root / "installed").resolve()
     removed = 0
 
-    with store_state_lock():
+    with store_state_lock(target_root):
         state = load_store_state(target_root)
         pending: list[str] = list(state.get("pending_gc") or [])
         if pending:
@@ -358,7 +358,7 @@ def install_plugin_zip(
 
     resolved_tier = (tier or manifest.tier or "public").strip().lower()
     installed_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    with store_state_lock():
+    with store_state_lock(target_root):
         state = load_store_state(target_root)
         prev = state["installed"].get(manifest.id)
         if isinstance(prev, dict):
@@ -619,7 +619,7 @@ def install_plugin_dir(
         entry["requirements_sha256"] = deps_fingerprint
     if deps_abi:
         entry["deps_abi"] = deps_abi
-    with store_state_lock():
+    with store_state_lock(target_root):
         state = load_store_state(target_root)
         prev = state["installed"].get(manifest.id)
         if isinstance(prev, dict):
@@ -665,7 +665,7 @@ def install_plugin_dir(
 def uninstall_managed_plugin(plugin_id: str, *, root: Path | None = None) -> bool:
     """卸载受管插件：移除激活指针并将旧目录加入 ``pending_gc``（可立即删则立即删）。"""
     target_root = default_store_root(root)
-    with store_state_lock():
+    with store_state_lock(target_root):
         state = load_store_state(target_root)
         prev = state["installed"].pop(plugin_id, None)
         if not isinstance(prev, dict):

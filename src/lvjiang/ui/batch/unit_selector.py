@@ -137,21 +137,32 @@ class _UnitTreeWidget(QTreeWidget):
             self.order_changed.emit()
 
 
-def _collect_user_attributes(
+def _collect_user_metadata(
     usernames: list[str],
     *,
     users_dir: Path | None = None,
     user_attrs: dict[str, dict[str, str]] | None = None,
-) -> dict[str, dict[str, str]]:
-    """收集每个用户的属性映射。"""
-    if user_attrs is not None:
-        return {u: dict(user_attrs.get(u) or {}) for u in usernames}
-    out: dict[str, dict[str, str]] = {}
+    user_skipped_tasks: dict[str, list[str]] | None = None,
+) -> tuple[dict[str, dict[str, str]], dict[str, set[str]]]:
+    """单次读取收集每个用户的属性映射与角色级跳过任务集合。"""
+    attrs_out: dict[str, dict[str, str]] = {}
+    skipped_out: dict[str, set[str]] = {}
+    need_load = user_attrs is None or (
+        user_skipped_tasks is None and (users_dir is not None or user_attrs is None)
+    )
     for uname in usernames:
-        meta = load_user_metadata(uname, users_dir)
-        out[uname] = dict(meta.attributes) if meta is not None else {}
-    return out
-
+        meta = load_user_metadata(uname, users_dir) if need_load else None
+        if user_attrs is not None:
+            attrs_out[uname] = dict(user_attrs.get(uname) or {})
+        else:
+            attrs_out[uname] = dict(meta.attributes) if meta is not None else {}
+        if user_skipped_tasks is not None:
+            skipped_out[uname] = {str(t) for t in (user_skipped_tasks.get(uname) or []) if t}
+        elif meta is not None:
+            skipped_out[uname] = {str(t) for t in meta.skipped_task_ids if t}
+        else:
+            skipped_out[uname] = set()
+    return attrs_out, skipped_out
 
 class BatchUnitSelectorPanel(QWidget):
     """动态调度单元、Profile 排序与两级聚合树形选择面板。
@@ -175,6 +186,9 @@ class BatchUnitSelectorPanel(QWidget):
         self._draft: BatchRunDraft = BatchRunDraft()
         self._users_dir: Path | None = None
         self._user_attrs: dict[str, dict[str, str]] = {}
+        self._user_skipped_tasks: dict[str, set[str]] = {}
+        self._checked_tasks: list[str] = []
+        self._task_names: dict[str, str] = {}
         self._all_users: list[str] = []
         self._default_users: list[str] = []
         self._read_only: bool = False
@@ -353,6 +367,9 @@ class BatchUnitSelectorPanel(QWidget):
         plan_unit_key: str = "",
         plan_entries: list[str] | None = None,
         plan_candidate_users: list[str] | None = None,
+        user_skipped_tasks: dict[str, list[str]] | None = None,
+        checked_tasks: list[str] | None = None,
+        task_names: dict[str, str] | None = None,
     ) -> None:
         """载入配置组与运行草稿并重建视图。"""
         self._item = item
@@ -378,9 +395,16 @@ class BatchUnitSelectorPanel(QWidget):
 
         self._all_users = list(dict.fromkeys(base_users))
         self._default_users = [u for u in default_users if u in set(self._all_users)]
-        self._user_attrs = _collect_user_attributes(
-            self._all_users, users_dir=users_dir, user_attrs=user_attrs,
+        self._user_attrs, self._user_skipped_tasks = _collect_user_metadata(
+            self._all_users,
+            users_dir=users_dir,
+            user_attrs=user_attrs,
+            user_skipped_tasks=user_skipped_tasks,
         )
+        self._checked_tasks = (
+            list(checked_tasks) if checked_tasks is not None else list(draft.tasks.checked)
+        )
+        self._task_names = {str(k): str(v) for k, v in (task_names or {}).items()}
 
         # 协调 users 选择
         self._draft.users.reconcile(self._all_users, self._default_users)
@@ -560,6 +584,55 @@ class BatchUnitSelectorPanel(QWidget):
                 unassigned.append(uname)
         return list(groups.keys()), groups, unassigned
 
+    def _format_user_item_text(self, uname: str) -> tuple[str, str]:
+        """返回用户行展示文本与 tooltip；若该用户跳过了当前已勾选任务则追加标注。"""
+        skipped = self._user_skipped_tasks.get(uname)
+        if not skipped or not self._checked_tasks:
+            return uname, ""
+        matched = [tid for tid in self._checked_tasks if tid in skipped]
+        if not matched:
+            return uname, ""
+        labels = [self._task_names.get(tid) or tid for tid in matched]
+        joined = "、".join(labels)
+        return (
+            f"{uname}{tr('（跳过任务：{tasks}）').format(tasks=joined)}",
+            tr("跳过任务：{tasks}").format(tasks=joined),
+        )
+
+    def set_checked_tasks(
+        self,
+        task_ids: list[str],
+        *,
+        task_names: dict[str, str] | None = None,
+    ) -> None:
+        """动态更新当前已勾选任务，就地刷新树中用户行的跳过标注。"""
+        self._checked_tasks = list(task_ids)
+        if task_names is not None:
+            self._task_names = {str(k): str(v) for k, v in task_names.items()}
+        self._updating = True
+        try:
+            for i in range(self._tree.topLevelItemCount()):
+                ti = self._tree.topLevelItem(i)
+                if ti is None:
+                    continue
+                kind = ti.data(0, _ROLE_KIND)
+                if kind == "user":
+                    uname = str(ti.data(0, _ROLE_ID) or "")
+                    text, tip = self._format_user_item_text(uname)
+                    ti.setText(0, text)
+                    ti.setToolTip(0, tip)
+                elif kind == "group":
+                    for j in range(ti.childCount()):
+                        c = ti.child(j)
+                        if c is None or c.data(0, _ROLE_KIND) != "user":
+                            continue
+                        uname = str(c.data(0, _ROLE_ID) or "")
+                        text, tip = self._format_user_item_text(uname)
+                        c.setText(0, text)
+                        c.setToolTip(0, tip)
+        finally:
+            self._updating = False
+
     def _rebuild_tree(self, *, plan_entries: list[str] | None = None) -> None:
         unit_key = self.unit_key()
         row_h = _batch_list_row_height(self._tree)
@@ -581,9 +654,12 @@ class BatchUnitSelectorPanel(QWidget):
                         dict.fromkeys([*plan_entries, *display_order])
                     )
                 for uname in display_order:
-                    ti = QTreeWidgetItem([uname, ""])
+                    text, tip = self._format_user_item_text(uname)
+                    ti = QTreeWidgetItem([text, ""])
                     ti.setData(0, _ROLE_ID, uname)
                     ti.setData(0, _ROLE_KIND, "user")
+                    if tip:
+                        ti.setToolTip(0, tip)
                     flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
                     if not self._read_only:
                         flags |= Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsDragEnabled
@@ -635,9 +711,12 @@ class BatchUnitSelectorPanel(QWidget):
 
                     group_active = gval in unit_checked
                     for uname in members:
-                        child = QTreeWidgetItem([uname, ""])
+                        text, tip = self._format_user_item_text(uname)
+                        child = QTreeWidgetItem([text, ""])
                         child.setData(0, _ROLE_ID, uname)
                         child.setData(0, _ROLE_KIND, "user")
+                        if tip:
+                            child.setToolTip(0, tip)
                         c_flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
                         if not self._read_only:
                             c_flags |= Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsDragEnabled

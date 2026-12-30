@@ -116,3 +116,5 @@ common:
   调度单元: Scheduling unit
   调度: Schedule
   本次提交的执行轮数；不写入批量配置，每次启动重置为 1: Execution rounds for this submission; not saved to batch config and resets to 1 on startup
+  "（跳过任务：{tasks}）": " (Skipped: {tasks})"
+  "跳过任务：{tasks}": "Skipped tasks: {tasks}"

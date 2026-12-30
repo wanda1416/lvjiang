@@ -831,12 +831,24 @@ class BatchTab(_BatchExecutionMixin, QWidget):
             if (current_id := item_id(tree.topLevelItem(index)))
         ]
 
+    def _script_name_map(self) -> dict[str, str]:
+        from ...workflows.discovery import script_display_name
+
+        configs = getattr(self, "_script_configs_by_id", None) or {}
+        return {sid: script_display_name(cfg) for sid, cfg in configs.items()}
+
     def _refresh_entry_list(self):
         """刷新单元页的勾选与树形列表。"""
         config = self._item
         manager = getattr(self._host, "_user_manager", None)
         users_dir = getattr(manager, "_users_dir", None)
-        self._unit_selector.load(config, self._draft, users_dir=users_dir)
+        self._unit_selector.load(
+            config,
+            self._draft,
+            users_dir=users_dir,
+            checked_tasks=self._merged_script_ids(),
+            task_names=self._script_name_map(),
+        )
         self._user_order = self._unit_selector.checked_entries()
         self._refresh_start_feedback()
 
@@ -1130,6 +1142,9 @@ class BatchTab(_BatchExecutionMixin, QWidget):
             script_id for _index, script_id in self._unavailable_script_ids()
         ]
         self._draft.tasks.checked = self._merged_script_ids()
+        self._unit_selector.set_checked_tasks(
+            self._draft.tasks.checked, task_names=self._script_name_map(),
+        )
         self._save_draft()
         self._refresh_task_params_page()
 

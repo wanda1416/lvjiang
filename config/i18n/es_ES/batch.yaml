@@ -116,3 +116,5 @@ common:
   调度单元: Unidad de programación
   调度: Programación
   本次提交的执行轮数；不写入批量配置，每次启动重置为 1: Rondas de ejecución para este envío; no se guarda en la configuración por lotes y se restablece a 1 al iniciar
+  "（跳过任务：{tasks}）": " (Omitidas: {tasks})"
+  "跳过任务：{tasks}": "Tareas omitidas: {tasks}"

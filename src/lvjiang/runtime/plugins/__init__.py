@@ -40,6 +40,9 @@ from ...core.paths import (
 from ...core.telemetry.heartbeat import (
     register_app_ids_provider as _register_app_ids_provider,
 )
+from ...workflows.discovery import (
+    register_loaded_plugins_provider as _register_loaded_plugins_provider,
+)
 from .archive import materialize
 from .contracts import (
     DEFAULT_HOST_CAPABILITIES,
@@ -588,3 +591,4 @@ _register_channel_factories_provider(
     lambda: get_plugin_host().history_channel_factories()
 )
 _register_app_ids_provider(lambda: get_registered_app_ids())
+_register_loaded_plugins_provider(lambda: get_registered_app_ids())

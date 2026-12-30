@@ -234,6 +234,7 @@ def resolve_selection(
             "class": "",
             "parameters": metadata.get("parameters") or [],
             "env": metadata.get("env") or [],
+            "plugins": list(metadata.get("plugins") or []),
             "scope": traits["scope"],
             "hidden": traits["hidden"],
             "batchable": traits["batchable"],
@@ -629,6 +630,16 @@ def execute(request: RunRequest) -> dict[str, Any]:
     allowed_env = list(config.get("env") or [])
     if allowed_env and "android" not in allowed_env:
         raise CliError(f"脚本 {name} 只支持环境 {', '.join(allowed_env)}", EXIT_ENVIRONMENT)
+    from ..workflows.discovery import (
+        format_missing_plugins_reason,
+        missing_plugins_for_script,
+    )
+    missing_plugins = missing_plugins_for_script(config)
+    if missing_plugins:
+        raise CliError(
+            format_missing_plugins_reason(missing_plugins),
+            EXIT_ENVIRONMENT,
+        )
 
     username = _resolve_user(request.user)
     layout_name = request.layout.strip() or "android"

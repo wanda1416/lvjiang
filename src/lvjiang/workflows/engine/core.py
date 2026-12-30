@@ -879,6 +879,15 @@ class WorkflowEngine(CaptureSnapshotMixin, _ActionsMixin, _PanelMixin, _DataOpsM
             raise WorkflowUserError(
                 f"check_env: 当前环境 {self.run_env!r} "
                 f"不在允许列表 {allowed_envs} 中，工作流中止")
+        required_plugins = metadata.get("plugins") or []
+        if enforce_run_env and required_plugins:
+            from ..discovery import (
+                format_missing_plugins_reason,
+                missing_plugins,
+            )
+            missing = missing_plugins(required_plugins)
+            if missing:
+                raise WorkflowUserError(format_missing_plugins_reason(missing))
         required = metadata.get("requires") or []
         if enforce_run_env:
             self._enforce_required_capabilities(required)

@@ -119,6 +119,18 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
         if not scripts:
             self._show_start_error(tr("请至少勾选一个脚本"))
             return
+        from ...workflows.discovery import (
+            format_missing_plugins_reason,
+            missing_plugins_for_script,
+        )
+        missing_all: list[str] = []
+        for cfg in scripts:
+            for pid in missing_plugins_for_script(cfg):
+                if pid not in missing_all:
+                    missing_all.append(pid)
+        if missing_all:
+            self._show_start_error(format_missing_plugins_reason(missing_all))
+            return
 
         config = self._item
         unit_key = self._draft.execution_unit_key or "user"
@@ -704,6 +716,18 @@ class _BatchExecutionMixin(_BatchTabMixinBase):
             return tr("请到「脚本」页至少勾选一个脚本")
         if hasattr(self, "_user_order") and not self._user_order:
             return tr("请到「单元」页至少勾选一个执行单元")
+        if hasattr(self, "_script_order") and hasattr(self, "_script_configs_by_id"):
+            from ...workflows.discovery import (
+                format_missing_plugins_reason,
+                missing_plugins_for_script,
+            )
+            missing_all: list[str] = []
+            for sid in self._script_order:
+                for pid in missing_plugins_for_script(self._script_configs_by_id.get(sid)):
+                    if pid not in missing_all:
+                        missing_all.append(pid)
+            if missing_all:
+                return format_missing_plugins_reason(missing_all)
         return ""
 
     def _refresh_start_feedback(self) -> None:

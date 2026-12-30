@@ -29,6 +29,7 @@ _TOP_LEVEL_FIELDS = {
     "batch_unit_profile_keys",
     "requires",
     "provides",
+    "plugins",
 }
 #: 脚本可声明的运行能力。声明的目的是**加载期就能判定**能不能跑，而不是跑到
 #: 那一条指令才失败——并发输入只有 a11y 手势能落地，ADB shell input 做不到。
@@ -46,6 +47,7 @@ PROVIDED_CAPABILITIES = {
 #: ``[^\W\d_]`` 是 Python ``re`` 下的“Unicode 单词字符，但不是数字或
 #: 下划线”，比手写 CJK 区段完整，也不会退化成只接受 ASCII。
 SCRIPT_ID_RE = re.compile(r"^[^\W\d_]\w*$", re.UNICODE)
+_PLUGIN_ID_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9_-]*$")
 _PARAMETER_TYPES = {"select", "number", "bool", "checkgroup", "text"}
 _PARAMETER_NAME = re.compile(
     r"^[a-zA-Z_\u4e00-\u9fff][a-zA-Z0-9_\u4e00-\u9fff]*$",
@@ -256,6 +258,25 @@ def _validate_provides(value: Any) -> list[str]:
     return normalized
 
 
+def _validate_plugins(value: Any) -> list[str]:
+    """``plugins`` 必须是脚本依赖的插件 ID 非空列表（去重保序）。"""
+    if not isinstance(value, list) or not value:
+        raise _error("plugins", "必须是非空列表")
+    normalized: list[str] = []
+    for index, item in enumerate(value):
+        if not isinstance(item, str) or not item.strip():
+            raise _error(f"plugins[{index}]", "必须是非空字符串")
+        pid = item.strip()
+        if _PLUGIN_ID_RE.fullmatch(pid) is None:
+            raise _error(
+                f"plugins[{index}]",
+                f"非法插件 ID {pid!r}（仅允许字母开头及字母/数字/下划线/连字符）",
+            )
+        if pid not in normalized:
+            normalized.append(pid)
+    return normalized
+
+
 def _validate_profile_key_list(value: Any) -> list[str]:
     """``batch_unit_profile_keys``：属性单元选人键的候选列表。
 
@@ -293,6 +314,8 @@ def _validate_metadata(data: Any) -> dict:
         _validate_requires(normalized["requires"])
     if "provides" in normalized:
         normalized["provides"] = _validate_provides(normalized["provides"])
+    if "plugins" in normalized:
+        normalized["plugins"] = _validate_plugins(normalized["plugins"])
     if "batch_unit_profile_keys" in normalized:
         normalized["batch_unit_profile_keys"] = _validate_profile_key_list(
             normalized["batch_unit_profile_keys"])
@@ -438,4 +461,5 @@ def build_flow_config(path: str | Path) -> dict:
         "env": meta.get("env") or [],
         "requires": meta.get("requires") or [],
         "provides": meta.get("provides") or [],
+        "plugins": list(meta.get("plugins") or []),
     }

@@ -4,6 +4,7 @@
 #% runnable: true
 #% batchable: true
 #% env: [android, desktop]
+#% plugins: [yysls]
 #% note: |-
 #%   关闭静默写入时只扫描并弹出创建面板，由用户确认后写入。
 #%   打开后自动写入：方案名留空表示使用当前方案，两门武学留空表示按方案里记录的

@@ -1418,6 +1418,18 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
                     feedback.show_failure(message)
                 return
 
+        # plugins 依赖检查：脚本声明了 #% plugins 且缺少所需插件，阻止执行
+        from ...workflows.discovery import (
+            format_missing_plugins_reason,
+            missing_plugins_for_script,
+        )
+        missing_plugins = missing_plugins_for_script(flow_cfg)
+        if missing_plugins:
+            message = format_missing_plugins_reason(missing_plugins)
+            self.append_log(f"[错误] {message}")
+            if feedback is not None:
+                feedback.show_failure(message)
+            return
         flow_name = flow_cfg["name"]
         flow_id = flow_cfg["id"]
         wf_class_name = flow_cfg.get("class", "")
@@ -2236,8 +2248,17 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
         self.statusBar().showMessage(decision.reason)
 
     def _daily_start_reason(self) -> str:
-        if hasattr(self, "_workflow_configs") and self._get_selected_flow_config() is None:
-            return tr("请选择一个脚本；列表为空时可刷新脚本或调整展示分组")
+        if hasattr(self, "_workflow_configs"):
+            selected_cfg = self._get_selected_flow_config()
+            if selected_cfg is None:
+                return tr("请选择一个脚本；列表为空时可刷新脚本或调整展示分组")
+            from ...workflows.discovery import (
+                format_missing_plugins_reason,
+                missing_plugins_for_script,
+            )
+            missing = missing_plugins_for_script(selected_cfg)
+            if missing:
+                return format_missing_plugins_reason(missing)
         selector = getattr(self, "_daily_execution_user_selector", None)
         if selector is not None and not selector.resolve_username():
             return tr("请选择有效的执行用户")
@@ -2267,7 +2288,8 @@ class RunControlMixin(_RunSelectorsMixin, _AndroidRecoveryMixin):
             action_fn = getattr(self, "execution_start_action_label", None)
             start_label = action_fn() if callable(action_fn) else tr("加入队列")
             apply_idle_start(self.btn_run_workflow, getattr(self, "_daily_start_feedback", None),
-                             self, "idle", self._hotkey_label(start_label, hk.start))
+                             self, "idle", self._hotkey_label(start_label, hk.start),
+                             RunControlMixin._daily_start_reason(self))
             self.btn_run_workflow.setToolTip("")
         elif label := other_task_running_label(self, "daily"):
             state = run_state

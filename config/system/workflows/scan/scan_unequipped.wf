@@ -4,6 +4,7 @@
 #% runnable: true
 #% batchable: true
 #% env: [android, desktop]
+#% plugins: [yysls]
 #% parameters:
 #%   - name: slots
 #%     label: 扫描部位

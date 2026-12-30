@@ -23,6 +23,7 @@ from __future__ import annotations
 import copy
 import threading
 import weakref
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -195,6 +196,7 @@ def _discover_wf_scripts(
             "parameters": meta.get("parameters") or [],
             "env": meta.get("env") or [],
             "provides": list(meta.get("provides") or []),
+            "plugins": list(meta.get("plugins") or []),
             "runnable": True,
             "batchable": traits["batchable"],
             "batch_check": meta.get("batch_check") or "",
@@ -226,6 +228,7 @@ def _discover_class_scripts() -> dict[str, dict]:
             "parameters": list(getattr(cls, "PARAMETERS", []) or []),
             "env": list(getattr(cls, "ENV", []) or []),
             "provides": list(getattr(cls, "PROVIDES", ()) or ()),
+            "plugins": list(getattr(cls, "PLUGINS", ()) or ()),
             # 脚本性质由实现自己声明（如自动调律天然是专用脚本），
             # 由实现声明而非系统配置表达，用户偏好另存 session。
             "runnable": True,
@@ -459,3 +462,53 @@ def resolve_workflow_reference(reference: str | Path) -> Path | None:
             f"工作流名 {stem!r} 有多个候选，请改用相对路径："
             + "、".join(matches))
     return _read(matches[0])
+_loaded_plugins_provider: Callable[[], Iterable[str]] | None = None
+
+
+def register_loaded_plugins_provider(
+    provider: Callable[[], Iterable[str]] | None,
+) -> None:
+    """由 runtime/plugins 注册「已装配插件 ID 列表」查询回调，避免 workflows 反向依赖 runtime。"""
+    global _loaded_plugins_provider
+    _loaded_plugins_provider = provider
+
+
+def get_loaded_plugin_ids() -> tuple[str, ...]:
+    """返回当前宿主已加载的插件 ID 元组（去重保序）。"""
+    if _loaded_plugins_provider is None:
+        return ()
+    seen: list[str] = []
+    for raw in _loaded_plugins_provider():
+        pid = str(raw or "").strip()
+        if pid and pid not in seen:
+            seen.append(pid)
+    return tuple(seen)
+
+
+def missing_plugins(required_plugins: Sequence[str] | None) -> list[str]:
+    """返回声明了但当前宿主尚未加载的插件 ID 列表（按声明顺序去重）。"""
+    if not required_plugins:
+        return []
+    loaded = set(get_loaded_plugin_ids())
+    missing: list[str] = []
+    for raw in required_plugins:
+        pid = str(raw or "").strip()
+        if pid and pid not in loaded and pid not in missing:
+            missing.append(pid)
+    return missing
+
+
+def missing_plugins_for_script(config: dict | None) -> list[str]:
+    """返回脚本配置声明了但当前未加载的插件 ID 列表。"""
+    if not isinstance(config, dict):
+        return []
+    return missing_plugins(config.get("plugins") or ())
+
+
+def format_missing_plugins_reason(missing: Sequence[str]) -> str:
+    """格式化缺插件提示文案（用于 UI 反馈区与 CLI/引擎报错）。"""
+    from ..i18n import tr
+
+    return tr("该任务依赖插件：{plugins}").format(
+        plugins="、".join(str(p) for p in missing if p)
+    )

@@ -4,6 +4,7 @@
 #% runnable: true
 #% batchable: true
 #% env: [android, desktop]
+#% plugins: [yysls]
 #% parameters:
 #%   - name: buy_keywords
 #%     label: 战斗养成购买项

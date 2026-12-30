@@ -1150,6 +1150,7 @@
   "设备执行通道等待确认，请处理问题后重新检查；无法恢复时请停止任务": "Kênh thực thi của thiết bị đang chờ xác nhận, hãy xử lý sự cố rồi kiểm tra lại; nếu không thể khôi phục vui lòng dừng tác vụ"
   "设备正在执行其他任务": "Thiết bị đang chạy tác vụ khác"
   "设备正在执行其他任务，本次未启动。\n\n{reason}": "Thiết bị đang chạy tác vụ khác, lần này chưa khởi chạy.\n\n{reason}"
+  "该任务依赖插件：{plugins}": "Tác vụ này yêu cầu plugin: {plugins}"
   "请选择一个脚本": "Vui lòng chọn một kịch bản"
   "请选择一个脚本；列表为空时可刷新脚本或调整展示分组": "Vui lòng chọn một kịch bản; nếu danh sách trống, hãy làm mới kịch bản hoặc điều chỉnh nhóm hiển thị"
   "连接方案「{name}」要求管理员权限，但律匠当前未以管理员身份运行。Windows 会阻止低权限进程向高权限游戏窗口发送点击和键盘输入。请关闭律匠，右键选择「以管理员身份运行」，然后重新执行。": "Phương án kết nối \"{name}\" yêu cầu quyền quản trị viên, nhưng LvJiang hiện không chạy bằng quyền quản trị viên. Windows sẽ chặn tiến trình quyền thấp gửi thao tác chuột và bàn phím tới cửa sổ trò chơi quyền cao. Vui lòng đóng LvJiang, nhấp chuột phải chọn \"Chạy với tư cách quản trị viên\" rồi thử lại."

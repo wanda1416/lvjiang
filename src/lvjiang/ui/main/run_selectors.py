@@ -6,6 +6,7 @@ from typing import Any
 
 from loguru import logger
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QBrush, QColor
 
 from ...core.config.resolver import get_root_resolver
 from ...i18n import tr
@@ -111,7 +112,12 @@ class _RunSelectorsMixin(_MainWindowMixinBase):
 
     def _fill_workflow_combo(self, selected_workflow_id=None):
         """只更新展示；筛选导致的默认项变化不能写回持久化选择。"""
-        from ...workflows.discovery import script_display_name
+        from ...workflows.discovery import (
+            format_missing_plugins_reason,
+            missing_plugins_for_script,
+            script_display_name,
+        )
+        from ..widgets.theme import get_theme_manager
 
         # 填充下拉列表（block 信号，避免 addItem 逐条触发 _on_workflow_combo_changed）
         self.workflow_combo.blockSignals(True)
@@ -126,9 +132,19 @@ class _RunSelectorsMixin(_MainWindowMixinBase):
             # 永远看不到更多内容。
             self.workflow_combo.addItem(full_display_name, cfg["id"])
             item_index = self.workflow_combo.count() - 1
+            missing = missing_plugins_for_script(cfg)
+            tooltip = full_display_name
+            if missing:
+                reason = format_missing_plugins_reason(missing)
+                tooltip = f"{full_display_name}\n{reason}"
+                self.workflow_combo.setItemData(
+                    item_index,
+                    QBrush(QColor(get_theme_manager().tokens.text_disabled)),
+                    Qt.ItemDataRole.ForegroundRole,
+                )
             self.workflow_combo.setItemData(
                 item_index,
-                full_display_name,
+                tooltip,
                 Qt.ItemDataRole.ToolTipRole,
             )
         selected_index = self.workflow_combo.findData(selected_workflow_id)

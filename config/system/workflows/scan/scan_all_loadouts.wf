@@ -4,6 +4,7 @@
 #% runnable: true
 #% batchable: true
 #% env: [android, desktop]
+#% plugins: [yysls]
 #% provides: [progress]
 #% parameters:
 #%   - name: scroll_count

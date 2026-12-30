@@ -4,6 +4,7 @@
 #% runnable: true
 #% batchable: true
 #% env: [android, desktop]
+#% plugins: [yysls]
 #% note: |-
 #%   方案名留空表示使用当前方案，两门武学留空表示按方案里记录的取值。
 #%   要指定武学必须同时填写两门，且与本地方案的武学一致。

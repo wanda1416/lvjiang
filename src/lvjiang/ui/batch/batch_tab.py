@@ -965,6 +965,19 @@ class BatchTab(_BatchExecutionMixin, QWidget):
             item.setSizeHint(0, QSize(0, row_height))
             item.setSizeHint(1, QSize(0, row_height))
             item.setTextAlignment(1, Qt.AlignmentFlag.AlignCenter)
+            from ...workflows.discovery import (
+                format_missing_plugins_reason,
+                missing_plugins_for_script,
+            )
+            missing_plugins = missing_plugins_for_script(script_cfg)
+            if missing_plugins:
+                from PyQt6.QtGui import QBrush, QColor
+
+                from ..widgets.theme import get_theme_manager
+                item.setForeground(
+                    0, QBrush(QColor(get_theme_manager().tokens.text_disabled))
+                )
+                item.setToolTip(0, format_missing_plugins_reason(missing_plugins))
             self._script_list.addTopLevelItem(item)
         self._updating_script_list = False
         self._refresh_script_order_column()

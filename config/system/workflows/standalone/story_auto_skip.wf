@@ -4,6 +4,7 @@
 #% runnable: true
 #% batchable: false
 #% env: [android]
+#% plugins: [yysls_story]
 #% note: |-
 #%   自动推进对话；检测到选项时查「剧情文案库」选正确答案。
 #%   未收录的选项会暂停，等你手动选择后点继续，再到

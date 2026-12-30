@@ -4,6 +4,7 @@
 #% runnable: true
 #% batchable: true
 #% env: [android, desktop]
+#% plugins: [yysls]
 #% parameters:
 #%   - name: tol_tongbao
 #%     label: 通宝允许差值（万）

@@ -98,7 +98,7 @@ def _copy_tree(src: Path, dst: Path) -> None:
 
 def _populate_factory_assets(target_root: Path, version: str, adb_bin: Path | None) -> None:
     """将出厂只读配置、i18n、文档、许可证与平台 adb 放入打包目录。"""
-    # 1. 与 Windows / Android 共用同一套 canonical system baseline
+    # 1. 与 Windows / Android 共用同一套 LF 归一后的官方 system 预置（不写 session/baseline.json）
     _run([
         sys.executable,
         str(ROOT / "scripts/ci/build_system_baseline.py"),

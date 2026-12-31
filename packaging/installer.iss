@@ -81,8 +81,9 @@ Type: filesandordirs; Name: "{app}\docs\70-agent"
 ; 重新打包，公开/会员归档按修订号重新下载，state.json 只是本地进度。重装一律
 ; 不沿用上一版的 updates（此前每个版本留一份，累积到上百 MB）。
 Type: filesandordirs; Name: "{app}\config\updates"
-; 老版本迁移清理：基底身份已迁到 config/session/baseline.json，这里只删早期
-; 安装留下的旧文件，不删 session 里的新记录。
+; 老版本迁移清理：0.16.5 起废除本地预置基底身份文件（config/session 保持纯用户运行态）。
+; 安装器严守不触碰 config/session 的红线，只清理早期版本遗留的 config/system-baseline.json；
+; 老版本残留的 config/session/baseline.json 已被运行时忽略，无副作用。
 Type: files; Name: "{app}\config\system-baseline.json"
 
 [Files]

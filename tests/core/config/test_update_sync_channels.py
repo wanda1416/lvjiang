@@ -36,7 +36,7 @@ def test_unknown_authorization_does_not_withdraw_member(tmp_path, monkeypatch):
 def test_download_does_not_touch_system_until_apply(tmp_path, monkeypatch):
     from lvjiang.core.config import protected_remote
     from lvjiang.core.config.update_download import PublicDownload
-    from lvjiang.core.updates.bundle import json_bytes, make_manifest, tree_digest
+    from lvjiang.core.updates.bundle import json_bytes, make_manifest
 
     system = tmp_path / "system"
     system.mkdir()
@@ -50,7 +50,7 @@ def test_download_does_not_touch_system_until_apply(tmp_path, monkeypatch):
     monkeypatch.setattr(remote, "fetch_member_update", lambda *a, **kw: MemberDownload({}, {}))
     monkeypatch.setattr(remote, "is_enabled", lambda: True)
     monkeypatch.setattr(protected_remote, "snapshot", lambda: None)
-    job = remote.SyncJob(tmp_path, "0.15.0", tree_digest(baseline))
+    job = remote.SyncJob(tmp_path, "0.15.0")
     result = remote.run_sync(job)
     # 下载不触碰生效目录。
     assert (system / "opaque.bin").read_bytes() == b"old"
@@ -69,13 +69,13 @@ def test_download_does_not_touch_system_until_apply(tmp_path, monkeypatch):
 def test_successful_empty_index_withdraws_public_but_failure_preserves_it(tmp_path, monkeypatch):
     from lvjiang.core.config import protected_remote
     from lvjiang.core.config.update_store import UpdateStore
-    from lvjiang.core.updates.bundle import json_bytes, make_manifest, tree_digest
+    from lvjiang.core.updates.bundle import json_bytes, make_manifest
 
     (tmp_path / "system").mkdir()
     (tmp_path / "local").mkdir()
     base = {"opaque.bin": b"base"}
     (tmp_path / "system/opaque.bin").write_bytes(b"base")
-    store = UpdateStore(tmp_path, "0.15.0", tree_digest(base))
+    store = UpdateStore(tmp_path, "0.15.0")
     manifest, archive = make_manifest("0.15.0", 2, base, {"opaque.bin": b"updated"})
     store.install(manifest, archive, activate=lambda *a: None)
     monkeypatch.setattr(remote, "is_enabled", lambda: True)
@@ -83,7 +83,7 @@ def test_successful_empty_index_withdraws_public_but_failure_preserves_it(tmp_pa
     def unavailable(*a, **kw):
         raise OSError("offline")
     monkeypatch.setattr(remote, "_fetch_bytes", unavailable)
-    job = remote.SyncJob(tmp_path, "0.15.0", tree_digest(base))
+    job = remote.SyncJob(tmp_path, "0.15.0")
     remote.apply_outcome(remote.run_sync(job))
     assert store._state()["revision"] == 2
     assert (store.system / "opaque.bin").read_bytes() == b"updated"

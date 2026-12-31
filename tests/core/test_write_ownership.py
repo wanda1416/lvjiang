@@ -13,7 +13,6 @@ from lvjiang.core.config.document_store import DocumentDirectoryStore
 from lvjiang.core.config.resolver import ConfigResolver
 from lvjiang.core.config.update_store import UpdateStore
 from lvjiang.core.config.users import SessionManager, UserSessionConflict
-from lvjiang.core.updates.bundle import tree_digest
 from lvjiang.runtime.batch.config import (
     BatchConfigConflict,
     BatchConfigItem,
@@ -66,7 +65,7 @@ def test_readonly_instance_can_write_documents_scenes_and_installs(tmp_path, mon
     system = tmp_path / "system"
     system.mkdir()
     (system / "opaque").write_bytes(b"old")
-    store = UpdateStore(tmp_path, "0.15.0", tree_digest({"opaque": b"old"}))
+    store = UpdateStore(tmp_path, "0.15.0")
     store.install(member_files={"opaque": b"new"}, activate=lambda *_: None)
     assert (system / "opaque").read_bytes() == b"new"
 
@@ -75,7 +74,7 @@ def test_installed_callback_can_read_configuration_from_another_thread(tmp_path)
     system = tmp_path / "system"
     system.mkdir()
     (system / "opaque").write_bytes(b"old")
-    store = UpdateStore(tmp_path, "0.15.0", tree_digest({"opaque": b"old"}))
+    store = UpdateStore(tmp_path, "0.15.0")
     acquired = []
 
     def probe():

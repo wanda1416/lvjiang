@@ -32,7 +32,7 @@ if errorlevel 1 (
 
 rem Copy factory config and adb next to exe
 rem PyInstaller creates dist/lvjiang/ with lvjiang.exe at the root
-rem Use the same canonical system tree and r0 identity as Android.
+rem Use the same canonical LF-normalized system tree as Android.
 uv run python scripts\ci\build_system_baseline.py dist\lvjiang\config
 if errorlevel 1 exit /b 1
 rem UI translations ship next to config/system: available_languages() scans

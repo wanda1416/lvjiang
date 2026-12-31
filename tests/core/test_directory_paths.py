@@ -32,7 +32,7 @@ def test_independent_layer_locations_share_logical_config_context(tmp_path, monk
     rebuild_content(resolver)
     assert (session / "_cache" / "content.json").is_file()
     assert not (system.parent / "session/_cache/content.json").exists()
-    store = UpdateStore(config, "0.15.0", "digest")
+    store = UpdateStore(config, "0.15.0")
     assert (store.system, store.updates) == (system, updates)
     assert get_config_i18n_dir() == language
     (system / "layouts").mkdir()

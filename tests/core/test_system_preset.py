@@ -85,15 +85,14 @@ def test_read_tree_only_skips_unlisted_entries_entirely(official):
     assert sorted(files) == ["app.yaml", "workflows/task.wf"]
 
 
-def test_packaging_only_writes_identity_and_first_install_creates_r0(official, monkeypatch):
+def test_first_install_creates_r0_without_baseline_file(official, monkeypatch):
     from lvjiang.core.config import remote
     from lvjiang.core.config.update_store import UpdateStore
     from lvjiang.core.updates.bundle import make_manifest, read_tree, unpack
-    from lvjiang.core.updates.system_preset import write_baseline_identity
-    identity = write_baseline_identity(official, "0.15.0", config_dir=official.parent)
-    store = UpdateStore(official.parent, "0.15.0", identity["sha256"])
+    store = UpdateStore(official.parent, "0.15.0")
     baseline = store.root / "r0.zip"
     assert not baseline.exists()
+    assert not (official.parent / "session/baseline.json").exists()
     monkeypatch.setattr(remote, "_installed_store", lambda: store)
     # 没有待恢复事务时启动不碰配置，也不提前生成 r0。
     remote.recover_installation()
@@ -103,6 +102,7 @@ def test_packaging_only_writes_identity_and_first_install_creates_r0(official, m
     store.install(manifest, archive, activate=lambda *args: None)
     assert unpack(baseline.read_bytes()) == files
     assert store._state()["revision"] == 1
+    assert not (official.parent / "session/baseline.json").exists()
 
 
 def test_upgrade_preserves_parameters_database_and_pc_sync_until_new_preset(official, tmp_path, monkeypatch):
@@ -111,6 +111,7 @@ def test_upgrade_preserves_parameters_database_and_pc_sync_until_new_preset(offi
     phone = tmp_path / "phone"
     assert install_system_preset(archive, phone)
     session = phone / "config/session"
+    assert not (session / "baseline.json").exists()
     (session / "session.json").write_text('{"wf_configs":{"task":{"count":5}}}', encoding="utf-8")
     (session / "profile.db").write_bytes(b"unchanged database")
     (phone / "config/local").mkdir()
@@ -210,9 +211,8 @@ class BuildOnly(importlib.abc.MetaPathFinder):
             raise ImportError('Build host must not import runtime: ' + fullname)
 sys.meta_path.insert(0, BuildOnly())
 sys.path.insert(0, sys.argv[1])
-from lvjiang.core.updates.system_preset import build_system_preset, write_baseline_identity
+from lvjiang.core.updates.system_preset import build_system_preset
 build_system_preset(Path(sys.argv[2]), Path(sys.argv[3]))
-write_baseline_identity(Path(sys.argv[2]), '0.15.0', config_dir=Path(sys.argv[2]).parent)
 """
     output = tmp_path / "host-preset.zip"
     subprocess.run([sys.executable, "-c", script, str(source), str(official), str(output)],

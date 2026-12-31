@@ -25,7 +25,7 @@
 | A 用户域 | 按 username 隔离的资料、配装、笔记、Profile 数值与定义 | 否 | 是 |
 | B 历史 | 任务/批量/调律历史库、手机历史回传目录 | 否 | 是（终态归集） |
 | C 实例状态 | `session.json`、`interface.json`、`workflow.json`、`batch.json` | 不可重建 | `workflow.json`/`batch.json` 定义随账号跨设备，其余否 |
-| D 平台与接入 | 预置基底与标记、离线同步状态、MCP 接入、Agent 结果、截图、二维码 | 截图与二维码可重建 | 否 |
+| D 平台与接入 | 预置初始化标记、离线同步状态、MCP 接入、Agent 结果、截图、二维码 | 截图与二维码可重建 | 否 |
 | E 锁 | 主实例所有权、跨进程读写锁、用户执行租约 | 是（进程退出即失效） | 否 |
 
 产出 JSON 与逐任务日志不在本目录，在 `PROJECT_ROOT/logs/` 下（见第三节末表）。
@@ -87,7 +87,6 @@ PC 端写系统临时目录（写完立刻由 `import_history` 读掉）。按�
 
 | 路径 | 内容 | 咽喉模块 | 备注 |
 |------|------|----------|------|
-| `baseline.json` | 官方预置基底身份 | `core/updates/system_preset.py`、`core/config/remote.py` | 只用于生成和确认预置，不参与远端比对 |
 | `preset.json` | 预置已初始化的标记 | `core/updates/system_preset.py`、`runtime/ondevice/offline.py` | 安卓端据此判断「用预置配置」而不是「已从 PC 同步」 |
 | `offline.json` | 手机离线同步的来源与时间 | `runtime/ondevice/offline.py` | 只读状态，无同步记录表示从未同步 |
 | `feedback.json` | 本机反馈回执（`items`）与未提交草稿（`draft`） | `core/feedback/draft.py`、`core/feedback/receipts.py` | 不随云同步上传；首次读取时自动兼容迁移旧目录 `feedback/{receipts,draft}.json` |

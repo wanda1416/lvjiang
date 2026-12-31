@@ -1,7 +1,6 @@
 """在线增量包协调：后台只下载并暂存，安装只在进程读取配置之前进行。"""
 from __future__ import annotations
 
-import json
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -34,7 +33,6 @@ class RemoteConfigError(RuntimeError):
 class SyncJob:
     config: Path | None = None
     app_version: str = ""
-    baseline_sha256: str = ""
     enabled: bool = True
     protected: ProtectedAccess | None = field(default=None, repr=False)
     member_access_known: bool = True
@@ -102,32 +100,13 @@ def is_enabled() -> bool:
 
 
 def _installed_store() -> UpdateStore | None:
-    from ..paths import session_directory
-    from ..updates.bundle import series
     from ..updates.release import get_version
     from .resolver import get_resolver
     resolver = get_resolver()
     # 开发工作区不允许在线安装器覆盖 git 管理的配置。
     if resolver.is_dev_mode():
         return None
-    config = resolver.config_dir
-    path = session_directory(config) / "baseline.json"
-    if not path.is_file():
-        logger.debug("在线配置基底记录不存在，跳过在线恢复；请使用完整安装包补齐 {}", path)
-        return None
-    try:
-        identity = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
-        logger.debug("在线配置基底记录不可读，保留当前配置并跳过在线恢复：{}", error)
-        return None
-    if not isinstance(identity, dict) or not isinstance(identity.get("sha256"), str) or not identity["sha256"]:
-        logger.debug("在线配置基底记录缺少摘要，保留当前配置并跳过在线恢复：{}", path)
-        return None
-    version = get_version()
-    if identity.get("app_series") != series(version):
-        logger.debug("在线配置基底版本与应用版本不匹配，保留当前配置并跳过在线恢复")
-        return None
-    return UpdateStore(config, version, identity["sha256"])
+    return UpdateStore(resolver.config_dir, get_version())
 
 
 def get_config_version() -> int:
@@ -161,7 +140,7 @@ def prepare_startup_configuration() -> None:
     """读取场景与布局之前：先回滚，再安装上次后台下载好的候选。
 
     不再联网：下载由启动后的后台线程完成，下载到的内容留到下次启动生效。
-    开发模式、没有基底时保留当前磁盘配置；此处还没有场景注册表，
+    开发模式保留当前磁盘配置、不执行在线安装；此处还没有场景注册表，
     安装不刷新 OCR、模板或插件缓存。
     """
     recover_installation()
@@ -181,7 +160,7 @@ def build_sync_job() -> SyncJob:
         logger.warning("[在线配置] 无法确定会员授权，保留当前内容: {}", error)
         access, known = None, False
     return SyncJob(config=store.config, app_version=get_version(),
-                   baseline_sha256=store.baseline_sha256, enabled=is_enabled(),
+                   enabled=is_enabled(),
                    protected=access, member_access_known=known)
 
 
@@ -199,7 +178,7 @@ def run_sync(job: SyncJob, *, timeout: float = 10.0,
     public = None
     member = None
     errors = []
-    store = UpdateStore(config, job.app_version, job.baseline_sha256)
+    store = UpdateStore(config, job.app_version)
     state = store._state()
     local_public = int(state.get("revision", 0))
     if state.get("pending"):
@@ -253,7 +232,7 @@ def apply_outcome(result: SyncResult) -> tuple[str, ...]:
     if not result.performed or job.config is None:
         return ()
     config = job.config
-    store = UpdateStore(config, job.app_version, job.baseline_sha256)
+    store = UpdateStore(config, job.app_version)
     member = result.member
     enabled = is_enabled()
     if not enabled:
@@ -287,7 +266,7 @@ def stage_outcome(result: SyncResult) -> dict[str, int]:
     job = result.job
     if not result.performed or job.config is None:
         return {}
-    store = UpdateStore(job.config, job.app_version, job.baseline_sha256)
+    store = UpdateStore(job.config, job.app_version)
     staged: dict[str, int] = {}
     public = result.public
     if public is not None and public.manifest is not None and public.archive:
@@ -347,7 +326,7 @@ def install_pending(*, timeout: float = 3.0) -> tuple[str, ...]:
     config = job.config
     if config is None:
         return ()
-    store = UpdateStore(config, job.app_version, job.baseline_sha256)
+    store = UpdateStore(config, job.app_version)
     if not is_enabled():
         # 关闭在线配置或进入离线模式：下次启动恢复官方预置并撤下会员内容。
         store.clear_pending(public=True, member=True)

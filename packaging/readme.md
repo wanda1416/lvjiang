@@ -116,9 +116,10 @@ Release 标题，确保发布页面与历史版本维持一致。
   | Android APK | 新预置代次整目录更新官方 system，保留 local/updates/session/DB；PC 同步校验后分域逐文件安装（system/local 镜像、session 按清单覆盖），不提供整包备份与事务回滚 |
   | Windows 便携版 ZIP | **不清理**，用户必须解压到新目录，见下方打包产物说明 |
 
-  三条通道都保留 `config/local` 和 `config/session` 的个人数据。其中
-  `config/session/baseline.json` 是随官方预置生成的安装身份，新包更新它，
-  不是用户数据。Android 的 PC 同步与应用升级不同：用户确认后会覆盖手机的
+  三条通道都保留 `config/local` 和 `config/session` 的个人数据。`config/session/` 为
+  纯粹的用户运行时目录，不再随包生成 `baseline.json`；安装器严守不触碰 `config/session`
+  的红线，只清理早期遗留的 `config/system-baseline.json`，老版本残留的 `config/session/baseline.json` 会被直接忽略。
+  Android 的 PC 同步与应用升级不同：用户确认后会覆盖手机的
   local/session 和 DB，默认保留手机任务参数及手机独有用户（可取消），不回传手机结果。
 
 **🔧 修复章节的收录原则：**
@@ -233,14 +234,14 @@ APK 由发布流水线产出（`dist/lvjiang-vX.Y.Z.apk`），本地排障用
 > **便携版升级必须解压到新目录。** ZIP 由用户自行解压，没有任何一方能删除旧文件，
 > 就地覆盖会留下上一版已经删除或移动过的 `config/system` 内容。发布说明里给便携版
 > 用户的指引固定是「解压到新目录，再把 `config/local`、`config/session` 拷过去」。
-> 拷贝 session 时保留新包的 `baseline.json`，跳过旧 `content.json` 与 `config.lock`；
-> 它们不是个人数据，修订索引会在启动时重建。
+> `config/session/` 不再包含随包预置的 `baseline.json`，直接拷贝不会误伤在线更新；
+> 可跳过 `_cache/`、`.locks/` 或旧版 `content.json`、`config.lock`（修订索引会在启动时重建）。
 > 安装器和 APK 已各自清理，不需要这条提示。
 
 打包脚本会自动：
 1. 从 `pyproject.toml` 读取版本号注入到 `src/lvjiang/_version.py`
 2. 调用 PyInstaller 构建
-3. 复制配置、ADB、scrcpy 等运行时依赖，并调用 `packaging/preinstall_plugins.py` 从 `plugins/yysls-plugins` 生成预装插件种子目录 `dist/lvjiang/plugins_seed`（首次启动自动播种到受管插件库）；若检出 `plugins/mcp_server`，构建明确收录的
+3. 复制配置、ADB、scrcpy 等运行时依赖，并调用 `packaging/preinstall_plugins.py` 从 `plugins/yysls-plugins` 生成预装插件种子目录 `dist/lvjiang/data/plugins_seed`（首次启动自动播种到受管插件库）；若检出 `plugins/mcp_server`，构建明确收录的
    Agent 文档与 schema，放入 `dist/lvjiang/docs` 并输出独立 Agent ZIP（公开构建不含），
    保留 `10-game`、`30-architecture`、`guide`、`70-agent` 的原目录；安装升级清理这些官方文档目录与旧 `agent` 目录
    - **`config/system` 之外还要带 `config/i18n`**：界面语言下拉框扫描

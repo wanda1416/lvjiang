@@ -8,7 +8,7 @@
 `session_directory()` 和 `data_directory()`；不得从 system 的父目录推导其他目录。
 隔离实例通过 `config_directory(root)` 获得显式配置上下文，再传给路径入口及
 `ConfigResolver(config_dir=...)`。resolver 的配置上下文与实际层目录分开保存，
-配置锁、修订索引和基底身份按上下文定位，不受 system/local 存储位置影响。
+配置锁、修订索引和更新归档按上下文定位，不受 system/local 存储位置影响。
 同步包内的逻辑路径仍固定为 config/system、config/local 和 config/session，
 打包时显式映射实际文件路径，不要求它们在磁盘上相邻。
 
@@ -33,8 +33,8 @@
 
 实体修订缓存与保存冲突检查见
 [配置修订缓存与任务读取](03-content-cache.md)。content_version 仅用于内部缓存失效，
-实际保存自动递增；界面只展示系统或本地来源。基底身份保存在 session/baseline.json，
-仅用于生成和确认 r0、恢复官方预置，不参与在线更新的远端比对，也不参与任务启动判定。
+实际保存自动递增；界面只展示系统或本地来源。官方预置基线 `updates/v<版本>/r0.zip`
+在首次在线更新前由官方 `system` 自动建立，仅用于回退与增量重建，不参与远端比对，也不参与任务启动判定。
 
 ---
 

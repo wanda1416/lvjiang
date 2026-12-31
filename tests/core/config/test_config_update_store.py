@@ -30,7 +30,7 @@ def test_cumulative_unknown_files_and_local_survive(tmp_path):
     base = {"app.yaml": b"delay: 1", "workflows/test.wf": b"old"}
     write_files(tmp_path / "system", base)
     write_files(tmp_path / "local", {"app.yaml": b"delay: 9"})
-    store = UpdateStore(tmp_path, "0.15.0.2", tree_digest(base))
+    store = UpdateStore(tmp_path, "0.15.0.2")
     update = {"app.yaml": b"delay: 2", "new/.future": b"\xff\x00"}
     manifest, archive = make_manifest("0.15.0", 5, base, update)
     seen = []
@@ -51,7 +51,7 @@ def test_cumulative_unknown_files_and_local_survive(tmp_path):
 def test_activation_failure_does_not_revert_committed_installation(tmp_path):
     base = {"app.yaml": b"old"}
     write_files(tmp_path / "system", base)
-    store = UpdateStore(tmp_path, "0.15.0", tree_digest(base))
+    store = UpdateStore(tmp_path, "0.15.0")
     manifest, archive = make_manifest("0.15.0", 1, base, {"app.yaml": b"new"})
     activated = []
 
@@ -71,7 +71,7 @@ def test_same_revision_is_untouched_and_archive_is_content_addressed(tmp_path):
     """修订号相同就不动；归档目录以完整清单摘要命名。"""
     base = {"app.yaml": b"old"}
     write_files(tmp_path / "system", base)
-    store = UpdateStore(tmp_path, "0.15.0", tree_digest(base))
+    store = UpdateStore(tmp_path, "0.15.0")
     first, first_archive = make_manifest("0.15.0", 1, base, {"app.yaml": b"new"})
     store.install(first, first_archive, activate=lambda *args: None)
     archive_path = store.root / "public/r1" / digest(json_bytes(first)) / "update.zip"
@@ -96,7 +96,7 @@ def test_published_baseline_mismatch_does_not_block_install(tmp_path):
     """发布方基于另一份预置打的包，仍可叠加到客户端当前 system。"""
     client = {"app.yaml": b"client", "workflows/local.wf": b"wait 0.1\n"}
     write_files(tmp_path / "system", client)
-    store = UpdateStore(tmp_path, "0.15.0", tree_digest(client))
+    store = UpdateStore(tmp_path, "0.15.0")
     published, archive = make_manifest("0.15.0", 3, {"app.yaml": b"published"},
                                        {"workflows/added.wf": b"wait 0.2\n"})
     assert published["baseline_sha256"] != tree_digest(client)
@@ -110,7 +110,7 @@ def test_published_baseline_mismatch_does_not_block_install(tmp_path):
 def test_wrong_series_is_rejected(tmp_path):
     base = {"app.yaml": b"official"}
     write_files(tmp_path / "system", base)
-    store = UpdateStore(tmp_path, "0.15.0", tree_digest(base))
+    store = UpdateStore(tmp_path, "0.15.0")
     manifest, archive = make_manifest("0.15.1", 1, base, {})
     with pytest.raises(ValueError, match="系列"):
         store.install(manifest, archive, activate=lambda *args: None)
@@ -135,7 +135,7 @@ def test_recovery_rolls_back_interrupted_swap(tmp_path):
     write_files(tmp_path / f"updates/previous-{token}", base)
     journal = {"token": token, "app_series": "0.15.0", "previous_state": {"revision": 1}}
     (tmp_path / "updates/transaction.json").write_text(json.dumps(journal), encoding="utf-8")
-    store = UpdateStore(tmp_path, "0.15.0", tree_digest(base))
+    store = UpdateStore(tmp_path, "0.15.0")
     store.recover()
     assert (tmp_path / "system/app.yaml").read_bytes() == b"old"
     assert json.loads((tmp_path / "updates/v0.15.0/state.json").read_text(encoding="utf-8"))["revision"] == 1
@@ -145,10 +145,10 @@ def test_prerelease_baseline_and_recovery_do_not_touch_final_archives(tmp_path):
     beta = {"app.yaml": b"beta"}
     final = {"app.yaml": b"final"}
     write_files(tmp_path / "system", beta)
-    beta_store = UpdateStore(tmp_path, "0.15.0b1", tree_digest(beta))
+    beta_store = UpdateStore(tmp_path, "0.15.0b1")
     beta_store._baseline()
     write_files(tmp_path / "system", final)
-    final_store = UpdateStore(tmp_path, "0.15.0", tree_digest(final))
+    final_store = UpdateStore(tmp_path, "0.15.0")
     final_store._baseline()
     assert unpack((beta_store.root / "r0.zip").read_bytes()) == beta
     assert unpack((final_store.root / "r0.zip").read_bytes()) == final
@@ -167,7 +167,7 @@ def test_member_install_and_withdrawal_ignore_public_revision_dependency(tmp_pat
     monkeypatch.setattr("lvjiang.core.updates.release.get_version", lambda: "0.15.0")
     base = {"base.bin": b"base"}
     write_files(tmp_path / "system", base)
-    store = UpdateStore(tmp_path, "0.15.0", tree_digest(base))
+    store = UpdateStore(tmp_path, "0.15.0")
     member = {"member.bin": b"member"}
     metadata = {"config_version": 4, "public_revisions": {"0.15.0": 2}}
     store.install(member_files=member, member_metadata=metadata,
@@ -189,7 +189,7 @@ def test_rollback_republish_and_manifest_deletion_rebuild_from_r0(tmp_path):
     base = {"base.bin": b"base", "old.bin": b"old"}
     write_files(tmp_path / "system", base)
     write_files(tmp_path / "local", {"old.bin": b"local"})
-    store = UpdateStore(tmp_path, "0.15.0", tree_digest(base))
+    store = UpdateStore(tmp_path, "0.15.0")
     def install(revision, files, deleted=()):
         manifest, archive = make_manifest("0.15.0", revision, base, files, delete_files=deleted)
         store.install(manifest, archive, activate=lambda *a: None)
@@ -223,7 +223,7 @@ def test_member_withdrawal_resets_member_revision(tmp_path):
     """撤回会员必须同时把会员修订归零，否则之后会被当成「远端未变」永不拉取。"""
     base = {"base.bin": b"base"}
     write_files(tmp_path / "system", base)
-    store = UpdateStore(tmp_path, "0.15.0", tree_digest(base))
+    store = UpdateStore(tmp_path, "0.15.0")
     store.install(member_files={"member.bin": b"member"},
                   member_metadata={"config_version": 3}, activate=lambda *a: None)
     assert store._state()["member_index_revision"] == 3
@@ -236,7 +236,7 @@ def test_member_update_replays_recorded_public_revision(tmp_path):
     """公开修订未变、只有会员变化时，重放上一版公开层再叠加会员。"""
     base = {"base.bin": b"base"}
     write_files(tmp_path / "system", base)
-    store = UpdateStore(tmp_path, "0.15.0", tree_digest(base))
+    store = UpdateStore(tmp_path, "0.15.0")
     manifest, archive = make_manifest("0.15.0", 3, base, {"base.bin": b"public3"})
     store.install(manifest, archive, activate=lambda *a: None)
     store.install(member_files={"member.bin": b"m1"},
@@ -253,7 +253,7 @@ def test_missing_public_archive_degrades_to_r0(tmp_path):
     """归档被清理后仍能只装会员，不因缺文件整轮失败。"""
     base = {"base.bin": b"base"}
     write_files(tmp_path / "system", base)
-    store = UpdateStore(tmp_path, "0.15.0", tree_digest(base))
+    store = UpdateStore(tmp_path, "0.15.0")
     manifest, archive = make_manifest("0.15.0", 3, base, {"base.bin": b"public3"})
     store.install(manifest, archive, activate=lambda *a: None)
     for item in (store.root / "public/r3").iterdir():
@@ -319,7 +319,7 @@ def test_installed_system_inherits_parent_dacl_on_windows(tmp_path):
     """安装后的 system 目录必须继承父目录 DACL，不能因 0o700 变成受保护权限。"""
     base = {"app.yaml": b"old"}
     write_files(tmp_path / "system", base)
-    store = UpdateStore(tmp_path, "0.15.0", tree_digest(base))
+    store = UpdateStore(tmp_path, "0.15.0")
     manifest, archive = make_manifest(
         "0.15.0", 1, base, {"layouts/android.yaml": b"layout"})
     store.install(manifest, archive, activate=lambda *a: None)
@@ -335,3 +335,48 @@ def test_installed_system_inherits_parent_dacl_on_windows(tmp_path):
     assert system_sddl == sibling_sddl
     assert layouts_sddl == sibling_sddl
     assert not list((tmp_path / "updates").glob("candidate-*"))
+
+
+def test_first_install_after_pending_creates_r0_zip(tmp_path):
+    """state.json 仅有 pending 暂存时，首次安装仍应建立原始 r0.zip。"""
+    base = {"app.yaml": b"delay: 1"}
+    write_files(tmp_path / "system", base)
+    store = UpdateStore(tmp_path, "0.16.5")
+    store.mark_pending(public=(1, "a" * 64))
+    manifest, archive = make_manifest("0.16.5", 1, base, {"app.yaml": b"delay: 2"})
+    store.install(manifest, archive, activate=lambda *a: None)
+    assert unpack((store.root / "r0.zip").read_bytes()) == base
+    assert (tmp_path / "system/app.yaml").read_bytes() == b"delay: 2"
+
+
+def test_missing_r0_with_existing_update_state_does_not_recreate_from_modified_system(tmp_path):
+    """已有更新记录时若 r0.zip 丢失，不得拿已改写过的 system 重新生成 r0.zip。"""
+    base = {"app.yaml": b"base"}
+    write_files(tmp_path / "system", base)
+    store = UpdateStore(tmp_path, "0.16.5")
+    m1, a1 = make_manifest("0.16.5", 1, base, {"app.yaml": b"r1"})
+    store.install(m1, a1, activate=lambda *a: None)
+    r0_path = store.root / "r0.zip"
+    assert r0_path.is_file()
+    r0_path.unlink()
+
+    m2, a2 = make_manifest("0.16.5", 2, base, {"app.yaml": b"r2"})
+    store.install(m2, a2, activate=lambda *a: None)
+    assert (tmp_path / "system/app.yaml").read_bytes() == b"r2"
+    assert not r0_path.exists()
+
+
+def test_corrupt_r0_with_existing_update_state_is_not_overwritten(tmp_path):
+    """已有更新记录时若 r0.zip 损坏，仍可继续安装更新且不拿改写过的 system 覆盖 r0.zip。"""
+    base = {"app.yaml": b"base"}
+    write_files(tmp_path / "system", base)
+    store = UpdateStore(tmp_path, "0.16.5")
+    m1, a1 = make_manifest("0.16.5", 1, base, {"app.yaml": b"r1"})
+    store.install(m1, a1, activate=lambda *a: None)
+    r0_path = store.root / "r0.zip"
+    r0_path.write_bytes(b"not-a-zip")
+
+    m2, a2 = make_manifest("0.16.5", 2, base, {"app.yaml": b"r2"})
+    store.install(m2, a2, activate=lambda *a: None)
+    assert (tmp_path / "system/app.yaml").read_bytes() == b"r2"
+    assert r0_path.read_bytes() == b"not-a-zip"

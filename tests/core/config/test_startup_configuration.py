@@ -6,7 +6,6 @@ from lvjiang.core.config.resolver import ConfigResolver
 from lvjiang.core.config.update_download import PublicDownload
 from lvjiang.core.scene import registry as scene_registry
 from lvjiang.core.updates.bundle import json_bytes, make_manifest, read_tree
-from lvjiang.core.updates.system_preset import write_baseline_identity
 
 
 def _release_resolver(tmp_path, monkeypatch):
@@ -16,7 +15,6 @@ def _release_resolver(tmp_path, monkeypatch):
     resolver = ConfigResolver(system, tmp_path / "local", dev_mode=False, config_dir=tmp_path)
     monkeypatch.setattr(resolver_module, "_resolver", resolver)
     monkeypatch.setattr("lvjiang.core.updates.release.get_version", lambda: "0.15.0")
-    write_baseline_identity(system, "0.15.0", config_dir=tmp_path)
     monkeypatch.setattr(remote, "is_enabled", lambda: True)
     monkeypatch.setattr("lvjiang.core.config.protected_remote.snapshot", lambda: None)
     return system
@@ -60,6 +58,8 @@ def test_startup_installs_staged_candidate_without_network(tmp_path, monkeypatch
     monkeypatch.setattr(scene_registry, "initialize_scene_registry", reject_scene_reload)
     remote.prepare_startup_configuration()
     assert (system / "opaque.bin").read_bytes() == b"new"
+    assert not (tmp_path / "session/baseline.json").exists()
+    assert (tmp_path / "updates/v0.15.0/r0.zip").is_file()
 
 
 def test_startup_without_candidate_keeps_installed_files(tmp_path, monkeypatch):
@@ -80,6 +80,8 @@ def test_prune_keeps_downloaded_candidate_until_next_startup(tmp_path, monkeypat
     _forbid_network(monkeypatch)
     remote.prepare_startup_configuration()
     assert (system / "opaque.bin").read_bytes() == b"new"
+    assert not (tmp_path / "session/baseline.json").exists()
+    assert (tmp_path / "updates/v0.15.0/r0.zip").is_file()
 
 
 def test_disabling_switch_restores_preset_on_next_startup(tmp_path, monkeypatch):
@@ -87,6 +89,8 @@ def test_disabling_switch_restores_preset_on_next_startup(tmp_path, monkeypatch)
     _stage_revision(tmp_path, monkeypatch, system)
     remote.prepare_startup_configuration()
     assert (system / "opaque.bin").read_bytes() == b"new"
+    assert not (tmp_path / "session/baseline.json").exists()
+    assert (tmp_path / "updates/v0.15.0/r0.zip").is_file()
     monkeypatch.setattr(remote, "is_enabled", lambda: False)
     remote.prepare_startup_configuration()
     assert (system / "opaque.bin").read_bytes() == b"old"

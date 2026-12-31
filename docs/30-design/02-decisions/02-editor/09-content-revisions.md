@@ -31,7 +31,7 @@ config/session/content.json 保存当前生效文件的修订号，顶层 update
 
 ## 更新与存储
 
-基底身份移至 config/session/baseline.json，仅供 r0 恢复和在线安装使用，不参与任务启动判定。开发版禁止在线安装覆盖源码配置；发行版按 r0、public、member 组合 system，再叠加 local。手机同步保留手机自身基底和 updates，替换 system 后重建修订索引。
+不再维护 `config/session/baseline.json`；发行版首次在线更新前直接从当前官方 `config/system` 建立 `updates/v<版本>/r0.zip`，仅供回退与增量重建使用，不参与任务启动判定。开发版禁止在线安装覆盖源码配置；发行版按 r0、public、member 组合 system，再叠加 local。手机同步保留手机自身 updates，替换 system 后重建修订索引。
 
 ## 验收
 

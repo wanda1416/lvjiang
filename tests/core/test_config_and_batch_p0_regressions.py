@@ -142,7 +142,7 @@ def test_update_store_install_preserves_pending_node(tmp_path: Path):
     (tmp_path / "system").mkdir()
     (tmp_path / "system" / "app.yaml").write_text("k: 1\n", encoding="utf-8", newline="\n")
     (tmp_path / "local").mkdir()
-    store = UpdateStore(tmp_path, "0.15.19", "0" * 64)
+    store = UpdateStore(tmp_path, "0.15.19")
     store.mark_pending(public=(2, "a" * 64))
     before = store._state()
     assert before.get("pending") == {"revision": 2, "public_sha256": "a" * 64}

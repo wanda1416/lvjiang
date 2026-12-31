@@ -11,7 +11,6 @@ from lvjiang.core.config import resolver as resolver_module
 from lvjiang.core.config.content import rebuild_content
 from lvjiang.core.config.resolver import ConfigResolver
 from lvjiang.core.scene import registry as scene_registry
-from lvjiang.core.updates.system_preset import write_baseline_identity
 
 
 def project(tmp_path, monkeypatch, *, dev):
@@ -81,22 +80,31 @@ def test_scene_registry_sees_writes_and_external_edits(tmp_path, monkeypatch):
     assert scene_registry.get_registry().get_scene("sample").name == "新名称"
 
 
-@pytest.mark.parametrize("identity", ['{"app_series":"0.15.0"}', '{"sha256":', '[]'])
-def test_damaged_baseline_skips_online_restore_not_task_loading(tmp_path, monkeypatch, identity):
+@pytest.mark.parametrize("identity", [None, '{"app_series":"0.15.0"}', '{"sha256":', '[]'])
+def test_release_mode_enables_online_store_without_baseline_file(tmp_path, monkeypatch, identity):
+    """发行版不再依赖 session/baseline.json；残留或损坏的旧文件也不影响在线存储与场景加载。"""
     resolver = project(tmp_path, monkeypatch, dev=False)
-    session = tmp_path / "session"
-    session.mkdir(exist_ok=True)
-    (session / "baseline.json").write_text(identity, encoding="utf-8")
-    monkeypatch.setattr(remote, "_fetch_bytes", lambda *_a, **_k: pytest.fail("损坏基底不应联网"))
+    if identity is not None:
+        session = tmp_path / "session"
+        session.mkdir(exist_ok=True)
+        (session / "baseline.json").write_text(identity, encoding="utf-8")
     isolated_registry(monkeypatch)
     assert scene_registry.get_registry().get_scene("sample") is not None
-    assert not remote.run_sync(remote.build_sync_job()).performed
+    assert remote._installed_store() is not None
+    assert not remote.build_sync_job().is_empty
     assert (resolver.system_dir / "scenes/general/sample.yaml").is_file()
 
 
-def test_release_baseline_identity_written_without_extra_cloud_state(tmp_path, monkeypatch):
-    resolver = project(tmp_path, monkeypatch, dev=False)
-    write_baseline_identity(resolver.system_dir, "0.15.0", config_dir=resolver.config_dir)
-    assert (tmp_path / "session/baseline.json").is_file()
-    assert not (tmp_path / "system-baseline.json").exists()
-    assert remote._installed_store() is not None
+def test_dev_mode_blocks_online_store_and_sync(tmp_path, monkeypatch):
+    """开发工作区仍禁止在线更新，即使没有 baseline.json 也不得越界。"""
+    resolver = project(tmp_path, monkeypatch, dev=True)
+    monkeypatch.setattr(remote, "_fetch_bytes", lambda *_a, **_k: pytest.fail("开发模式不应联网"))
+    isolated_registry(monkeypatch)
+    assert scene_registry.get_registry().get_scene("sample") is not None
+    assert remote._installed_store() is None
+    job = remote.build_sync_job()
+    assert job.is_empty
+    assert not remote.run_sync(job).performed
+    remote.prepare_startup_configuration()
+    assert not (tmp_path / "updates").exists()
+    assert (resolver.system_dir / "scenes/general/sample.yaml").is_file()

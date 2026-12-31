@@ -1,4 +1,4 @@
-"""复制统一官方预置并建立可信基底；不读取 local/session。"""
+"""复制统一官方预置（LF 归一）；不读取也不写入 local/session。"""
 from __future__ import annotations
 
 import argparse
@@ -10,7 +10,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from lvjiang._version import __version__  # noqa: E402
 from lvjiang.core.paths import get_config_system_dir  # noqa: E402
-from lvjiang.core.updates.bundle import read_tree  # noqa: E402
+from lvjiang.core.updates.bundle import read_tree, series, tree_digest  # noqa: E402
 from lvjiang.core.updates.preset_sources import (  # noqa: E402
     excluded_files,
     format_excluded,
@@ -18,7 +18,6 @@ from lvjiang.core.updates.preset_sources import (  # noqa: E402
     present_files,
     tracked_files,
 )
-from lvjiang.core.updates.system_preset import write_baseline_identity  # noqa: E402
 
 
 def main() -> None:
@@ -42,12 +41,12 @@ def main() -> None:
         missing = sorted(set(include) - files.keys())
         if missing:
             raise ValueError(f"官方预置缺少文件: {missing[0]}")
-    for name, data in normalize_tree(files).items():
+    normalized = normalize_tree(files)
+    for name, data in normalized.items():
         path = system / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
-    identity = write_baseline_identity(system, __version__, config_dir=args.destination)
-    print(f"预置基底 {identity['app_series']}: {identity['sha256']}")
+    print(f"官方预置 {series(__version__)}: {len(normalized)} 个文件 ({tree_digest(normalized)})")
 
 
 if __name__ == "__main__":

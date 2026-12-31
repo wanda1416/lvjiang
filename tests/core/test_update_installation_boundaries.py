@@ -9,7 +9,7 @@ from lvjiang.core.config import protected_remote, remote, resolver
 from lvjiang.core.config.member_download import MemberDownload
 from lvjiang.core.config.update_store import UpdateStore
 from lvjiang.core.layout.maps import MapManager
-from lvjiang.core.updates.bundle import make_manifest, tree_digest
+from lvjiang.core.updates.bundle import make_manifest
 from lvjiang.workflows.grammar.parser.api import parse_text
 
 
@@ -54,7 +54,7 @@ def test_member_installs_without_business_selfcheck_or_global_refresh_failure(tm
             ctx.lifecycle.on_config_reload(lambda: refreshed.append("plugin")),
         ),
     )
-    job = remote.SyncJob(tmp_path, "0.15.0", tree_digest(baseline), protected=access)
+    job = remote.SyncJob(tmp_path, "0.15.0", protected=access)
     result = remote.run_sync(job)
     assert not (system / "workflows/new.wf").exists()
     remote.apply_outcome(result)
@@ -65,7 +65,7 @@ def test_member_installs_without_business_selfcheck_or_global_refresh_failure(tm
     assert parse_text((system / "workflows/layout_specific.wf").read_text(encoding="utf-8")) is not None
     maps = MapManager(config)
     assert maps.base_image_path(maps.load("example")) is None
-    assert UpdateStore(tmp_path, "0.15.0", tree_digest(baseline))._state()["member_index_revision"] == 1
+    assert UpdateStore(tmp_path, "0.15.0")._state()["member_index_revision"] == 1
     assert not (tmp_path / "updates/transaction.json").exists()
 
 
@@ -80,7 +80,7 @@ def test_member_overlays_public_and_registry_keys_without_ownership_gate(tmp_pat
     baseline = {"shared.bin": b"r0", "scenes.yaml": b"scenes:\n  basic:\n    name: Base\n    items: [base]\n"}
     for name, data in baseline.items():
         (system / name).write_bytes(data)
-    store = UpdateStore(tmp_path, "0.15.0", tree_digest(baseline))
+    store = UpdateStore(tmp_path, "0.15.0")
     manifest, archive = make_manifest("0.15.0", 1, baseline, {"shared.bin": b"public"})
     member = {"shared.bin": b"member", "scenes.yaml": b"scenes:\n  basic:\n    name: Member\n    items: [member]\n"}
     store.install(manifest, archive, member_files=member, activate=lambda *_: None)

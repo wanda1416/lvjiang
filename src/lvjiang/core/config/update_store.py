@@ -24,7 +24,6 @@ from ..updates.bundle import (
     parse_manifest,
     read_tree,
     series,
-    tree_digest,
     unpack,
     validate_names,
     verify_archive,
@@ -35,16 +34,15 @@ from .member_composition import REGISTRIES, compose
 
 
 class UpdateStore:
-    """明确配置根与可信预置摘要后使用。调用方负责拒绝自动更新开发源码目录。"""
+    """明确配置根与应用版本后使用。调用方负责拒绝自动更新开发源码目录。"""
 
-    def __init__(self, config: Path, app_version: str, baseline_sha256: str):
+    def __init__(self, config: Path, app_version: str):
         self.config = config.resolve()
         self.system = get_config_system_dir(self.config)
         self.updates = get_config_updates_dir(self.config)
         self.version = series(app_version)
         self.app_version = app_version
         self.namespace = update_namespace(app_version)
-        self.baseline_sha256 = baseline_sha256
         self.root = self.updates / f"v{self.namespace}"
         self.state_path = self.root / "state.json"
 
@@ -87,17 +85,31 @@ class UpdateStore:
         with self.locked():
             self._recover()
 
-    def _baseline(self) -> dict[str, bytes]:
-        """安装底座：直接用 r0；缺失或不可读时退回当前 system。"""
+    @staticmethod
+    def _has_installed_state(state: Mapping[str, Any]) -> bool:
+        """判断当前版本目录是否已有过安装记录（仅有 pending 暂存不算已安装）。"""
+        if int(state.get("revision") or 0) > 0:
+            return True
+        member = state.get("member")
+        if isinstance(member, Mapping) and member.get("files"):
+            return True
+        return bool(state.get("installed_at"))
+
+    def _baseline(self, previous_state: Mapping[str, Any] | None = None) -> dict[str, bytes]:
+        """安装底座：优先用 r0.zip；首次安装前建立 r0.zip，已有更新状态时不误覆写。"""
         path = self.root / "r0.zip"
         if path.is_file():
             try:
                 return unpack(path.read_bytes())
             except ValueError as error:
                 logger.warning("r0 归档不可读，改用当前 system：{}", error)
+                return read_tree(self.system)
         files = read_tree(self.system)
-        if tree_digest(files) == self.baseline_sha256:
+        state = self._state() if previous_state is None else previous_state
+        if not self._has_installed_state(state):
             self._write(path, pack(files))
+        else:
+            logger.warning("r0 归档缺失且当前版本已有更新记录，改用当前 system 且不重建 r0.zip")
         return files
 
     def _archive(self, path: Path, data: bytes) -> None:
@@ -335,7 +347,7 @@ class UpdateStore:
                 effective, archive, manifest_json = self._replay(revision, previous_state)
                 if effective is None:
                     revision = 0
-            baseline = self._baseline()
+            baseline = self._baseline(previous_state)
             if effective is not None:
                 if archive is None:
                     raise ValueError("缺少公开增量包")
@@ -368,7 +380,7 @@ class UpdateStore:
                 self._archive(revision_dir / "update.zip", archive)
                 self._archive(revision_dir / "manifest.json", manifest_json)
             token = uuid.uuid4().hex
-            new_state = {"app_series": self.version, "baseline_sha256": self.baseline_sha256,
+            new_state = {"app_series": self.version,
                          "member_index_revision": member_revision, "revision": revision,
                          "public_sha256": public_sha256,
                          "installed_at": datetime.now(timezone.utc).isoformat(),

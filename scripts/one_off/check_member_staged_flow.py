@@ -25,8 +25,6 @@ from lvjiang.core.config import member_download, protected_remote, remote  # noq
 from lvjiang.core.config import resolver as resolver_module  # noqa: E402
 from lvjiang.core.config.resolver import ConfigResolver  # noqa: E402
 from lvjiang.core.updates.bundle import read_tree  # noqa: E402
-from lvjiang.core.updates.release import get_version  # noqa: E402
-from lvjiang.core.updates.system_preset import write_baseline_identity  # noqa: E402
 
 logger.remove()
 logger.add(sys.stdout, level="INFO", format="{message}")
@@ -85,8 +83,6 @@ def _run(args) -> int:
         system.mkdir()
         (system / "opaque.bin").write_bytes(b"baseline")
         (root / "local").mkdir()
-        version = get_version()
-        write_baseline_identity(system, version, config_dir=root)
         resolver_module._resolver = ConfigResolver(
             system, root / "local", dev_mode=False, config_dir=root)
 
@@ -95,7 +91,7 @@ def _run(args) -> int:
         try:
             job = remote.build_sync_job()
             if job.config is None:
-                print("在线配置不可用（开发模式或缺少基底记录），无法核对")
+                print("在线配置不可用（开发模式），无法核对")
                 return 3
             store = remote._installed_store()
             assert store is not None

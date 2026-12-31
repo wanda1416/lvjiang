@@ -193,6 +193,19 @@ def validate_parameter_value(definition: dict, value: Any) -> Any:
     elif kind == "text":
         if not isinstance(value, str):
             raise ValueError("请输入文本")
+    elif kind == "list":
+        from ..task_params import normalize_parameter_value
+        value = normalize_parameter_value(definition, value)
+        if not isinstance(value, list) or any(
+            not isinstance(item, str) for item in value
+        ):
+            raise ValueError("请输入字符串列表")
+        options = {
+            item if isinstance(item, str) else item["value"]
+            for item in definition.get("options", [])
+        }
+        if options and any(item not in options for item in value):
+            raise ValueError("列表项不在候选中")
     else:
         options = {item if isinstance(item, str) else item["value"] for item in definition.get("options", [])}
         if kind == "select" and value not in options:

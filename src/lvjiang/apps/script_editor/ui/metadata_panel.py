@@ -124,7 +124,7 @@ class ExpandableText(QWidget):
 class ParameterEditor(QWidget):
     """参数定义的列表和逐项表单。内部保留原始映射以免丢弃缺省语义。"""
 
-    TYPES = ("select", "number", "bool", "checkgroup", "text")
+    TYPES = ("select", "number", "bool", "checkgroup", "text", "list")
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -304,8 +304,12 @@ class ParameterEditor(QWidget):
                                  else str(requirement))
             self.has_default.setChecked("default" in item)
             self.has_default.setEnabled(kind in self.TYPES)
-            self.default_text.setText(str(item.get("default", "")) if
-                                      item.get("type") != "bool" else "")
+            if kind == "list" and isinstance(item.get("default"), list):
+                self.default_text.setText(
+                    "\n".join(str(value) for value in item["default"]))
+            else:
+                self.default_text.setText(str(item.get("default", "")) if
+                                          item.get("type") != "bool" else "")
             default_bool = item.get("default", False)
             self.default_bool.setChecked(
                 default_bool is True or str(default_bool).lower() in {"true", "1"})
@@ -331,14 +335,15 @@ class ParameterEditor(QWidget):
     def _show_kind(self) -> None:
         kind = self.kind.currentData()
         self.has_default.setEnabled(kind in self.TYPES)
-        is_choice = kind in {"select", "checkgroup"}
+        is_choice = kind in {"select", "checkgroup", "list"}
         for widget, visible in (
             (self.options, is_choice), (self.option_buttons, is_choice),
             (self.minimum, kind == "number"), (self.maximum, kind == "number"),
-            (self.placeholder, kind == "text"), (self.multiline, kind == "text"),
+            (self.placeholder, kind in {"text", "list"}),
+            (self.multiline, kind == "text"),
             (self.default_bool, kind == "bool" and self.has_default.isChecked()),
             (self.default_choice, kind == "select" and self.has_default.isChecked()),
-            (self.default_text, kind in {"number", "text"}
+            (self.default_text, kind in {"number", "text", "list"}
              and self.has_default.isChecked()),
         ):
             widget.setVisible(visible)
@@ -356,6 +361,7 @@ class ParameterEditor(QWidget):
                 "select": {"options"}, "checkgroup": {"options"},
                 "number": {"min", "max"}, "bool": set(),
                 "text": {"placeholder", "multiline"},
+                "list": {"options", "placeholder"},
             }
             dropped = set(original) & (allowed.get(old_kind, set())
                                        - allowed.get(new_kind, set()))
@@ -478,6 +484,12 @@ class ParameterEditor(QWidget):
                 item["default"] = self.default_choice.currentData()
             elif kind == "text":
                 item["default"] = self.default_text.text()
+            elif kind == "list":
+                item["default"] = [
+                    line.strip()
+                    for line in self.default_text.text().splitlines()
+                    if line.strip()
+                ]
             else:
                 defaults: dict[str, bool] = {}
                 for row in range(self.options.rowCount()):
@@ -496,12 +508,13 @@ class ParameterEditor(QWidget):
                     item[key] = self._integer(edit.text(), key)
                 else:
                     item.pop(key, None)
-        if kind == "text":
+        if kind in {"text", "list"}:
             if self.placeholder.text() or "placeholder" in item:
                 item["placeholder"] = self.placeholder.text()
-            if self.multiline.isChecked() or "multiline" in item:
+            if kind == "text" and (
+                    self.multiline.isChecked() or "multiline" in item):
                 item["multiline"] = self.multiline.isChecked()
-        if kind in {"select", "checkgroup"}:
+        if kind in {"select", "checkgroup", "list"}:
             old_options = original.get("options", []) if kind == original.get("type", "select") else []
             options: list[Any] = []
             for row in range(self.options.rowCount()):
@@ -522,6 +535,8 @@ class ParameterEditor(QWidget):
                 else:
                     options.append({"value": option_value, "label": label})
             item["options"] = options
+        if kind == "list" and not options:
+            item.pop("options", None)
         self._items[index] = item
         list_item = self.list.item(index)
         if list_item is not None:
@@ -744,7 +759,8 @@ class MetadataPanel(QWidget):
                 common = {"name", "label", "type", "default", "env", "require"}
                 specific = {"select": {"options"}, "checkgroup": {"options"},
                             "number": {"min", "max"}, "bool": set(),
-                            "text": {"placeholder", "multiline"}}
+                            "text": {"placeholder", "multiline"},
+                            "list": {"options", "placeholder"}}
                 extra = set(item) - common - specific[item.get("type", "select")]
                 if extra:
                     raise ValueError(tr("第 {index} 个参数有未支持的字段：{keys}")

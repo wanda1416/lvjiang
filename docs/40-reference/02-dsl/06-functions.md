@@ -61,6 +61,7 @@ DSL 可直接调用引擎内置函数，支持基础运算、数据清洗、装�
 | `contains` | `(dict, str) -> bool` | 检查字典中是否有任意 value 包含指定文本 |
 | `find_key` | `(dict, str) -> str` | 查找 value 包含指定文本的 key，找不到返回 `""` |
 | `append` | `(list, val) / (dict, key, val) -> ""` | 向列表追加或向字典写入（副作用操作） |
+| `random_choice` | `(list) -> any` | 从列表随机取一个元素；空列表或非列表返回 `""` |
 
 ### 字符串处理
 

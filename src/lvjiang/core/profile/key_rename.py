@@ -143,6 +143,11 @@ def _rename_interface(data: dict, renames: list[tuple[str, str, str]]) -> None:
             profile_key = params.get("profile_key")
             if isinstance(profile_key, str) and profile_key:
                 params["profile_key"] = replace_key(profile_key, renames)
+            elif isinstance(profile_key, list):
+                params["profile_key"] = [
+                    replace_key(item, renames) if isinstance(item, str) else item
+                    for item in profile_key
+                ]
 
 
 def _reference_matches(reference: str, deleted: set[tuple[str, str]]) -> bool:
@@ -269,6 +274,17 @@ def _purge_draft_refs(draft: dict, deleted: set[tuple[str, str]]) -> bool:
         if isinstance(profile_key, str) and _reference_matches(profile_key, deleted):
             params.pop("profile_key", None)
             changed = True
+        elif isinstance(profile_key, list):
+            kept = [
+                item for item in profile_key
+                if not (isinstance(item, str) and _reference_matches(item, deleted))
+            ]
+            if len(kept) != len(profile_key):
+                if kept:
+                    params["profile_key"] = kept
+                else:
+                    params.pop("profile_key", None)
+                changed = True
     return changed
 
 

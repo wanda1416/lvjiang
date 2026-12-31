@@ -202,7 +202,7 @@ class TaskParamsPage(QWidget):
         box = QGroupBox(name)
         box_layout = QVBoxLayout(box)
         box_layout.setContentsMargins(10, 8, 10, 8)
-        param_form = TaskParamForm(box)
+        param_form = TaskParamForm(box, compact=True)
         box_layout.addWidget(param_form)
         param_form.set_parameters(definitions, values, editable=True)
         form = _ScriptForm(

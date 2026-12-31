@@ -2,56 +2,155 @@
 #% batch_user_selector: true
 #% parameters:
 #%   - name: profile_key
-#%     label: 选择数据模型
-#%     type: text
-#%     default: ""
+#%     label: 排序数据项
+#%     type: list
+#%     default: []
+#%   - name: tie_mode
+#%     label: 全部相同时
+#%     type: select
+#%     default: order
+#%     options:
+#%       - { value: order, label: 顺序 }
+#%       - { value: random, label: 随机 }
 
-# 编排层独立选人工作流：从业务可执行且未锁冲突的候选成员中，挑出指定 Profile
-# 数值最小的一个角色并返回其 username；只读数据、不触碰客户端与执行目标。
+# 编排层独立选人工作流：按 profile_key 有序列表逐项取最小值筛选候选成员，
+# 全部键都相同的并列集合按 tie_mode 取第一个或随机抽一个；只读数据、不触碰
+# 客户端与执行目标。
 #
 # 参数：
-#   profile_key — 参与比较的 Profile key，必须是数值型（stock / quota / regen）。
-#                 留空时回退到本次勾选任务声明的第一个候选（$batch_unit_profile_keys[0]）。
+#   profile_key — 参与比较的 Profile key 有序列表（每项必须是数值型）。
+#                 从前往后逐项比较，靠前的优先；留空时回退到本次勾选任务声明的
+#                 第一个候选（$batch_unit_profile_keys[0]）。旧版单个字符串值由
+#                 调度层归一化为单元素列表。
+#   tie_mode    — 所有键都相同时：order 按 $batch_unit_members 原顺序取第一个，
+#                 random 在并列集合中随机抽一个。
 # 前置：调度器注入 $batch_unit_members、$batch_unit_profile_keys、$batch_state。
 # 返回：{"status": "success"|"skipped"|"failed", "username": str, "message": str, "state": $batch_state}
 
-def select_user_by_attr($batch_unit_members, $profile_key, $batch_unit_profile_keys, $batch_state)
-    if not $profile_key and $batch_unit_profile_keys
-        eval $profile_key = $batch_unit_profile_keys[0]
+def select_user_by_attr($batch_unit_members, $profile_key, $tie_mode, $batch_unit_profile_keys, $batch_state)
+    eval $keys = $profile_key
+    if not $keys and len($batch_unit_profile_keys) > 0
+        eval $keys = [$batch_unit_profile_keys[0]]
     end
-    if not $profile_key
+    if not $keys
         return {"status": "failed", "message": "请配置选择角色所用的 Profile key（或让任务在文件头声明 batch_unit_profile_keys）", "state": $batch_state}
     end
-    eval $model = profile_model($profile_key)
-    if not $model or $model == "note"
-        return {"status": "failed", "message": "Profile key 不存在或不是数值类型: " + $profile_key, "state": $batch_state}
+
+    # 校验并去重排序键，保持用户给出的优先顺序。
+    eval $sort_keys = []
+    for $key in $keys
+        eval $key = trim($key)
+        if $key
+            eval $model = profile_model($key)
+            if not $model or $model == "note"
+                return {"status": "failed", "message": "Profile key 不存在或不是数值类型: " + $key, "state": $batch_state}
+            end
+            eval $duplicate = false
+            for $seen in $sort_keys
+                if $seen == $key
+                    eval $duplicate = true
+                end
+            end
+            if not $duplicate
+                eval append($sort_keys, $key)
+            end
+        end
+    end
+    if not $sort_keys
+        return {"status": "failed", "message": "请配置至少一个有效的排序数据项", "state": $batch_state}
     end
 
-    eval $chosen = ""
-    eval $minimum = null
+    # tie_mode 只认 random，其它取值按顺序处理。
+    eval $mode = "order"
+    if trim($tie_mode) == "random"
+        eval $mode = "random"
+    end
+
+    eval $candidates = []
     for $member in $batch_unit_members
         eval $username = $member.username
-        eval $value = profile_get($profile_key, $username)
-        # 尚无记录的配额按零进度参与选择。
-        if $value is_empty -> eval $value = 0
-        eval $number = to_num($value)
-        if not $chosen or $number < $minimum
-            eval $minimum = $number
-            eval $chosen = $username
+        if $username
+            eval $exists = false
+            for $seen in $candidates
+                if $seen == $username
+                    eval $exists = true
+                end
+            end
+            if not $exists
+                eval append($candidates, $username)
+            end
         end
     end
 
-    if not $chosen
+    # 逐键筛选：每个键都在当前候选里取最小值，只保留并列者；成员原始顺序不变。
+    for $key in $sort_keys
+        if len($candidates) <= 1
+            break
+        end
+        eval $minimum = null
+        eval $has_min = false
+        for $username in $candidates
+            eval $value = profile_get($key, $username)
+            # 尚无记录的配额按零进度参与选择。
+            if $value is_empty
+                eval $value = 0
+            end
+            eval $number = to_num($value)
+            if not $has_min or $number < $minimum
+                eval $minimum = $number
+                eval $has_min = true
+            end
+        end
+        eval $kept = []
+        for $username in $candidates
+            eval $value = profile_get($key, $username)
+            if $value is_empty
+                eval $value = 0
+            end
+            if to_num($value) == $minimum
+                eval append($kept, $username)
+            end
+        end
+        eval $candidates = $kept
+    end
+
+    if len($candidates) == 0
         return {"status": "skipped", "message": "本单元没有可执行角色", "state": $batch_state}
     end
 
-    return {"status": "success", "username": $chosen, "message": "选择角色: " + $chosen + "，" + $profile_key + "=" + $minimum, "state": $batch_state}
+    eval $chosen = $candidates[0]
+    if $mode == "random" and len($candidates) > 1
+        eval $chosen = random_choice($candidates)
+    end
+
+    eval $detail = ""
+    for $key in $sort_keys
+        eval $value = profile_get($key, $chosen)
+        if $value is_empty
+            eval $value = 0
+        end
+        if $detail
+            eval $detail = $detail + ", "
+        end
+        eval $detail = $detail + $key + "=" + to_num($value)
+    end
+    eval $message = "选择角色: " + $chosen + "（" + $detail + "）"
+    if len($candidates) > 1
+        if $mode == "random"
+            eval $message = $message + "，并列 " + len($candidates) + " 人随机抽取"
+        else
+            eval $message = $message + "，并列 " + len($candidates) + " 人按顺序取第一个"
+        end
+    end
+
+    return {"status": "success", "username": $chosen, "message": $message, "state": $batch_state}
 end
 
-default $profile_key = ""
+default $profile_key = []
+default $tie_mode = "order"
 default $batch_unit_members = []
 default $batch_unit_profile_keys = []
 default $batch_state = {}
 
-call $result = select_user_by_attr($batch_unit_members, $profile_key, $batch_unit_profile_keys, $batch_state)
+call $result = select_user_by_attr($batch_unit_members, $profile_key, $tie_mode, $batch_unit_profile_keys, $batch_state)
 return $result

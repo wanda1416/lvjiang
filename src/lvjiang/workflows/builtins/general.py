@@ -1,5 +1,7 @@
 """内置函数 - 通用工具（字符串、字典、列表、范围、时间）"""
 
+import random
+
 from loguru import logger
 
 from ._registry import builtin_func
@@ -172,6 +174,28 @@ def _append(list_or_dict, *args) -> str:
     else:
         logger.warning(f"append: 参数不匹配 list={isinstance(list_or_dict, list)} args={len(args)}")
     return ""
+
+
+@builtin_func(
+    "random_choice",
+    params={
+        "items": "候选列表；空列表或非列表返回空串",
+    },
+    returns="any",
+)
+def _random_choice(_engine, items, *args):
+    """从列表中随机取一个元素
+
+    使用引擎注入的 ``rng``（模拟/回放时固定随机流），未注入时回退全局
+    ``random``。空列表返回空串，不抛错。
+
+    .wf 用法:
+        eval $chosen = random_choice($tied)
+    """
+    if not isinstance(items, (list, tuple)) or not items:
+        return ""
+    rng = getattr(_engine, "_rng", None) or random
+    return items[rng.randrange(len(items))]
 
 
 # ─── 字典/列表扩展 ─────────────────────────────────────

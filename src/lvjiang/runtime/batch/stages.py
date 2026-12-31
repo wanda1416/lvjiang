@@ -112,7 +112,14 @@ def run_select_user_workflow(
     engine.user_attributes_snapshot = copy.deepcopy(dict(user_attributes_snapshot or {}))
 
     working_state = copy.deepcopy(batch_state) if isinstance(batch_state, dict) else {}
-    variables: dict[str, Any] = copy.deepcopy(params or {})
+    from ...workflows.metadata import metadata_for_script_config
+    from ..task_params import normalize_parameter_values
+
+    metadata, _warning = metadata_for_script_config(wf_path)
+    variables: dict[str, Any] = normalize_parameter_values(
+        list(metadata.get("parameters") or []),
+        copy.deepcopy(params or {}),
+    )
     variables.update({
         "batch_phase": "select_user",
         "batch_users": list(batch_users or []),

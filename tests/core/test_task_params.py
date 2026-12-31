@@ -7,7 +7,7 @@ from lvjiang.core.users.document import (
     save_user_metadata,
     set_user_workflow_params,
 )
-from lvjiang.runtime.task_params import resolve_task_params
+from lvjiang.runtime.task_params import merge_task_params, resolve_task_params
 
 PARAMETERS = [
     {"name": "count", "type": "number", "default": 3},
@@ -46,3 +46,20 @@ def test_user_override_is_partial_and_explicit(session_store, tmp_path):
 
     assert params == {"count": "8", "enabled": False}
     assert source == "user"
+
+
+def test_list_parameter_accepts_legacy_scalar_value():
+    definitions = [
+        {"name": "profile_key", "type": "list", "default": []},
+        {"name": "tie_mode", "type": "select", "default": "order",
+         "options": ["order", "random"]},
+    ]
+
+    params, source = merge_task_params(
+        definitions, {"profile_key": "huaruizhi_of_week"}, None)
+
+    assert params == {
+        "profile_key": ["huaruizhi_of_week"],
+        "tie_mode": "order",
+    }
+    assert source == "global"

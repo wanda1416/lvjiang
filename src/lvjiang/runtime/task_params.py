@@ -73,6 +73,35 @@ def resolve_task_params(
     return merge_task_params(parameter_defs, get_wf_config(workflow_id), override)
 
 
+def normalize_parameter_value(definition: dict, value: Any) -> Any:
+    """把旧快照里的标量参数值归一成当前定义要求的容器形态。
+
+    ``list`` 参数最早只有一个旧值（例如属性单元选人的 ``profile_key`` 是单个
+    字符串），升级后同一参数改声明成列表；不抛错、不丢值，按单元素列表读入。
+    """
+    if str(definition.get("type") or "select") != "list":
+        return value
+    if isinstance(value, str):
+        return [value] if value else []
+    if isinstance(value, tuple):
+        return list(value)
+    return value
+
+
+def normalize_parameter_values(
+    parameter_defs: list[dict], values: dict[str, Any],
+) -> dict[str, Any]:
+    """按参数定义逐个归一化容器类型，不新增/删除键。"""
+    normalized = dict(values)
+    for item in parameter_defs:
+        if not isinstance(item, dict) or not item.get("name"):
+            continue
+        name = str(item["name"])
+        if name in normalized:
+            normalized[name] = normalize_parameter_value(item, normalized[name])
+    return normalized
+
+
 def merge_task_params(
     parameter_defs: list[dict],
     shared_config: dict[str, Any],
@@ -82,6 +111,8 @@ def merge_task_params(
     shared = _declared(shared_config, parameter_defs)
     effective = {**parameter_defaults(parameter_defs), **shared}
     if user_override is None:
+        effective = normalize_parameter_values(parameter_defs, effective)
         return effective, "global"
     effective.update(_declared(user_override, parameter_defs))
+    effective = normalize_parameter_values(parameter_defs, effective)
     return effective, "user"

@@ -70,4 +70,4 @@
 
 ## 4. 删除定义时的引用
 
-定义编辑器确认保存、或者同步/恢复历史版本把本机还在的 key 删掉时，清掉仍指向它的引用：其它定义的 `sync_targets`、`interface.json` 草稿里的 `workflow_params.profile_key` 和 `profile_sort_key`、`batch.json` 里的 `profile_sort_key`、告警标识 `username:key:level:current`。写回 `interface.json` 后同步刷新 `InterfaceStore`。总览列留在 `profile.json`，不删。
+定义编辑器确认保存、或者同步/恢复历史版本把本机还在的 key 删掉时，清掉仍指向它的引用：其它定义的 `sync_targets`、`interface.json` 草稿里的 `workflow_params.profile_key`（列表逐项处理）和 `profile_sort_key`、`batch.json` 里的 `profile_sort_key`、告警标识 `username:key:level:current`。写回 `interface.json` 后同步刷新 `InterfaceStore`。总览列留在 `profile.json`，不删。

@@ -57,8 +57,12 @@ def test_rename_failure_keeps_journal_and_restart_converges(tmp_path, monkeypatc
             "alert_history": {"tester:credits:orange:current": "2026-11-10"},
             "batch": {"drafts": {"group": {
                 "rounds": 1, "unattended": False,
-                "workflow_params": {"prepare_item": {
-                    "profile_key": "stock:credits", "max_roll_account": 5}},
+                "workflow_params": {
+                    "prepare_item": {
+                        "profile_key": "stock:credits", "max_roll_account": 5},
+                    "select_user": {
+                        "profile_key": ["stock:credits", "stock:reward"]},
+                },
             }}},
         }),
         encoding="utf-8")
@@ -110,6 +114,9 @@ def test_rename_failure_keeps_journal_and_restart_converges(tmp_path, monkeypatc
     draft_params = json.loads(interface_path().read_text(encoding="utf-8"))[
         "batch"]["drafts"]["group"]["workflow_params"]["prepare_item"]
     assert draft_params == {"profile_key": "stock:coins", "max_roll_account": 5}
+    select_params = json.loads(interface_path().read_text(encoding="utf-8"))[
+        "batch"]["drafts"]["group"]["workflow_params"]["select_user"]
+    assert select_params == {"profile_key": ["stock:coins", "stock:reward"]}
     assert json.loads(constants.BATCH_CONFIG_PATH.read_text())["groups"]["group"]["profile_sort_key"] == "coins"
 
 

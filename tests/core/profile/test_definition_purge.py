@@ -21,7 +21,10 @@ def test_purge_drops_references_and_keeps_overview_columns():
         },
         "batch": {"drafts": {"d": {
             "profile_sort_key": "gone",
-            "workflow_params": {"prepare": {"profile_key": "quota:gone", "other": 1}},
+            "workflow_params": {
+                "prepare": {"profile_key": "quota:gone", "other": 1},
+                "select_user": {"profile_key": ["quota:gone", "quota:stay"]},
+            },
         }}},
     }, ensure_ascii=False), encoding="utf-8")
     constants.BATCH_CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -53,6 +56,8 @@ def test_purge_drops_references_and_keeps_overview_columns():
     draft = saved_interface["batch"]["drafts"]["d"]
     assert "profile_sort_key" not in draft
     assert draft["workflow_params"]["prepare"] == {"other": 1}
+    assert draft["workflow_params"]["select_user"] == {
+        "profile_key": ["quota:stay"]}
     saved_batch_raw = constants.BATCH_CONFIG_PATH.read_text(encoding="utf-8")
     assert saved_batch_raw.endswith("\n")
     saved_batch = json.loads(saved_batch_raw)

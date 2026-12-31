@@ -174,7 +174,7 @@ class UiStateMixin(_MainWindowMixinBase):
         layout = panel.layout()
         if layout is None:
             layout = QVBoxLayout(panel)
-        form = TaskParamForm(panel)
+        form = TaskParamForm(panel, compact=True)
         layout.addWidget(form)
         # 控件变化：文本类走防抖，其余立即落盘。
         form.value_changed.connect(self._on_param_value_changed)
@@ -206,7 +206,7 @@ class UiStateMixin(_MainWindowMixinBase):
         layout = panel.layout()
         if layout is None:
             layout = QVBoxLayout(panel)
-        form = TaskParamForm(panel)
+        form = TaskParamForm(panel, compact=True)
         layout.addWidget(form)
         form.value_changed.connect(self._on_param_value_changed)
         form.text_edited.connect(self._on_param_text_edited)
@@ -654,6 +654,14 @@ class UiStateMixin(_MainWindowMixinBase):
                 return ("number", int(str(value).strip()))
             except (TypeError, ValueError):
                 return ("number", str(value))
+        if kind == "list":
+            if isinstance(value, str):
+                values = [value] if value else []
+            elif isinstance(value, (list, tuple)):
+                values = [str(item) for item in value]
+            else:
+                values = []
+            return ("list", tuple(values))
         if kind in ("bool", "checkgroup"):
             from ...workflows.builtins._coerce import to_bool
             if kind == "bool":

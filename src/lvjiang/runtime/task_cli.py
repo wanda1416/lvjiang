@@ -144,6 +144,30 @@ def coerce_param(definition: dict[str, Any], raw: str) -> Any:
         if not isinstance(value, dict):
             raise CliError(f"参数 {name} 需要 JSON 对象，收到 {raw!r}", EXIT_USAGE)
         return {str(key): bool(item) for key, item in value.items()}
+    if kind == "list":
+        # 兼容旧参数是单个文本的写法：不是 JSON 数组就当成单元素列表。
+        text = raw.strip()
+        if text.startswith("["):
+            try:
+                parsed = json.loads(text)
+            except json.JSONDecodeError as error:
+                raise CliError(
+                    f"参数 {name} 需要 JSON 字符串数组，收到 {raw!r}", EXIT_USAGE
+                ) from error
+            if not isinstance(parsed, list) or any(
+                not isinstance(item, str) for item in parsed
+            ):
+                raise CliError(
+                    f"参数 {name} 需要 JSON 字符串数组，收到 {raw!r}", EXIT_USAGE)
+            items = [str(item) for item in parsed]
+        else:
+            items = [raw] if raw else []
+        allowed = _option_values(definition)
+        if allowed and any(item not in allowed for item in items):
+            raise CliError(
+                f"参数 {name} 只能使用 {' / '.join(sorted(allowed))}，收到 {raw!r}",
+                EXIT_USAGE)
+        return items
     if kind == "select":
         allowed = _option_values(definition)
         if allowed and raw not in allowed:

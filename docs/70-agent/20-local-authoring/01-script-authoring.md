@@ -107,8 +107,9 @@ call $state = exit_to_login()
 | `env` | 否 | 仅在声明的环境出现；取值必须来自 `app.yaml` 的 `envs` |
 | `parameters` | 否 | 外部参数列表，每项含 `name`/`label`/`type`/`default`/`options`/`env` |
 
-参数 `type` 五选一：`number`（数字默认值）、`select`（`options` 支持 `{value, label}` 或标量列表）、
-`bool`（`true`/`false`）、`text`（自由文本，多行用 YAML 块标量）、`checkgroup`（一组勾选项，禁止数字默认值）。
+参数 `type` 六选一：`number`（数字默认值）、`select`（`options` 支持 `{value, label}` 或标量列表）、
+`bool`（`true`/`false`）、`text`（自由文本，多行用 YAML 块标量）、`checkgroup`（一组勾选项，禁止数字默认值）、
+`list`（有序字符串列表，默认值为字符串列表，`options` 可选）。
 参数联动用 `require` 声明依赖，不留到运行时判断。
 
 ## 6. 命令行预检循环（每条命令都真实可跑）

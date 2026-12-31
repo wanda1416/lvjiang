@@ -52,7 +52,12 @@ def test_param_coercion_follows_definition_type():
     assert coerce_param({"name": "s", "type": "select",
                          "options": ["a", "b"]}, "b") == "b"
     assert coerce_param({"name": "t", "type": "text"}, "任意 文本") == "任意 文本"
+    assert coerce_param({"name": "l", "type": "list"}, '["a", "b"]') == ["a", "b"]
+    assert coerce_param({"name": "l", "type": "list"}, "old_key") == ["old_key"]
+    assert coerce_param({"name": "l", "type": "list"}, "[]") == []
     assert coerce_param({"name": "g", "type": "checkgroup"}, '{"a": 1}') == {"a": True}
+    with pytest.raises(CliError):
+        coerce_param({"name": "l", "type": "list"}, "[1]")
     with pytest.raises(CliError):
         coerce_param({"name": "n", "type": "number"}, "abc")
     with pytest.raises(CliError):

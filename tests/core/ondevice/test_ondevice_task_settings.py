@@ -36,6 +36,7 @@ def editor(tmp_path, monkeypatch):
         {"name": "limit", "type": "number", "default": 10, "min": 1, "max": 20, "require": "$claim"},
         {"name": "mode", "type": "select", "default": "a", "options": ["a", "b"]},
         {"name": "items", "type": "checkgroup", "default": {"x": True}, "options": ["x", "y"]},
+        {"name": "keys", "type": "list", "default": ["k1"], "options": ["k1", "k2"]},
         {"name": "text", "type": "text", "default": "", "require": "$limit > 10"},
         {"name": "desktop", "type": "number", "default": 5, "env": ["windows"]},
     ]
@@ -64,7 +65,8 @@ def test_edit_user_isolated_and_saved_values_are_used_on_reload(editor):
     assert "desktop" not in [item["name"] for item in view["definitions"]]
     preview = json.loads(task_settings.preview_parameters("editor", "sample", json.dumps({**view["values"], "limit": "10"})))
     assert "text" not in preview["visible"]
-    values = {**view["values"], "limit": "15", "mode": "b", "items": {"x": False, "y": True}, "text": "示例文本"}
+    values = {**view["values"], "limit": "15", "mode": "b", "items": {"x": False, "y": True},
+              "keys": ["k2", "k1"], "text": "示例文本"}
     assert _save(view, values)["ok"]
     assert get_interface_store().get_active("user") == "runner"
     assert get_user_workflow_params("runner", "sample") is None
@@ -74,6 +76,7 @@ def test_edit_user_isolated_and_saved_values_are_used_on_reload(editor):
     assert loaded["values"]["limit"] == 15
     assert loaded["values"]["mode"] == "b"
     assert loaded["values"]["items"] == {"x": False, "y": True}
+    assert loaded["values"]["keys"] == ["k2", "k1"]
     assert loaded["values"]["text"] == "示例文本"
 
 

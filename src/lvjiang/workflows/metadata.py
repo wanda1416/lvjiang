@@ -48,7 +48,7 @@ PROVIDED_CAPABILITIES = {
 #: 下划线”，比手写 CJK 区段完整，也不会退化成只接受 ASCII。
 SCRIPT_ID_RE = re.compile(r"^[^\W\d_]\w*$", re.UNICODE)
 _PLUGIN_ID_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9_-]*$")
-_PARAMETER_TYPES = {"select", "number", "bool", "checkgroup", "text"}
+_PARAMETER_TYPES = {"select", "number", "bool", "checkgroup", "text", "list"}
 _PARAMETER_NAME = re.compile(
     r"^[a-zA-Z_\u4e00-\u9fff][a-zA-Z0-9_\u4e00-\u9fff]*$",
 )
@@ -59,6 +59,7 @@ _TYPE_PARAMETER_FIELDS = {
     "bool": set(),
     "checkgroup": {"options"},
     "text": {"placeholder", "multiline"},
+    "list": {"options", "placeholder"},
 }
 
 
@@ -171,7 +172,32 @@ def _validate_parameter(parameter: Any, index: int) -> dict | None:
     allowed = _COMMON_PARAMETER_FIELDS | _TYPE_PARAMETER_FIELDS[param_type]
     normalized = {key: value for key, value in parameter.items() if key in allowed}
 
-    if param_type in {"select", "checkgroup"}:
+    if param_type == "list":
+        # 有序字符串列表：与 checkgroup 的区别是保留顺序与重复语义，
+        # 并且 default 是列表本身，而不是 {选项: 布尔} 映射。
+        if "options" in parameter:
+            normalized["options"] = _validate_options(
+                parameter["options"], f"{path}.options", label_required=False)
+        if "placeholder" in parameter and not isinstance(parameter["placeholder"], str):
+            raise _error(f"{path}.placeholder", "必须是字符串")
+        if "default" in parameter:
+            default = parameter["default"]
+            if not isinstance(default, list) or any(
+                not isinstance(item, str) for item in default
+            ):
+                raise _error(f"{path}.default", "必须是字符串列表")
+            if "options" in normalized:
+                allowed_values = {
+                    option if isinstance(option, str) else option["value"]
+                    for option in normalized["options"]
+                }
+                unknown = [item for item in default if item not in allowed_values]
+                if unknown:
+                    raise _error(
+                        f"{path}.default",
+                        f"包含 options 中不存在的值: {', '.join(unknown)}",
+                    )
+    elif param_type in {"select", "checkgroup"}:
         if "options" not in parameter:
             raise _error(f"{path}.options", f"{param_type} 参数必须声明 options")
         normalized["options"] = _validate_options(

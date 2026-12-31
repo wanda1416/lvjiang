@@ -291,7 +291,7 @@ class BatchTab(_BatchExecutionMixin, QWidget):
             add_top_aligned_row(summary_form, label, value)
         layout.addWidget(summary_group)
         # 生命周期参数按 wf 文件头实时生成，值写运行草稿；配置窗口只选文件。
-        self._lifecycle_panel = LifecycleParamsPanel()
+        self._lifecycle_panel = LifecycleParamsPanel(compact=True)
         self._lifecycle_panel.changed.connect(
             self._on_lifecycle_params_changed)
         self._params_save_timer = QTimer(self)
@@ -683,9 +683,9 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         if item is None:
             self._lifecycle_scroll.setVisible(False)
         else:
-            # 候选只用于重建下拉框；这里**不写草稿**。勾选任务是瞬时的——
-            # 换任务时会出现两个都勾着的一瞬间，候选一会儿三选一会儿二选，
-            # 谁都不该在那里被写死。到底用哪个键在按下「开始」时才确定。
+            # 候选只用于重建控件；这里**不写草稿**。勾选任务是瞬时的——
+            # 换任务时会出现两个都勾着的一瞬间，候选一会儿多一会儿少，
+            # 谁都不该在那里被写死。到底用哪些键、按什么顺序在按下「开始」时才确定。
             candidates = self._unit_profile_key_candidates()
             self._lifecycle_panel.set_workflows(
                 item.workflows, self._draft.workflow_params,
@@ -697,11 +697,11 @@ class BatchTab(_BatchExecutionMixin, QWidget):
                 self._lifecycle_panel.has_content())
 
     def _unit_profile_key_candidates(self) -> list[str]:
-        """本次勾选任务声明的属性单元选人键候选（按任务顺序去重）。
+        """本次勾选任务声明的属性单元排序数据项候选（按任务顺序去重）。
 
         勾选多个任务时把它们的声明合起来作为候选；一个组同时勾两个声明不同
-        键的任务是允许的（换选时会短暂出现），选哪个由下拉框决定。
-        只有属性单元模式用得上；用户模式返回空列表，条目准备照旧靠手填的
+        键的任务是允许的（换选时会短暂出现），选哪些/怎么排序由用户决定。
+        只有属性单元模式用得上；用户模式返回空列表，自定义选人脚本仍可手填
         ``profile_key``。
         """
         if self._item is None or self._draft.execution_unit_key == "user":
@@ -714,11 +714,12 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         return keys
 
     def _ensure_unit_profile_key(self) -> str:
-        """开始前把选人键定下来；返回错误文案，空串表示没问题。
+        """开始前把排序数据项列表整理好；返回错误文案，空串表示没问题。
 
-        规则：候选非空时一律以候选为准（存着的值不在候选里就换成第一个候选，
-        并写回草稿），候选为空才退回手填值。两者都没有才在**开始时**报错——
-        这是唯一会拦人的地方，勾选/刷新阶段从不报错。
+        规则：候选非空时一律以候选为准，按用户排好的顺序保留仍在候选里的项、
+        去掉失效项（过滤后为空则换成第一个候选），并写回草稿；候选为空才退回
+        手填列表。旧版单个字符串 ``profile_key`` 按单元素列表兼容读取。
+        两者都没有才在**开始时**报错——这是唯一会拦人的地方，勾选/刷新阶段从不报错。
         """
         if self._item is None or self._draft.execution_unit_key == "user":
             return ""
@@ -728,18 +729,31 @@ class BatchTab(_BatchExecutionMixin, QWidget):
         if not isinstance(phase_params, dict):
             phase_params = {}
             params["select_user"] = phase_params
-        current = str(phase_params.get("profile_key") or "")
+        raw = phase_params.get("profile_key")
+        if isinstance(raw, str):
+            current = [raw] if raw else []
+        elif isinstance(raw, (list, tuple)):
+            current = [str(key) for key in raw if isinstance(key, str) and key]
+        else:
+            current = []
+        normalized = list(dict.fromkeys(current))
         if candidates:
-            if current not in candidates:
-                phase_params["profile_key"] = candidates[0]
+            filtered = [key for key in normalized if key in candidates]
+            result = filtered or [candidates[0]]
+            if raw != result:
+                phase_params["profile_key"] = result
                 self._save_draft()
-                append_log = getattr(self._host, "append_log", None)
-                if callable(append_log):
-                    append_log(
-                        f"[批量] 选人键 {current or '（未填）'} 不在本次勾选任务的"
-                        f"候选 {candidates} 里，改用 {candidates[0]}")
+                if filtered != normalized or not normalized:
+                    append_log = getattr(self._host, "append_log", None)
+                    if callable(append_log):
+                        append_log(
+                            f"[批量] 选人键 {normalized or '（未填）'} 不在本次勾选"
+                            f"任务的候选 {candidates} 里，改用 {result}")
             return ""
-        if current:
+        if normalized:
+            if raw != normalized:
+                phase_params["profile_key"] = normalized
+                self._save_draft()
             return ""
         return tr(
             "属性单元需要选人键：让任务文件头声明 batch_unit_profile_keys，"

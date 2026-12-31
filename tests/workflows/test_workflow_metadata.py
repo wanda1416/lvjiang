@@ -225,6 +225,26 @@ def test_text_parameter_rejects_non_string(field):
         parse_metadata(text)
 
 
+def test_list_parameter_accepts_only_string_list_default_and_options():
+    param = parse_metadata(
+        "#% parameters:\n"
+        "#%   - name: keys\n"
+        "#%     type: list\n"
+        "#%     default: [a, b]\n"
+        "#%     options: [a, b, c]\n"
+    )["parameters"][0]
+    assert param["type"] == "list"
+    assert param["default"] == ["a", "b"]
+
+    with pytest.raises(WorkflowMetadataError, match="字符串列表"):
+        parse_metadata(
+            "#% parameters:\n#%   - {name: keys, type: list, default: a}\n")
+    with pytest.raises(WorkflowMetadataError, match="options 中不存在"):
+        parse_metadata(
+            "#% parameters:\n"
+            "#%   - {name: keys, type: list, default: [x], options: [a]}\n")
+
+
 def test_build_flow_config_metadata_error_becomes_own_warning(tmp_path):
     """手动加载坏元数据仍得到可执行配置，不向调用方抛异常。"""
     wf = tmp_path / "bad.wf"

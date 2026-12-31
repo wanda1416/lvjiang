@@ -46,8 +46,8 @@
 
 ### 3.2 独立工作流 `config/system/workflows/batch/select_user_by_attr.wf`
 从原属性准备逻辑中抽离纯选人逻辑，按本仓 DSL 的 `import + call` 约束设计为**具名 `def` + 顶层入口**：
-- **文件头声明**：`#% batch_user_selector: true`，声明 `profile_key` 参数。
-- **具名动作**：定义 `def select_user_by_attr($batch_unit_members, $profile_key, $batch_unit_profile_keys, $batch_state)`；文件顶层直接调用该 `def` 并 `return` 结果。
+- **文件头声明**：`#% batch_user_selector: true`，声明 `profile_key`（有序列表）与 `tie_mode` 参数。
+- **具名动作**：定义 `def select_user_by_attr($batch_unit_members, $profile_key, $tie_mode, $batch_unit_profile_keys, $batch_state)`；文件顶层直接调用该 `def` 并 `return` 结果。
 - **输入变量**（调度器注入）：
   - `$batch_unit_key`、`$batch_unit_value`
   - `$batch_unit_members`：已通过 `batch_check` 的**业务可执行**候选成员 `[{username, attributes}, ...]`（锁冲突过滤由调度器前置判定，见第 5 节）
@@ -62,7 +62,7 @@
 
 ### 3.3 `prepare_item.wf` 用户名注入与参数归属
 - **显式注入选中用户名**：调度器在选人完成后注入 `$batch_selected_username`；`config/system/workflows/batch/prepare_item.wf` 优先取 `$batch_selected_username`，不存在时再回退 `$batch_users.$batch_index`。
-- **`profile_key` 参数归属**：`batch_tab.py` 与 `flow_schedule/ui/dialogs.py` 的 `option_overrides` 统一只作用于 `("select_user", "profile_key")`。
+- **`profile_key` 参数归属**：`batch_tab.py` 与 `flow_schedule/ui/dialogs.py` 的 `option_overrides` 统一为 `("select_user", "profile_key")` 提供候选；参数类型为通用 `list`，旧版单字符串值按单元素列表兼容读取。
 
 ## 4. 独立互斥锁域层（`LockResolver` + 全路径收口）
 

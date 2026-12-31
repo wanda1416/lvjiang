@@ -25,7 +25,7 @@ class TestRegistry:
         expected = {
             "mod", "min", "max", "abs", "to_flag",
             "concat", "range", "count_nonempty", "contains", "find_key", "append",
-            "clock", "datetime",
+            "clock", "datetime", "random_choice",
         }
         assert expected <= registered
 
@@ -199,6 +199,20 @@ class TestAppend:
         d = {}
         _fn("append")(d, 5, "x")
         assert d == {"5": "x"}
+
+
+class TestRandomChoice:
+    def test_random_choice_uses_injected_rng_and_handles_empty(self):
+        import random
+
+        class _Engine:
+            _rng = random.Random(7)
+
+        items = ["a", "b"]
+        expected = random.Random(7).choice(items)
+        assert _fn("random_choice")(_Engine(), items) == expected
+        assert _fn("random_choice")(_Engine(), []) == ""
+        assert _fn("random_choice")(_Engine(), "not-a-list") == ""
 
 
 # ─── 时间函数 ─────────────────────────────────────────────

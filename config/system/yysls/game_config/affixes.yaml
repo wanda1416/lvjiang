@@ -1,4 +1,4 @@
-content_version: 10
+content_version: 11
 affix_caps:
   外功攻击:
     _aliases:
@@ -553,6 +553,8 @@ affix_aliases:
   - 派生技定音
   盘龙棍武学增伤:
   - 棍增
+  九衢苍江蓄力技增伤:
+  - 蓄力技定音
 affix_parts:
   最大无相攻击:
   - 武器

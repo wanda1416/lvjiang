@@ -207,3 +207,39 @@ def test_account_status_pill_reflects_all_states(qtbot, monkeypatch):
     assert "登录失效" in pill.text()
     assert "#be123c" in pill.styleSheet()
     assert "当前登录状态已失效" in pill.toolTip()
+
+
+def test_deferred_menubar_corner_visible_after_show(qtbot, monkeypatch):
+    """延后构建的右上角角标必须显式显示，否则账号胶囊与主题切换整块不可见。"""
+    from PyQt6.QtCore import Qt
+
+    from lvjiang.ui.main.menu_ops import MenuOpsMixin
+    from lvjiang.ui.users import account_dialog
+
+    class Host(MenuOpsMixin, QMainWindow):
+        def _open_batch_config(self):
+            pass
+
+        def _check_update(self):
+            pass
+
+    holder = account_dialog.AccountHolder()
+    monkeypatch.setattr(account_dialog, "_holder", holder)
+    monkeypatch.setattr(access, "_readonly", False)
+    host = Host()
+    qtbot.addWidget(host)
+    host.resize(1200, 700)
+    host._defer_menu_corner = True
+    host._setup_menu()
+    host.show()
+
+    def _corner():
+        return host.menuBar().cornerWidget(Qt.Corner.TopRightCorner)
+
+    qtbot.waitUntil(lambda: _corner() is not None, timeout=2000)
+    corner = _corner()
+    assert corner is not None
+    qtbot.waitUntil(corner.isVisible, timeout=2000)
+    assert host._account_status_button.isVisible()
+    assert host._theme_button.isVisible()
+    assert corner.x() > 0

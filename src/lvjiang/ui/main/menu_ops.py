@@ -368,6 +368,9 @@ class MenuOpsMixin(_MainWindowMixinBase):
         corner_layout.addWidget(self._theme_button)
 
         menubar.setCornerWidget(corner, Qt.Corner.TopRightCorner)
+        # 延后构建发生在窗口 show() 之后：QMenuBar 不会自动显示新建的 corner
+        # 控件，必须显式 show，否则账号胶囊与主题切换整块不可见。
+        corner.show()
 
         try:
             from ..users.account_dialog import account_holder

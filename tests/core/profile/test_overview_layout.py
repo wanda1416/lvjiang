@@ -188,3 +188,105 @@ def test_parse_bytes_rejects_invalid_and_future_documents():
     with pytest.raises(ValueError, match="版本"):
         layout.parse_bytes(b'{"version": 99}')
     assert layout.parse_bytes(b'{"version": 1, "overview": {"groups": {}}}').version == 1
+
+
+# ─── 分组内列显示名（别名） ──────────────────────────────────
+
+
+def test_column_label_survives_column_and_group_edits():
+    """别名只在 profile.json 的分组结构里：增删列、排序、改名都不能把它冲掉。
+
+    所有分组编辑命令都走 ``store._mutate_groups`` 的公共重建路径，那里漏搬
+    ``column_labels`` 就会表现为「设了别名，随便拖一下列就没了」。
+    """
+    store.create_overview_group("甲组")
+    store.insert_overview_columns("甲组", None, ["a", "b"])
+    store.set_overview_column_label("甲组", "a", "本周任务")
+    assert store.get_column_labels("甲组") == {"a": "本周任务"}
+
+    store.insert_overview_column("甲组", 0, "c")
+    store.reorder_overview_columns("甲组", ["c", "a", "b"])
+    store.set_overview_totals("甲组", True)
+    store.rename_overview_group("甲组", "乙组")
+    assert store.get_column_labels("乙组") == {"a": "本周任务"}
+    # 落盘往返：重新读文件仍是别名，且没有落到别的分组。
+    assert layout.load().overview.groups["乙组"].column_labels == {"a": "本周任务"}
+
+
+def test_column_label_is_per_group_and_cleared_by_empty():
+    """同名 key 在不同分组可以叫不同名字；空值即恢复定义标签。"""
+    store.create_overview_group("甲组")
+    store.create_overview_group("乙组")
+    store.insert_overview_column("甲组", 0, "a")
+    store.insert_overview_column("乙组", 0, "a")
+    store.set_overview_column_label("甲组", "a", "别名甲")
+    store.set_overview_column_label("乙组", "a", "别名乙")
+    assert store.get_column_labels("甲组") == {"a": "别名甲"}
+    assert store.get_column_labels("乙组") == {"a": "别名乙"}
+
+    store.set_overview_column_label("甲组", "a", "   ")
+    assert store.get_column_labels("甲组") == {}
+    assert store.get_column_labels("乙组") == {"a": "别名乙"}
+
+
+def test_column_label_follows_key_rename_and_drops_on_replace_or_remove():
+    """改名跟着 key 走；换字段和删列都必须丢掉旧别名。"""
+    store.create_overview_group("甲组")
+    store.insert_overview_columns("甲组", None, ["a", "b"])
+    store.set_overview_column_label("甲组", "a", "别名")
+    layout.rename_column_keys(lambda key: "a2" if key == "a" else key)
+    assert store.get_column_labels("甲组") == {"a2": "别名"}
+
+    # 换字段：名字是旧字段的文案，挂到新字段上就是错的。
+    store.replace_overview_column("甲组", "a2", "c")
+    assert store.get_column_labels("甲组") == {}
+
+    store.set_overview_column_label("甲组", "b", "别名B")
+    store.remove_overview_column("甲组", "b")
+    assert store.get_column_labels("甲组") == {}
+
+
+def test_old_layout_without_column_labels_loads_and_stays_clean():
+    """旧版 profile.json 没有 column_labels：照常加载，写回也不凭空加字段。"""
+    target = layout.layout_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps({
+        "version": 1,
+        "metric": {"ui_scale": 1.0, "font_px": 0, "lang": ""},
+        "overview": {
+            "group_order": ["甲组"],
+            "groups": {
+                "甲组": {
+                    "columns": ["a"],
+                    "show_totals": False,
+                    "name_column_width": 90,
+                    "column_widths": {"a": 120},
+                }
+            },
+        },
+    }), encoding="utf-8")
+
+    assert store.get_column_labels("甲组") == {}
+    store.set_overview_totals("甲组", False)
+    raw = json.loads(target.read_text(encoding="utf-8"))
+    assert "column_labels" not in raw["overview"]["groups"]["甲组"]
+    assert raw["overview"]["groups"]["甲组"]["column_widths"] == {"a": 120}
+
+
+def test_column_labels_are_sanitized_on_load():
+    """结构文件可能来自别的机器：空值、非当前列、非法类型都要被丢弃。"""
+    target = layout.layout_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps({
+        "version": 1,
+        "overview": {
+            "groups": {
+                "甲组": {
+                    "columns": ["a"],
+                    "column_labels": {"a": "  周任务  ", "gone": "旧列", "num": 3},
+                }
+            }
+        },
+    }), encoding="utf-8")
+
+    assert store.get_column_labels("甲组") == {"a": "周任务"}

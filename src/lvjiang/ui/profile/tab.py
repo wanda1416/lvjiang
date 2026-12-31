@@ -500,9 +500,16 @@ class ProfileTab(ProfileColumnMixin, ProfileCellEditingMixin, QWidget):
 
         key_defs = [kd for kd in (config.get_key(k) for k in column_keys) if kd is not None]
 
+        # 分组内可给列起显示名（别名），只影响本组表头，不改 profile.yaml。
+        raw_labels = group_data.get("column_labels")
+        column_labels: dict[str, str] = raw_labels if isinstance(raw_labels, dict) else {}
+
+        def _display_label(key_def) -> str:
+            return str(column_labels.get(key_def.key) or key_def.label)
+
         # 第一列是用户名，后面是数据列
         col_count = len(key_defs) + 1
-        headers = [tr("用户名")] + [kd.label for kd in key_defs]
+        headers = [tr("用户名")] + [_display_label(kd) for kd in key_defs]
 
         if users_data is None:
             users_data = self._load_all_users()
@@ -562,19 +569,19 @@ class ProfileTab(ProfileColumnMixin, ProfileCellEditingMixin, QWidget):
                         format_sync_label(t.key) for t in capped_targets
                     ]
                     item.setToolTip(
-                        f"{kd.label} 的同步目标 {', '.join(capped_labels)} 已达上限"
+                        f"{_display_label(kd)} 的同步目标 {', '.join(capped_labels)} 已达上限"
                     )
                 elif style == "locked":
                     # 锁定 key 对该用户物理失效：空白、深灰、不可编辑
                     item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                     apply_cell_style(item, style)
-                    tooltip = format_cell_tooltip(kd, model_type, data)
+                    tooltip = format_cell_tooltip(kd, model_type, data, label=_display_label(kd))
                     if tooltip:
                         item.setToolTip(tooltip)
                 else:
                     apply_cell_style(item, style)
                     # 设置悬停提示，显示元信息
-                    tooltip = format_cell_tooltip(kd, model_type, data)
+                    tooltip = format_cell_tooltip(kd, model_type, data, label=_display_label(kd))
                     if tooltip:
                         item.setToolTip(tooltip)
 

@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
     QApplication,
     QDialog,
     QHBoxLayout,
+    QInputDialog,
     QMessageBox,
     QPushButton,
     QTableWidget,
@@ -27,9 +28,10 @@ from PyQt6.QtWidgets import (
 from lvjiang.ui.widgets.button_styles import apply_button_style, fit_button_width
 
 from ...core.profile import layout
-from ...core.profile.layout import LayoutMetric
+from ...core.profile.layout import MAX_COLUMN_LABEL, LayoutMetric
 from ...core.profile.schema import get_profile_config
 from ...core.profile.store import (
+    get_column_labels,
     get_groups,
     get_overview_totals,
     insert_overview_columns,
@@ -38,6 +40,7 @@ from ...core.profile.store import (
     replace_overview_column,
     set_column_width,
     set_name_column_width,
+    set_overview_column_label,
     set_overview_totals,
 )
 from ...i18n import current_language, tr
@@ -291,6 +294,16 @@ class ProfileColumnMixin:
                     tr("复制当前键名"),
                     lambda: self._copy_key_name(key),
                 )
+                # 显示名只作用于本分组的表头，不改 profile.yaml 的定义标签。
+                menu.addAction(
+                    tr("设置列显示名…"),
+                    lambda: self._set_column_display_name(group_name, data_index),
+                )
+                if get_column_labels(group_name).get(key):
+                    menu.addAction(
+                        tr("恢复定义标签"),
+                        lambda: self._clear_column_display_name(group_name, data_index),
+                    )
             menu.addSeparator()
             menu.addAction(tr("右侧新增列"), lambda: self._add_column(group_name, data_index))
             menu.addAction(tr("删除当前列"), lambda: self._remove_column(group_name, data_index))
@@ -303,6 +316,48 @@ class ProfileColumnMixin:
         clipboard = QApplication.clipboard()
         if clipboard is not None:
             clipboard.setText(key)
+
+    def _set_column_display_name(self: ProfileTab, group_name: str, data_index: int) -> None:  # type: ignore[misc]
+        """设置该分组内这一列的显示名（别名）；留空或等于定义标签即恢复。"""
+        visible_keys = self._visible_columns(group_name)
+        if not (0 <= data_index < len(visible_keys)):
+            return
+        key = visible_keys[data_index]
+        key_def = get_profile_config().get_key(key)
+        if key_def is None:
+            return
+
+        current = get_column_labels(group_name).get(key) or key_def.label
+        text, ok = QInputDialog.getText(
+            self,
+            tr("设置列显示名"),
+            tr("显示名（留空恢复定义标签）"),
+            text=current,
+        )
+        if not ok:
+            return
+        text = text.strip()
+        if len(text) > MAX_COLUMN_LABEL:
+            QMessageBox.warning(
+                self, tr("错误"),
+                tr("列显示名最多 {count} 个字符").format(count=MAX_COLUMN_LABEL),
+            )
+            return
+        # 与定义标签相同就不必留一条覆盖记录，否则以后改定义标签会被它挡住。
+        set_overview_column_label(group_name, key, "" if text == key_def.label else text)
+        table = self._tables.get(group_name)
+        if table is not None:
+            self._refresh_group(group_name, table)
+
+    def _clear_column_display_name(self: ProfileTab, group_name: str, data_index: int) -> None:  # type: ignore[misc]
+        """删除本分组这一列的显示名覆盖，表头回落到定义标签。"""
+        visible_keys = self._visible_columns(group_name)
+        if not (0 <= data_index < len(visible_keys)):
+            return
+        set_overview_column_label(group_name, visible_keys[data_index], "")
+        table = self._tables.get(group_name)
+        if table is not None:
+            self._refresh_group(group_name, table)
 
     def _set_group_totals(self: ProfileTab, group_name: str, enabled: bool) -> None:  # type: ignore[misc]
         """切换该分组的合计行并立即重绘；只影响这一个分组。"""

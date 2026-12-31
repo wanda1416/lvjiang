@@ -2,7 +2,8 @@
 
 **职责分工**：``profile.yaml`` 管定义——有哪些 key、标签、上限、周期、同步
 目标；``profile.json`` 管可见结构——有哪些分组、每组展示哪些列、列顺序、
-合计行开关与列宽。两者同处 ``config/session``，随账号同步，不随版本包分发。
+合计行开关、列宽与分组内的列显示名。两者同处 ``config/session``，随账号同步，
+不随版本包分发。
 
 **为什么独立成文件**：``interface.json`` 是会话级界面状态（窗口尺寸、当前
 页面、批量草稿……），只在本机有效。总览结构需要跨机器一致、并且要在 web 端
@@ -40,6 +41,9 @@ CURRENT_VERSION = 1
 
 #: 单列宽度上限，挡住别的机器带来的离谱宽列。
 MAX_COLUMN_WIDTH = 480
+
+#: 分组内列显示名的长度上限；过长会把表头最小宽度顶到上限并截断。
+MAX_COLUMN_LABEL = 24
 
 #: 没有任何记录时的列宽，与总览表 ``setDefaultSectionSize(120)`` 一致。
 DEFAULT_COLUMN_WIDTH = 120
@@ -83,10 +87,17 @@ class GroupLayout:
     show_totals: bool = False
     name_column_width: int = 0
     column_widths: dict[str, int] = field(default_factory=dict)
+    #: 本分组内的列显示名覆盖：``{列 key: 显示名}``。只影响该分组的表头，
+    #: 不改 ``profile.yaml`` 里的定义标签；空值即回落到定义标签。
+    column_labels: dict[str, str] = field(default_factory=dict)
 
     def as_store_dict(self) -> dict:
         """``store.get_groups()`` 历史上返回的形态，供 UI 无感消费。"""
-        return {"columns": list(self.columns), "show_totals": bool(self.show_totals)}
+        return {
+            "columns": list(self.columns),
+            "show_totals": bool(self.show_totals),
+            "column_labels": dict(self.column_labels),
+        }
 
 
 @dataclass
@@ -175,6 +186,24 @@ def _read(target: Path) -> ProfileLayout:
     return doc
 
 
+def clean_column_labels(raw: object, columns: list[str]) -> dict[str, str]:
+    """过滤分组别名：只留非空字符串、只对当前存在的列生效。
+
+    别名会随结构文件联网流转，长度与空白在这里统一收敛；旧文件没有这个
+    字段（``raw is None``）时自然得到空表，不改写、不报错。
+    """
+    if not isinstance(raw, dict):
+        return {}
+    labels: dict[str, str] = {}
+    for key, value in raw.items():
+        if not isinstance(key, str) or key not in columns or not isinstance(value, str):
+            continue
+        label = value.strip()[:MAX_COLUMN_LABEL]
+        if label:
+            labels[key] = label
+    return labels
+
+
 def _from_mapping(raw: object) -> ProfileLayout:
     if not isinstance(raw, dict):
         raise ValueError("顶层必须是对象")
@@ -198,8 +227,9 @@ def _from_mapping(raw: object) -> ProfileLayout:
             continue
         columns = value.get("columns")
         widths = value.get("column_widths")
+        column_keys = [k for k in columns if isinstance(k, str)] if isinstance(columns, list) else []
         groups[name] = GroupLayout(
-            columns=[k for k in columns if isinstance(k, str)] if isinstance(columns, list) else [],
+            columns=column_keys,
             show_totals=value.get("show_totals") is True,
             name_column_width=max(0, _as_int(value.get("name_column_width"), 0)),
             column_widths={
@@ -207,6 +237,7 @@ def _from_mapping(raw: object) -> ProfileLayout:
             }
             if isinstance(widths, dict)
             else {},
+            column_labels=clean_column_labels(value.get("column_labels"), column_keys),
         )
     order_raw = overview_raw.get("group_order")
     order = [n for n in order_raw if isinstance(n, str)] if isinstance(order_raw, list) else []
@@ -251,6 +282,13 @@ def _write(target: Path, doc: ProfileLayout) -> None:
                     "column_widths": {
                         key: int(width) for key, width in group.column_widths.items()
                     },
+                    # 别名是可选字段：没有设置过分组别名时整键省略，老文件内容
+                    # 保持不变，旧版本客户端读到也只会忽略。
+                    **(
+                        {"column_labels": dict(group.column_labels)}
+                        if group.column_labels
+                        else {}
+                    ),
                 }
                 for name, group in doc.overview.ordered().items()
             },
@@ -265,7 +303,8 @@ def _write(target: Path, doc: ProfileLayout) -> None:
 
 
 def group_snapshot(*, path: Path | None = None) -> dict[str, dict]:
-    """有序分组快照，形态与历史实现一致：``{name: {"columns", "show_totals"}}``。"""
+    """有序分组快照，形态与历史实现一致：``{name: {"columns", "show_totals",
+    "column_labels"}}``。"""
     doc = load(path=path)
     return {name: group.as_store_dict() for name, group in doc.overview.ordered().items()}
 
@@ -341,14 +380,37 @@ def group_widths(
     return group.name_column_width, dict(group.column_widths)
 
 
+def set_column_label(
+    group_name: str, key: str, label: str, *, path: Path | None = None,
+) -> None:
+    """写入某个分组内这一列的显示名；空值即删除覆盖、回落到定义标签。
+
+    只改 ``profile.json`` 里的分组结构，不碰 ``profile.yaml`` 的定义。
+    """
+    text = label.strip()[:MAX_COLUMN_LABEL]
+
+    def _apply(groups: dict[str, GroupLayout]) -> None:
+        group = groups.get(group_name)
+        if group is None or key not in group.columns:
+            return
+        labels = dict(group.column_labels)
+        if text:
+            labels[key] = text
+        else:
+            labels.pop(key, None)
+        group.column_labels = labels
+
+    mutate_groups(_apply, path=path)
+
+
 def rename_column_keys(
     mapper: Callable[[str], str], *, path: Path | None = None,
 ) -> int:
-    """按 ``mapper`` 改写所有分组的列引用与列宽键；返回改动的引用数。
+    """按 ``mapper`` 改写所有分组的列引用、列宽键与显示名键；返回改动的引用数。
 
     定义里改名后，总览分组不能继续引用旧 key（列会凭空消失）。列宽跟着
-    一起搬，否则改名等于把用户调好的宽度清掉。``mapper`` 对无关 key 返回
-    原值，因此重复执行结果相同——崩溃恢复依赖这一点。
+    一起搬，否则改名等于把用户调好的宽度清掉；分组内的显示名同理。``mapper``
+    对无关 key 返回原值，因此重复执行结果相同——崩溃恢复依赖这一点。
     """
     target = path or layout_path()
     if not target.exists():
@@ -370,6 +432,12 @@ def rename_column_keys(
                     new_key = mapper(key) or key
                     widths.setdefault(new_key, width)
                 group.column_widths = widths
+            if group.column_labels:
+                labels: dict[str, str] = {}
+                for key, label in group.column_labels.items():
+                    new_key = mapper(key) or key
+                    labels.setdefault(new_key, label)
+                group.column_labels = labels
 
     mutate_groups(_apply, path=target)
     return changed

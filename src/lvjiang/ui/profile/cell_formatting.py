@@ -353,15 +353,18 @@ def apply_cell_style(item: QTableWidgetItem, style: str) -> None:
 
 
 def format_cell_tooltip(kd: KeyDef, model_type: str,
-                        data: dict[str, dict[str, Entry]]) -> str:
-    """生成单元格悬停提示，显示元信息（更新时间等）"""
+                        data: dict[str, dict[str, Entry]], *, label: str = "") -> str:
+    """生成单元格悬停提示，显示元信息（更新时间等）。
+
+    ``label`` 是该分组内的列显示名（别名）；不传则用定义标签。
+    """
     entry = (data.get(model_type) or {}).get(kd.key)
     if entry is None:
         return ""
 
     if entry.locked:
         return tr("当前用户已锁定")
-    lines = [f"【{kd.label}】"]
+    lines = [f"【{label or kd.label}】"]
 
     event_at = entry.event_at
     created_at = entry.created_at

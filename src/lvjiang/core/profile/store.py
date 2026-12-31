@@ -36,7 +36,7 @@ _ACTIVE_GROUP_KEY = "profile_active_group"
 
 
 def get_groups() -> dict:
-    """获取总览分组配置 ``{group_name: {"columns": [...], "show_totals": bool}}``。
+    """获取总览分组配置 ``{group_name: {"columns", "show_totals", "column_labels"}}``。
 
     返回顺序即展示顺序；键在定义里已不存在的记录照旧保留（渲染层自行隐藏），
     不在这里做「看起来无效就删除」的清理。
@@ -48,8 +48,8 @@ def _mutate_groups(mutator) -> None:
     """只供下列显式分组/列编辑命令复用的原子更新入口。
 
     ``layout`` 侧用 :class:`GroupLayout` 存结构，这里负责把 UI 习惯的
-    ``{"columns", "show_totals"}`` 字典与之间来回翻译：列宽等字段由结构层
-    自己保留，字典形式的写入不会把它们冲掉。
+    ``{"columns", "show_totals", "column_labels"}`` 字典与之间来回翻译：
+    列宽、用户名列宽等字段由结构层自己保留，字典形式的写入不会把它们冲掉。
     """
 
     def _apply(groups: dict[str, GroupLayout]) -> None:
@@ -76,6 +76,10 @@ def _mutate_groups(mutator) -> None:
                     for key, width in previous.column_widths.items()
                     if key in columns
                 },
+                # 别名同理：随列一起保留，列没了就一起清掉。这里是所有分组
+                # 编辑命令的公共重建路径，漏搬就会在任意一次增删列后丢别名。
+                column_labels=layout.clean_column_labels(
+                    data.get("column_labels"), columns),
             )
         groups.clear()
         groups.update(rebuilt)
@@ -198,6 +202,9 @@ def replace_overview_column(group_name: str, old_key: str, new_key: str) -> None
             width = group.column_widths.pop(old_key, 0)
             if width > 0:
                 group.column_widths[new_key] = width
+            # 显示名是这一列的旧文案，换字段后必须丢掉，否则新字段会顶着
+            # 旧名字展示（例如「周任务」的别名挂到了「月任务」上）。
+            group.column_labels.pop(old_key, None)
 
     layout.mutate_groups(_replace)
 
@@ -215,6 +222,26 @@ def reorder_overview_columns(group_name: str, ordered_keys: list[str]) -> None:
         group["columns"] = list(ordered_keys)
 
     _mutate_groups(_reorder)
+
+
+# ─── 列显示名（分组内别名） ──────────────────────────────────
+
+
+def get_column_labels(group_name: str) -> dict[str, str]:
+    """返回该分组记录的 ``{列 key: 显示名}``；没设过别名时为空表。"""
+    group = get_groups().get(group_name)
+    if not isinstance(group, dict):
+        return {}
+    labels = group.get("column_labels")
+    return dict(labels) if isinstance(labels, dict) else {}
+
+
+def set_overview_column_label(group_name: str, key: str, label: str) -> None:
+    """设置分组内这一列的显示名；传空串即删除别名、回落到定义标签。
+
+    只影响该分组的表头展示，不改 ``profile.yaml`` 的定义标签。
+    """
+    layout.set_column_label(group_name, key, label)
 
 
 # ─── 列宽 ──────────────────────────────────────────────────

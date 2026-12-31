@@ -69,6 +69,14 @@ entries:
     group: 十方破阵
     label: 已合并到裂石·钧武学天赋汇总
     no_effect: true
+  九衢龙见·天赋:
+    group: 九衢龙见
+    modeled: false
+    label: 裂石·霄不在 DIY 计算器武学天赋表中
+  苍江忽渺·天赋:
+    group: 苍江忽渺
+    modeled: false
+    label: 裂石·霄不在 DIY 计算器武学天赋表中
   九重春色·天赋:
     group: 九重春色
     label: 牵丝·玉武学天赋汇总

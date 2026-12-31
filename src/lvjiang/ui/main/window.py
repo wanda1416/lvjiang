@@ -276,6 +276,10 @@ class MainWindow(
     _batch_tab_placeholder: Any = None
     _profile_placeholder: Any = None
     _user_info_placeholder: Any = None
+    # 内置懒加载占位页沿用真实页类名作为稳定 key，兼容已保存的 interface.json。
+    _PAGE_KEY_BATCH = "BatchTab"
+    _PAGE_KEY_PROFILE = "ProfileTab"
+    _PAGE_KEY_USER_INFO = "UserInfoTab"
     _scrcpy_frame_ready = pyqtSignal(str, object)
     # pynput 监听器在后台线程启动；(新监听器, 被替换的旧监听器)，None 表示未就绪。
     _hotkey_listener_ready = pyqtSignal(object, object)
@@ -1182,7 +1186,7 @@ class MainWindow(
         # ── Tab 2: 批量 ──
         # 批量页控件多、构建慢，默认页是「日常」，首次切到「批量」时才真正构建。
         self._batch_tab: Any = None
-        self._batch_tab_placeholder = self._deferred_page_placeholder()
+        self._batch_tab_placeholder = self._deferred_page_placeholder(self._PAGE_KEY_BATCH)
         self._left_tabs.addTab(self._batch_tab_placeholder, tr("批量"))
         self._left_tabs.currentChanged.connect(self._maybe_build_batch_tab)
 
@@ -1257,8 +1261,8 @@ class MainWindow(
         # 用户总览/信息页控件多，默认停在「运行日志」，首次切到该页时才构建。
         self._profile_tab: Any = None
         self._user_info_tab: Any = None
-        self._profile_placeholder = self._deferred_page_placeholder()
-        self._user_info_placeholder = self._deferred_page_placeholder()
+        self._profile_placeholder = self._deferred_page_placeholder(self._PAGE_KEY_PROFILE)
+        self._user_info_placeholder = self._deferred_page_placeholder(self._PAGE_KEY_USER_INFO)
         self.tabs.addTab(self._profile_placeholder, tr("用户总览"))
         self.tabs.addTab(self._user_info_placeholder, tr("用户信息"))
         self.tabs.currentChanged.connect(self._maybe_build_profile_tabs)
@@ -1269,11 +1273,13 @@ class MainWindow(
         # 连接 Tab 切换信号，保存当前页签
         self.tabs.currentChanged.connect(self._save_tab_indices)
 
-    def _deferred_page_placeholder(self) -> QLabel:
+    def _deferred_page_placeholder(self, page_key: str = "") -> QLabel:
         """延迟构建页的占位页：真实内容构建前先显示这句。"""
         placeholder = QLabel(tr("正在加载…"))
         placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
         placeholder.setStyleSheet("color: palette(mid);")
+        if page_key:
+            cast(Any, placeholder).ui_page_key = page_key
         return placeholder
 
     def _replace_deferred_page(
@@ -1307,6 +1313,7 @@ class MainWindow(
         from ..batch import BatchTab
 
         self._batch_tab = BatchTab(host=self)
+        self._batch_tab.ui_page_key = self._PAGE_KEY_BATCH
         self._replace_deferred_page(
             self._left_tabs, self._batch_tab_placeholder, self._batch_tab, tr("批量"))
         self._batch_tab_placeholder = None
@@ -1326,6 +1333,7 @@ class MainWindow(
         from ..profile import ProfileTab
 
         self._profile_tab = ProfileTab(self)
+        self._profile_tab.ui_page_key = self._PAGE_KEY_PROFILE
         self._replace_deferred_page(
             self.tabs, self._profile_placeholder, self._profile_tab, tr("用户总览"))
         self._profile_placeholder = None
@@ -1339,6 +1347,7 @@ class MainWindow(
         from ..profile import UserInfoTab
 
         self._user_info_tab = UserInfoTab(self)
+        self._user_info_tab.ui_page_key = self._PAGE_KEY_USER_INFO
         self._replace_deferred_page(
             self.tabs, self._user_info_placeholder, self._user_info_tab, tr("用户信息"))
         self._user_info_placeholder = None

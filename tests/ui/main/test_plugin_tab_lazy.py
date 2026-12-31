@@ -4,7 +4,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from PyQt6.QtCore import QObject
-from PyQt6.QtWidgets import QLabel, QTabWidget, QWidget
+from PyQt6.QtWidgets import QLabel, QMainWindow, QTabWidget, QWidget
 
 from lvjiang.runtime.plugins.contracts import TabContribution
 from lvjiang.ui.main import window as window_module
@@ -94,3 +94,80 @@ def test_plugin_tab_failure_removes_placeholder(qtbot, monkeypatch) -> None:
 
     assert tabs.count() == 1
     assert failures and failures[0][0] == "demo"
+
+
+def test_builtin_deferred_placeholders_keep_stable_page_key(
+    qtbot, monkeypatch, tmp_path,
+) -> None:
+    """内置懒加载占位页保留稳定 key，恢复右区页签按 key 命中而非索引。"""
+    from lvjiang.ui.main.ui_state import UiStateMixin, _tab_page_key
+
+    class _RightTabsHost(QMainWindow):
+        _build_right_tabs = MainWindow._build_right_tabs
+        _restore_ui_state = UiStateMixin._restore_ui_state
+        _deferred_page_placeholder = MainWindow._deferred_page_placeholder
+        _PAGE_KEY_BATCH = MainWindow._PAGE_KEY_BATCH
+        _PAGE_KEY_PROFILE = MainWindow._PAGE_KEY_PROFILE
+        _PAGE_KEY_USER_INFO = MainWindow._PAGE_KEY_USER_INFO
+
+        def _add_plugin_tabs(self, _tabs, _key):
+            pass
+
+        def _maybe_build_profile_tabs(self, _index):
+            pass
+
+        def _save_tab_indices(self):
+            pass
+
+        def _clear_log(self):
+            pass
+
+        def _redraw_log_events(self, *_args):
+            pass
+
+        def _on_log_level_changed(self, *_args):
+            pass
+
+        def register_cleanup(self, _callback):
+            pass
+
+    class _Engine:
+        def isRunning(self):
+            return True
+
+        def start(self):
+            pass
+
+    monkeypatch.setattr(
+        "lvjiang.ui.profile.engine.get_or_create_engine",
+        lambda _users: _Engine(),
+    )
+    monkeypatch.setattr(
+        "lvjiang.core.profile.triggers.get_or_create_script_runner",
+        lambda _users_dir: SimpleNamespace(),
+    )
+
+    host = _RightTabsHost()
+    qtbot.addWidget(host)
+    host._log_buffer = []
+    host._log_min_level = 20
+    host.tabs = QTabWidget()
+    host._user_manager = SimpleNamespace(users_dir=tmp_path)
+    host._left_tabs = QTabWidget()
+    host._left_tabs.addTab(QWidget(), "日常")
+    host._main_splitter = SimpleNamespace(setSizes=lambda _sizes: None)
+    host._connection_splitter = SimpleNamespace(setSizes=lambda _sizes: None)
+    host._build_right_tabs()
+
+    assert _tab_page_key(host._profile_placeholder) == MainWindow._PAGE_KEY_PROFILE
+    assert _tab_page_key(host._user_info_placeholder) == MainWindow._PAGE_KEY_USER_INFO
+
+    monkeypatch.setattr(
+        "lvjiang.core.config.load_ui_page_state",
+        lambda _key: {
+            "right_tab_key": MainWindow._PAGE_KEY_PROFILE,
+            "right_tab_index": 0,
+        },
+    )
+    host._restore_ui_state()
+    assert host.tabs.currentWidget() is host._profile_placeholder

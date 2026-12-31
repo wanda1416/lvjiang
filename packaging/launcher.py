@@ -23,6 +23,17 @@ _BUNDLE_SYNC_DIRS = ("config/system", "config/i18n", "data/adb", "data/plugins_s
 _BUNDLE_SYNC_FILES = ("LICENSE.txt",)
 
 
+def _resolve_bundle_asset_root(exe_dir: Path) -> Path:
+    """出厂只读资源所在根：macOS .app 规范放在 Contents/Resources，其余平台在可执行旁。"""
+    if (
+        sys.platform == "darwin"
+        and exe_dir.name == "MacOS"
+        and exe_dir.parent.name == "Contents"
+    ):
+        return exe_dir.parent / "Resources"
+    return exe_dir
+
+
 def _resolve_frozen_root(exe_dir: Path) -> Path:
     override = os.environ.get("LVJIANG_ROOT")
     if override:
@@ -72,7 +83,7 @@ if getattr(sys, "frozen", False):
     _exe_dir = Path(sys.executable).parent
     _work_dir = _resolve_frozen_root(_exe_dir)
     if _work_dir != _exe_dir:
-        _sync_bundle_assets(_exe_dir, _work_dir)
+        _sync_bundle_assets(_resolve_bundle_asset_root(_exe_dir), _work_dir)
     _work_dir.mkdir(parents=True, exist_ok=True)
     os.chdir(_work_dir)
     if sys.stdout is None:

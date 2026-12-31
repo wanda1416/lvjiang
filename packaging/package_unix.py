@@ -219,15 +219,17 @@ def _build_macos(version: str, adb_bin: Path | None, *, skip_codesign: bool) -> 
     if not app_bundle.is_dir():
         raise RuntimeError(f"PyInstaller 未生成 macOS App Bundle: {app_bundle}")
 
-    macos_dir = app_bundle / "Contents/MacOS"
-    _populate_factory_assets(macos_dir, version, adb_bin)
+    # Apple Bundle 规范：Contents/MacOS 只放可执行代码，数据资源放 Contents/Resources；
+    # 把 config/data/docs 放进 MacOS 会让 codesign 把它们当成未签名的嵌套代码拒绝签名。
+    resources_dir = app_bundle / "Contents/Resources"
+    _populate_factory_assets(resources_dir, version, adb_bin)
 
     if not skip_codesign:
         identity = os.environ.get("APPLE_SIGN_IDENTITY", "").strip() or "-"
         # PyInstaller 已对内部二进制完成签名；这里只补签新放入的独立可执行文件
-        # 并重封外层 bundle。不使用 --deep：插件种子槽位目录名含版本点号
-        # （如 1.0.5-820248f3），会被 codesign --deep 误判为嵌套 bundle 而失败。
-        adb_file = macos_dir / "data/adb/adb"
+        # 并重封外层 bundle。不使用 --deep：数据目录中的点号命名（如插件槽位
+        # 1.0.5-820248f3）会被 codesign --deep 误判为嵌套 bundle 而失败。
+        adb_file = resources_dir / "data/adb/adb"
         if adb_file.is_file():
             adb_cmd = ["codesign", "--force", "--sign", identity]
             if identity != "-":

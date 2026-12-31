@@ -21,6 +21,7 @@ from lvjiang.apps.yysls.core.graduation.graduation_converter import (  # noqa: E
 from lvjiang.apps.yysls.core.graduation.model_registry import (  # noqa: E402
     model_filename,
 )
+
 from lvjiang.core.paths import data_directory, get_config_system_dir  # noqa: E402
 
 EXCEL_DIR = data_directory() / "excel"

@@ -224,7 +224,17 @@ def _build_macos(version: str, adb_bin: Path | None, *, skip_codesign: bool) -> 
 
     if not skip_codesign:
         identity = os.environ.get("APPLE_SIGN_IDENTITY", "").strip() or "-"
-        cmd = ["codesign", "--force", "--deep", "--sign", identity]
+        # PyInstaller 已对内部二进制完成签名；这里只补签新放入的独立可执行文件
+        # 并重封外层 bundle。不使用 --deep：插件种子槽位目录名含版本点号
+        # （如 1.0.5-820248f3），会被 codesign --deep 误判为嵌套 bundle 而失败。
+        adb_file = macos_dir / "data/adb/adb"
+        if adb_file.is_file():
+            adb_cmd = ["codesign", "--force", "--sign", identity]
+            if identity != "-":
+                adb_cmd += ["--options", "runtime", "--timestamp"]
+            adb_cmd.append(str(adb_file))
+            _run(adb_cmd)
+        cmd = ["codesign", "--force", "--sign", identity]
         if identity != "-":
             cmd += ["--options", "runtime", "--timestamp"]
         cmd.append(str(app_bundle))
